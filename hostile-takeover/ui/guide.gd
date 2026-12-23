@@ -30,7 +30,7 @@ static func done(k: Dictionary, id: String) -> bool:
 		"skill": return not c.skills.is_empty() or int(c.points) == 0
 		"refinery": return k.n.has("refinery")
 		"weapon": return c.weapon != "pipe" or "sabre" in c.owned_gear
-		"boss": return int(c.bosses) > 0 or int(c.relics) > 0
+		"boss": return int(c.get("chapter", 1)) > 1 or int(c.bosses) > 0 or int(c.relics) > 0
 	return true
 
 
@@ -64,8 +64,38 @@ static func todo(k: Dictionary, id: String) -> Dictionary:
 			if steel < need:
 				return {"id": id, "text": "Your refinery is making steel", "nav": "", "in": "You have %d of the %d steel a sabre takes. Nothing to press, just wait" % [steel, need], "cost": 0}
 			return {"id": id, "text": "Arm yourself", "nav": "gear", "in": "Pick the Steel sabre, then press Make", "cost": Defs.WEAPONS.sabre.cost}
-		"boss": return {"id": id, "text": "Ready for a real fight?", "nav": "", "in": "", "cost": SimAnger.WAKE_COST}
+		"boss":
+			for g: Dictionary in _goals(k.state, k.cid):
+				if not g.done:
+					return _goal(k, id, g)
+			return {"id": id, "text": "Everything is ready for the Repo Man", "nav": "", "in": "", "cost": _wake_cost()}
 	return {}
+
+
+## What the chapter still asks for. The file is looked up by name, so the guide also runs on rules without chapters.
+static func _goals(state: Dictionary, cid: int) -> Array:
+	return load("res://sim/story.gd").progress(state, cid) if ResourceLoader.exists("res://sim/story.gd") else []
+
+
+static func _wake_cost() -> int:
+	var a: GDScript = load("res://sim/anger.gd")
+	return int(a.wake_cost("repo"))
+
+
+## A goal of the chapter as a step: {"goal"} marks that nothing has to be fought yet.
+static func _goal(k: Dictionary, id: String, g: Dictionary) -> Dictionary:
+	if g.id == "refinery":
+		return todo(k, "refinery").merged({"id": id, "goal": g.id}, true)
+	if g.id == "weapon":
+		return todo(k, "weapon").merged({"id": id, "goal": g.id}, true)
+	return {"id": id, "goal": g.id, "text": "%s. You are at %s" % [g.text, Defs.fmt(g.have)], "nav": "", "in": hint(g.id), "cost": 0}
+
+
+## How to reach a goal of any chapter. Only things you can do in that chapter.
+static func hint(goal: String) -> String:
+	return {"refinery": "Build menu, Make. It takes iron ore and coal", "weapon": "Gear menu, Melee. The steel sabre takes 10 steel from your refinery",
+		"worth": "Buildings, goods and cash all count. Add drills and plants, and sell what they make", "factory": "Build menu, Make. It turns steel into things worth far more",
+		"jobs": "Deliver a contract in the Market, or clear a depth of the Rift at the portal", "armory": "Build menu, Defend", "exchange": "Build menu, Power"}.get(goal, "")
 
 
 static func _build(k: Dictionary, id: String, text: String, tab: String, kind: String, place: String) -> Dictionary:

@@ -33,7 +33,7 @@ func left() -> Array[Dictionary]:
 
 
 func active() -> bool:
-	return not hidden and not ui.practice and not _now.is_empty() and not left().is_empty()
+	return not hidden and not ui.practice and ui.facts.chapter() == 1 and not _now.is_empty() and not left().is_empty()
 
 
 ## The step to do now, or {}.
@@ -59,8 +59,8 @@ func how() -> Array:
 	var miss := short()
 	if miss > 0.0:
 		var name_: String = "land" if g.get("pick", "") == "claim" else String(g.get("name", "this")).to_lower()
-		if g["id"] == "boss":
-			return ["Save %s to wake the Warden. Factories and more drills get you there faster" % Defs.fmt(g["cost"]), ""]
+		if g["id"] == "boss" and not g.has("goal"):
+			return ["Save %s to wake the Repo Man. You have %s" % [Defs.fmt(g["cost"]), Defs.fmt(ui.me().get("cash", 0.0))], ""]
 		var rate := float(ui.me().get("profit", 0.0))
 		if rate < 15.0 and float(ui.state.get("t", 0.0)) < 240.0:
 			return ["Your first harvest is growing. Stay near your fields: they get worked faster", ""]
@@ -68,8 +68,12 @@ func how() -> Array:
 			return ["Need %s more for %s. Take a loan at the bank" % [Defs.fmt(ceilf(miss)), name_], "bank"]
 		var secs := miss / rate * 60.0
 		return ["Saving for %s: %s to go, about %s" % [name_, Defs.fmt(ceilf(miss)), "%d seconds" % (ceili(secs / 10.0) * 10) if secs < 90.0 else "%d minutes. Beaten creatures pay too, and so do contracts in the Market" % roundi(secs / 60.0)], ""]
-	if g["id"] == "boss":
-		return ["Walk to the portal in the middle of the map and wake the Warden. Guard with %s as the gold ring touches you" % UiSkin.key("guard"), "use"]
+	if g["id"] == "boss" and not g.has("goal"):
+		if ui._panels["portal"].visible:
+			return ["Choose the Bosses tab" if ui._panels["portal"].tab != "boss" else "Press Wake the Repo Man", ""]
+		if ui.facts.at_portal():
+			return ["Open the portal", "use"]
+		return ["Walk to the portal in the middle of the map. The violet marker shows the way", ""]
 	var nav: String = g["nav"]
 	if nav == "":
 		return [g["in"], ""]
@@ -80,6 +84,16 @@ func how() -> Array:
 	if g.has("tab") and ui._panels[nav].tab != g["tab"]:
 		return ["Choose the %s tab" % String(g["tab"]).capitalize(), ""]
 	return [g["in"] if g.has("in") else "Choose %s" % g["name"], ""]
+
+
+func hint(goal: String) -> String:
+	return Guide.hint(goal)
+
+
+## The guide is sending you to the portal, so the screen should point there.
+func to_portal() -> bool:
+	var g := now()
+	return not g.is_empty() and g["id"] == "boss" and not g.has("goal") and short() <= 0.0 and not ui.facts.at_portal()
 
 
 ## The plot to mark on the map, or (-1, -1).

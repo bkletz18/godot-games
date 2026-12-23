@@ -70,8 +70,24 @@ func _game(who: String, s: int) -> void:
 				_trick(sim, me, c, b, who)
 		if sim.has_method("_fence") and i % 300 == 0 and c.points > c.level / 2:      # every other point goes into the business, the rest into fighting
 			SimRival._learn(sim, me)
-		if paid != 0 and i % 900 == 0 and c.cash > 20000.0 and SimAnger.can_wake(sim.state, me, "foreman") == "":
-			sim.command(me, "wake", {"boss": "foreman"})
+		if i % 300 == 0:                      # the chapter's shopping list
+			for g: Dictionary in SimStory.progress(sim.state, me):
+				if g.done or g.id in ["worth", "jobs"]:
+					continue
+				if g.id == "weapon":
+					if t > 540.0 and c.cash > 1500.0:
+						sim.command(me, "buy", {"good": "steel", "n": maxi(0, 10 - int(c.stock.get("steel", 0)))})
+						sim.command(me, "gear", {"id": "sabre"})
+				elif c.cash > Checks.build_cost(sim.state, me, g.id) * 1.3 and b.get("step", 99) >= PLAN.size():
+					_put(sim, me, b, g.id)
+		if i % 900 == 0 and SimStory.ready(sim.state, me):
+			var boss: String = SimStory.BOSSES[c.chapter - 1]
+			if paid == 0:                 # beats the chapter's boss once it could, for no reward
+				if boss not in c.beaten:
+					won["%s %s" % [boss, _mmss(t)]] = c.chapter
+					SimStory.beat(sim, me, boss)
+			elif c.cash > SimAnger.wake_cost(boss) * 2.0 and SimAnger.can_wake(sim.state, me, boss) == "":
+				sim.command(me, "wake", {"boss": boss})
 		if c.cash < 5.0 and c.profit < 20.0:
 			broke += dt
 		for e: Dictionary in sim.drain_events():
@@ -88,6 +104,8 @@ func _game(who: String, s: int) -> void:
 				lost[int(t / 600.0)] = lost.get(int(t / 600.0), 0) + 1
 			elif e.kind == "boss" and e.what in ["wake", "dead"]:
 				won[e.what + " " + _mmss(t)] = sim.state.boss_kind if "boss_kind" in sim.state else ""
+			elif e.kind == "raid" and e.what == "over":
+				won["raid %s>%s %s" % [e.from, e.on, _mmss(t)]] = e.how
 			elif e.kind == "won":
 				won[e.cid] = _mmss(t)
 	print("%-9s seed %-3d " % [who, s], " | ".join(row.keys().map(func(m): return "%d: %s" % [m, row[m]])))

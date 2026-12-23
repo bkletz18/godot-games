@@ -97,6 +97,23 @@ var lock := 0
 var hone := {}
 var skills := {}
 
+var traits := {}                      # trait id -> true, from the items in hand
+var insured := true                   # the golden parachute hasn't been used since the last rest
+var stacks := 0                       # blows in a row, for the compounding trait
+var hot := 0                          # shots left that a timed reload made better
+
+var _fast := 0.0                      # seconds of quicker swings left
+var _parried := 99.0                  # seconds since the last parry
+var _dodged := 0.0                    # seconds left in which a blow profits from a dodge
+var _fed := false                     # the first blow after a flask
+var _claw := 0.0                      # health that can still be won back
+var _claw_left := 0.0
+var _dealt := {}                      # fid -> damage the host says is mine
+var _reeling := {}
+var _jammed := false
+var _chill := 0.0
+var _yank := Vector2.INF              # where a chain is dragging us
+var _state := {}                      # what the lead passes as input.state: buildings and feuds
 var _stats := {}
 var _mags := {}                       # gun -> shots left in it
 var _gun_wait := 0.0
@@ -139,8 +156,11 @@ func _init(id: int, gear: Dictionary = {}) -> void:
 
 ## gear: {"weapon","armor","ceo"}, the same keys as a company, so a company can be passed as it is
 func set_gear(gear: Dictionary) -> void:
-	if Defs.WEAPONS.has(gear.get("weapon", "")):
-		weapon = gear.weapon
+	var h := Gear.held(gear)
+	if (gear.has("weapon") or gear.has("item")) and Defs.WEAPONS.has(h.weapon):
+		weapon = h.weapon
+	if gear.has("weapon") or gear.has("items"):
+		traits = h.traits
 	if Defs.ARMOR.has(gear.get("armor", "")):
 		armor = gear.armor
 	ceo = gear.get("ceo", ceo)
@@ -156,7 +176,7 @@ func set_gear(gear: Dictionary) -> void:
 	hp = minf(hp, max_hp)
 	stamina = minf(stamina, max_stamina)
 	mana = minf(mana, max_mana)
-	var g: String = gear.get("gun", gun)
+	var g: String = h.gun if gear.has("gun") or gear.has("gun_item") else gun
 	if g != "" and not Gear.GUNS.has(g):
 		g = ""
 	if gun != "":
@@ -215,6 +235,7 @@ func refill(delta: float) -> void:
 	mana = minf(max_mana, mana + REST_HEAL * delta)
 	if _rest >= REST_FLASKS:
 		flasks = FLASKS
+		insured = true
 
 
 func respawn(at: Vector2) -> void:
@@ -227,8 +248,36 @@ func respawn(at: Vector2) -> void:
 	shield = 0.0
 	stage = {}
 	iframes = 1.5
+	insured = true
+	_settle()
+
+
+## Moved somewhere else by the rules: nothing from the old place follows, and nothing hits for a moment
+func warp(at: Vector2) -> void:
+	pos = at
+	if down:
+		return
+	stage = {}
+	iframes = maxf(iframes, 1.2)
+	_settle()
+
+
+func _settle() -> void:
 	combo = 0
+	lock = 0
+	stacks = 0
 	_buf = ""
+	_buf_left = 0.0
+	_charge = -1.0
+	_held = false
+	_shove = Vector2.ZERO
+	_yank = Vector2.INF
+	_claw = 0.0
+	_chill = 0.0
+	_dodged = 0.0
+	_seen.clear()
+	_shots.clear()
+	_struck = {}
 	_go("idle")
 
 
@@ -249,7 +298,8 @@ func _window(spam: int) -> float:
 func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zones: Array = [], shots: Array = []) -> Array:
 	var ev := []
 	dt = clampf(dt, 0.0, 0.1)
-	act_t += dt
+	_fast -= dt
+	act_t += dt * (Gear.TUNE.fast if _fast > 0.0 and SWINGS.has(act) else 1.0)
 	if not _resting:
 		_rest = 0.0
 	_resting = false
@@ -261,6 +311,13 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_since_hit += dt
 	_gun_wait -= dt
 	_riposte -= dt
+	_parried += dt
+	_dodged -= dt
+	_chill -= dt
+	_claw_left -= dt
+	if _claw_left <= 0.0:
+		_claw = 0.0
+	_state = input.get("state", _state)
 	lock = int(input.get("lock", 0))
 	_foes = foes
 	_blocked = blocked
@@ -275,7 +332,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	mana = minf(max_mana, mana + ((3.0 if ceo == "mage" else 1.5) + _stats.mana_regen) * dt)
 	_wait -= dt
 	if _wait <= 0.0:
-		stamina = minf(max_stamina, stamina + REGEN * (1.0 + _stats.regen) * (0.3 if act == "guard" else 1.0) * dt)
+		stamina = minf(max_stamina, stamina + REGEN * (1.0 + _stats.regen) * (Gear.TUNE.low_regen if _low() else 1.0) * (0.3 if act == "guard" else 1.0) * dt)
 	var move: Vector2 = input.get("move", Vector2.ZERO)
 	move = move.limit_length(1.0)
 	var aim: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
@@ -287,12 +344,75 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_turn(aim, dt)
 	_walk(dt, move, foes, blocked)
 	_strike(foes, ev)
+	_news(foes)
 	_foes_hit(dt, foes, ev)
 	if not down:
 		_shots_hit(dt, shots, ev)
 	if not down:
 		_zones(dt, zones, ev)
 	return ev
+
+
+func _low() -> bool:
+	return traits.has("desperate") and hp < max_hp * Gear.TUNE.low
+
+
+func _show(id: String, ev: Array) -> void:
+	ev.append({"kind": "fx", "what": "trait", "id": id, "at": pos})
+
+
+## What a blow is worth right now, thanks to traits that look at us. Those that look at the enemy are the host's business (Foes)
+func _power(first: bool, ev: Array) -> float:
+	var n := 1.0
+	var tune: Dictionary = Gear.TUNE
+	if traits.has("leveraged"):
+		n *= 1.0 + tune.debt
+	if _low():
+		n *= 1.0 + tune.low_dmg
+	if traits.has("overworked") and stamina < max_stamina * tune.tired:
+		n *= 1.0 + tune.over
+	if traits.has("compounding"):
+		n *= 1.0 + minf(tune.compound_most, stacks * tune.compound)
+	if _dodged > 0.0 and traits.has("reciprocal"):
+		n *= 1.0 + tune.dodge
+		if first:
+			_show("reciprocal", ev)
+	if _fed and traits.has("catered"):
+		n *= 1.0 + tune.drink
+	return n
+
+
+## The most _power can say, so the host knows what to believe
+static func power_most(t: Dictionary) -> float:
+	var n := 1.0
+	for c: Array in [["leveraged", "debt"], ["desperate", "low_dmg"], ["overworked", "over"], ["compounding", "compound_most"], ["reciprocal", "dodge"], ["catered", "drink"]]:
+		n *= 1.0 + (Gear.TUNE[c[1]] if t.has(c[0]) else 0.0)
+	return n
+
+
+## Watches what the host says about creatures we have hurt
+func _news(foes: Dictionary) -> void:
+	if not traits.has("clawback") and not traits.has("renewable"):
+		return
+	for fid: int in _dealt.keys():
+		if not foes.has(fid):
+			_dealt.erase(fid)
+			_reeling.erase(fid)
+	for fid: int in foes:
+		var f: Dictionary = foes[fid]
+		var n: float = f.get("dealt", {}).get(cid, 0.0)
+		if n <= 0.0:
+			continue
+		var more: float = n - _dealt.get(fid, 0.0) if _dealt.has(fid) else 0.0
+		_dealt[fid] = n
+		if more > 0.0 and _claw > 0.0 and traits.has("clawback"):
+			var back := minf(_claw, more * Gear.TUNE.claw_part)
+			_claw -= back
+			heal(back)
+		var now: int = 2 if f.act == "dead" else (1 if f.act == "stagger" else 0)
+		if now > _reeling.get(fid, 0) and traits.has("renewable"):
+			mana = minf(max_mana, mana + Gear.TUNE.mana)
+		_reeling[fid] = now
 
 
 func _go(a: String) -> void:
@@ -307,7 +427,7 @@ func _free() -> bool:
 
 
 func _read(input: Dictionary, ev: Array) -> void:
-	if gun != "" and (input.get("shoot_hit", false) or (input.get("shoot", false) and _gun_wait <= 0.0 and (mag > 0 or (reload_left <= 0.0 and int(input.get("ammo", 0)) > 0)) and _free() and _buf_left <= 0.0)):
+	if gun != "" and (input.get("shoot_hit", false) or (input.get("shoot", false) and _gun_wait <= 0.0 and (mag > 0 or (reload_left <= 0.0 and not traits.has("overdrawn") and int(input.get("ammo", 0)) > 0)) and _free() and _buf_left <= 0.0)):
 		_queue("shoot")
 	if not input.get("attack", false):
 		_held = false
@@ -380,6 +500,7 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 				_done = true
 				flasks -= 1
 				heal(FLASK_HEAL * (1.0 + _stats.heal))
+				_fed = true
 				ev.append({"kind": "fx", "what": "flask", "at": pos})
 			if act_t >= FLASK_TIME:
 				_go("idle")
@@ -430,6 +551,8 @@ func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 			_buf = ""
 			if _spell <= spells.size() and Gear.SPELLS.has(spells[_spell - 1]):
 				var cost: float = Gear.SPELLS[spells[_spell - 1]].mana * maxf(0.2, 1.0 + _stats.spell_cost)
+				if traits.has("spellbound") and _parried <= Gear.TUNE.spell_time:
+					cost *= Gear.TUNE.spell_part
 				if mana >= cost:
 					mana -= cost
 					_go("cast")
@@ -500,11 +623,17 @@ func _turn(aim: Vector2, dt: float) -> void:
 
 func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> void:
 	var v := Vector2.ZERO
-	var speed: float = SPEED * (1.0 + _stats.speed)
+	var speed: float = SPEED * (1.0 + _stats.speed) * (0.65 if _chill > 0.0 else 1.0)
 	match act:
 		"idle", "walk": v = move * speed
 		"guard", "parry": v = move * speed * 0.45
-		"flask", "cast": v = move * speed * 0.35
+		"flask", "cast": v = move * speed * (1.0 if act == "flask" and traits.has("catered") else 0.35)
+		"hurt":
+			if _yank != Vector2.INF:
+				if pos.distance_to(_yank) > 0.3 and act_t < 0.5:
+					v = (_yank - pos).limit_length(1.0) * 14.0
+				else:
+					_yank = Vector2.INF
 		"roll": v = _roll * 10.0 * (1.0 - 0.6 * act_t / ROLL)
 		"shoot": v = move * speed * 0.5
 		"swing1", "swing2", "swing3", "heavy", "thrust", "flurry", "slam", "spin", "saw":
@@ -524,7 +653,7 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 	if act != "roll":
 		# bodies are solid, unless you roll past them
 		for f: Dictionary in foes.values():
-			if f.get("cid", 0) != 0 or f.act == "dead":
+			if Attacks.on_side(f, cid) or f.act == "dead":
 				continue
 			var away := pos - Vector2(f.x, f.y)
 			var gap := away.length() - RADIUS - Attacks.radius_of(f)
@@ -581,9 +710,10 @@ static func reaches(s: Dictionary, from: Vector2, way: float, to: Vector2, rad: 
 func _cut(s: Dictionary, foes: Dictionary, ev: Array) -> void:
 	var w: Dictionary = Defs.WEAPONS[weapon]
 	var heavy := is_heavy(act)
+	var power := 0.0
 	for fid: int in foes:
 		var f: Dictionary = foes[fid]
-		if _struck.has(fid) or f.get("cid", 0) != 0 or f.hp <= 0 or f.act == "dead":
+		if _struck.has(fid) or Attacks.on_side(f, cid) or f.hp <= 0 or f.act == "dead":
 			continue
 		if not reaches(s, pos, dir, Vector2(f.x, f.y), Attacks.radius_of(f)):
 			continue
@@ -592,11 +722,40 @@ func _cut(s: Dictionary, foes: Dictionary, ev: Array) -> void:
 		if _riposte > 0.0 and _stats.riposte > 0.0:
 			n *= 1.0 + _stats.riposte
 			_riposte = 0.0
+		if power == 0.0:
+			power = _power(_struck.size() == 1, ev)
+		n *= power
+		if heavy and traits.has("terminating") and f.hp - n < f.get("max", 1e9) * Gear.TUNE.finish and not Attacks.FOES.get(f.kind, {}).get("boss", false) and not f.get("elite", 0):
+			stamina = minf(max_stamina, stamina + s.sta)
 		if _stats.leech > 0.0:
 			heal(n * _stats.leech)
 		mana = minf(max_mana, mana + (10.0 if heavy else 5.0) / (1.0 if s.hits == 1 else 3.0))
 		_fill(FILL.hit * s.dmg)
 		ev.append({"kind": "strike", "fid": fid, "dmg": n, "posture": w.posture * s.posture, "heavy": heavy, "act": act})
+	if power > 0.0:
+		stacks += 1
+		if s.hits == 1 or _hit_i >= s.hits - 1 or act == "saw":
+			_dodged = 0.0             # spent, once the whole blow has landed
+			_fed = false
+	_wreck(s, w, heavy, ev)
+
+
+## Buildings of a company we have a feud with. The host decides whether that's so and what they really lose
+func _wreck(s: Dictionary, w: Dictionary, heavy: bool, ev: Array) -> void:
+	if _state.is_empty() or not _state.has("companies"):
+		return
+	var feud: Dictionary = _state.companies.get(cid, {}).get("feud", {})
+	if feud.is_empty():
+		return
+	for bid: int in _state.get("builds", {}):
+		var b: Dictionary = _state.builds[bid]
+		if _struck.has(-bid) or b.kind == "hq" or feud.get(int(b.cid), 0.0) <= _state.get("t", 0.0):
+			continue
+		var at := Vector2(b.x, b.y) * Defs.CELL
+		var near := pos.clamp(at, at + Vector2(Defs.BUILDS[b.kind].size) * Defs.CELL)
+		if near.distance_to(pos) < 5.0 and reaches(s, pos, dir, near, 0.2):
+			_struck[-bid] = true
+			ev.append({"kind": "hit_build", "bid": bid, "dmg": Gear.vs_build(weapon) * s.dmg * (1.0 + Gear.HONE_DMG * int(hone.get(weapon, 0))), "heavy": heavy, "at": near})
 
 
 func _fill(n: float) -> void:
@@ -607,33 +766,73 @@ func _fill(n: float) -> void:
 # ---- guns ----
 
 func _shoot(input: Dictionary, ev: Array) -> bool:
+	var blood := false
+	if mag <= 0 and traits.has("overdrawn") and hp > blood_price(gun) + 1.0:
+		blood = true
+		mag = 1
+		hp -= blood_price(gun)
+		_show("overdrawn", ev)
 	if mag <= 0:
 		if reload_left <= 0.0:
 			ev.append({"kind": "fx", "what": "dry", "at": pos})
 			_start_reload(input, ev)
 		return false
+	var aim_at: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
+	var free := not blood and traits.has("predatory") and at_reeling((aim_at - pos).angle())
 	reload_left = 0.0
-	mag -= 1
+	if not free:
+		mag -= 1
+	hot = maxi(0, hot - 1)
 	_gun_wait = Gear.GUNS[gun].wait
-	var aim: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
-	if aim.distance_to(pos) > 0.05:
-		dir = (aim - pos).angle()
+	if aim_at.distance_to(pos) > 0.05:
+		dir = (aim_at - pos).angle()
 	_go("shoot")
-	ev.append({"kind": "shoot", "gun": gun, "at": pos, "dir": dir})
+	var shot := {"kind": "shoot", "gun": gun, "at": pos, "dir": dir, "lock": lock}
+	if blood:
+		shot.blood = true
+	if free:
+		shot.free = true
+	ev.append(shot)
 	ev.append({"kind": "fx", "what": "shoot", "at": pos + Vector2.from_angle(dir) * 0.8, "gun": gun, "dir": dir})
 	return true
+
+
+static func blood_price(id: String) -> float:
+	return Gear.TUNE.blood + Gear.TUNE.blood_wait * Gear.GUNS[id].wait if Gear.GUNS.has(id) else 0.0
+
+
+## Is an enemy that lost its balance in the line of fire?
+func at_reeling(way: float) -> bool:
+	for f: Dictionary in _foes.values():
+		var to := Vector2(f.x, f.y) - pos
+		if Attacks.FOES.get(f.kind, {}).get("boss", false) and _parried > Gear.TUNE.earned:
+			continue
+		if f.act == "stagger" and not Attacks.on_side(f, cid) and to.length() < Gear.GUNS[gun].range and absf(angle_difference(way, to.angle())) < 0.1 + atan2(Attacks.radius_of(f), to.length()):
+			return true
+	return false
 
 
 func _start_reload(input: Dictionary, ev: Array) -> void:
 	if gun == "" or reload_left > 0.0 or mag >= mag_max or int(input.get("ammo", 0)) <= 0:
 		return
 	reload_left = reload_time
+	_jammed = false
 	ev.append({"kind": "fx", "what": "reload", "at": pos, "gun": gun, "time": reload_time})
 
 
 ## Goes on while you move, roll or guard. An attack or a hit stops it
 func _reload(dt: float, input: Dictionary, ev: Array) -> void:
 	if input.get("reload_hit", false) and act != "ult" and act != "hurt" and act != "broken" and not SWINGS.has(act):
+		if reload_left > 0.0 and traits.has("justintime") and not _jammed:
+			var done := 1.0 - reload_left / reload_time
+			if done >= Gear.TUNE.jit_from and done <= Gear.TUNE.jit_to:
+				reload_left = dt * 0.5
+				hot = mag_max
+				_show("justintime", ev)
+			else:
+				_jammed = true
+				reload_left += Gear.TUNE.jam
+				ev.append({"kind": "fx", "what": "dry", "at": pos})
 		_start_reload(input, ev)
 	if reload_left <= 0.0:
 		return
@@ -643,7 +842,7 @@ func _reload(dt: float, input: Dictionary, ev: Array) -> void:
 		var n := mini(mag_max - mag, int(input.get("ammo", 0)))
 		if n > 0:
 			mag += n
-			ev.append({"kind": "reload", "n": n, "gun": gun})
+			ev.append({"kind": "reload", "n": n, "gun": gun, "hot": hot > 0})
 			ev.append({"kind": "fx", "what": "reloaded", "at": pos, "gun": gun})
 
 
@@ -760,6 +959,8 @@ func _hits() -> Array:                # [hit, of which perfect]
 
 func _beat(grade: int, ev: Array) -> void:
 	stage.combo = stage.combo + 1 if grade > 0 else 0
+	if grade > 0 and traits.has("theatrical"):
+		heal(Gear.TUNE.theatre / stage.notes.size())
 	ev.append({"kind": "ult", "what": "beat", "fid": stage.fid, "grade": grade, "n": stage.combo})
 
 
@@ -789,9 +990,9 @@ func _foes_hit(dt: float, foes: Dictionary, ev: Array) -> void:
 		var f: Dictionary = foes[fid]
 		if f.act == "dead" and not _dead.has(fid):
 			_dead[fid] = true
-			if f.get("cid", 0) == 0 and f.get("dealt", {}).has(cid):
+			if f.get("cid", 0) == 0 and f.get("dealt", {}).get(cid, 0.0) > 0.0:
 				_fill(FILL.kill)
-		if f.act != "attack" or f.get("cid", 0) != 0 or f.atk.is_empty() or (f.atk.dmg <= 0 and not f.atk.has("shots")):
+		if f.act != "attack" or Attacks.on_side(f, cid) or f.atk.is_empty() or (f.atk.dmg <= 0 and not f.atk.has("shots")):
 			_seen.erase(fid)
 			continue
 		var atk: Dictionary = f.atk
@@ -819,7 +1020,9 @@ func _foes_hit(dt: float, foes: Dictionary, ev: Array) -> void:
 			now = atk.duplicate()
 			now.merge(Attacks.forecast(atk, f, _me(atk), RADIUS), true)
 		if Attacks.hits(now, f, pos, RADIUS, minf(t, last)):
-			m[2] = _incoming(Vector2(f.x, f.y), atk, fid, {"seq": atk.seq}, ev)
+			var safe := iframes > 0.0
+			# a ring that meets you in a roll has gone by, even if you roll along with it
+			m[2] = _incoming(Vector2(f.x, f.y), atk, fid, {"seq": atk.seq}, ev) or (safe and atk.shape == "ring")
 			if down:
 				return
 
@@ -827,7 +1030,7 @@ func _foes_hit(dt: float, foes: Dictionary, ev: Array) -> void:
 func _shots_hit(dt: float, shots: Array, ev: Array) -> void:
 	var live := {}
 	for s: Dictionary in shots:
-		if s.get("cid", 0) != 0:
+		if s.get("cid", 0) != 0 or int(s.get("from", 0)) == cid:
 			continue
 		var id: int = s.id
 		live[id] = true
@@ -862,6 +1065,8 @@ func _shots_hit(dt: float, shots: Array, ev: Array) -> void:
 ## Returns false when the hit passed through a roll, so a long one can still catch you after it
 func _incoming(from: Vector2, atk: Dictionary, by: int, extra: Dictionary, ev: Array) -> bool:
 	if iframes > 0.0:
+		if act == "roll" and traits.has("reciprocal"):
+			_dodged = Gear.TUNE.dodge_time
 		return false
 	var front := from.distance_to(pos) < 0.05 or absf(angle_difference(dir, (from - pos).angle())) <= FRONT
 	if (act == "guard" or act == "parry") and front and not atk.red:
@@ -872,8 +1077,17 @@ func _incoming(from: Vector2, atk: Dictionary, by: int, extra: Dictionary, ev: A
 			_press = 99.0             # a clean parry never counts as spam
 			_since_press = 99.0
 			_riposte = RIPOSTE_TIME
+			_parried = 0.0
 			var perfect := guard_t <= _lim * PERFECT_PART
 			_fill((FILL.perfect * (EDGE_FILL if weapon == "edge" else 1.0)) if perfect else FILL.parry)
+			if perfect and traits.has("vampiric"):
+				heal(Gear.TUNE.vampiric)
+				_show("vampiric", ev)
+			if perfect and traits.has("fasttracked"):
+				_fast = Gear.TUNE.fast_time
+				_show("fasttracked", ev)
+			if traits.has("rearming") and gun != "" and mag < mag_max:
+				mag += 1
 			_go("parry")
 			var e := {"kind": "parry", "fid": by, "perfect": perfect}
 			e.merge(extra)
@@ -903,7 +1117,8 @@ func _incoming(from: Vector2, atk: Dictionary, by: int, extra: Dictionary, ev: A
 	ev.append({"kind": "fx", "what": "hurt", "at": pos})
 	if not down:
 		_stun = atk.get("stun", HURT_TIME)
-		iframes = _stun
+		_yank = from + (pos - from).normalized() * 2.3 if atk.get("drag", false) and from.distance_to(pos) > 2.6 else Vector2.INF
+		iframes = maxf(iframes, _stun)
 		combo = 0
 		_buf = ""
 		_go("hurt")
@@ -926,6 +1141,19 @@ func _harm(n: float, by: int, extra: Dictionary, ev: Array) -> float:
 		shield -= soak
 		n -= soak
 		ev.append({"kind": "fx", "what": "ward", "at": pos, "n": soak})
+	if traits.has("leveraged"):
+		n *= 1.0 + Gear.TUNE.debt_hurt
+	if n > 0.0:
+		stacks = 0
+		if traits.has("clawback"):
+			_claw = _claw + minf(n, hp) * Gear.TUNE.claw
+			_claw_left = Gear.TUNE.claw_time
+	if n >= hp and insured and traits.has("insured") and not down:
+		insured = false
+		_claw = 0.0                   # one policy at a time
+		n = maxf(0.0, hp - 1.0)
+		iframes = maxf(iframes, 1.5)
+		_show("insured", ev)
 	hp = maxf(0.0, hp - n)
 	var e := {"kind": "hurt", "by": by, "n": n}
 	e.merge(extra)
@@ -948,6 +1176,8 @@ func _zones(dt: float, zones: Array, ev: Array) -> void:
 			heal(HEAL_RATE * z.get("power", 1.0) * dt)
 		elif z.kind == "fire":
 			fire = true
+		elif z.kind == "frost" and z.get("foe", false):
+			_chill = 0.25
 	if not fire or iframes > 0.0:
 		return
 	_burn += dt

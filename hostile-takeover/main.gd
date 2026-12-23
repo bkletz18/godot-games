@@ -22,6 +22,7 @@ var _practice_boss := "warden"
 var _lock := 0                            # the creature you are locked on to, 0 = free aim
 var _no_guard := false                    # this right click closed a menu, so it doesn't also guard
 var _ult_full := false
+var _rift := ""
 var _fence_from := Vector2i(-1, -1)
 var _help := ""
 var _prompt := PanelContainer.new()
@@ -60,6 +61,7 @@ func _ready() -> void:
 	session.events.connect(_on_events)
 	session.reply.connect(ui.show_reply)
 	session.ended.connect(_on_ended)
+	session.code_ready.connect(ui.set_code)
 	get_tree().auto_accept_quit = false
 
 
@@ -76,9 +78,9 @@ func _on_menu(what: String, info: Dictionary) -> void:
 	match what:
 		"solo": problem = session.play(info, false)
 		"host": problem = session.play(info, true)
-		"join": problem = session.join(info.get("address", "127.0.0.1"), info)
+		"join": problem = session.join(String(info.get("code", info.get("address", ""))), info)
 		"practice": problem = session.play({"name": info.get("name", "Acme"), "ceo": info.get("ceo", "mage"), "rivals": 0, "practice": true}, false)
-		"continue": problem = session.resume()
+		"continue": problem = session.resume(info.get("open", false))
 		"menu": session.stop()
 		"quit":
 			session.save()
@@ -92,6 +94,8 @@ func _on_started(cid: int, seed_number: int) -> void:
 	var c: Dictionary = session.state.companies[cid]
 	_gear = _gear_key(c)
 	_lock = 0
+	_rift = ""
+	_sync_rift()
 	fighter = Fighter.new(cid, c)
 	fighter.pos = _home()
 	_down_for = 0.0
@@ -111,12 +115,17 @@ func _on_started(cid: int, seed_number: int) -> void:
 func _on_ended(why: String) -> void:
 	fighter = null
 	_prompt.visible = false
+	ui.set_code("", "")
 	view.clear()
 	ui.show_menu(why)
 
 
 func _on_events(list: Array) -> void:
 	for e: Dictionary in list:
+		if e.kind == "warp" and int(e.cid) == session.my_cid and fighter:
+			_sync_rift()
+			_lock = 0
+			fighter.warp(e.at)
 		view.play_event(e)
 		audio.on_event(e, session.my_cid)
 		ui.show_event(e)
@@ -124,7 +133,18 @@ func _on_events(list: Array) -> void:
 
 ## Changes whenever something the fighter carries or knows changes.
 func _gear_key(c: Dictionary) -> String:
-	return "%s|%s|%s|%s|%s|%s" % [c.weapon, c.armor, c.get("gun", ""), c.get("spells", []), c.get("hone", {}), c.get("skills", {})]
+	return "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [c.weapon, c.armor, c.get("gun", ""), c.get("spells", []), c.get("hone", {}), c.get("skills", {}), c.get("item", 0), c.get("gun_item", 0), hash(c.get("items", []))]
+
+
+## The rocks inside the Rift depend on its seed and depth, so this machine lays them out itself.
+func _sync_rift() -> void:
+	var r: Dictionary = session.state.get("rift", {})
+	if r.is_empty():
+		return
+	var key := "%d|%d" % [r.seed, r.depth]
+	if key != _rift:
+		_rift = key
+		world.set_rift(int(r.seed), int(r.depth))
 
 
 func _portal() -> Vector2:
@@ -189,9 +209,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_click()
 	elif event.is_action_pressed(&"use"):
 		_open_nearest()
-	elif event.is_action_pressed(&"use_2"):
-		if _at_portal() and SimAnger.can_wake(session.state, session.my_cid, "foreman") == "":
-			session.command("wake", {"boss": "foreman"})
 	elif event.is_action_pressed(&"lock"):
 		_lock = 0 if _lock != 0 else _pick_lock()
 	elif _lock != 0 and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -206,7 +223,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _can_lock(fid: int, far: float) -> bool:
 	var f: Dictionary = session.state.foes.get(fid, {})
-	return not f.is_empty() and int(f.cid) == 0 and f.act != "dead" and Vector2(f.x, f.y).distance_to(fighter.pos) < far
+	return not f.is_empty() and not Attacks.on_side(f, session.my_cid) and f.act != "dead" and Vector2(f.x, f.y).distance_to(fighter.pos) < far
 
 
 ## The creature nearest the mouse, or else the one nearest you.
@@ -283,19 +300,13 @@ func _click() -> void:
 				ui.set_target(bid)
 
 
-func _at_portal() -> bool:
-	return not _practice and int(session.state.boss) == 0 and fighter.pos.distance_to(_portal() + Vector2(0, -13)) < 9.0
-
-
 func _show_prompt() -> void:
 	## Says what E does here.
 	var text := ""
 	if not fighter.down and fighter.stage.is_empty() and not ui.is_building() and not _panel_open:
-		if _at_portal():
-			var no := SimAnger.can_wake(session.state, session.my_cid, "warden")
-			text = "%s   Wake the Warden for %s" % [UiSkin.key("use"), Defs.fmt(SimAnger.WAKE_COST)] if no == "" else no
-			if SimAnger.can_wake(session.state, session.my_cid, "foreman") == "":
-				text += "        %s   Wake the Foreman for %s" % [UiSkin.key("use_2"), Defs.fmt(SimAnger.WAKE_FOREMAN)]
+		var at_portal: Array = ui.prompt()
+		if not at_portal.is_empty():
+			text = "%s   %s" % [UiSkin.key(at_portal[0]), at_portal[1]]
 		else:
 			var bid := _nearest(5.0)
 			if bid > 0:
@@ -309,10 +320,7 @@ func _show_prompt() -> void:
 
 
 func _open_nearest() -> void:
-	## E wakes the Warden at the portal, or opens the panel of your closest building.
-	if _at_portal():
-		session.command("wake", {"boss": "warden"})
-		return
+	## E opens the panel of your closest building. At the portal the menus take E before it gets here.
 	var bid := _nearest(9.0)
 	if bid > 0:
 		ui.set_target(bid)
@@ -337,6 +345,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var state := session.state
 	var c: Dictionary = state.companies[session.my_cid]
+	_sync_rift()
 	if _gear != _gear_key(c):
 		_gear = _gear_key(c)
 		fighter.set_gear(c)
@@ -366,7 +375,7 @@ func _physics_process(delta: float) -> void:
 	if on_stage and _pressed.has(&"attack"):
 		var spot := _stage_spot()
 		tap = (get_viewport().get_mouse_position() - spot[0]) / float(spot[1])
-	var input := {"move": move, "aim": aim, "lock": _lock, "tap": tap, "ammo": int(c.stock.get("ammo", 0)),
+	var input := {"state": state, "move": move, "aim": aim, "lock": _lock, "tap": tap, "ammo": int(c.stock.get("ammo", 0)),
 		"shoot": Input.is_action_pressed(&"shoot") and not typing and not busy, "shoot_hit": _pressed.has(&"shoot") and not typing and not busy,
 		"reload_hit": _pressed.has(&"reload") and not typing, "ult_hit": _pressed.has(&"ultimate") and not typing,
 		"attack": Input.is_action_pressed(&"attack") and not busy, "attack_hit": _pressed.has(&"attack") and not busy,
@@ -478,7 +487,7 @@ func _process(delta: float) -> void:
 		view.set_help(help)
 	var near_fight := false
 	for f: Dictionary in state.foes.values():
-		if int(f.cid) == 0 and Vector2(f.x, f.y).distance_to(fighter.pos) < 16.0:
+		if not Attacks.on_side(f, session.my_cid) and Vector2(f.x, f.y).distance_to(fighter.pos) < 16.0:
 			near_fight = true
 	audio.set_mood(state.anger, int(state.boss) != 0, near_fight)
 	_show_prompt()

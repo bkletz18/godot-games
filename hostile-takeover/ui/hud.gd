@@ -10,6 +10,8 @@ var _top: Control
 var _fight: Control
 var _goal_x: UiW.Tool
 var _menu_x: UiW.Tool
+var _mail_x: UiW.Tool
+var _chap := Control.new()        # the chapter line under the top bar
 var _tips: Array[Control] = []       # hover areas in the top bar
 var _goals_end := 0.0
 var _banner := ""
@@ -53,6 +55,19 @@ func _ready() -> void:
 		add_child(t)
 	_menu_x = UiW.Tool.new("menu", func() -> void: ui.open_menu(), "Menu and settings")
 	add_child(_menu_x)
+	_mail_x = UiW.Tool.new("mail", func() -> void: ui.toggle("mail"), "Mail")
+	add_child(_mail_x)
+	_chap.mouse_filter = Control.MOUSE_FILTER_STOP
+	_chap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_chap.position = Vector2(8, BAR + 8)
+	_chap.size = Vector2(316, 34)
+	_chap.draw.connect(_draw_chapter)
+	for sg: Signal in [_chap.mouse_entered, _chap.mouse_exited]:
+		sg.connect(_chap.queue_redraw)
+	_chap.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			ui.toggle("chapter"))
+	add_child(_chap)
 	_goal_x = UiW.Tool.new("close", func() -> void:
 		ui.goals.hidden = true
 		_goal_x.visible = false
@@ -68,11 +83,12 @@ func fresh() -> void:
 
 
 func over(m: Vector2) -> bool:
-	return m.y < BAR or (_goal_x.visible and _goal_x.get_global_rect().has_point(m))
+	return m.y < BAR or (_chap.visible and _chap.get_global_rect().has_point(m)) or (_goal_x.visible and _goal_x.get_global_rect().has_point(m))
 
 
 func slow() -> void:
 	_top.queue_redraw()
+	_chap.queue_redraw()
 
 
 func fast() -> void:
@@ -145,6 +161,8 @@ func _draw_top() -> void:
 	_menu_x.position = Vector2(w - 42, 7)
 	for t in _tips:
 		t.visible = not ui.practice
+	_mail_x.visible = not ui.practice
+	_chap.visible = not ui.practice and not ui.left_taken() and not ui.facts.inside() and not ui.on_stage()
 	if ui.practice:             # no company to run here
 		_goal_x.visible = false
 		_goals_end = BAR + 8.0
@@ -188,9 +206,19 @@ func _draw_top() -> void:
 	for k: int in st["companies"]:
 		if float(st["companies"][k]["worth"]) > float(m["worth"]):
 			rank += 1
-	var goal := maxf(float(st.get("goal", 1.0)), 1.0)
+	var story := 0.0            # the worth this chapter asks for
+	for q: Dictionary in ui.facts.progress():
+		if q["id"] == "worth":
+			story = float(q["need"])
+	var goal := maxf(story if story > 0.0 else float(st.get("goal", 1.0)), 1.0)
 	var gw := 110.0 if slim else 170.0
-	var gx := w - 58.0 - gw
+	var gx := w - 100.0 - gw
+	_mail_x.position = Vector2(w - 82, 7)
+	var new_ := ui.facts.unread()
+	if new_ > 0:                # behind the button's own drawing, so it sits at its corner
+		UiSkin.plate(c, Rect2(w - 82, 7, 34, 34), Color(UiSkin.AMBER, 0.16), UiSkin.AMBER.darkened(0.3), 6)
+	_mail_x.badge = new_
+	_mail_x.tooltip_text = "Mail (%s)%s" % [UiSkin.key("mail"), ". %d unread" % new_ if new_ > 0 else ""]
 	var gt := "%s of %s" % [UiSkin.money(m["worth"]), UiSkin.money(goal)]
 	_t(c, Vector2(gx - 40, 21), gt if not slim else UiSkin.money(m["worth"]), UiSkin.TEXT, 14, "b", gw + 40, HORIZONTAL_ALIGNMENT_RIGHT)
 	c.draw_rect(Rect2(gx, 29, gw, 8), Color("242a37"))
@@ -200,7 +228,7 @@ func _draw_top() -> void:
 		var rt := "#%d" % rank
 		from = gx - 62.0
 		_t(c, Vector2(from, 34), rt, UiSkin.AMBER if rank == 1 else UiSkin.TEXT, 22, "t")
-	_hover(3, from, w - 50.0, "What your company is worth. The first to %s wins.\nYou are number %d of %d." % [UiSkin.money(goal), rank, st["companies"].size()])
+	_hover(3, from, w - 92.0, "What your company is worth, and what it needs %s.\nYou are number %d of %d." % ["for this chapter" if story > 0.0 else "to win", rank, st["companies"].size()])
 	_draw_goals(c)
 
 
@@ -210,8 +238,79 @@ func _hover(i: int, from: float, to: float, text: String) -> void:
 	_tips[i].tooltip_text = text
 
 
+## One line that never goes away: what this chapter wants next. A click opens all of it.
+func _draw_chapter() -> void:
+	var c := _chap
+	if ui.me().is_empty():
+		return
+	var list := ui.facts.progress()
+	var left := list.filter(func(g: Dictionary) -> bool: return not g["done"])
+	var hot := _chap.get_global_rect().has_point(get_global_mouse_position())
+	var ready := left.is_empty() and not list.is_empty()
+	UiSkin.plate(c, Rect2(Vector2.ZERO, c.size), UiSkin.CELL_HI if hot else UiSkin.PANEL, UiSkin.AMBER.darkened(0.2) if ready else (Color("5a667f") if hot else Color("39435a")), 8)
+	var kw := UiW.Key.paint(c, Vector2(8, 5), UiSkin.cap("chapter"), 13, UiSkin.DIM)
+	var x := kw + 16.0
+	var text := "Chapter %d: %s" % [ui.facts.chapter(), ui.facts.story(ui.facts.chapter())["title"]]
+	var num := "%d of %d" % [list.size() - left.size(), list.size()] if not list.is_empty() else ""
+	if ready:
+		num = ""
+		text = "Ready for %s" % UiFacts.boss_title(ui.facts.boss()).replace("The ", "the ")
+	elif not _goal_x.visible and not left.is_empty():
+		text = String(left[0]["text"])
+		if float(left[0]["need"]) > 1.0:
+			num = UiFacts.amount(left[0])
+			if float(left[0]["need"]) >= 1000.0:      # the line already says how much
+				num = UiSkin.money(float(left[0]["have"])) + " now"
+	var nw := _wide(num, 14, "b")
+	_t(c, Vector2(x, 22), _fit(text, c.size.x - x - nw - 20.0, 14, "b"), UiSkin.AMBER if ready else UiSkin.TEXT, 14, "b")
+	_t(c, Vector2(c.size.x - nw - 10.0, 22), num, UiSkin.DIM, 14, "b")
+
+
+## In the Rift: how deep, how many are left, and what is in the bag.
+func _draw_rift(c: Control) -> void:
+	var f := ui.facts
+	var bag := f.bag()
+	var party: Array = f.rift().get("party", [])
+	var items := f.bag_items()
+	var r := Rect2(8, BAR + 8, 316, 146.0 + (24.0 if party.size() > 1 else 0.0))
+	UiSkin.plate(c, r, UiSkin.PANEL, UiSkin.VIOLET.darkened(0.35), 10)
+	_t(c, r.position + Vector2(14, 34), "Depth %d" % f.depth(), UiSkin.VIOLET, 24, "t")
+	var left := int(f.rift().get("left", 0))
+	var phase := String(f.rift().get("phase", ""))
+	var s := "Clear" if phase == "choose" else ("An elite" if phase == "boss" and left <= 1 else "%d left" % left)
+	_t(c, r.position + Vector2(0, 33), s, UiSkin.TEAL if phase == "choose" else UiSkin.TEXT, 18, "b", r.size.x - 14, HORIZONTAL_ALIGNMENT_RIGHT)
+	c.draw_rect(Rect2(r.position + Vector2(14, 47), Vector2(r.size.x - 28, 1)), UiSkin.LINE)
+	_g(c, "bag", r.position + Vector2(13, 58), 20, UiSkin.DIM)
+	var x := r.position.x + 44.0
+	var y := r.position.y + 58.0
+	if UiFacts.count(bag) == 0 and items.is_empty():
+		_t(c, Vector2(x, y + 16), "Your bag is empty", UiSkin.DIM)
+	for g: String in bag:
+		if int(bag[g]) > 0:
+			c.draw_texture_rect(UiSkin.tex("icon_" + g), Rect2(x, y - 2, 26, 26), false)
+			x += 34.0 + _t(c, Vector2(x + 30, y + 17), str(int(bag[g])), UiSkin.TEXT, 16, "b") + 8.0
+	if not items.is_empty():
+		_t(c, Vector2(r.position.x + 44, y + 42), "%d weapon%s with traits" % [items.size(), "" if items.size() == 1 else "s"], UiFacts.TIER_COL[items.map(UiFacts.tier).max()], 14, "b")
+	var wait: bool = phase == "choose" and f.chest() != null
+	_t(c, r.position + Vector2(14, 133), "Walk to the chest, then choose" if wait else "Fall, and you lose two thirds of it", UiSkin.AMBER if wait else UiSkin.DIM, 14, "b" if wait else "")
+	if party.size() > 1:
+		var names: Array[String] = []
+		for k: int in party:
+			if k != ui.cid:
+				names.append(UiSkin.co_name(ui.state, k))
+		_t(c, r.position + Vector2(14, 157), _fit("With " + ", ".join(names), r.size.x - 28.0), UiSkin.TEXT)
+	_goals_end = r.end.y + 8.0
+
+
 func _draw_goals(c: Control) -> void:
 	_goals_end = BAR + 8.0
+	if ui.facts.inside():
+		_goal_x.visible = false
+		if not ui.left_taken() and not ui.on_stage():
+			_draw_rift(c)
+		return
+	if _chap.visible:
+		_goals_end = BAR + 50.0
 	_goal_x.visible = ui.goals.active() and not ui.left_taken() and not ui.rules.boss_awake() and not ui.on_stage()
 	if not _goal_x.visible:
 		return
@@ -219,7 +318,7 @@ func _draw_goals(c: Control) -> void:
 	var how := ui.goals.how()
 	var key := UiSkin.key(how[1]) if how[1] != "" else ""
 	var kw := UiW.Key.cap_width(key, 15) + 10.0 if key != "" else 0.0
-	var r := Rect2(8, BAR + 8, 316, 0)
+	var r := Rect2(8, BAR + 50, 316, 0)
 	var f := UiSkin.font("b")
 	var tw := r.size.x - 28.0 - kw
 	var th := f.get_multiline_string_size(how[0], HORIZONTAL_ALIGNMENT_LEFT, tw, 15).y
@@ -272,9 +371,10 @@ func _draw_fight() -> void:
 
 ## Left and right edge of the free middle, or nothing when a menu fills it.
 func _middle() -> Vector2:
-	var l := 356.0 if ui.left_taken() else (332.0 if _goal_x.visible else 8.0)
+	var side: bool = _goal_x.visible or (ui.facts.inside() or _chap.visible) and (size.x < 1240.0 or ui.free_right() < size.x)      # with a menu open the middle starts beside the chapter line
+	var l := 356.0 if ui.left_taken() else (332.0 if side else 8.0)
 	var r := ui.free_right()
-	if r >= size.x and not _goal_x.visible and not ui.left_taken():
+	if r >= size.x and not side and not ui.left_taken():
 		return Vector2(8, size.x - 8.0)
 	return Vector2(l, r) if r - l > 300.0 else Vector2.ZERO
 
@@ -303,18 +403,39 @@ func _draw_middle(c: Control) -> void:
 		_t(c, r.position + Vector2(0, 24), clock, col if mine else UiSkin.TEXT, 20, "t", w - 12.0, HORIZONTAL_ALIGNMENT_RIGHT)
 		_t(c, r.position + Vector2(46, 42), _fit(wave["detail"], w - 58.0), UiSkin.DIM)
 		y = r.end.y + 8.0
+	var raid := ui.facts.raid_on_me()
+	if not raid.is_empty() and not ui.practice:
+		y = _draw_raid(c, span, y, raid)
 	# the newest headline, for a few seconds. All of them are in the market menu
 	var news: Array = ui.state.get("news", [])
 	if not news.is_empty() and not ui.practice:
 		var age := float(ui.state["t"]) - float(news[-1]["t"])
 		if age < 7.0:
 			var al := clampf((7.0 - age) * 1.5, 0.0, 1.0) * minf(age * 5.0 + 0.3, 1.0)
-			var txt := _fit(news[-1]["text"], minf(span.y - span.x, 720.0) - 90.0)
+			var txt := _fit(news[-1]["text"], minf(span.y - span.x, 610.0) - 90.0)
 			var nw := _wide(txt) + 76.0
 			var r := Rect2((span.x + span.y - nw) * 0.5, y, nw, 28)
 			UiSkin.plate(c, r, Color(UiSkin.BG, 0.88 * al), Color(UiSkin.LINE, al), 6)
 			_t(c, r.position + Vector2(12, 19), "NEWS", Color(UiSkin.AMBER, al), 13, "b")
 			_t(c, r.position + Vector2(62, 19), txt, Color(UiSkin.TEXT, al))
+
+
+## Thugs on their way: who sends them, what they are after and how long you have.
+func _draw_raid(c: Control, span: Vector2, y: float, raid: Dictionary) -> float:
+	var who := UiSkin.co_name(ui.state, raid["from"])
+	var b: Dictionary = ui.state["builds"].get(raid["bid"], {})
+	var s := "%s is raiding you" % who if raid["here"] else "%s sends thugs" % who
+	var low := "They are after your %s" % String(Defs.BUILDS[b["kind"]]["title"]).to_lower() if not b.is_empty() else "Follow the red marker"
+	var clock := "" if raid["here"] else UiSkin.clock(raid["left"])
+	var cw := _wide(clock, 20, "t")
+	var w := minf(maxf(_wide(s, 16, "b") + cw + 78.0, _wide(low) + 62.0), span.y - span.x - 16.0)
+	var r := Rect2((span.x + span.y - w) * 0.5, y, w, 52)
+	UiSkin.plate(c, r, Color("2a1118"), UiSkin.RED.lerp(Color.WHITE, 0.2 + 0.2 * sin(_now() * 7.0)), 9, 2.0)
+	_g(c, "people", r.position + Vector2(12, 14), 24, UiSkin.RED)
+	_t(c, r.position + Vector2(46, 22), _fit(s, w - 60.0 - cw, 16, "b"), UiSkin.TEXT, 16, "b")
+	_t(c, r.position + Vector2(0, 24), clock, UiSkin.RED, 20, "t", w - 12.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	_t(c, r.position + Vector2(46, 42), _fit(low, w - 58.0), UiSkin.TEXT)
+	return r.end.y + 8.0
 
 
 func _draw_pops(c: Control) -> void:
@@ -517,6 +638,20 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 	var wave := ui.rules.wave()
 	if not wave.is_empty() and wave["mine"] and wave["at"] != null:
 		_pointer(c, wave["at"], me, "warn", "Attack", "from here", UiSkin.RED)
+	if ui.facts.inside():
+		var box: Variant = ui.facts.chest()
+		if box != null and ui.facts.rift().get("phase", "") == "choose":
+			_pointer(c, box, me, "bag", "Chest", "walk to it", UiSkin.AMBER)
+		return
+	var raid := ui.facts.raid_on_me()
+	if not raid.is_empty():
+		var b: Dictionary = ui.state["builds"].get(raid["bid"], {})
+		if raid["at"] != null:
+			_pointer(c, raid["at"], me, "people", "Raid", "from here", UiSkin.RED)
+		if not b.is_empty():
+			_pointer(c, (Vector2(b["x"], b["y"]) + Vector2(Defs.BUILDS[b["kind"]]["size"]) * 0.5) * Defs.CELL, me, "defend", String(Defs.BUILDS[b["kind"]]["title"]), "they want this", UiSkin.AMBER)
+	if ui.goals.to_portal():
+		_pointer(c, UiFacts.portal(), me, "portal", "The portal", "%d m" % roundi(UiFacts.portal().distance_to(me)), UiSkin.VIOLET)
 
 
 func _pointer(c: Control, at: Vector2, me: Vector2, icon: String, top: String, low: String, col: Color) -> void:
@@ -573,6 +708,7 @@ func _draw_boss(c: Control, span: Vector2, y: float) -> float:
 	var w := minf(span.y - span.x - 24.0, 580.0)
 	var x := (span.x + span.y - w) * 0.5
 	UiSkin.plate(c, Rect2(x - 12, y - 4, w + 24, 64), Color(UiSkin.BG, 0.84), Color("3a2532"), 9)
+	var id_kind := String(b.get("kind", ""))
 	var name_ := UiRules.foe(String(b.get("kind", ui.state.get("boss_kind", "warden"))))
 	var nw := _t(c, Vector2(x, y + 17), name_, UiSkin.TEXT, 18, "t")
 	# phases as marks after the name
@@ -599,6 +735,12 @@ func _draw_boss(c: Control, span: Vector2, y: float) -> float:
 	var pv := 1.0 if stag else clampf(float(b.get("posture", 0.0)) / 100.0, 0.0, 1.0)
 	c.draw_rect(Rect2(x, y + 47, w, 7), Color("1a1f2a"))
 	c.draw_rect(Rect2(x + w * (1.0 - pv) * 0.5, y + 47, w * pv, 7), UiSkin.TEXT if stag else UiSkin.AMBER)
+	if id_kind == "repo" and ui.facts.beaten_n() == 0:      # the first one teaches: what to press, for as long as it takes
+		var tip := "Gold ring: %s as it touches you.   Red: roll away with %s" % [UiSkin.key("guard"), UiSkin.key("roll")]
+		var tw := minf(_wide(tip, 15, "b") + 28.0, span.y - span.x)
+		UiSkin.plate(c, Rect2((span.x + span.y - tw) * 0.5, y + 64, tw, 28), Color(UiSkin.BG, 0.88), UiSkin.AMBER.darkened(0.4), 6)
+		_t(c, Vector2((span.x + span.y - tw) * 0.5 + 14, y + 83), _fit(tip, tw - 28.0, 15, "b"), UiSkin.TEXT, 15, "b")
+		return y + 100.0
 	return y + 70.0
 
 
@@ -615,6 +757,9 @@ func _draw_down(c: Control) -> void:
 	var low := "You'll be back at headquarters shortly."
 	if ui.practice:
 		low = "%s offers you another interview." % UiRules.foe(ui.state.get("boss_kind", "warden"))
+	elif ui.facts.inside() or not ui._cards._trip.is_empty():
+		s = "The Rift keeps two thirds of your bag"
+		low = "Everything at home is safe."
 	elif not g.is_empty():
 		s = "You dropped %s where you fell" % Defs.fmt(float(g.get("cash", 0.0)))
 		low = "Walk back and pick it up. Fall again first and it is gone."

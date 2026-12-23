@@ -6,13 +6,14 @@ signal started(cid: int, seed_number: int)
 signal events(list: Array)
 signal reply(text: String)
 signal ended(why: String)
+signal code_ready(code: String, note: String)
 
 enum Role { NONE, HOST, GUEST }
 
 const PORT := 24650
 const MOST_PLAYERS := 8
 const STEP := 1.0 / 30.0
-const FAST := ["t", "anger", "foes", "shots", "zones", "fighters", "boss"]
+const FAST := ["t", "anger", "foes", "shots", "zones", "fighters", "boss", "trucks", "rift"]
 const SAVE := "user://hostile-takeover.json"
 
 var role: Role = Role.NONE
@@ -28,12 +29,19 @@ var _slow := 0.0
 var _save := 0.0
 var _hello := {}
 var _practice := false
+var code := ""                           # what friends type to join, "" while it is being worked out
+var code_note := ""                      # why friends outside your home may not get in
+var _router: Thread
+var _opened: UPNP                        # the router whose door we opened, so we can close it again
+var _tries: Array[String] = []           # addresses still to try when joining
+var _try_port := PORT
+var _trying := 0.0
 
 
 func _ready() -> void:
 	multiplayer.peer_disconnected.connect(_on_guest_left)
 	multiplayer.connected_to_server.connect(func() -> void: _join.rpc_id(1, _hello.name, _hello.ceo))
-	multiplayer.connection_failed.connect(func() -> void: stop("Couldn't reach that game"))
+	multiplayer.connection_failed.connect(_next_try)
 	multiplayer.server_disconnected.connect(func() -> void: stop("The host closed the game"))
 
 
@@ -46,6 +54,7 @@ func play(info: Dictionary, open_to_friends: bool) -> String:
 		if peer.create_server(PORT, MOST_PLAYERS - 1) != OK:
 			return "Couldn't open the game. Is another one running?"
 		multiplayer.multiplayer_peer = peer
+		_open_door()
 	_practice = info.get("practice", false)
 	sim = Sim.new(int(info.get("seed", randi() % 1000000)))
 	my_cid = sim.add_company(info.get("name", "Acme"), false, info.get("ceo", "engineer"))
@@ -56,7 +65,7 @@ func play(info: Dictionary, open_to_friends: bool) -> String:
 	return ""
 
 
-func resume() -> String:
+func resume(open_to_friends := false) -> String:
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE)) if FileAccess.file_exists(SAVE) else null
 	if not data is Dictionary:
 		return "There's no saved game"
@@ -64,18 +73,114 @@ func resume() -> String:
 	sim.from_save(data.sim)
 	my_cid = int(data.cid)
 	_practice = false
+	_names.clear()                        # friends who come back under the same name get their company back
+	for cid: int in sim.state.companies:
+		if not sim.state.companies[cid].ai:
+			_names[sim.state.companies[cid].name] = cid
+	if open_to_friends:
+		var peer := ENetMultiplayerPeer.new()
+		if peer.create_server(PORT, MOST_PLAYERS - 1) != OK:
+			return "Couldn't open the game. Is another one running?"
+		multiplayer.multiplayer_peer = peer
+		_open_door()
 	_begin()
 	return ""
 
 
-func join(address: String, info: Dictionary) -> String:
+## Takes a join code or a plain address. A code holds two addresses: the home network's is tried first, because it fails fast.
+func join(where: String, info: Dictionary) -> String:
 	_hello = info
-	var peer := ENetMultiplayerPeer.new()
-	if peer.create_client(address.strip_edges(), PORT) != OK:
-		return "That address doesn't look right"
-	multiplayer.multiplayer_peer = peer
+	where = where.strip_edges()
+	var c := JoinCode.read(where)
+	_try_port = PORT
+	_tries.clear()
+	if not c.is_empty():
+		_try_port = c.port
+		for a: String in [c.inside, c.outside]:
+			if a != "" and not a in _tries:
+				_tries.append(a)
+	elif where.is_valid_ip_address() or where == "localhost" or (where.contains(".") and not where.contains(" ")):
+		_tries.append(where)
+	if _tries.is_empty():
+		return "That code isn't right. Check it with your host"
 	role = Role.GUEST
+	_next_try()
 	return ""
+
+
+func _next_try() -> void:
+	if role != Role.GUEST or my_cid > 0:
+		return
+	while not _tries.is_empty():
+		var peer := ENetMultiplayerPeer.new()
+		if peer.create_client(_tries.pop_front(), _try_port) == OK:
+			multiplayer.multiplayer_peer = peer
+			_trying = 5.0
+			return
+	_trying = 0.0
+	stop("Couldn't reach that game. The host's firewall or router may be blocking it")
+
+
+func _process(delta: float) -> void:
+	if _trying > 0.0 and role == Role.GUEST:
+		if multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+			_trying = 0.0
+		else:
+			_trying -= delta
+			if _trying <= 0.0:
+				_next_try()
+
+
+# ---------------------------------------------------------------- the code
+
+## Asks the router to let friends in and to tell us our internet address. That takes a few seconds, so it runs on the side.
+func _open_door() -> void:
+	code = ""
+	code_note = ""
+	_close_door()
+	_router = Thread.new()
+	_router.start(_ask_router)
+
+
+func _ask_router() -> void:
+	var upnp := UPNP.new()
+	var outside := ""
+	var open := false
+	if upnp.discover(2000, 2) == UPNP.UPNP_RESULT_SUCCESS and upnp.get_gateway() and upnp.get_gateway().is_valid_gateway():
+		outside = upnp.query_external_address()
+		open = upnp.add_port_mapping(PORT, PORT, "Hostile Takeover", "UDP", 14400) == UPNP.UPNP_RESULT_SUCCESS \
+			or upnp.add_port_mapping(PORT, PORT, "Hostile Takeover", "UDP", 0) == UPNP.UPNP_RESULT_SUCCESS
+	_door_done.call_deferred(upnp if open else null, outside if open else "")
+
+
+func _door_done(router: UPNP, outside: String) -> void:
+	if _router:
+		_router.wait_to_finish()
+		_router = null
+	if role != Role.HOST:                 # the game was closed while the router was thinking
+		if router:
+			router.delete_port_mapping(PORT, "UDP")
+		return
+	_opened = router
+	var private := outside.begins_with("10.") or outside.begins_with("192.168.") or outside.begins_with("100.") or outside.begins_with("172.")
+	if outside == "":
+		code_note = "This code works on your home network. Your router didn't open the way for friends elsewhere"
+	elif private:
+		code_note = "This code works on your home network. Your internet provider may block friends elsewhere"
+	code = JoinCode.make("" if private else outside, JoinCode.home_address(), PORT)
+	code_ready.emit(code, code_note)
+
+
+func _close_door() -> void:
+	if _opened:
+		_opened.delete_port_mapping(PORT, "UDP")
+		_opened = null
+
+
+func _exit_tree() -> void:
+	if _router:
+		_router.wait_to_finish()
+	_close_door()
 
 
 func _begin() -> void:
@@ -93,6 +198,10 @@ func stop(why := "") -> void:
 	state = {}
 	_seats.clear()
 	_names.clear()
+	_tries.clear()
+	my_cid = 0
+	code = ""
+	_close_door()
 	ended.emit(why)
 
 
@@ -153,7 +262,7 @@ func _physics_process(delta: float) -> void:
 		_fast = 0.0
 		var part := {}
 		for k: String in FAST:
-			part[k] = state[k]
+			part[k] = state.get(k, {})
 		_snap_fast.rpc(_pack(part))
 	if _slow >= 0.3:
 		_slow = 0.0

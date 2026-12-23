@@ -10,7 +10,7 @@ func sig() -> String:
 
 func build() -> void:
 	head("company", "Company")
-	tabs([["hq", "Upgrades"], ["orders", "Orders"], ["numbers", "Money"], ["council", "Council" + (" (1)" if not ui.state["vote"].is_empty() else "")], ["players", "Rivals"]])
+	tabs([["hq", "Upgrades"], ["orders", "Orders"], ["numbers", "Money"], ["council", "Council" + (" (1)" if not ui.state["vote"].is_empty() else "")], ["players", "Ranking"]])
 	match tab:
 		"orders": _orders()
 		"numbers": _numbers()

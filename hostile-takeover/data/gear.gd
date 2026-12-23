@@ -104,3 +104,171 @@ static func can_learn(c: Dictionary, id: String) -> String:
 
 static func xp_for(level: int) -> int:      # experience from this level to the next
 	return 60 + 45 * (level - 1)
+
+
+# ---- items with traits ----
+
+## Every trait changes how you play. title goes in front of an item's name, of behind it. for: "melee", "gun" or "both". tier: the lowest item tier that can have it.
+## Both items in hand share one set of traits, so a gun's trait can set up a sword's. All numbers are in TUNE below.
+## elite: what an elite creature with this trait does, tell: how you can see it coming. color: for its glow, on creatures and on items
+const TRAITS := {
+	# answers to a parry
+	"litigious": {"title": "Litigious", "of": "Legal Action", "for": "melee", "tier": 1, "color": Color("ffe08a"), "about": "A parry serves papers. Your next heavy blow on that enemy within 6 s deals 60% more"},
+	"inflammatory": {"title": "Inflammatory", "of": "Burning Bridges", "for": "melee", "tier": 0, "color": Color("ff6a2a"), "about": "Parries set the attacker on fire",
+		"elite": "Its blows leave the ground burning", "tell": "Embers fall from it"},
+	"vampiric": {"title": "Dividend", "of": "Regular Dividends", "for": "melee", "tier": 1, "color": Color("d8304a"), "about": "A perfect parry gives back 5 health"},
+	"fasttracked": {"title": "Fast-Tracked", "of": "Early Promotion", "for": "melee", "tier": 1, "color": Color("9be564"), "about": "After a perfect parry you swing 25% faster for 3 s",
+		"elite": "It moves faster and rests less between attacks", "tell": "It leaves a streak behind it"},
+	"rearming": {"title": "Rearming", "of": "Restocking", "for": "melee", "tier": 1, "color": Color("c8b070"), "about": "Every parry slips a free shot into your gun"},
+	"spellbound": {"title": "Spellbound", "of": "Quick Thinking", "for": "melee", "tier": 2, "color": Color("b06bff"), "about": "Within 2 s of a parry, a spell costs half as much mana"},
+	# rolling and standing in the right place
+	"coldcalling": {"title": "Cold-Calling", "of": "Cold Calls", "for": "melee", "tier": 0, "color": Color("7fd4ff"), "about": "Rolls leave frost behind. It slows creatures, and nothing on it recovers its balance",
+		"elite": "Frost spreads where it strikes. It slows you", "tell": "Its breath smokes"},
+	"reciprocal": {"title": "Reciprocal", "of": "Fair Exchange", "for": "melee", "tier": 1, "color": Color("8ad0c0"), "about": "Roll through an attack and your next blow within 1.5 s deals 70% more"},
+	"backdated": {"title": "Backdated", "of": "Office Politics", "for": "melee", "tier": 0, "color": Color("a08cc0"), "about": "Blows from behind deal 45% more. From the front, 10% less"},
+	# heavy blows
+	"acquisitive": {"title": "Acquisitive", "of": "Mergers", "for": "melee", "tier": 1, "color": Color("7a5cff"), "about": "Winding up a heavy blow drags nearby creatures in front of you"},
+	"disruptive": {"title": "Disruptive", "of": "Interruption", "for": "melee", "tier": 1, "color": Color("ffd23f"), "about": "A heavy blow that lands while the enemy winds up breaks twice the posture"},
+	"terminating": {"title": "Terminating", "of": "Early Retirement", "for": "melee", "tier": 2, "color": Color("c0c0c8"), "about": "Heavy blows finish any ordinary creature below 30% health and give their stamina back"},
+	"combustible": {"title": "Combustible", "of": "Hostile Combustion", "for": "melee", "tier": 2, "color": Color("ff8f1f"), "about": "A heavy blow on a burning enemy blows up the rest of the fire, three times as hot, over everything near it",
+		"elite": "It blows up when it falls. Get away", "tell": "It swells and glows brighter as it weakens"},
+	# rhythm
+	"compounding": {"title": "Compounding", "of": "Compound Interest", "for": "melee", "tier": 2, "color": Color("35d0ba"), "about": "Every blow you land adds 2% damage, up to 25%. Being hurt sets it back to nothing"},
+	"shocking": {"title": "Shocking", "of": "Shocking News", "for": "melee", "tier": 1, "color": Color("9ad8ff"), "about": "The third blow of a combo throws lightning at two more enemies"},
+	"echoing": {"title": "Echoing", "of": "Endless Meetings", "for": "melee", "tier": 3, "color": Color("c9b8ff"), "about": "The third blow of a combo lands again half a second later, for half the damage",
+		"elite": "Every blow comes twice", "tell": "A second shadow trails its arms"},
+	"overworked": {"title": "Overworked", "of": "Overtime", "for": "melee", "tier": 1, "color": Color("ff9a9a"), "about": "Blows deal 35% more while your stamina is under a quarter"},
+	# staying alive
+	"theatrical": {"title": "Theatrical", "of": "the Grand Finale", "for": "melee", "tier": 2, "color": Color("ffb3e6"), "about": "Every beat you hit in your ultimate heals you, up to 12 health"},
+	"insured": {"title": "Insured", "of": "the Golden Parachute", "for": "melee", "tier": 2, "color": Color("ffcf5a"), "about": "The blow that should kill you leaves you with 1 health instead. Works again after a rest at headquarters",
+		"elite": "It gets up once after you kill it", "tell": "A golden shell surrounds it until it's used up"},
+	"catered": {"title": "Catered", "of": "the Liquid Lunch", "for": "melee", "tier": 0, "color": Color("8fe0a0"), "about": "You move at full speed while you drink a flask, and the first blow after it deals 50% more"},
+	"renewable": {"title": "Renewable", "of": "Renewal", "for": "melee", "tier": 0, "color": Color("5aa9ff"), "about": "Kills give back 25 mana. So does breaking an enemy's posture"},
+	"leveraged": {"title": "Leveraged", "of": "Heavy Debt", "for": "melee", "tier": 3, "color": Color("ff3b30"), "about": "You deal 35% more damage and take 35% more",
+		"elite": "It hits harder and is hurt more easily", "tell": "It glows red"},
+	# guns
+	"final": {"title": "Final", "of": "Final Notice", "for": "gun", "tier": 1, "color": Color("ff7a45"), "about": "The last shot in the magazine explodes"},
+	"frozen": {"title": "Frozen-Asset", "of": "Frozen Assets", "for": "gun", "tier": 0, "color": Color("a8e6ff"), "about": "Shots slow creatures, and nothing you hit recovers its balance for 2 s"},
+	"burnout": {"title": "Burnout", "of": "Burnout", "for": "gun", "tier": 1, "color": Color("ff5a1f"), "about": "Every third shot sets what it hits on fire"},
+	"networking": {"title": "Networking", "of": "Good Connections", "for": "gun", "tier": 1, "color": Color("66d9e8"), "about": "A shot that hits jumps on to the nearest other enemy for 60% of the damage"},
+	"punctual": {"title": "Punctual", "of": "Perfect Timing", "for": "gun", "tier": 0, "color": Color("d0e890"), "about": "Shots fired within a second of a roll or a parry deal 60% more"},
+	"facetoface": {"title": "Face-to-Face", "of": "Personal Service", "for": "gun", "tier": 0, "color": Color("f0a070"), "about": "Within 4 m your shots break twice the posture and hurt 30% more. Past 8 m they do half"},
+	"justintime": {"title": "Just-in-Time", "of": "Lean Logistics", "for": "gun", "tier": 2, "color": Color("9be5c0"), "about": "Press reload again halfway through to finish at once and load shots that hurt 30% more. Miss the moment and it jams"},
+	"predatory": {"title": "Predatory", "of": "Predatory Pricing", "for": "gun", "tier": 2, "color": Color("e05a8a"), "about": "Shots aimed at a staggered enemy take nothing from the magazine"},
+	"weighty": {"title": "Weighty", "of": "Weighty Arguments", "for": "gun", "tier": 1, "color": Color("b0a090"), "about": "Shots push creatures back, and into a wall hurts",
+		"elite": "Nothing makes it flinch, and its balance is hard to break", "tell": "Stone plates cover its shoulders"},
+	"overdrawn": {"title": "Overdrawn", "of": "the Overdraft", "for": "gun", "tier": 3, "color": Color("a0102a"), "about": "With an empty magazine you keep shooting, and pay for each shot in health"},
+	"targeted": {"title": "Targeted", "of": "Targeted Marketing", "for": "gun", "tier": 2, "color": Color("ff66c4"), "about": "Shots bend towards the enemy you're locked on to"},
+	# either
+	"clawback": {"title": "Clawback", "of": "Clawbacks", "for": "both", "tier": 1, "color": Color("e04848"), "about": "After you're hurt, landing hits within 3 s wins back up to a fifth of what you lost",
+		"elite": "It heals when it hurts you", "tell": "Red threads run from you to it"},
+	"desperate": {"title": "Desperate", "of": "Last Resorts", "for": "both", "tier": 2, "color": Color("ff8080"), "about": "Below 30% health you deal 30% more and get your breath back twice as fast"},
+	"sponsored": {"title": "Sponsored", "of": "Generous Sponsors", "for": "both", "tier": 1, "color": Color("ffa94d"), "about": "Every fifth hit also throws a fire bolt",
+		"elite": "It throws bolts between its blows. They can be parried back", "tell": "A spark circles it"},
+	"contagious": {"title": "Contagious", "of": "Going Viral", "for": "both", "tier": 2, "color": Color("88cc44"), "about": "An enemy that dies burning, bleeding or slowed passes it on to everything near it"}}
+## The numbers behind them. Fighter and Foes read these
+const TUNE := {
+	"mark_time": 6.0, "mark": 0.6, "burn": 8.0, "burn_part": 0.4, "burn_most": 60.0, "blow_up": 3.0, "vampiric": 5.0, "fast": 1.25, "fast_time": 3.0, "spell_time": 2.0, "spell_part": 0.5,
+	"frost_r": 2.0, "frost_time": 3.0, "dodge_time": 1.5, "dodge": 0.7, "behind": 0.45, "front": -0.1, "pull": 6.0, "disrupt": 2.0, "finish": 0.3,
+	"compound": 0.02, "compound_most": 0.25, "shock": 0.6, "echo": 0.5, "echo_wait": 0.5, "tired": 0.25, "over": 0.35, "theatre": 12.0, "mana": 25.0, "drink": 0.5,
+	"debt": 0.35, "debt_hurt": 0.35, "last_r": 2.4, "last": 0.6, "cold": 2.0, "jump": 6.0, "jump_part": 0.6, "prompt_time": 1.0, "prompt": 0.6, "close": 4.0, "close_part": 0.3, "far": 8.0,
+	"jit_from": 0.45, "jit_to": 0.62, "jit": 0.3, "jam": 0.6, "push": 1.2, "slam": 18.0, "blood": 2.0, "blood_wait": 5.0, "bend": 3.2,
+	"claw": 0.2, "claw_part": 0.15, "earned": 8.0, "claw_time": 3.0, "low": 0.3, "low_dmg": 0.3, "low_regen": 2.0, "every": 5, "bolt": 0.4, "spread_r": 4.0}
+## Worth showing with any gun that has traits
+const GUN_NOTE := "Bosses only feel a gun's traits for 8 s after you parry"
+const TIERS := ["Common", "Fine", "Rare", "Legendary"]
+const SLOTS := [1, 2, 2, 3]           # traits on an item of that tier
+const TIER_VALUE := [250, 800, 2200, 5500]
+## What can turn up at each tier. Later ones include some of what came before
+const DROPS := [["pipe", "sabre", "daggers", "pistol"], ["sabre", "daggers", "spear", "hammer", "pistol", "shotgun"], ["spear", "hammer", "ripper", "sabre", "shotgun", "rail"], ["ripper", "hammer", "edge", "glaive", "rail", "cannon"]]
+
+
+## What one ordinary blow does to a building, for weapons, or one pull of the trigger, for guns. Heavy tools wreck, blades scratch
+const WRECK := {"pipe": 0.6, "sabre": 0.4, "daggers": 0.3, "spear": 0.35, "hammer": 0.8, "ripper": 0.65, "edge": 0.45, "glaive": 0.45, "pistol": 0.35, "shotgun": 0.35, "rail": 0.3, "cannon": 1.0}
+static func vs_build(id: String) -> float:
+	var d: Dictionary = WEAPONS.get(id, GUNS.get(id, {}))
+	return float(d.get("dmg", 0)) * int(d.get("shots", 1)) * WRECK.get(id, 0.4)
+
+
+static func is_gun(base: String) -> bool:
+	return GUNS.has(base)
+
+
+## Can this trait sit on an item with this base and tier?
+static func fits(trait_id: String, base: String, tier: int) -> bool:
+	var d: Dictionary = TRAITS.get(trait_id, {})
+	return not d.is_empty() and d.tier <= tier and d.for in ["both", "gun" if is_gun(base) else "melee"]
+
+
+## A new item without its id: {"base","traits","tier"}. base "" = whatever fits the tier. One trait is always as good as the tier allows
+static func roll_item(rng: RandomNumberGenerator, tier: int, base := "") -> Dictionary:
+	tier = clampi(tier, 0, 3)
+	if not WEAPONS.has(base) and not GUNS.has(base):
+		base = DROPS[tier][rng.randi() % DROPS[tier].size()]
+	var traits: Array = []
+	for slot: int in SLOTS[tier]:
+		traits.append(roll_trait(rng, tier, base, traits, slot == 0))
+	return {"base": base, "traits": traits, "tier": tier}
+
+
+## One trait that isn't in have. best: only from the item's own tier, as long as there is one. Also for rerolling a slot: pass all of the item's traits as have
+static func roll_trait(rng: RandomNumberGenerator, tier: int, base: String, have: Array = [], best := false) -> String:
+	var pool := TRAITS.keys().filter(func(id: String) -> bool: return fits(id, base, tier) and not id in have)
+	var top := pool.filter(func(id: String) -> bool: return TRAITS[id].tier >= mini(tier, 2))      # there are few of the very best
+	if best and not top.is_empty():
+		pool = top
+	return pool[rng.randi() % pool.size()] if not pool.is_empty() else ""
+
+
+## "Litigious Steel Sabre of Compound Interest"
+static func item_title(item: Dictionary) -> String:
+	var d: Dictionary = WEAPONS.get(item.get("base", ""), GUNS.get(item.get("base", ""), {}))
+	if d.is_empty():
+		return "Unlabelled goods"
+	var words: PackedStringArray = []
+	for w: String in String(d.title).split(" "):
+		words.append(w.left(1).to_upper() + w.substr(1))
+	var name := " ".join(words)
+	var traits: Array = item.get("traits", []).filter(func(id: Variant) -> bool: return TRAITS.has(id))
+	if traits.size() > 0:
+		name = TRAITS[traits[0]].title + " " + name
+	if traits.size() > 1:
+		name += " of " + TRAITS[traits[1]].of
+	return name
+
+
+## Its worth in dollars
+static func item_value(item: Dictionary) -> int:
+	var base: String = item.get("base", "")
+	var n: float = 0.4 * WEAPONS.get(base, GUNS.get(base, {})).get("cost", 0) + TIER_VALUE[clampi(int(item.get("tier", 0)), 0, 3)]
+	for id: Variant in item.get("traits", []):
+		n += 150.0 * pow(2.0, TRAITS[id].tier) if TRAITS.has(id) else 0.0
+	return roundi(n / 10.0) * 10
+
+
+static func item_of(c: Dictionary, id: int) -> Dictionary:
+	if id != 0:
+		for it: Dictionary in c.get("items", []):
+			if int(it.get("id", 0)) == id:
+				return it
+	return {}
+
+
+## What a company's fighter holds: {"weapon","gun","traits":{id: true}}. An item in hand wins over the plain weapon or gun
+static func held(c: Dictionary) -> Dictionary:
+	var out := {"weapon": c.get("weapon", "pipe"), "gun": c.get("gun", ""), "traits": {}}
+	for key: String in ["item", "gun_item"]:
+		var it := item_of(c, int(c.get(key, 0)))
+		var base: String = it.get("base", "")
+		if base == "" or is_gun(base) != (key == "gun_item") or (key == "item" and not WEAPONS.has(base)):
+			continue
+		out["gun" if key == "gun_item" else "weapon"] = base
+		for id: Variant in it.get("traits", []):
+			if TRAITS.has(id):
+				out.traits[id] = true
+	return out
+
+
+## Traits an elite creature can carry
+static func elite_traits() -> Array:
+	return TRAITS.keys().filter(func(id: String) -> bool: return TRAITS[id].has("elite"))

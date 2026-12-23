@@ -14,7 +14,9 @@ const BUILD_SIZE := {
 const HEIGHT := {
 	"ceo": 1.9, "foe_crawler": 1.15, "foe_spitter": 2.1, "foe_brute": 3.1, "foe_guard": 1.95, "foe_warden": 6.5, "foe_bulwark": 3.0, "foe_stalker": 1.9, "foe_needler": 2.4, "foe_foreman": 6.8, "grave": 0.9,
 	"deposit": 1.5, "crop_wheat": 1.3, "crop_tomato": 1.3, "crop_emberroot": 1.2, "tree_0": 4.6, "tree_1": 3.8, "tree_2": 5.4,
-	"rock_0": 0.9, "rock_1": 1.3, "rock_2": 1.8, "portal": 8.0, "vehicle_tractor": 1.9, "vehicle_combine": 2.5, "vehicle_drone": 1.2}
+	"rock_0": 0.9, "rock_1": 1.3, "rock_2": 1.8, "portal": 8.0,
+	"foe_repo": 4.7, "foe_board": 7.4, "foe_thug": 1.9, "foe_enforcer": 2.5, "truck_side": 2.3, "truck_front": 2.4, "truck_back": 2.4, "rift_rock_0": 4.0, "rift_rock_1": 4.0, "rift_rock_2": 3.6, "rift_stone_0": 1.7, "rift_stone_1": 3.4, "rift_stone_2": 2.1, "rift_crystal": 2.6,
+	"gate_door": 4.6, "gate_home": 5.0, "gate_deeper": 5.0, "chest_0": 1.35, "chest_1": 1.35, "vehicle_tractor": 1.9, "vehicle_combine": 2.5, "vehicle_drone": 1.2}
 ## A copy of assets/art/sizes.json (height in metres of the whole canvas), in case an exported game leaves the json out.
 const SIZES := {
 	"build_armory": 4.6, "build_barracks": 4.2, "build_drill": 6.4, "build_exchange": 10.5, "build_factory": 6.6, "build_farm": 5.2, "build_fence": 3.0, "build_generator": 4.6,
@@ -249,6 +251,12 @@ static func _draw(id: String) -> Image:
 			t.flip_x()                      # the real one faces left
 			return t
 		"portal": return _portal()
+		"truck": return _truck(parts[1])
+		"rift": return _rift(id.substr(5))
+		"gate": return _img("portal")
+		"chest": return _chest(parts[1] == "1")
+		"trait": return _trait(id.substr(6))
+		"face": return _face(id.substr(5))
 		"title": return _title()
 	var p := Px.new(32, 32)
 	p.box(4, 4, 24, 24, VIOLET)
@@ -692,6 +700,7 @@ static func _foe(kind: String, pose: String) -> Image:
 	var lean := {"idle": 0.0, "walk": 2.0, "windup": -9.0, "strike": 13.0, "stagger": -5.0, "hurt": -5.0}.get(pose, 0.0) as float
 	var up := {"windup": 5.0, "strike": -3.0, "stagger": -9.0, "walk": 2.0}.get(pose, 0.0) as float
 	match kind:
+		"thug", "enforcer", "repo", "board": return _suited(kind, pose)
 		"crawler":
 			var p := Px.new(88, 56, 21)
 			var c := Vector2(42 + lean, 32 - up)
@@ -836,6 +845,261 @@ static func _foe(kind: String, pose: String) -> Image:
 			p.ell(c.x + hand.x, c.y + hand.y, 13, 13, Color("4b4470"))
 			return p.done()
 	return Px.new(8, 8).done()
+
+
+# ---- made from the real pictures, so they sit well next to them
+
+static func _img(id: String) -> Image:
+	var im := tex(id).get_image()
+	im.clear_mipmaps()
+	return im
+
+
+## Bright, colourful parts become accent; the rest is multiplied by body
+static func _dye(im: Image, body: Color, accent: Color, from: float = 0.28) -> Image:
+	var d := im.get_data()
+	for i in range(0, d.size(), 4):
+		if d[i + 3] < 128:
+			continue
+		var hi := maxi(d[i], maxi(d[i + 1], d[i + 2]))
+		var lo := mini(d[i], mini(d[i + 1], d[i + 2]))
+		if hi - lo > from * 255.0:
+			d[i] = int(hi * accent.r)
+			d[i + 1] = int(hi * accent.g)
+			d[i + 2] = int(hi * accent.b)
+		else:
+			d[i] = mini(255, int(d[i] * body.r))
+			d[i + 1] = mini(255, int(d[i + 1] * body.g))
+			d[i + 2] = mini(255, int(d[i + 2] * body.b))
+	return Image.create_from_data(im.get_width(), im.get_height(), false, Image.FORMAT_RGBA8, d)
+
+
+## A bat, a baton or a shield painted into a real picture: soft shading, ink around it
+static func _slab(p: Px, a: Vector2, b: Vector2, w0: float, w1: float, c: Color) -> void:
+	var n := maxi(1, int(a.distance_to(b)))
+	var side := (b - a).normalized().orthogonal()
+	for q: float in [1.5, 0.0]:
+		for i in n + 1:
+			var k := float(i) / n
+			var w := lerpf(w0, w1, k) + q
+			var m := a.lerp(b, k)
+			for j in range(-int(w), int(w) + 1):
+				var at := m + side * j
+				p.r(at.x, at.y, 1, 1, INK if q > 0.0 else c.lightened(0.25 * maxf(0.0, -j / w)).darkened(0.55 * maxf(0.0, j / w)))
+
+
+static func _suited(kind: String, pose: String) -> Image:
+	var p := Px.new(8, 8, 5)
+	match kind:
+		"thug":                               # a man in a coat, his face covered, with a bat
+			var real: String = {"strike": "swing", "hurt": "guard", "stagger": "roll", "slam": "heavy"}.get(pose, pose)
+			p.im = _dye(_img("ceo_1_front_" + real), Color(1.9, 1.62, 1.35), Color(0.42, 0.36, 0.34), 0.20)
+			var h: Dictionary = preload("held.gd").hand("front", real)
+			if not h.is_empty() and pose != "stagger":
+				var at := Vector2(p.im.get_width() * 0.5 + float(h.x), p.im.get_height() - float(h.y))
+				_slab(p, at, at + Vector2.from_angle(deg_to_rad(float(h.a))) * 46.0, 1.5, 3.5, Color("9a6a40"))
+			return p.im
+		"enforcer":
+			p.im = _dye(_img("foe_guard_" + ("windup" if pose == "slam" else pose)), Color(1.7, 1.75, 2.0), Color(1.0, 0.42, 0.16))
+			return p.im
+		"repo":
+			p.im = _dye(_img("foe_guard_" + ("windup" if pose == "slam" else pose)), Color(2.1, 1.75, 1.3), Color(1.0, 0.72, 0.18))
+			p.im.resize(p.im.get_width() * 2, p.im.get_height() * 2, Image.INTERPOLATE_NEAREST)
+			var x: float = {"windup": 160.0, "slam": 160.0, "strike": 128.0, "hurt": 166.0, "stagger": 196.0}.get(pose, 172.0)
+			var top := 150.0 if pose == "stagger" else 74.0
+			for i in 34:                      # the shield, standing in front of him
+				var bend := absf(i - 13.0) / 20.0
+				var c := Color("59616f").darkened(0.5 * maxf(0.0, (i - 13.0) / 20.0)).lightened(0.16 * maxf(0.0, 1.0 - absf(i - 9.0) / 5.0))
+				p.r(x + i, top - 1.0 + bend * 8.0, 1, 244.0 - top - bend * 6.0, INK)
+				p.r(x + i, top + 2.0 + bend * 8.0, 1, 238.0 - top - bend * 6.0, c if i > 1 and i < 32 else INK)
+				p.r(x + i, top + 16.0 + bend * 6.0, 1, 7, Color("0d1016") if i > 5 and i < 27 else c)
+				for y in range(int(top + 92.0 + bend * 5.0), int(top + 108.0 + bend * 5.0)):
+					if y < 240 and i > 1 and i < 32:
+						p.r(x + i, y, 1, 1, (Color("ffb92e") if (i + y) % 14 < 7 else Color("14151a")).darkened(0.35 * maxf(0.0, (i - 16.0) / 18.0)))
+			return p.im
+		"board":
+			var real: String = {"strike": "swing", "slam": "heavy", "stagger": "roll", "hurt": "guard"}.get(pose, pose)
+			p.im = _dye(_img("ceo_2_front_" + real), Color(1.25, 1.12, 1.0), Color(1.0, 0.80, 0.36), 0.16)
+			p.im.resize(p.im.get_width() * 2, p.im.get_height() * 2, Image.INTERPOLATE_NEAREST)
+			return p.im
+	return p.done()
+
+
+static func _truck(side: String) -> Image:
+	if side != "side":
+		var f := side == "front"
+		var p := Px.new(70, 80, 33)
+		for x in [6, 50]:
+			p.box(x, 58, 14, 20, Color("0e1016"))
+		p.box(8, 10, 54, 58, Color("323c50"))
+		p.r(8, 10, 54, 8, Color("55637f"))
+		if f:
+			p.box(13, 20, 44, 18, Color("0f1826"))
+			p.poly([Vector2(15, 22), Vector2(34, 22), Vector2(26, 36), Vector2(15, 36)], Color("5c8fb0"))
+			for y in range(43, 56, 3):
+				p.r(22, y, 26, 1, Color("0f131c"))
+			for x in [11, 50]:
+				p.r(x, 46, 9, 7, Color("fff3c8"))
+			p.hazard(8, 60, 54, 6)
+			p.r(20, 4, 30, 5, AMBER)
+		else:
+			p.box(12, 22, 46, 34, Color("1b2230"))
+			for x in range(16, 56, 8):
+				p.r(x, 24, 2, 30, Color("3a465e"))
+			for x in [10, 53]:
+				p.r(x, 58, 7, 5, Color("ff2a22"))
+			p.r(24, 60, 22, 5, AMBER)
+		return p.done()
+	var p := Px.new(146, 74, 34)
+	p.box(4, 42, 134, 12, Color("1d2432"))                 # frame
+	p.box(4, 26, 84, 17, Color("323c50"))                  # bed with stakes
+	for x in range(8, 86, 11):
+		p.box(x, 18, 4, 25, Color("485670"))
+	p.r(4, 24, 84, 3, Color("6d7fa0"))
+	p.hazard(4, 44, 84, 4)
+	p.box(94, 8, 34, 38, Color("3c4963"))                  # cab
+	p.box(126, 26, 14, 24, Color("3c4963"))
+	p.poly([Vector2(104, 12), Vector2(124, 12), Vector2(128, 27), Vector2(104, 27)], Color("16263a"))
+	p.poly([Vector2(106, 14), Vector2(117, 14), Vector2(111, 25), Vector2(106, 25)], Color("6fa6c8"))
+	p.r(97, 5, 26, 3, AMBER)
+	p.cyl(89, 0, 5, 40, Color("6a7891"))
+	p.r(136, 34, 6, 6, Color("fff3c8"))
+	p.r(4, 36, 3, 6, Color("ff2a22"))
+	for x in [20, 44, 116]:
+		p.ell(x, 59, 13, 13, Color("0d0f15"))
+		p.ell(x, 59, 6, 6, Color("55637f"))
+		p.ell(x, 59, 2, 2, AMBER)
+	return p.done()
+
+
+static func _rift(k: String) -> Image:
+	match k:
+		"ground":                             # plates of dark glass: real rock in the plates, light in some of the cracks
+			var n := 256
+			var a := FastNoiseLite.new()
+			a.seed = 21
+			a.noise_type = FastNoiseLite.TYPE_CELLULAR
+			a.frequency = 0.020
+			a.cellular_jitter = 0.95
+			a.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+			var b := a.duplicate() as FastNoiseLite
+			b.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
+			var edge := a.get_seamless_image(n, n)
+			var cell := b.get_seamless_image(n, n)
+			var rock := _img("ground_rock")
+			rock.resize(n, n, Image.INTERPOLATE_BILINEAR)
+			edge.convert(Image.FORMAT_L8)
+			cell.convert(Image.FORMAT_L8)
+			var de := edge.get_data()
+			var dc := cell.get_data()
+			var d := rock.get_data()
+			for i in n * n:
+				var v := maxi(d[i * 4], maxi(d[i * 4 + 1], d[i * 4 + 2])) / 255.0
+				var e := de[i] / 255.0
+				var tone := 0.10 + 0.14 * dc[i] / 255.0 + v * 0.42
+				tone += 0.10 if e > 0.16 and e < 0.21 else 0.0       # a cut rim catches the light
+				if e < 0.07:
+					d[i * 4] = 20
+					d[i * 4 + 1] = int(255 * (0.95 - e * 3.0))
+					d[i * 4 + 2] = int(255 * (0.86 - e * 3.0))
+				elif e < 0.15:
+					d[i * 4] = 6
+					d[i * 4 + 1] = 8
+					d[i * 4 + 2] = 12
+				else:
+					d[i * 4] = int(255 * tone * 0.86)
+					d[i * 4 + 1] = int(255 * tone * 0.94)
+					d[i * 4 + 2] = int(255 * tone * 1.05)
+			return Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, d)
+		"crystal":
+			return _img("deposit_crystal")
+		"rock_0", "rock_1", "rock_2":                          # a lump with its roots hanging in the air
+			var top := _img("rift_stone_0")
+			var root := _img("rift_stone_1")
+			root.flip_y()
+			var w := maxi(top.get_width(), root.get_width())
+			var im := Image.create_empty(w, int(top.get_height() * 0.55) + root.get_height(), false, Image.FORMAT_RGBA8)
+			im.blend_rect(root, Rect2i(Vector2i.ZERO, root.get_size()), Vector2i((w - root.get_width()) / 2, int(top.get_height() * 0.55)))
+			im.blend_rect(top, Rect2i(Vector2i.ZERO, top.get_size()), Vector2i((w - top.get_width()) / 2, 0))
+			return im
+	return _dye(_img("rock_" + k.right(1)), Color(1.5, 1.6, 1.75), Color(0.5, 0.6, 0.62), 0.12)
+
+
+static func _chest(open: bool) -> Image:
+	var im := _dye(_img("crate"), Color(1.25, 1.15, 1.1), Color(1.9, 1.35, 0.5), 0.12)
+	if open:                                  # the lid is gone and it shines out of the top
+		var w := im.get_width()
+		var h := im.get_height()
+		var p := Px.new(w, h, 6)
+		var from := int(h * 0.34)
+		p.im.blit_rect(im, Rect2i(0, from, w, h - from), Vector2i(0, from))
+		p.poly([Vector2(w * 0.10, h * 0.38), Vector2(w * 0.45, h * 0.26), Vector2(w * 0.92, h * 0.36), Vector2(w * 0.55, h * 0.52)], Color("8a4a12"))
+		p.poly([Vector2(w * 0.17, h * 0.385), Vector2(w * 0.45, h * 0.29), Vector2(w * 0.85, h * 0.37), Vector2(w * 0.55, h * 0.49)], Color("ffd66b"))
+		p.poly([Vector2(w * 0.32, h * 0.385), Vector2(w * 0.47, h * 0.33), Vector2(w * 0.70, h * 0.38), Vector2(w * 0.54, h * 0.44)], Color("fff6d6"))
+		return p.im
+	return im
+
+
+## A rune in the trait's own colour, always the same for the same trait
+static func _trait(k: String) -> Image:
+	var p := Px.new(40, 40, absi(hash(k)) % 9999)
+	var c: Color = Gear.TRAITS.get(k, {}).get("color", AMBER)
+	p.poly([Vector2(20, 1), Vector2(38, 20), Vector2(20, 39), Vector2(2, 20)], c.darkened(0.45))
+	p.poly([Vector2(20, 5), Vector2(34, 20), Vector2(20, 35), Vector2(6, 20)], Color("10141f"))
+	var pts := [Vector2(20, 9), Vector2(27, 15), Vector2(27, 25), Vector2(20, 31), Vector2(13, 25), Vector2(13, 15), Vector2(20, 20)]
+	var at := p.rng.randi() % 6
+	for i in 4:
+		var to := (at + 1 + p.rng.randi() % 5) % 7
+		p.line(pts[at], pts[to], 2.6, c.lightened(0.25))
+		at = to
+	return p.done(true, 0.0)
+
+
+static func _face(k: String) -> Image:
+	var p := Px.new(96, 96, 8)
+	if k.begins_with("rival") or k == "board":
+		var i := int(k.right(1)) if k != "board" else 2
+		var body := _img("ceo_%d_front_idle" % i)
+		var used := body.get_used_rect()
+		var part := Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
+		part.blit_rect(body, Rect2i(used.position.x + used.size.x / 2 - 12, used.position.y - 2, 32, 32), Vector2i.ZERO)
+		if k == "board":
+			part = _dye(part, Color(0.8, 0.75, 0.7), Color(1.0, 0.8, 0.36), 0.16)
+		part.resize(96, 96, Image.INTERPOLATE_NEAREST)
+		p.im.fill([Color("12302f"), Color("35190f"), Color("22143a"), Color("352b0e")][i] if k != "board" else Color("2a2008"))
+		p.im.blend_rect(part, Rect2i(0, 0, 96, 96), Vector2i.ZERO)
+		return p.im
+	match k:
+		"assistant":                          # Pam
+			p.im.fill(Color("1b2a33"))
+			p.ell(48, 20, 13, 11, Color("6b3520"))
+			p.ell(48, 42, 26, 27, Color("7c4026"))
+			p.ell(48, 98, 38, 24, Color("2f8f86"))
+			p.box(41, 62, 14, 16, Color("d59a76"))
+			p.ell(48, 48, 19, 22, Color("efbd98"), 0.12)
+			p.poly([Vector2(28, 44), Vector2(33, 26), Vector2(50, 22), Vector2(68, 30), Vector2(68, 42), Vector2(52, 32)], Color("7c4026"))
+			for x in [32, 51]:
+				p.box(x, 44, 14, 11, Color("20242e"))
+				p.r(x + 2, 46, 10, 7, Color("cfeaf2"))
+				p.r(x + 6, 48, 3, 4, INK)
+			p.line(Vector2(42, 63), Vector2(53, 62), 2, Color("b04a44"))
+		"bank":
+			p.im.fill(Color("14231a"))
+			p.ell(48, 48, 38, 38, Color("6f7f92"))
+			p.ell(48, 48, 30, 30, Color("414e60"))
+			for i in 8:
+				var v := Vector2.from_angle(i * TAU / 8)
+				p.ell(48 + v.x * 34, 48 + v.y * 34, 3, 3, Color("c6d2e2"))
+				p.line(Vector2(48, 48), Vector2(48, 48) + v * (20 if i % 2 == 0 else 0), 4, Color("ffd66b"))
+			p.ell(48, 48, 8, 8, Color("ffd66b"))
+		_:
+			p.im.fill(Color("120a1e"))
+			var t := _img("tree_1")
+			t.resize(90, 90, Image.INTERPOLATE_NEAREST)
+			p.im.blend_rect(t, Rect2i(0, 0, 90, 90), Vector2i(3, 6))
+			for x in [36, 54]:
+				p.ell(x, 50, 5, 3, Color("d9a3ff"), 0.05)
+	return p.im
 
 
 static func _vehicle(k: String) -> Image:
@@ -1065,6 +1329,30 @@ static func _icon(k: String) -> Image:
 			for x in [7, 15, 23]:
 				p.cyl(x, 12, 6, 20, Color("d8a93c"))
 				p.poly([Vector2(x, 12), Vector2(x + 3, 4), Vector2(x + 6, 12)], Color("b8693a"))
+		"essence":
+			p.poly([Vector2(18, 2), Vector2(28, 20), Vector2(8, 20)], Color("7dffe2"))
+			p.ell(18, 23, 10, 10, Color("35d9bd"))
+			p.r(13, 19, 4, 6, Color("eafffa"))
+		"voidglass":
+			p.poly([Vector2(8, 32), Vector2(4, 14), Vector2(15, 2), Vector2(20, 30)], Color("8f5cf0"))
+			p.poly([Vector2(18, 33), Vector2(16, 12), Vector2(26, 5), Vector2(32, 24)], Color("5a2fb0"))
+			p.line(Vector2(9, 14), Vector2(15, 5), 2, Color("ecdcff"))
+			p.line(Vector2(21, 13), Vector2(26, 8), 2, Color("ecdcff"))
+		"heartstone":
+			p.poly([Vector2(18, 34), Vector2(3, 16), Vector2(8, 5), Vector2(18, 10), Vector2(28, 5), Vector2(33, 16)], Color("d8304a"))
+			p.poly([Vector2(18, 30), Vector2(12, 15), Vector2(18, 11), Vector2(24, 15)], Color("ff8ba0"))
+			p.r(10, 9, 5, 3, Color("ffe6ea"))
+		"relicware":
+			p.ell(18, 21, 12, 12, Color("c89432"))
+			p.ell(18, 21, 7, 7, Color("5a2fb0"))
+			p.r(16, 17, 4, 5, Color("ecdcff"))
+			p.line(Vector2(9, 11), Vector2(18, 2), 2, Color("f0cf7a"))
+			p.line(Vector2(27, 11), Vector2(18, 2), 2, Color("f0cf7a"))
+		"tonic":
+			p.box(11, 13, 14, 20, Color("2f9f86"))
+			p.box(15, 5, 6, 9, Color("8fb8b8"))
+			p.r(14, 2, 8, 4, Color("8a5a34"))
+			p.r(13, 19, 10, 6, Color("e8f4e0"))
 		"golem":
 			p.ell(18, 18, 14, 14, Color("3a4356"))
 			p.ell(18, 18, 8, 8, VIOLET)

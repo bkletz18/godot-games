@@ -11,6 +11,7 @@ const FAN := 0.3                      # radians between shots fired at once
 const BIG := 1.35                     # posture bonus for parrying the slow, heavy blows
 
 ## gun: share of gun damage a boss takes while on its feet. shield: half-angle of a front that shrugs off light blows and bullets. circle: how fast it strafes
+## gun_sway: share of a bullet's posture damage. phases: share of health at which each phase begins. phase_of: moves borrowed from others, and the phase they join in. opens: seconds its shield hangs aside after a parry
 ## resist: how much of a hit's posture damage gets through. parry: posture damage taken when parried. calm: posture recovered a second
 const FOES := {
 	"crawler": {"hp": 45, "speed": 5.2, "rad": 0.5, "turn": 9.0, "resist": 2.6, "parry": 100, "calm": 8.0, "stagger": 1.8, "keep": 3.8, "gap": Vector2(0.7, 1.7), "flinch": true, "vs_build": 1.0,
@@ -31,7 +32,17 @@ const FOES := {
 		"moves": ["jab", "needle"]},
 	"foreman": {"hp": 5600, "speed": 3.9, "rad": 1.6, "turn": 4.2, "resist": 0.2, "parry": 13, "calm": 2.4, "stagger": 4.0, "keep": 4.2, "gap": Vector2(0.3, 0.8), "flinch": false, "vs_build": 3.0,
 		"moves": ["saw1", "bucket", "hold", "sawline", "scrap", "shred", "whirl"], "boss": true, "gun": 0.3},
+	"repo": {"hp": 2150, "speed": 2.9, "rad": 1.3, "turn": 2.5, "resist": 0.26, "parry": 21, "calm": 2.0, "stagger": 5.0, "keep": 4.0, "gap": Vector2(0.9, 1.6), "flinch": false, "vs_build": 2.5,
+		"moves": ["baton1", "notice", "ledger", "chain", "bull"], "boss": true, "gun": 0.2, "gun_sway": 0.3, "phases": [1.0, 0.5], "shield": 1.0, "opens": 3.0},
+	"board": {"hp": 9800, "speed": 3.9, "rad": 1.6, "turn": 4.6, "resist": 0.18, "parry": 10, "calm": 2.4, "stagger": 3.8, "keep": 4.2, "gap": Vector2(0.3, 0.8), "flinch": false, "vs_build": 3.0,
+		"moves": ["cane1", "lunge", "pause", "clause", "merger", "memos", "fineprint", "hire", "charge", "sawline", "whirl"], "boss": true, "gun": 0.28, "phase_of": {"charge": 3, "sawline": 3, "whirl": 3}},
+	"thug": {"hp": 80, "speed": 5.4, "rad": 0.45, "turn": 9.0, "resist": 1.9, "parry": 75, "calm": 8.0, "stagger": 2.2, "keep": 4.0, "gap": Vector2(0.6, 1.5), "flinch": true, "vs_build": 1.3, "circle": 0.6, "hop": 3.4,
+		"moves": ["club1", "cosh", "rush"]},
+	"enforcer": {"hp": 210, "speed": 2.7, "rad": 0.65, "turn": 4.0, "resist": 0.8, "parry": 45, "calm": 4.0, "stagger": 3.2, "keep": 5.0, "gap": Vector2(0.9, 1.7), "flinch": false, "vs_build": 1.8, "gun": 0.6,
+		"moves": ["buckshot", "stock", "boot"]},
 }
+## How much more an elite has than others of its kind: rank 1 is a tougher one of the pack, rank 2 a mini-boss with two traits
+const ELITE_HP := [1.0, 2.2, 5.0]
 
 ## windup/active/recover in seconds. near/far: distance to the target's edge at which it's picked. lock: it stops turning this long before the hit.
 ## lunge: metres stepped forward just before the hit. ahead: how far in front a circle can land. next: follow-up; next3: follow-up in phase 3 only; next2: from phase 2 on.
@@ -58,8 +69,8 @@ const MOVES := {
 	"charge": {"windup": 0.95, "active": 0.8, "recover": 1.4, "shape": "line", "r": 14.0, "width": 3.2, "travel": true, "dmg": 31, "posture": 42, "near": 5.0, "far": 16.0, "cd": 7.0, "w": 3.5},
 	"quake": {"windup": 1.1, "active": 1.0, "recover": 0.7, "shape": "ring", "r": 11.0, "dmg": 28, "posture": 0, "red": true, "near": 0.0, "far": 8.0, "cd": 11.0, "w": 2.0, "slam": true},
 	"grab": {"windup": 0.85, "active": 0.1, "recover": 1.5, "shape": "arc", "r": 4.0, "half": 0.6, "dmg": 38, "posture": 0, "red": true, "stun": 0.9, "near": 0.0, "far": 3.0, "lunge": 1.6, "cd": 9.0, "w": 1.8},
-	"rocks": {"windup": 1.25, "active": 0.12, "recover": 0.8, "shape": "circle", "r": 2.0, "dmg": 26, "posture": 0, "red": true, "near": 3.0, "far": 20.0, "cd": 10.0, "w": 2.5, "phase": 2, "slam": true},
-	"summon": {"windup": 1.0, "active": 0.1, "recover": 0.9, "shape": "circle", "r": 1.0, "ahead": 0.0, "dmg": 0, "posture": 0, "near": 2.0, "far": 20.0, "cd": 26.0, "w": 2.0, "phase": 2, "slam": true},
+	"rocks": {"windup": 1.25, "active": 0.12, "recover": 0.8, "shape": "circle", "r": 2.0, "dmg": 26, "posture": 0, "red": true, "near": 3.0, "far": 20.0, "cd": 10.0, "w": 2.5, "phase": 2, "slam": true, "spots": true},
+	"summon": {"windup": 1.0, "active": 0.1, "recover": 0.9, "shape": "circle", "r": 1.0, "ahead": 0.0, "dmg": 0, "posture": 0, "near": 2.0, "far": 20.0, "cd": 26.0, "w": 2.0, "phase": 2, "slam": true, "brings": "crawler", "most": 5},
 	"bash": {"windup": 0.62, "active": 0.1, "recover": 0.9, "shape": "arc", "r": 2.6, "half": 0.8, "dmg": 16, "posture": 30, "near": 0.0, "far": 2.2, "lunge": 1.0, "cd": 1.4, "w": 3.0},
 	"crush": {"windup": 1.15, "active": 0.12, "recover": 1.35, "shape": "circle", "r": 2.1, "ahead": 2.6, "dmg": 28, "posture": 40, "near": 0.0, "far": 2.8, "cd": 4.0, "w": 1.6, "slam": true},
 	"ram": {"windup": 0.85, "active": 0.55, "recover": 1.3, "shape": "line", "r": 7.0, "width": 1.6, "travel": true, "dmg": 22, "posture": 34, "near": 3.0, "far": 7.0, "cd": 7.0, "w": 2.0},
@@ -81,11 +92,45 @@ const MOVES := {
 	"scrap": {"windup": 0.8, "active": 0.05, "recover": 0.8, "shape": "line", "r": 18.0, "width": 0.8, "dmg": 0, "posture": 0, "near": 4.0, "far": 18.0, "shots": 3, "shot": "scrap", "every": 0.42, "cd": 6.0, "w": 2.4, "ranged": true},
 	"shred": {"windup": 0.85, "active": 0.12, "recover": 1.3, "shape": "arc", "r": 4.4, "half": 0.7, "dmg": 38, "posture": 0, "red": true, "stun": 0.8, "near": 0.0, "far": 3.2, "lunge": 1.6, "cd": 8.0, "w": 1.8},
 	"whirl": {"windup": 1.0, "active": 0.15, "recover": 1.0, "shape": "circle", "r": 5.4, "ahead": 0.0, "dmg": 30, "posture": 0, "red": true, "near": 0.0, "far": 4.0, "cd": 11.0, "w": 1.6, "slam": true, "phase": 2},
+	# the Repo Man
+	"baton1": {"windup": 0.85, "active": 0.1, "recover": 0.95, "shape": "arc", "r": 3.8, "half": 0.9, "dmg": 22, "posture": 22, "near": 0.0, "far": 2.8, "lunge": 1.2, "next2": "baton2", "cd": 1.2, "w": 3.2},
+	"baton2": {"windup": 0.62, "active": 0.1, "recover": 1.15, "shape": "arc", "r": 4.0, "half": 0.95, "dmg": 22, "posture": 24, "lunge": 1.2, "cd": 0.0, "w": 0.0},
+	"notice": {"windup": 1.5, "active": 0.1, "recover": 1.25, "shape": "arc", "r": 4.0, "half": 0.8, "dmg": 30, "posture": 32, "near": 0.0, "far": 3.0, "lunge": 1.5, "cd": 5.0, "w": 1.6},
+	"ledger": {"windup": 1.1, "active": 0.12, "recover": 1.35, "shape": "circle", "r": 2.6, "ahead": 3.8, "dmg": 29, "posture": 34, "near": 0.0, "far": 3.4, "cd": 4.0, "w": 2.0, "slam": true},
+	"chain": {"windup": 1.05, "active": 0.1, "recover": 1.5, "shape": "line", "r": 9.0, "width": 1.3, "dmg": 29, "posture": 0, "red": true, "stun": 0.8, "drag": true, "near": 1.0, "far": 7.5, "cd": 7.0, "w": 2.4},
+	"bull": {"windup": 1.0, "active": 0.8, "recover": 1.4, "shape": "line", "r": 12.0, "width": 2.8, "travel": true, "dmg": 27, "posture": 34, "near": 3.5, "far": 13.0, "cd": 6.0, "w": 2.4},
+	# the Chairman
+	"cane1": {"windup": 0.55, "active": 0.09, "recover": 0.1, "shape": "arc", "r": 4.4, "half": 0.95, "dmg": 30, "posture": 26, "near": 0.0, "far": 3.4, "lunge": 1.4, "next": "cane2", "cd": 1.5, "w": 3.2},
+	"cane2": {"windup": 0.44, "active": 0.09, "recover": 0.4, "shape": "arc", "r": 4.6, "half": 0.95, "dmg": 31, "posture": 28, "lunge": 1.3, "next2": "cane3", "cd": 0.0, "w": 0.0},
+	"cane3": {"windup": 0.6, "active": 0.1, "recover": 0.7, "shape": "arc", "r": 4.6, "half": 0.95, "dmg": 33, "posture": 30, "lunge": 1.4, "next3": "cane4", "cd": 0.0, "w": 0.0},
+	"cane4": {"windup": 0.42, "active": 0.1, "recover": 1.2, "shape": "arc", "r": 4.8, "half": 1.0, "dmg": 33, "posture": 30, "lunge": 1.4, "cd": 0.0, "w": 0.0},
+	"lunge": {"windup": 0.75, "active": 0.4, "recover": 0.9, "shape": "line", "r": 8.0, "width": 2.4, "travel": true, "dmg": 34, "posture": 34, "near": 2.6, "far": 9.0, "next2": "riposte", "cd": 4.5, "w": 3.0},
+	"riposte": {"windup": 0.48, "active": 0.1, "recover": 1.1, "shape": "arc", "r": 4.8, "half": 1.5, "dmg": 32, "posture": 30, "cd": 0.0, "w": 0.0},
+	"pause": {"windup": 1.65, "active": 0.1, "recover": 1.0, "shape": "arc", "r": 4.8, "half": 1.0, "dmg": 42, "posture": 40, "near": 0.0, "far": 3.6, "lunge": 1.8, "next3": "cane2", "cd": 5.0, "w": 2.0},
+	"clause": {"windup": 1.1, "active": 1.0, "recover": 0.5, "shape": "ring", "r": 12.0, "dmg": 34, "posture": 0, "red": true, "near": 0.0, "far": 9.0, "next2": "clause2", "cd": 10.0, "w": 2.0, "slam": true},
+	"clause2": {"windup": 0.7, "active": 0.8, "recover": 0.9, "shape": "ring", "r": 12.0, "dmg": 32, "posture": 0, "red": true, "cd": 0.0, "w": 0.0, "slam": true},
+	"merger": {"windup": 0.88, "active": 0.1, "recover": 1.4, "shape": "arc", "r": 4.4, "half": 0.65, "dmg": 46, "posture": 0, "red": true, "stun": 0.9, "near": 0.0, "far": 3.2, "lunge": 1.6, "cd": 8.5, "w": 1.8},
+	"memos": {"windup": 0.85, "active": 0.05, "recover": 0.8, "shape": "line", "r": 18.0, "width": 0.8, "dmg": 0, "posture": 0, "near": 4.0, "far": 18.0, "shots": 3, "shot": "memo", "every": 0.45, "cd": 6.5, "w": 2.2, "ranged": true},
+	"fineprint": {"windup": 1.3, "active": 0.12, "recover": 0.8, "shape": "circle", "r": 2.1, "dmg": 33, "posture": 0, "red": true, "near": 3.0, "far": 20.0, "cd": 11.0, "w": 2.0, "phase": 2, "slam": true, "spots": true},
+	"hire": {"windup": 1.0, "active": 0.1, "recover": 0.9, "shape": "circle", "r": 1.0, "ahead": 0.0, "dmg": 0, "posture": 0, "near": 2.0, "far": 20.0, "cd": 45.0, "w": 2.5, "phase": 2, "slam": true, "brings": "enforcer", "most": 1},
+	# people
+	"club1": {"windup": 0.45, "active": 0.08, "recover": 0.2, "shape": "arc", "r": 2.1, "half": 0.8, "dmg": 9, "posture": 13, "near": 0.0, "far": 2.2, "lunge": 1.1, "next": "club2", "cd": 1.4, "w": 3.0},
+	"club2": {"windup": 0.46, "active": 0.08, "recover": 0.75, "shape": "arc", "r": 2.2, "half": 0.8, "dmg": 11, "posture": 15, "lunge": 0.9, "cd": 0.0, "w": 0.0},
+	"cosh": {"windup": 0.95, "active": 0.09, "recover": 0.8, "shape": "arc", "r": 2.2, "half": 0.7, "dmg": 15, "posture": 20, "near": 0.0, "far": 2.3, "lunge": 1.4, "cd": 4.5, "w": 1.4},
+	"rush": {"windup": 0.6, "active": 0.26, "recover": 0.85, "shape": "line", "r": 4.6, "width": 1.0, "travel": true, "dmg": 12, "posture": 18, "near": 2.4, "far": 4.4, "cd": 4.0, "w": 1.8},
+	"buckshot": {"windup": 1.1, "active": 0.05, "recover": 1.2, "shape": "line", "r": 11.0, "width": 0.8, "dmg": 0, "posture": 0, "near": 2.0, "far": 9.0, "shots": 3, "shot": "slug", "cd": 3.2, "w": 3.0, "ranged": true},
+	"stock": {"windup": 1.15, "active": 0.1, "recover": 1.3, "shape": "arc", "r": 2.7, "half": 0.8, "dmg": 26, "posture": 38, "near": 0.0, "far": 2.4, "lunge": 1.0, "cd": 2.5, "w": 2.4},
+	"boot": {"windup": 0.62, "active": 0.09, "recover": 0.9, "shape": "arc", "r": 2.2, "half": 0.6, "dmg": 11, "posture": 26, "near": 0.0, "far": 1.7, "lunge": 0.6, "cd": 3.5, "w": 1.6},
+	# what elites add: a bolt to turn back, and one last mistake
+	"spark": {"windup": 0.8, "active": 0.05, "recover": 0.5, "shape": "line", "r": 14.0, "width": 0.6, "dmg": 0, "posture": 0, "near": 1.5, "far": 11.0, "shots": 1, "shot": "memo", "cd": 4.0, "w": 3.0, "ranged": true},
+	"burst": {"windup": 1.1, "active": 0.12, "recover": 0.0, "shape": "circle", "r": 3.4, "ahead": 0.0, "dmg": 26, "posture": 0, "red": true, "cd": 0.0, "w": 0.0, "slam": true},
 }
 const SHOTS := {
 	"spit": {"spd": 11.0, "left": 1.6, "rad": 0.3, "dmg": 12, "posture": 18},
 	"needle": {"spd": 22.0, "left": 1.0, "rad": 0.28, "dmg": 26, "posture": 34},
 	"scrap": {"spd": 13.0, "left": 1.6, "rad": 0.4, "dmg": 17, "posture": 20},
+	"memo": {"spd": 13.0, "left": 1.6, "rad": 0.35, "dmg": 16, "posture": 20},
+	"slug": {"spd": 15.0, "left": 0.75, "rad": 0.28, "dmg": 13, "posture": 18},
 	"bolt": {"spd": 17.0, "left": 1.1, "rad": 0.35, "dmg": 34, "posture": 14},
 	"lance": {"spd": 24.0, "left": 0.7, "rad": 0.4, "dmg": 42, "posture": 12, "pierce": 99, "slow": 3.0},
 	# speed, reach, damage and pierce of these come from the gun
@@ -98,7 +143,7 @@ static func make(name: String, at: Vector2, dir: float, seq: int) -> Dictionary:
 	var m: Dictionary = MOVES[name]
 	var a := {"name": name, "windup": m.windup, "active": m.active, "recover": m.recover, "shape": m.shape, "r": m.r, "half": m.get("half", PI),
 		"width": m.get("width", 0.0), "at": at, "dir": dir, "dmg": m.dmg, "posture": m.posture, "red": m.get("red", false), "seq": seq}
-	for k: String in ["travel", "stun", "lunge", "ahead", "shots", "shot", "every", "slam"]:
+	for k: String in ["travel", "stun", "lunge", "ahead", "shots", "shot", "every", "slam", "drag"]:
 		if m.has(k):
 			a[k] = m[k]
 	return a
@@ -169,3 +214,12 @@ static func landing(atk: Dictionary, t: float) -> bool:
 
 static func radius_of(foe: Dictionary) -> float:
 	return FOES[foe.kind].rad if FOES.has(foe.kind) else 0.5
+
+
+static func phases_of(kind: String) -> Array:
+	return FOES.get(kind, {}).get("phases", [1.0, 0.65, 0.3])
+
+
+## Hired by this company to hurt someone else: they leave each other alone. Also true for its own guards and tamed creatures
+static func on_side(f: Dictionary, cid: int) -> bool:
+	return f.get("cid", 0) != 0 or (cid != 0 and int(f.get("from", 0)) == cid)

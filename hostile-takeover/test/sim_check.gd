@@ -25,6 +25,13 @@ func _init() -> void:
 	_rescue()
 	_save()
 	_old_save()
+	_v2_save()
+	_rift()
+	_feuds()
+	_items()
+	_chapters()
+	_trucks()
+	_mail()
 	_fuzz()
 	_speed()
 	print("sim_check: ", "all fine" if bad == 0 else "%d failed" % bad)
@@ -67,7 +74,7 @@ func _land() -> void:
 				if not w.blocked(p.x + d.x, p.y + d.y) and not seen.has(p + d):
 					seen[p + d] = true
 					todo.append(p + d)
-		for y in Defs.MAP.y:
+		for y in Defs.LAND.y:
 			for x in Defs.MAP.x:
 				open += 0 if w.blocked(x, y) else 1
 				if Vector2(x + 0.5 - 44, y + 0.5 - 36).length() <= 9.0:
@@ -132,9 +139,13 @@ func _money() -> void:
 	_run(sim, 2.0)
 	# round trips never pay
 	for g: String in Defs.GOODS:
+		if not Defs.trades(g):
+			ok(sim.command(a, "buy", {"good": g, "n": 5}) != "" and sim.command(a, "sell", {"good": g, "n": 5}) != "" and sim.command(a, "auto", {"good": g, "floor": 5}) != "", "nobody trades " + g)
+			continue
 		var cash: float = A.cash
-		sim.command(a, "buy", {"good": g, "n": 60})
-		sim.command(a, "sell", {"good": g, "n": 60})
+		var n := 60 if SimMarket.base(g) < 500 else 10
+		sim.command(a, "buy", {"good": g, "n": n})
+		sim.command(a, "sell", {"good": g, "n": n})
 		ok(A.cash < cash, "no free money from " + g)
 	var cash: float = A.cash
 	sim.command(a, "shares_buy", {"of": b, "n": 20})
@@ -254,6 +265,8 @@ func _grown() -> void:
 	ok(sim.command(a, "respec", {}) != "", "nothing to give back")
 	# guns and honing
 	c.stock = {"steel": 150, "parts": 100, "crystal": 200}
+	ok(_put(sim, a, "armory") == 0 and Checks.can_build(sim.state, sim.world, a, "armory", 0, 0).contains("chapter 2"), "no armory in chapter 1")
+	c.chapter = 2
 	ok(sim.command(a, "gear", {"id": "pistol"}) == "" and c.gun == "pistol" and "pistol" in c.owned_gear and c.weapon == "pipe", "buy a gun")
 	ok(sim.command(a, "equip", {"id": "pistol"}) == "" and c.gun == "" and sim.command(a, "equip", {"id": "pistol"}) == "" and c.gun == "pistol", "put a gun away and back")
 	ok(sim.command(a, "hone", {"id": "sabre"}) != "" and sim.command(a, "hone", {"id": "suit"}) != "", "hone only what you own")
@@ -292,7 +305,11 @@ func _late() -> void:
 		for cy in 3:
 			sim.command(a, "claim", {"cx": cx, "cy": cy})
 			sim.command(a, "claim", {"cx": 3 - cx, "cy": 2 - cy})
+	ok(_put(sim, a, "reactor") == 0, "no reactor in chapter 1")
+	c.chapter = 4
 	var r := _put(sim, a, "reactor")
+	if r == 0:
+		return
 	ok(r != 0, "reactor stands")
 	_run(sim, 2.0)
 	ok(sim.state.builds[r].short == "Needs crystal" and c.pow_made == 6 + 7, "a cold reactor makes a tenth (%d)" % c.pow_made)
@@ -307,7 +324,7 @@ func _late() -> void:
 	ok(c.stock.crystal >= 17, "auto-sell leaves the reactor its fuel")
 	c.auto.crystal = 0
 	var s := _put(sim, a, "shield")
-	ok(s != 0 and sim.command(a, "upgrade", {"bid": s}) != "", "dome stands, no upgrades")
+	ok(s != 0 and sim.command(a, "upgrade", {"bid": s}).contains("voidglass"), "dome stands, its upgrade takes voidglass")
 	_run(sim, 1.5)
 	var hp: float = sim.state.builds[s].hp
 	sim.hurt_build(s, 100.0)
@@ -430,9 +447,11 @@ func _bosses() -> void:
 	var c: Dictionary = sim.state.companies[a]
 	ok(SimAnger.can_wake(sim.state, a, "warden") != "", "too poor for the Warden")
 	c.cash = 50000.0
-	ok(SimAnger.can_wake(sim.state, a, "warden") == "" and SimAnger.can_wake(sim.state, a, "foreman") == "Beat the Warden first" and SimAnger.can_wake(sim.state, 9, "warden") != "" and SimAnger.can_wake(sim.state, a, "nobody") != "", "can_wake")
+	ok(SimAnger.can_wake(sim.state, a, "warden") == "Beat the Repo Man first" and SimAnger.can_wake(sim.state, 9, "warden") != "" and SimAnger.can_wake(sim.state, a, "nobody") != "", "can_wake")
 	if not sim.need_foes():
 		return
+	c.chapter = 4
+	ok(SimAnger.can_wake(sim.state, a, "board").begins_with("First: "), "goals before the Chairman")
 	ok(sim.command(a, "wake", {"boss": "warden"}) == "" and c.cash == 47000.0 and sim.state.boss_kind == "warden", "wake the Warden")
 	ok(sim.command(a, "wake", {"boss": "warden"}) != "", "only one boss at a time")
 	for kind in ["warden", "foreman"]:
@@ -443,6 +462,7 @@ func _bosses() -> void:
 			if sim.state.boss != 0:
 				sim.foes.hurt(sim.state.boss, 400.0, a)
 			sim.step(DT)
+		ok(c.items.size() == c.bosses, "a boss drops an item")
 		ok(sim.state.boss == 0 and c.relics == relics + 1 and c.bosses == (1 if kind == "warden" else 2), "%s dead, relic taken" % kind)
 		print("%s: hoard %s, level now %d" % [kind, Defs.fmt(c.cash - cash), c.level])
 		if kind == "warden":
@@ -486,6 +506,8 @@ func _help() -> void:
 			_put(sim, a, "generator")
 		for g: String in Defs.GOODS:
 			c.auto[g] = 0
+		c.chapter = 4
+		c.trucks = 0                       # what far drills dig is counted beside them
 		var t0 := Time.get_ticks_usec()
 		var list := Checks.help_cells(sim.state, sim.world, a, "drill")
 		var t1 := Time.get_ticks_usec()
@@ -507,12 +529,15 @@ func _help() -> void:
 				print("  ", info.line)
 			for o: Dictionary in sim.state.builds.values():
 				o.on = o.kind != "drill"
+			for o: Dictionary in sim.state.builds.values():
+				if o.has("load"):
+					o.load = {}
 			c.stock = {}
 			sim.command(a, "build", {"kind": "drill", "x": h.x, "y": h.y})
 			var b: Dictionary = sim.state.builds[sim.build_at(h.x, h.y)]
 			var price: float = sim.state.market[b.make].price
 			_run(sim, 60.0)
-			var got: float = c.stock.get(b.make, 0) * price
+			var got: float = (c.stock.get(b.make, 0) + b.load.get(b.make, 0)) * price
 			ok(absf(got - said) < price * 1.6 + 1.0, "drill said %d, dug %d" % [said, got])
 		# plant: promised against made
 		c.stock = {"iron_ore": 200, "coal": 200, "steel": 0}
@@ -526,6 +551,9 @@ func _help() -> void:
 		for o: Dictionary in sim.state.builds.values():
 			o.on = o.kind != "drill"
 		sim.command(a, "build", {"kind": "refinery", "x": spot.x, "y": spot.y})
+		var ref: Dictionary = sim.state.builds[sim.build_at(spot.x, spot.y)]
+		if ref.far:
+			ref.far = false                # as if a depot stood here
 		_run(sim, 60.0)
 		var made: float = c.stock.steel * p.steel - (200 - c.stock.iron_ore) * p.iron_ore - (200 - c.stock.coal) * p.coal
 		ok(absf(made - _dollars(info.line)) < 2.2 * p.steel + 40.0, "refinery said %d, made %d" % [_dollars(info.line), made])
@@ -622,8 +650,9 @@ func _old_save() -> void:
 
 
 const COMMANDS := ["claim", "build", "demolish", "upgrade", "make", "toggle", "sell", "buy", "auto", "machine", "robots", "research", "hq", "gear", "equip", "orders",
-	"loan", "repay", "insure", "lend", "accept_loan", "shares_buy", "shares_sell", "short", "cover", "buyout_free", "bid", "deliver", "propose", "vote", "name", "gift", "wake", "hone", "learn", "respec", "spell_learn", "spell_set", "nonsense"]
-const KEYS := ["cx", "cy", "kind", "x", "y", "bid", "good", "n", "floor", "id", "key", "on", "amount", "to", "rate", "of", "i", "effect", "yes", "text", "practice", "slot", "boss", "cells"]
+	"loan", "repay", "insure", "lend", "accept_loan", "shares_buy", "shares_sell", "short", "cover", "buyout_free", "bid", "deliver", "propose", "vote", "name", "gift", "wake", "hone", "learn", "respec", "spell_learn", "spell_set", "nonsense",
+	"rift", "raid", "truce", "item_equip", "item_scrap", "item_reroll", "trucks", "mail_read", "mail_choose"]
+const KEYS := ["cx", "cy", "kind", "x", "y", "bid", "good", "n", "floor", "id", "key", "on", "amount", "to", "rate", "of", "i", "effect", "yes", "text", "practice", "slot", "boss", "cells", "do", "enter", "deeper", "leave", "squad", "with", "choice", "buy", "upgrade"]
 
 
 func _fuzz() -> void:
@@ -633,7 +662,7 @@ func _fuzz() -> void:
 	for i in 4:
 		sim.add_company("F%d" % i, i > 1, "engineer")
 	var odd := [-1, 0, 1, 2, 3, 5, 40, 100, -100, 9223372036854775807, -9223372036854775807, NAN, INF, -INF, 0.5, -3.7, 1e300, "", "wheat", "field", "farm", "hq", "drill", "steel", "sell", "drill_cap", "plate", "fence", "reactor", "pistol", "pipe", "deals", "stamina", "lance", "bolt", "foreman", "warden", [Vector2i(9, 9), Vector2i(10, 9), null], [Vector2(INF, 3), 5, "x", Vector2(12, 9)],
-		"💥".repeat(500), null, [], {}, true, false, Vector2(1, 2), [1, [2]], {"a": 1}]
+		"💥".repeat(500), "enter", "deeper", "leave", "buy", "upgrade", "thanks", "yes", "no", null, [], {}, true, false, Vector2(1, 2), [1, [2]], {"a": 1}]
 	for i in 60000:
 		var cid := rng.randi_range(-1, 5)
 		var args := {}
@@ -650,7 +679,7 @@ func _fuzz() -> void:
 		if sim.state.companies.has(cid):
 			cash = sim.state.companies[cid].cash
 		var got := sim.command(cid, what, args)
-		if what != "gift" and what != "accept_loan" and what != "repay" and what != "buyout_free" and what != "shares_buy" and what != "bid":
+		if what != "gift" and what != "accept_loan" and what != "repay" and what != "buyout_free" and what != "shares_buy" and what != "bid" and what != "truce":
 			var after := 0.0
 			for o: int in sim.state.companies:
 				after += sim.state.companies[o].cash if o != cid else 0.0
@@ -659,15 +688,21 @@ func _fuzz() -> void:
 			ok(sim.state.companies[cid].cash == cash, what + " failed but cost money: " + got)
 		if i % 40 == 0:
 			for c: Dictionary in sim.state.companies.values():
-				ok(c.points >= 0 and c.level >= 1 and c.spells.size() == 4 and c.spells.all(func(x): return x in c.known_spells) and (c.gun == "" or c.gun in c.owned_gear), "sane boss after " + what)
+				ok(c.points >= 0 and c.level >= 1 and c.spells.size() == 4 and c.spells.all(func(x): return x in c.known_spells) and (c.gun == "" or c.gun in c.owned_gear) and c.items.size() <= Defs.ITEMS_MOST and c.mail.size() <= 40 and c.trucks <= 8, "sane boss after " + what)
 				if i % 4000 == 0:                  # keep them rich enough that things happen
 					c.cash = maxf(c.cash, 20000.0)
 					c.points += 1
 					c.stock.steel = 60
 					c.stock.crystal = 60
+					c.stock.essence = 60
+					c.stock.voidglass = 20
+					SimItems.give(sim, sim.state.companies.find_key(c), SimItems.roll(sim, 5.0))
 			sim.state.fighters[1] = {"x": rng.randf_range(0, 192), "y": rng.randf_range(0, 144), "down": rng.randf() < 0.5, "weapon": "pipe", "armor": "suit"}
-			sim.state.fighters[2] = {"x": "here", "y": NAN, "down": 3} if sim.foes == null else sim.state.fighters[1].duplicate()
-			for e in [{"kind": "down"}, {"kind": 5}, {}]:
+			sim.state.fighters[2] = {"x": "here", "y": NAN, "down": 3} if rng.randf() < 0.3 else {"x": 5.0, "y": 5.0, "act": 7} if rng.randf() < 0.2 else sim.state.fighters[1].duplicate()
+			if rng.randf() < 0.3:              # someone at the portal, so trips happen
+				sim.state.fighters[1].merge({"x": SimRift.gate().x, "y": SimRift.gate().y, "down": false}, true)
+				sim.state.boss = 0
+			for e in [{"kind": "down"}, {"kind": 5}, {}, {"kind": "hit_build"}, {"kind": "hit_build", "bid": args.get("bid"), "dmg": args.get("n")}, {"kind": "hit_build", "bid": NAN, "dmg": INF}]:
 				sim.fighter_event(cid, e)
 			sim.step(DT)
 			sim.drain_events()
@@ -680,6 +715,383 @@ func _fuzz() -> void:
 	print("fuzz: 60000 commands, goods and money still add up")
 
 
+## A game saved by version 2, in chapter 3 by what it has done.
+func _v2_save() -> void:
+	var sim := Sim.new(1)
+	ok(sim.from_save(JSON.parse_string(FileAccess.get_file_as_string("res://test/sim_v2_save.json"))), "version 2 save loads")
+	var c: Dictionary = sim.state.companies[1]
+	ok(sim.state.win == "worth" and c.chapter == 3 and c.beaten == ["repo", "warden"] and c.trucks == 2 and c.gun == "pistol" and sim.state.rift.is_empty(), "its place in the story (%d)" % c.chapter)
+	for b: Dictionary in sim.state.builds.values():
+		ok(not b.kind in SimTrucks.PRODUCERS or b.has("load") and b.has("far"), "piles filled in")
+	var worth: float = c.worth
+	_run(sim, 150.0)
+	ok(c.worth > worth * 0.8, "business goes on (%d to %d)" % [worth, c.worth])
+	c.worth = sim.state.goal + 1.0
+	c.cash = sim.state.goal + 1.0
+	_run(sim, 1.5)
+	ok(sim.hid.won, "an old game is still won by worth")
+
+
+func _stand(sim: Sim, cid: int, at: Vector2) -> void:
+	sim.state.fighters[cid] = {"x": at.x, "y": at.y, "dir": 0.0, "hp": 100.0, "max": 100.0, "down": false, "weapon": "pipe", "armor": "suit"}
+
+
+## Kills everything in the Rift until the depth is clear.
+func _clear(sim: Sim, cid: int) -> bool:
+	for i in 3000:
+		sim.step(DT)
+		if sim.state.rift.is_empty():
+			return false
+		if sim.state.rift.phase == "choose":
+			return true
+		for fid: int in sim.hid.rift.fids:
+			if sim.state.foes.has(fid):
+				sim.foes.hurt(fid, 60.0, cid)
+	return false
+
+
+func _rift() -> void:
+	for depth in range(1, 13):
+		for s in 6:
+			var w := World.new(1)
+			w.set_rift(s * 77 + 1, depth)
+			var open := 0
+			for y in range(Defs.RIFT.position.y, Defs.RIFT.end.y):
+				for x in range(Defs.RIFT.position.x, Defs.RIFT.end.x):
+					open += 0 if w.blocked(x, y) else 1
+			var d := Vector2i((World.rift_door() / Defs.CELL).floor())
+			ok(open > 350 and not w.blocked(d.x, d.y) and not w.blocked(d.x - 2, d.y - 2) and not w.blocked(48, 92), "room to fight, depth %d (%d)" % [depth, open])
+			ok(w.blocked(48, 73) and w.blocked(48, 75) and w.blocked(48, 110), "sealed off")
+	var sim := Sim.new(5)
+	var a := sim.add_company("A", false, "mage")
+	var b := sim.add_company("B", false, "mage")
+	var c: Dictionary = sim.state.companies[a]
+	if not sim.need_foes():
+		return
+	_stand(sim, a, sim.hq_pos(a))
+	ok(sim.command(a, "rift", {"do": "enter"}) != "", "only at the portal")
+	_stand(sim, a, SimRift.gate())
+	var cash: float = c.cash
+	ok(sim.command(a, "rift", {"enter": true}) == "" and c.cash == cash and SimRift.inside(sim.state, a), "the first trip is free")
+	ok(_seen(sim.drain_events(), "warp").size() == 1 and sim.command(a, "rift", {"do": "leave"}) != "" and sim.command(a, "rift", {"do": "deeper"}) != "", "no way back in a fight")
+	var hq := sim.hq_bid(a)
+	var hp: float = sim.state.builds[hq].hp
+	sim.hurt_build(hq, 500.0)
+	ok(sim.state.builds[hq].hp == hp, "home is safe while the boss is away")
+	ok(_clear(sim, a) and sim.state.rift.bag[a].essence >= 5 and c.jobs == 1 and c.depth == 1, "depth 1 clear, loot in the bag")
+	var mid := Vector2(sim.state.rift.chests[0].x, sim.state.rift.chests[0].y)
+	var had: int = sim.state.rift.bag[a].essence
+	_stand(sim, a, mid)
+	_run(sim, 1.0)
+	ok(sim.state.rift.chests[0].open and sim.state.rift.bag[a].essence > had, "the chest opens")
+	_stand(sim, b, SimRift.gate())
+	ok(sim.command(b, "rift", {"do": "enter"}) == "" and sim.state.rift.party == [a, b], "a friend follows")
+	for d in 2:
+		ok(sim.command(a, "rift", {"do": "deeper"}) == "" and _clear(sim, a), "depth %d" % (d + 2))
+	ok(sim.state.rift.depth == 3 and sim.state.rift.bag[a].get("heartstone", 0) == 1 and sim.state.rift.items[a].size() >= 1, "a mini-boss drops a heartstone and an item")
+	ok(sim.command(a, "rift", {"do": "deeper"}).contains("chapter 2"), "chapter 1 goes no deeper")
+	var bag: Dictionary = sim.state.rift.bag[a].duplicate()
+	var bag_b: Dictionary = sim.state.rift.bag[b].duplicate()
+	ok(sim.command(a, "rift", {"do": "leave"}) == "" and c.stock.essence == bag.essence and c.stock.voidglass == bag.voidglass and c.items.size() >= 1 and not SimRift.inside(sim.state, a), "home with everything")
+	ok(sim.state.rift.party == [b], "the other one stays")
+	sim.state.companies[b].chapter = 2
+	ok(sim.command(b, "rift", {"do": "deeper"}) == "", "and goes on alone")
+	cash = sim.state.companies[b].cash
+	sim.fighter_event(b, {"kind": "down"})
+	ok(sim.state.rift.is_empty() and sim.state.companies[b].stock.essence == roundi(bag_b.essence / 3.0) and sim.state.companies[b].cash == cash and sim.state.graves.is_empty(), "death costs two thirds of the bag and closes the Rift")
+	ok(sim.state.foes.values().filter(func(f): return World.in_rift(Vector2(f.x, f.y))).is_empty(), "nothing left inside")
+	_stand(sim, a, SimRift.gate())
+	c.cash = 300.0
+	ok(sim.command(a, "rift", {"do": "enter"}) == "" and c.cash == 50.0, "then $250 a chapter")
+	sim.hid.wave_at = 0.0
+	_run(sim, 3.0)
+	ok(sim.state.wave.get("cid", b) != a, "no wave for an empty base")
+	# a game saved in there comes back outside, with the haul
+	_clear(sim, a)
+	var goods: int = sim.state.rift.bag[a].essence + c.stock.essence
+	var other := Sim.new(1)
+	ok(other.from_save(JSON.parse_string(JSON.stringify(sim.to_save()))) and other.state.rift.is_empty() and other.state.companies[a].stock.essence == goods, "saved inside, loaded outside")
+	# someone whose computer is gone
+	sim.state.fighters.erase(a)
+	_run(sim, 14.0)
+	ok(sim.state.rift.is_empty(), "nobody left, closed")
+	for d in range(1, 11):
+		ok(SimRift.waves(sim, d, 1).all(func(w): return w.size() > 0), "waves at depth %d" % d)
+	print("loot by depth: ", range(1, 11).map(func(d): return SimRift.loot(d)))
+
+
+func _feuds() -> void:
+	var sim := Sim.new(8)
+	var a := sim.add_company("A", false, "mage")
+	var r := sim.add_company("", true, "mage")
+	var c: Dictionary = sim.state.companies[a]
+	var o: Dictionary = sim.state.companies[r]
+	c.cash = 1e5
+	ok(sim.command(a, "raid", {"on": r, "squad": 1}).contains("hire"), "nobody for hire in the first 8 minutes")
+	_run(sim, 482.0)
+	c.cash = 1e5
+	_stand(sim, a, Vector2(60, 60))
+	ok(o.grudge.is_empty() or o.grudge.get(a, 0.0) < 100.0, "grudges are numbers")
+	ok(sim.command(a, "raid", {"on": r, "squad": 4}) != "" and sim.command(a, "raid", {"on": a, "squad": 1}) != "" and sim.command(a, "raid", {"on": 77, "squad": 1}) != "", "nonsense raids")
+	var target := 0
+	for bid: int in sim.state.builds:
+		if sim.state.builds[bid].cid == r and sim.state.builds[bid].kind == "farm":
+			target = bid
+	sim.fighter_event(a, {"kind": "hit_build", "bid": target, "dmg": 50})
+	ok(sim.state.builds[target].hp == Sim.max_hp(sim.state.builds[target]), "no feud, no damage")
+	sim.drain_events()
+	ok(sim.command(a, "raid", {"on": r, "squad": 1}) == "" and SimFeud.at_war(sim.state, a, r) and SimFeud.at_war(sim.state, r, a) and o.grudge[a] >= 40.0, "a raid starts a feud")
+	ok(_seen(sim.drain_events(), "raid", "warn").size() == 1 and sim.command(a, "raid", {"on": r, "squad": 1}) != "", "announced, one at a time")
+	_run(sim, 17.0)
+	ok(_seen(sim.drain_events(), "raid", "start").size() == 1 and sim.state.foes.values().filter(func(f): return f.get("from", 0) == a).size() == 2, "two thugs arrive")
+	_run(sim, 80.0)
+	ok(sim.state.raids.is_empty() and _seen(sim.drain_events(), "raid", "over").size() == 1 and sim.state.foes.values().filter(func(f): return f.has("from") and f.act != "dead").is_empty(), "and go again")
+	# by hand
+	if not sim.state.builds.has(target):
+		for bid: int in sim.state.builds:
+			if sim.state.builds[bid].cid == r and sim.state.builds[bid].kind in ["farm", "drill", "generator"]:
+				target = bid
+	var b: Dictionary = sim.state.builds[target]
+	_stand(sim, a, Vector2(2, 2))
+	var hp: float = b.hp
+	sim.fighter_event(a, {"kind": "hit_build", "bid": target, "dmg": 20})
+	ok(b.hp == hp, "out of reach")
+	_stand(sim, a, Sim.build_pos(b) + Vector2(0, 4))
+	sim.fighter_event(a, {"kind": "hit_build", "bid": target, "dmg": 1e9})
+	ok(_seen(sim.drain_events(), "build_hit").size() == 1, "the blow is told")
+	ok(b.hp < hp and b.hp > hp - 60.0, "a blow counts, a claim doesn't (%.0f)" % (hp - b.hp))
+	o.stock.wheat = 400
+	var secs := 0.0
+	while sim.state.builds.has(target) and secs < 60.0:
+		_stand(sim, a, Sim.build_pos(b) + Vector2(0, 4))
+		sim.fighter_event(a, {"kind": "hit_build", "bid": target, "dmg": 30})
+		_run(sim, 0.4)
+		secs += 0.4
+	ok(secs > 4.0 and secs < 45.0 and not sim.state.builds.has(target), "a %s falls to a pipe in %.0f s" % [b.kind, secs])
+	ok(int(c.stock.get("wheat", 0)) > 0, "and gives up some stock (%s)" % [c.stock])
+	var hq := sim.hq_bid(r)
+	hp = sim.state.builds[hq].hp
+	sim.hurt_rival(a, hq, 50.0)
+	sim.hurt_rival(a, -4, NAN)
+	_stand(sim, a, sim.hq_pos(r) + Vector2(0, 5))
+	sim.fighter_event(a, {"kind": "hit_build", "bid": hq, "dmg": 30})
+	ok(sim.state.builds[hq].hp >= hp, "headquarters are off limits")
+	var fresh := sim._place(r, "tower", 0, 0)
+	sim.hurt_rival(a, fresh, 40.0)
+	ok(sim.state.builds[fresh].hp < 340.0, "shots count in a feud")
+	var cost := SimFeud.truce_cost(sim.state, a)
+	var cash: float = c.cash
+	ok(sim.command(a, "truce", {"with": r}) == "" and is_equal_approx(cash - c.cash, cost) and not SimFeud.at_war(sim.state, a, r) and sim.command(a, "truce", {"with": 9}) != "", "truce")
+	hp = sim.state.builds[fresh].hp
+	sim.hurt_rival(a, fresh, 40.0)
+	ok(sim.state.builds[fresh].hp >= hp, "and not after it")
+	# a rival with a grudge sends people, with a reason
+	sim.state.companies[r].cash = 1e5
+	c.cash = 1e5
+	for k in ["tower"]:
+		_put(sim, a, k)
+	for i in 3:
+		_put(sim, a, "generator")
+	sim.hid.feud.peace = {}
+	o.profit = 1000.0
+	var said := ""
+	var came := 0
+	SimFeud.grudge(sim, r, a, 100.0, "shares")
+	for i in 60 * 30:
+		sim.state.anger = 0.0
+		sim.state.wave = {}
+		sim.hid.wave_at = 1e9
+		o.profit = 1000.0
+		sim.step(DT)
+		for e: Dictionary in sim.drain_events():
+			came += 1 if e.kind == "raid" and e.what == "start" else 0
+			if e.kind == "news" and e.text.contains("sent people"):
+				said = e.text
+	ok(came == 1 and said.contains("shares"), "a grudge comes to a head: " + said)
+	ok(o.grudge.get(a, 0.0) < 100.0, "and is let off")
+
+
+## One tower must hold off the smallest raid most of the time, without anyone there.
+	var held := 0
+	for s in 6:
+		var g := Sim.new(30 + s)
+		var p := g.add_company("P", false, "mage")
+		var q := g.add_company("Q", false, "mage")
+		g.hid.wave_at = 1e9
+		g.state.companies[p].cash = 1e5
+		g.state.companies[q].cash = 1e5
+		_put(g, p, "generator")
+		_put(g, p, "farm")
+		_put(g, p, "tower")
+		g.state.t = 600.0
+		ok(g.command(q, "raid", {"on": p, "squad": 1}) == "", "raid %d" % s)
+		var lost := 0
+		for i in 100 * 30:
+			g.step(DT)
+			lost += _seen(g.drain_events(), "wrecked").size()
+		held += 1 if lost == 0 else 0
+	print("one tower against one squad: held %d of 6" % held)
+	ok(held >= 4, "one tower is enough")
+
+
+func _items() -> void:
+	var sim := Sim.new(8)
+	var a := sim.add_company("A", false, "mage")
+	var c: Dictionary = sim.state.companies[a]
+	ok(Gear.TRAITS.size() >= 24, "traits")
+	for i in 40:
+		SimItems.give(sim, a, SimItems.roll(sim, i / 4.0))
+	ok(c.items.size() == Defs.ITEMS_MOST and c.stock.essence > 0, "24 at most, the rest is broken up")
+	for it: Dictionary in c.items:
+		ok((Gear.WEAPONS.has(it.base) or Gear.GUNS.has(it.base)) and it.traits.size() >= 1 and it.tier in [0, 1, 2, 3], "a whole item")
+	var sword: Dictionary = c.items.filter(func(it): return not Gear.is_gun(it.base))[0]
+	var gun: Dictionary = c.items.filter(func(it): return Gear.is_gun(it.base))[0]
+	ok(sim.command(a, "item_equip", {"id": sword.id}) == "" and Gear.held(c).weapon == sword.base and sim.command(a, "item_equip", {"id": gun.id}) == "" and Gear.held(c).gun == gun.base, "in hand")
+	ok(sim.command(a, "equip", {"id": "pipe"}) == "" and c.item == 0 and Gear.held(c).weapon == "pipe" and c.gun_item == gun.id, "a plain weapon again")
+	ok(sim.command(a, "item_scrap", {"id": gun.id}) == "" and c.gun_item == 0 and c.items.size() == 23 and sim.command(a, "item_scrap", {"id": gun.id}) != "", "scrapped once")
+	c.stock = {}
+	ok(sim.command(a, "item_reroll", {"id": sword.id, "slot": 0}).contains("essence"), "a reroll takes essence")
+	c.stock = {"essence": 99, "voidglass": 9}
+	var was: String = sword.traits[0]
+	ok(sim.command(a, "item_reroll", {"id": sword.id, "slot": 0}) == "" and sword.traits[0] != was and c.stock.essence < 99 and sim.command(a, "item_reroll", {"id": sword.id, "slot": 7}) != "", "a new trait")
+
+
+func _chapters() -> void:
+	var sim := Sim.new(12)
+	var a := sim.add_company("A", false, "mage")
+	var c: Dictionary = sim.state.companies[a]
+	c.cash = 1e6
+	ok(c.chapter == 1 and SimStory.progress(sim.state, a).size() == 3 and SimAnger.can_wake(sim.state, a, "repo").begins_with("First: ") and SimAnger.can_wake(sim.state, a, "board").begins_with("Beat"), "chapter 1")
+	for k in ["generator", "refinery"]:
+		ok(_put(sim, a, k) != 0, k)
+	c.stock.steel = 50
+	sim.command(a, "gear", {"id": "sabre"})
+	_run(sim, 1.5)
+	ok(SimStory.ready(sim.state, a) and SimAnger.can_wake(sim.state, a, "repo") == "" and SimAnger.can_wake(sim.state, a, "warden") != "", "ready for the Repo Man")
+	SimStory.beat(sim, a, "repo")
+	ok(c.chapter == 2 and _seen(sim.drain_events(), "chapter").size() == 1 and SimStory.build_open(sim.state, a, "armory") == "" and SimStory.build_open(sim.state, a, "shield") != "", "chapter 2 opens the armory")
+	SimStory.beat(sim, a, "warden")
+	ok(c.chapter == 2, "not before the goals")
+	c.jobs = 9
+	for cx in 4:
+		for cy in 3:
+			sim.command(a, "claim", {"cx": cx, "cy": cy})
+			sim.command(a, "claim", {"cx": 3 - cx, "cy": 2 - cy})
+	ok(_put(sim, a, "factory") != 0, "factory")
+	_run(sim, 1.5)
+	ok(c.chapter == 3, "a boss beaten early counts later")
+	_put(sim, a, "armory")
+	SimStory.beat(sim, a, "foreman")
+	ok(c.chapter == 4 and _put(sim, a, "exchange") != 0, "chapter 4 opens the trading tower")
+	ok(not sim.hid.won and sim.state.win == "board", "money alone doesn't win")
+	SimStory.beat(sim, a, "board")
+	ok(sim.hid.won and _seen(sim.drain_events(), "won").size() == 1, "the Chairman does")
+
+
+func _trucks() -> void:
+	var sim := Sim.new(12)
+	var a := sim.add_company("A", false, "mage")
+	var c: Dictionary = sim.state.companies[a]
+	c.cash = 1e6
+	sim.hid.wave_at = 1e9
+	_run(sim, 2.0)
+	ok(sim.state.trucks.is_empty(), "no trucks while everything is close")
+	for cx in 6:
+		sim.command(a, "claim", {"cx": cx, "cy": 1})
+	sim.command(a, "claim", {"cx": 4, "cy": 2})
+	sim.command(a, "claim", {"cx": 4, "cy": 0})
+	for i in 3:
+		_put(sim, a, "generator")
+	c.auto = {}
+	var far := 0
+	for h: Dictionary in Checks.help_cells(sim.state, sim.world, a, "refinery"):
+		if not h.has("land") and not SimTrucks.is_near(sim.state, a, "refinery", h.x, h.y) and sim.command(a, "build", {"kind": "refinery", "x": h.x, "y": h.y}) == "":
+			far = sim.build_at(h.x, h.y)
+			break
+	ok(far != 0 and sim.state.builds[far].far, "a far refinery")
+	c.stock = {"iron_ore": 150, "coal": 150}
+	sim.command(a, "make", {"bid": far, "good": "steel"})
+	_run(sim, 180.0)
+	ok(sim.state.trucks.size() == 2 and c.stock.get("steel", 0) > 20, "trucks feed it and bring the steel home (%d)" % c.stock.get("steel", 0))
+	var n: int = c.stock.iron_ore + c.stock.get("steel", 0) + SimTrucks.total(sim.state.builds[far].load) + sim.state.builds[far].feed.get("iron_ore", 0)
+	for tr: Dictionary in sim.state.trucks.values():
+		n += tr.load.get("iron_ore", 0) + tr.load.get("steel", 0)
+	ok(absi(n - 150) <= 2, "nothing is lost on the road (%d of 150)" % n)
+	# one is wrecked
+	var id := 0
+	for i in 60 * 30:
+		sim.step(DT)
+		for k: int in sim.state.trucks:
+			if sim.state.trucks[k].state != "idle" and not sim.state.trucks[k].load.is_empty():
+				id = k
+		if id != 0:
+			break
+	sim.drain_events()
+	if id != 0:
+		SimTrucks.hurt(sim, id, 999.0)
+		ok(sim.state.trucks.size() == 1 and sim.state.crates.size() == 1 and _seen(sim.drain_events(), "truck").size() == 2, "a wrecked truck drops a crate")
+		_stand(sim, a, Vector2(sim.state.crates[0].x, sim.state.crates[0].y))
+		_run(sim, 1.0)
+		ok(sim.state.crates.is_empty(), "walk over it to take it")
+		_run(sim, 62.0)
+		ok(sim.state.trucks.size() == 2, "a new truck after a minute")
+	else:
+		ok(false, "a truck with a load")
+	ok(sim.command(a, "trucks", {"do": "buy"}) == "" and c.trucks == 3 and sim.command(a, "trucks", {"do": "upgrade"}).contains("chapter"), "buy one more")
+	c.chapter = 2
+	ok(sim.command(a, "trucks", {"upgrade": 1}) == "" and sim.command(a, "trucks", {"upgrade": 1}) == "" and sim.command(a, "trucks", {"upgrade": 1}) != "" and sim.command(a, "trucks", {}) != "", "two upgrades")
+	# a warehouse beside it ends the driving
+	for h: Dictionary in Checks.help_cells(sim.state, sim.world, a, "warehouse"):
+		if Vector2(h.x, h.y).distance_to(Vector2(sim.state.builds[far].x, sim.state.builds[far].y)) < 7.0 and sim.command(a, "build", {"kind": "warehouse", "x": h.x, "y": h.y}) == "":
+			break
+	ok(not sim.state.builds[far].far, "a warehouse brings it close")
+	_run(sim, 40.0)
+	ok(sim.state.trucks.is_empty(), "the trucks go home")
+
+
+func _mail() -> void:
+	print("mails written: ", SimLetters.count())
+	ok(SimLetters.count() >= 60, "60 mails")
+	for k: String in SimLetters.ALL:
+		for d: Dictionary in SimLetters.ALL[k]:
+			ok(d.subject != "" and d.text.length() > 40 and d.choices.all(func(x): return x.size() == 3 and x[2] is Dictionary), "a whole letter: " + k)
+	var sim := Sim.new(12)
+	var a := sim.add_company("A", false, "mage")
+	sim.add_company("", true, "mage")
+	var c: Dictionary = sim.state.companies[a]
+	var last := -100.0
+	var seen := {}
+	for i in 1500 * 30:
+		sim.step(DT)
+		for e: Dictionary in _seen(sim.drain_events(), "mail"):
+			ok(sim.state.t - last >= 40.0, "never two within 40 s")
+			last = sim.state.t
+			var m: Dictionary = c.mail[-1]
+			ok(e.id == m.id and not m.text.contains("{") and not m.subject.contains("{"), "filled in: " + m.text)
+			ok(not seen.has(m.subject + m.text), "not the same one again: " + m.subject)
+			seen[m.subject + m.text] = true
+	ok(c.mail.size() >= 6 and c.mail[0].from == "board" and c.mail[0].t < 30.0, "letters come (%d in 25 minutes)" % c.mail.size())
+	# every choice of every letter works
+	c.cash = 1e6
+	sim._second(a)
+	for k: String in SimLetters.ALL:
+		for i in SimLetters.ALL[k].size():
+			for j in SimLetters.ALL[k][i].choices.size():
+				var box := SimMail._box(sim, a)
+				box.sent = {}
+				for q in SimLetters.ALL[k].size():
+					box.sent["%s/%d" % [k, q]] = sim.state.t if q != i else -INF
+				ok(SimMail._write(sim, a, box, k, {"who": 2, "n": "$5", "what": "drill", "item": "sword", "depth": 2}), "writes " + k)
+				var m: Dictionary = c.mail[-1]
+				ok(not m.text.contains("{") and sim.command(a, "mail_choose", {"id": m.id, "choice": "zzz"}) != "", "nonsense answer")
+				var no := sim.command(a, "mail_choose", {"id": m.id, "choice": m.choices[j].id})
+				ok(no == "" and m.reply != "" and m.read, "%s/%s: %s" % [k, m.choices[j].id, no])
+				ok(sim.command(a, "mail_choose", {"id": m.id, "choice": m.choices[j].id}) != "", "one answer each")
+				c.loans = []
+				c.insured = false
+	ok(c.mail.size() <= 40, "40 at most")
+
+
 func _speed() -> void:
 	var sim := Sim.new(9)
 	for i in 8:
@@ -689,6 +1101,18 @@ func _speed() -> void:
 		for c: Dictionary in sim.state.companies.values():
 			c.cash = maxf(c.cash, 3000.0)
 		sim.step(DT)
+	for cid: int in sim.state.companies:       # more on the road than a normal game has
+		var n := 0
+		sim.state.companies[cid].trucks = 3
+		for bid: int in sim.state.builds:
+			var b: Dictionary = sim.state.builds[bid]
+			if b.cid == cid and b.kind in SimTrucks.PRODUCERS and n < 6:
+				b.far = true
+				n += 1
+	SimTrucks.mark(sim)
+	_run(sim, 8.0)
+	print("trucks on the road: %d" % sim.state.trucks.size())
+	ok(sim.state.trucks.size() >= 20, "20 trucks")
 	var foes := sim.foes
 	for k in 2:
 		var times := PackedInt32Array()
@@ -703,7 +1127,7 @@ func _speed() -> void:
 			worst = maxi(worst, times[-1])
 			sim.drain_events()
 		print("speed %s: 8 companies, %d buildings, %d foes: %.3f ms a step, 99%% under %.1f ms, worst %.1f ms" % ["with fighting" if k == 0 else "rules only", sim.state.builds.size(), sim.state.foes.size(), spent / 3.6e6, _most(times) / 1000.0, worst / 1000.0])
-		ok(k == 0 or spent / 3.6e6 < 1.0, "under 1 ms a step")
+		ok(k == 0 or spent / 3.6e6 < 3.0, "rules under 3 ms a step (a step has 33; about 1 on a quiet machine)")
 
 
 func _most(times: PackedInt32Array) -> int:

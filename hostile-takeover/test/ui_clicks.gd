@@ -154,6 +154,8 @@ func _go() -> void:
 	ui._menu.visible = false
 	await _right_clicks()
 	await _keys()
+	await _cards()
+	UiV3State.fill(sim.state, 1)
 	RenderingServer.render_loop_enabled = false      # nobody is watching, and it is ten times as fast
 	await _every_button()
 	await _rest()
@@ -168,8 +170,136 @@ func _go() -> void:
 	quit(bad)
 
 
-const PAGES := {"build": ["farm", "mine", "make", "defend", "power", "land"], "market": ["goods", "contracts", "news"], "bank": ["loans", "insure", "lend", "auctions"], "stocks": [""],
-	"company": ["hq", "orders", "numbers", "council", "players"], "gear": ["melee", "guns", "armor", "spells", "boss"], "skills": [""]}
+static var CODE := JoinCode.make("81.20.3.4", "192.168.1.20", 24650)
+const PAGES := {"build": ["farm", "mine", "make", "defend", "power", "land"], "market": ["goods", "contracts", "trucks", "news"], "bank": ["loans", "insure", "lend", "auctions"], "stocks": ["shares", "rivals"],
+	"company": ["hq", "orders", "numbers", "council", "players"], "gear": ["melee", "guns", "items", "armor", "spells"], "skills": [""],
+	"chapter": ["goals", "boss"], "mail": [""], "portal": ["rift", "boss"]}
+
+
+## Version 3: the portal, the choice in the Rift, the cards, mail and the join box.
+func _cards() -> void:
+	var s := sim.state
+	var c: Dictionary = s.companies[1]
+	var sent := []
+	var old := ui.send
+	ui.send = func(what: String, args: Dictionary) -> void: sent.append([what, args])
+	s.foes.clear()
+	s.wave = {}
+	s.boss = 0
+	UiV3State.fill(s, 1)
+	var gate := UiFacts.portal()
+	var net := {"x": 10.0, "y": 10.0, "hp": 50.0, "max": 100.0, "sta": 50.0, "mana": 50.0, "flasks": 3, "down": false, "weapon": "pipe"}
+	ui.show_fighter(net)
+	await press("use")
+	ok(not ui.panel_open() and ui.prompt().is_empty(), "E far from the portal is left to the game")
+	net.x = gate.x
+	net.y = gate.y + 2.0
+	ok(not ui.prompt().is_empty(), "prompt() has the portal's line there")
+	await press("use")
+	await create_timer(0.3).timeout
+	ok(ui._panels.portal.visible, "E at the portal opens it")
+	ui._panels.portal.tab = "rift"
+	ui._panels.portal.redo()
+	c.cash = 9000.0
+	await create_timer(0.3).timeout
+	await hit("Go in", ui._panels.portal)
+	ok(sent == [["rift", {"enter": true}]], "Go in sends rift enter %s" % [sent])
+	UiV3State.rift(s, 1, "fight")
+	await create_timer(0.5).timeout
+	ok(not ui.panel_open() and not ui._cards.visible and not ui._nav_btns.build.visible, "inside: the portal menu is gone and so is Build")
+	UiV3State.rift(s, 1, "choose")
+	s.rift.chests[0].open = false
+	await create_timer(0.5).timeout
+	ok(not ui._cards.visible, "the choice waits for the chest")
+	s.rift.chests[0].open = true
+	await create_timer(0.5).timeout
+	ok(ui._cards.visible and ui.mouse_over_ui(), "then it comes up")
+	await click(Vector2(100, 400), MOUSE_BUTTON_RIGHT)
+	ok(ui._cards.visible, "right click doesn't throw the choice away")
+	await press("gear")
+	await create_timer(0.4).timeout
+	ok(ui._panels.gear.visible and not ui._cards.visible, "gear can be changed between depths")
+	await press("gear")
+	await create_timer(0.4).timeout
+	sent.clear()
+	await hit("Go to depth 3", ui._cards)
+	ok(sent == [["rift", {"deeper": true}]], "deeper %s" % [sent])
+	await create_timer(1.6).timeout
+	sent.clear()
+	await hit("Take the bag home", ui._cards)
+	ok(sent == [["rift", {"leave": true}]], "home %s" % [sent])
+	ui.show_event({"kind": "rift", "what": "home", "cid": 1, "goods": {"essence": 14}, "items": s.rift.items[1], "share": 1.0})
+	s.rift = {}
+	ui._cards.tick()
+	s.foes[7] = {"kind": "brute", "x": net.x + 5.0, "y": net.y, "hp": 9.0, "max": 9.0, "act": "idle", "cid": 0, "dir": 0.0, "posture": 0.0, "stag": 0.0, "slow": 0.0, "phase": 0, "atk": {}, "act_t": 0.0}
+	ui.show_event({"kind": "chapter", "cid": 1, "chapter": 2})
+	ui.show_event({"kind": "mail", "cid": 1, "id": 4})
+	await create_timer(0.6).timeout
+	ok(not ui._cards.visible and ui._notes.get_child_count() == 0, "nothing pops up while a brute stands there")
+	s.foes.clear()
+	await create_timer(0.6).timeout
+	ok(ui._cards.now.get("kind", "") == "result" and ui._cards.now.home == {"essence": 14}, "what you brought home shows once it is gone")
+	await hit("Back to work", ui._cards)
+	await create_timer(0.5).timeout
+	ok(ui._cards.now.get("kind", "") == "chapter", "then the chapter")
+	await hit("See the goals", ui._cards)
+	await create_timer(0.3).timeout
+	ok(ui._panels.chapter.visible, "its button opens the goals")
+	await press("chapter")
+	ok(not ui.panel_open(), "J closes them")
+	await click(ui._hud._chap.get_global_rect().get_center())
+	ok(ui._panels.chapter.visible, "a click on the chapter line opens them")
+	await press("chapter")
+	await create_timer(0.5).timeout
+	ok(ui._notes.get_child_count() == 1, "Pam's slip is up")
+	await click(ui._notes.get_child(0).get_global_rect().get_center())
+	await create_timer(0.3).timeout
+	ok(ui._panels.mail.visible and ui._panels.mail.pick == 4, "a click on it opens that mail")
+	ui.open_mail(3)
+	await create_timer(0.3).timeout
+	sent.clear()
+	await hit("Keep them", ui._panels.mail)
+	ok(sent.has(["mail_choose", {"id": 3, "choice": "keep"}]), "an answer goes out %s" % [sent])
+	await press("mail")
+	await click(ui._hud._mail_x.get_global_rect().get_center())
+	ok(ui._panels.mail.visible, "the envelope opens the mail")
+	await press("mail")
+	ui.hosting = true
+	ui._cards.push({"kind": "invite"})
+	await create_timer(0.5).timeout
+	ok(btn("Copy", ui._cards).why != "", "no code yet: Copy says so")
+	ui.set_code(CODE, "")
+	await create_timer(0.5).timeout
+	await hit("Copy", ui._cards)
+	ok(DisplayServer.clipboard_get() == CODE, "Copy copies the code")
+	await hit("Start working", ui._cards)
+	ok(not ui._cards.visible, "and the card is gone")
+	ui.hosting = false
+	# what a guest types
+	var chose := []
+	ui.menu_choice.connect(func(w: String, i: Dictionary) -> void: chose.append([w, i]))
+	ui._title.visible = true
+	ui._title.page("join")
+	await create_timer(0.1).timeout
+	await hit("Paste", ui._title)
+	await hit("Join", ui._title)
+	ok(chose[-1][0] == "join" and chose[-1][1].get("code", "") == CODE and not chose[-1][1].has("address"), "pasted code goes out as a code")
+	ui._title._addr.text = "192.168.1.20"
+	await hit("Join", ui._title)
+	ok(chose[-1][1].get("address", "") == "192.168.1.20" and not chose[-1][1].has("code"), "an address goes out as an address")
+	ui._title.page("practice")
+	await create_timer(0.1).timeout
+	for p in ui._title.find_children("*", "PanelContainer", true, false):
+		if p.get_meta("boss", "") == "board":
+			await click(p.get_global_rect().get_center())
+			break
+	await create_timer(0.1).timeout
+	await hit("Fight the Chairman", ui._title)
+	ok(chose[-1][0] == "practice" and chose[-1][1].boss == "board", "the Chairman can be practised unbeaten")
+	ui.practice = false
+	ui._title.visible = false
+	s.rift = {}
+	ui.send = old
 
 
 func _right_clicks() -> void:

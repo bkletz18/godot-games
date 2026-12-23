@@ -295,6 +295,7 @@ class Key extends Control:
 ## An icon-only button, such as the X on every panel.
 class Tool extends Button:
 	var id := ""
+	var badge := 0: set = _set_badge
 
 	func _init(id_: String, cb: Callable, tip := "", px := 34.0) -> void:
 		id = id_
@@ -310,8 +311,17 @@ class Tool extends Button:
 			add_theme_stylebox_override(k, h)
 		pressed.connect(cb)
 
+	func _set_badge(n: int) -> void:
+		if n != badge:
+			badge = n
+			queue_redraw()
+
 	func _draw() -> void:
-		UiGlyph.draw(self, id, Rect2(size * 0.5 - Vector2(9, 9), Vector2(18, 18)), UiSkin.TEXT if is_hovered() else UiSkin.DIM)
+		UiGlyph.draw(self, id, Rect2(size * 0.5 - Vector2(9, 9), Vector2(18, 18)), UiSkin.AMBER if badge > 0 else (UiSkin.TEXT if is_hovered() else UiSkin.DIM))
+		if badge > 0:
+			var at := Vector2(size.x - 4, 6)
+			draw_circle(at, 9, UiSkin.AMBER, true, -1.0, true)
+			draw_string(UiSkin.font("b"), at + Vector2(-9, 5), str(mini(badge, 99)), HORIZONTAL_ALIGNMENT_CENTER, 18, 13, UiSkin.BG)
 
 
 ## One of the buttons at the bottom right: icon, name and key, with a badge when something waits there.
@@ -377,6 +387,7 @@ class Tile extends Control:
 	var on := false
 	var dim := false
 	var hint := false
+	var lock := false: set = _set_lock
 	var _hot := false
 
 	func _init(pic_: String, title: String, sub_: String, cb: Callable, sz := Vector2(118, 112)) -> void:
@@ -389,6 +400,11 @@ class Tile extends Control:
 		hit.connect(cb)
 		mouse_entered.connect(func() -> void: _hot = true; over.emit(true); queue_redraw())
 		mouse_exited.connect(func() -> void: _hot = false; over.emit(false); queue_redraw())
+
+	func _set_lock(v: bool) -> void:
+		if v != lock:
+			lock = v
+			queue_redraw()
 
 	func put(s: String, c: Color, dim_ := false) -> void:
 		if s != sub or c != sub_col or dim_ != dim:
@@ -414,6 +430,8 @@ class Tile extends Control:
 			UiSkin.plate(self, r.grow(-3 - pulse * 2), Color.TRANSPARENT, Color(UiSkin.AMBER, 0.6 * pulse), 7, 2.0)
 		var px := size.y - 54.0
 		draw_texture_rect(UiSkin.tex(pic), Rect2((size.x - px) * 0.5, 7, px, px), false, Color(0.62, 0.64, 0.7) if dim else Color.WHITE)
+		if lock:
+			UiGlyph.draw(self, "locked", Rect2(size.x * 0.5 - 12, 7 + px * 0.5 - 12, 24, 24), UiSkin.AMBER)
 		var f := UiSkin.font("b")
 		var s := name_
 		while s.length() > 3 and f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > size.x - 8.0:

@@ -95,8 +95,8 @@ func _draw() -> void:
 		var hurt: bool = f.hp < f.full or f.posture > 1.0 or f.seen > 0.0
 		if hurt and not boss:
 			var w := 78.0 if f.kind in WorldView.BULKY else 46.0
-			_bar(at, w, 5, f.hp / maxf(f.full, 1), Color(0.35, 0.95, 0.75) if f.cid else Color(0.93, 0.2, 0.24), f.ghost / maxf(f.full, 1))
-			if f.cid == 0 and f.posture > 1.0:
+			_bar(at, w, 5, f.hp / maxf(f.full, 1), Color(0.35, 0.95, 0.75) if f.friend else Color(0.93, 0.2, 0.24), f.ghost / maxf(f.full, 1))
+			if not f.friend and f.posture > 1.0:
 				var k: float = f.posture / 100.0
 				var pc := Color(1, 0.78, 0.25).lerp(Color(1, 0.35, 0.1), k)
 				var hw := w * 0.5 * k
@@ -113,7 +113,7 @@ func _draw() -> void:
 				draw_colored_polygon(PackedVector2Array([m + u * s * 0.75, m + u.rotated(0.28) * s * 1.7, m + u.rotated(-0.28) * s * 1.7]), Color(1, 0.86, 0.35))
 			draw_circle(m, s * 0.32, Color(1, 0.25, 0.2))
 	for v: WorldView.FighterView in view.fighters.values():
-		if v.cid == view.me or v.down:
+		if v.cid == view.me or v.down or v.away:
 			continue
 		var at := view.world_to_screen(v.at, 2.15)
 		if screen.has_point(at):
@@ -121,7 +121,10 @@ func _draw() -> void:
 			if v.hp < v.full:
 				_bar(at, 46, 4, v.hp / maxf(v.full, 1), v.color)
 	view.help.paint(self)
-	_graves()
+	view.freight.paint(self)
+	view.tells.paint(self)
+	if not view.inside:
+		_graves()
 	if not view.ring.is_empty() and Settings.v("parry_ring"):
 		_parry_ring(view.ring)
 	for n: Dictionary in _numbers:

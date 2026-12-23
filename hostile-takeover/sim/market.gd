@@ -4,7 +4,7 @@ extends RefCounted
 
 const SPREAD := 1.22                  # must stay above the best sell_rate, or buying and selling back would pay
 const EXCHANGE := 0.12
-const DEPTH := {"crop": 240.0, "ore": 240.0, "food": 110.0, "made": 240.0}   # units that move a price by a factor of e
+const DEPTH := {"crop": 240.0, "ore": 240.0, "food": 110.0, "made": 240.0, "rift": 90.0}   # units that move a price by a factor of e
 const DEPTH_AMMO := 1600.0
 const DEPTH_TOP := 90.0               # for advanced goods
 const DRIFT := 0.0032                  # share of the gap to normal closed per second
@@ -73,7 +73,7 @@ static func step(sim: Sim, dt: float) -> void:
 
 static func _make_news(sim: Sim) -> void:
 	var n: Dictionary = NEWS[int(sim.rnd(0, NEWS.size() - 0.001))]
-	var goods := Defs.GOODS.keys().filter(func(g): return Defs.GOODS[g].kind == n.kind)
+	var goods := Defs.GOODS.keys().filter(func(g): return Defs.GOODS[g].kind == n.kind and not Defs.GOODS[g].get("rift", false))
 	var good: String = goods[int(sim.rnd(0, goods.size() - 0.001))]
 	var up := sim.rnd() < 0.6
 	var from: float = sim.state.t + sim.rnd(25, 40)
@@ -98,6 +98,8 @@ static func sell(sim: Sim, cid: int, good: String, n: int, floor_price := 0.0) -
 		m.price = maxf(low, m.price * k)
 		done += 1
 	c.stock[good] = int(c.stock.get(good, 0)) - done
+	if money > 2500.0 and money > c.worth * 0.04:
+		SimMail.on(sim, cid, "big_sale", {"n": Defs.fmt(money)})
 	return {"n": done, "money": money * sell_rate(sim.state, cid)}
 
 
@@ -118,7 +120,7 @@ static func command(sim: Sim, cid: int, what: String, args: Dictionary) -> Strin
 	if what == "deliver":
 		return _deliver(sim, cid, Sim.num(args, "id"), n)
 	var good := Sim.word(args, "good")
-	if not Defs.GOODS.has(good):
+	if not Defs.GOODS.has(good) or not Defs.trades(good):
 		return "Nobody trades that"
 	if what == "auto":
 		var f := Sim.num(args, "floor")
@@ -165,7 +167,7 @@ static func reserve(sim: Sim, cid: int) -> Dictionary:
 		if b.cid == cid and b.on and Defs.RECIPES.has(b.make):
 			var need: Dictionary = Defs.RECIPES[b.make]["in"]
 			for g: String in need:
-				keep[g] = keep.get(g, 0) + need[g] * 5
+				keep[g] = keep.get(g, 0) + need[g] * (12 if b.get("far", false) else 5)
 	return keep
 
 
@@ -177,7 +179,7 @@ static func auto_sell(sim: Sim, cid: int) -> void:
 	var total := 0.0
 	for g: String in c.stock:
 		var f: int = c.auto.get(g, 0)
-		if f <= 0 or not Defs.GOODS.has(g):
+		if f <= 0 or not Defs.trades(g):
 			continue
 		var spare := int(c.stock[g]) - maxi(mini(keep.get(g, 0), int(c.cap * 0.6)), int(c.keep.get(g, 0)))
 		if spare > 0 and sim.state.market[g].price >= f:
@@ -200,7 +202,7 @@ static func _contracts(sim: Sim, t: float) -> void:
 	if sim.state.contracts.size() >= 3 or sim.state.companies.is_empty():
 		return
 	var top := 0 if t < 300.0 else (1 if t < 840.0 else 2)
-	var goods := Defs.GOODS.keys().filter(func(g): return Defs.GOODS[g].tier <= top and Defs.GOODS[g].tier >= top - 1)
+	var goods := Defs.GOODS.keys().filter(func(g): return Defs.GOODS[g].tier <= top and Defs.GOODS[g].tier >= top - 1 and Defs.trades(g) and not Defs.GOODS[g].get("rift", false))
 	var good: String = goods[int(sim.rnd(0, goods.size() - 0.001))]
 	var value := sim.rnd(130, 230) * (1.0 + t / 500.0)
 	var n := clampi(roundi(value / base(good)), 4, 300 if good == "ammo" else [90, 90, 45][Defs.GOODS[good].tier])
@@ -222,11 +224,15 @@ static func _deliver(sim: Sim, cid: int, id: int, n: int) -> String:
 		d.done[cid] = int(d.done.get(cid, 0)) + give
 		if d.done[cid] >= d.n:
 			sim.pay(cid, d.pay, "Contract")
+			sim.state.companies[cid].jobs += 1
+			SimMail.on(sim, cid, "contract", {"n": Defs.fmt(d.pay)})
 			SimGrowth.add_xp(sim, cid, 22.0 + minf(120.0, d.pay / 22.0), "Contract")
 			sim.news("%s finished the %s contract" % [sim.state.companies[cid].name, Defs.GOODS[d.good].title.to_lower()])
 			for other: int in d.done:       # the others take their goods home
 				if other != cid:
 					sim.add_stock(other, d.good, mini(d.done[other], sim.room(other, d.good)))
+					SimFeud.grudge(sim, other, cid, 18.0, "poach")
+					SimMail.on(sim, other, "poached", {"who": cid, "what": Defs.GOODS[d.good].title.to_lower()})
 			sim.state.contracts.erase(d)
 		return ""
 	return "That contract is gone"

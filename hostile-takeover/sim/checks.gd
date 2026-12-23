@@ -86,8 +86,10 @@ static func spot(state: Dictionary, world: World, cid: int, kind: String, x: int
 	var def: Dictionary = Defs.BUILDS[kind]
 	var size: Vector2i = def.size
 	var w := Defs.MAP.x
-	if x < 0 or y < 0 or x + size.x > w or y + size.y > Defs.MAP.y:
+	if x < 0 or y < 0 or x + size.x > w or y + size.y > Defs.LAND.y:
 		return "That's off the map"
+	if Defs.BUILD_CHAPTER.has(kind) and SimStory.build_open(state, cid, kind) != "":
+		return SimStory.build_open(state, cid, kind)
 	if kind == "exchange" and SimGrowth.has_build(state, cid, kind):
 		return "One trading tower is all a company may have"
 	var ore := false
@@ -183,12 +185,22 @@ static func batch(state: Dictionary, cid: int, good: String) -> float:
 	return sum
 
 
+## Does a recipe take something only the Rift has?
+static func needs_rift(good: String) -> bool:
+	return Defs.RECIPES[good]["in"].keys().any(func(g: String) -> bool: return not Defs.trades(g))
+
+
+static func has_rift_goods(state: Dictionary, cid: int, good: String) -> bool:
+	var need: Dictionary = Defs.RECIPES[good]["in"]
+	return need.keys().all(func(g: String) -> bool: return Defs.trades(g) or int(state.companies[cid].stock.get(g, 0)) >= need[g] * 3)
+
+
 ## What a new plant starts on: the best earner, preferring ones whose ingredients the company has.
 static func first_recipe(state: Dictionary, cid: int, kind: String) -> String:
 	var best := ""
 	var top := -INF
 	for good: String in Defs.RECIPES:
-		if Defs.RECIPES[good].at != kind or good == "ammo":       # ammo is for your own guns: its price drops fast
+		if Defs.RECIPES[good].at != kind or good == "ammo" or (needs_rift(good) and not has_rift_goods(state, cid, good)):       # ammo is for your own guns: its price drops fast
 			continue
 		var s: float = batch(state, cid, good) / Defs.RECIPES[good].time
 		var miss := 0
@@ -264,7 +276,7 @@ static func _field(f: Dictionary, x: int, y: int) -> Dictionary:
 ## Fertile, free, own cells close enough for a farm's fields.
 static func _ground(f: Dictionary, x: int, y: int) -> int:
 	var n := 0
-	for j in range(maxi(0, y - 4), mini(Defs.MAP.y, y + 6)):
+	for j in range(maxi(0, y - 4), mini(Defs.LAND.y, y + 6)):
 		for i in range(maxi(0, x - 4), mini(Defs.MAP.x, x + 6)):
 			if (i < x or j < y or i > x + 1 or j > y + 1) and f.world.soil(i, j) >= 0.25 and f.occ[j * Defs.MAP.x + i] == 0 and f.land[(j / Defs.CLAIM) * Defs.CLAIMS.x + i / Defs.CLAIM] == f.cid:
 				n += 1
@@ -381,6 +393,8 @@ static func spot_info(state: Dictionary, world: World, cid: int, kind: String, x
 			line = "Shocks whatever touches it while you have power"
 		_:
 			line = def.about
+	if kind in SimTrucks.PRODUCERS and not SimTrucks.is_near(state, cid, kind, x, y):
+		line += ". Too far from storage: trucks will carry the goods"
 	if f.more > 0 and f.power < 0.995:
 		line += ". Not enough power: everything would run at %d%%" % roundi(f.power * 100.0)
 	no = afford(state, cid, build_cost(state, cid, kind))

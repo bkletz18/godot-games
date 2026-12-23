@@ -9,7 +9,6 @@ const DROP := 18.0
 const TOKENS := 2                     # creatures allowed to swing at one fighter at the same time
 const TOKENS_BOSS := 1                # fewer while a boss is on them
 const ARENA := 26.0
-const PHASES := [1.0, 0.65, 0.3]
 const ROAR := 1.7
 const TILT := [0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9]
 const HEAL_LEFT := 6.0
@@ -42,6 +41,15 @@ var _fence := {}                      # cell index -> [bid, owner]
 var _grid := AStarGrid2D.new()
 var _solid := PackedByteArray()       # ROCK (or water), HOUSE or FENCE
 var _rock := PackedByteArray()
+var _house := {}                      # cell index -> bid
+var _rift_key := ""
+var later := []                       # blows that land by themselves in a moment: {"t","at","cid","n"}
+var rolled := {}                      # cid -> when that fighter last rolled
+var parried := {}                     # cid -> when it last parried
+var _was := {}                        # cid -> its act a step ago
+var _combo := {}                      # cid -> hits towards the next sponsored bolt
+var _once := {}                       # trait + cid -> when it last went off
+var _trucks := false
 var _built := []
 var _built_n := -1
 var _built_at := 0.0
@@ -67,13 +75,26 @@ func _init(sim: Object) -> void:
 	_grid.region = Rect2i(Vector2i.ZERO, Defs.MAP)
 	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	_grid.update()
+	_trucks = sim.has_method("hurt_truck")
+	_read_rocks(Rect2i(Vector2i.ZERO, Defs.MAP))
+
+
+func _read_rocks(part: Rect2i) -> void:
 	var can := _world != null and _world.has_method("blocked")
-	for y in Defs.MAP.y:
-		for x in Defs.MAP.x:
-			if can and _world.blocked(x, y):
-				_rock[y * Defs.MAP.x + x] = 1
-				_grid.set_point_solid(Vector2i(x, y))
+	_rift_key = str(_world.get("rift_key")) if _world != null else ""
+	for y in range(part.position.y, part.end.y):
+		for x in range(part.position.x, part.end.x):
+			var hard: bool = can and _world.blocked(x, y)
+			_rock[y * Defs.MAP.x + x] = ROCK if hard else 0
+			_grid.set_point_solid(Vector2i(x, y), hard)
 	_solid = _rock.duplicate()
+	_built_n = -1                     # buildings go back in at the next look
+	for a: Dictionary in _ai.values():
+		a.path_left = 0.0
+
+
+static func in_rift(p: Vector2) -> bool:
+	return p.y > Defs.LAND.y * Defs.CELL
 
 
 ## Called first by everything public: loading a save may have replaced the whole state
@@ -87,6 +108,8 @@ func _fresh() -> void:
 	for k: String in ["shots", "zones"]:
 		if not st.has(k):
 			st[k] = []
+	if _world != null and str(_world.get("rift_key")) != _rift_key:
+		_read_rocks(Defs.RIFT)
 
 
 func emit(e: Dictionary) -> void:
@@ -97,7 +120,8 @@ func emit(e: Dictionary) -> void:
 
 
 ## For a creature cid is the company it raids (0 = none, it just roams). For a guard it's the owner.
-func spawn(kind: String, at: Vector2, cid: int = 0) -> int:
+## more: "elite" (true, or 2 for a mini-boss), "traits": [ids from Gear.TRAITS], "hp": multiplier, "from": the company that sent it, which it leaves alone
+func spawn(kind: String, at: Vector2, cid: int = 0, more := {}) -> int:
 	_fresh()
 	var d: Dictionary = Attacks.FOES.get(kind, {})
 	if d.is_empty():
@@ -109,7 +133,57 @@ func spawn(kind: String, at: Vector2, cid: int = 0) -> int:
 	var own := kind == "guard"
 	st.foes[fid] = {"kind": kind, "x": at.x, "y": at.y, "dir": rng.randf_range(-PI, PI), "hp": float(d.hp), "max": float(d.hp), "posture": 0.0, "cid": cid if own else 0,
 		"act": "spawn", "act_t": 0.0, "atk": {}, "stag": 0.0, "slow": 0.0, "phase": 1, "dealt": {}, "target": 0 if own else cid, "home": at}
+	if int(more.get("from", 0)) != 0:
+		st.foes[fid].from = int(more.from)
+	if more.get("elite", false):
+		make_elite(fid, 2 if more.elite is int and more.elite > 1 else 1, more.get("traits", []))
+	if more.has("hp"):
+		st.foes[fid].max *= float(more.hp)
+		st.foes[fid].hp = st.foes[fid].max
 	return fid
+
+
+## rank 1: a tougher one with a trait. 2: a mini-boss with two. Traits an elite can't use, or missing ones, are drawn by lot
+func make_elite(fid: int, rank := 1, with: Array = []) -> void:
+	_fresh()
+	if not st.foes.has(fid):
+		return
+	var f: Dictionary = st.foes[fid]
+	rank = clampi(rank, 1, 2)
+	var pool := Gear.elite_traits()
+	var got := []
+	for id: Variant in with:
+		if id in pool and not id in got:
+			got.append(id)
+	while got.size() < maxi(rank, mini(with.size(), 3)):
+		var id: String = pool[rng.randi() % pool.size()]
+		if not id in got:
+			got.append(id)
+	f.elite = rank
+	f.traits = got
+	f.max *= Attacks.ELITE_HP[rank]
+	f.hp = f.max
+
+
+func has(f: Dictionary, id: String) -> bool:
+	return f.has("traits") and id in f.traits
+
+
+## Does this company's fighter hold an item with that trait?
+func perk(cid: int, id: String) -> bool:
+	return Gear.held(company(cid)).traits.has(id)
+
+
+func _tell(id: String, at: Vector2, cid := 0, fid := 0) -> void:
+	emit({"kind": "trait", "id": id, "at": at, "cid": cid, "fid": fid})
+
+
+## True once every so many seconds
+func _now_and_then(key: String, every: float) -> bool:
+	if t - _once.get(key, -99.0) < every:
+		return false
+	_once[key] = t
+	return true
 
 
 func wake_boss(kind := "warden") -> int:
@@ -205,9 +279,11 @@ func pull(fid: int, to: Vector2, dt: float) -> void:
 	f.y = p.y
 
 
-## Is a stone shield between this creature and the place a hit comes from?
+## Is a shield between this creature and the place a hit comes from? The Repo Man's hangs open after a parry, and behind each of his own blows
 func shielded(f: Dictionary, from: Vector2) -> bool:
 	var d: Dictionary = Attacks.FOES[f.kind]
+	if d.has("opens") and (f.get("open", 0.0) > 0.0 or f.act == "roar" or f.act == "attack" and not f.atk.is_empty() and f.act_t > f.atk.windup):
+		return false
 	return d.has("shield") and not f.act in ["stagger", "held", "flinch"] and absf(angle_difference(f.dir, (from - Vector2(f.x, f.y)).angle())) < d.shield
 
 
@@ -238,6 +314,7 @@ func step(dt: float) -> void:
 		if f.act == "attack" and _ai.has(fid):
 			var key: String = _ai[fid].key
 			_tokens[key] = _tokens.get(key, 0) + 1
+	_watch(dt)
 	for fid: int in st.foes.keys():
 		if st.foes.has(fid):
 			_step_foe(fid, st.foes[fid], dt)
@@ -247,6 +324,33 @@ func step(dt: float) -> void:
 	Arsenal.step_ults(self, dt)
 	Arsenal.step_shots(self, dt)
 	Arsenal.step_zones(self, dt)
+
+
+## Traits that answer to what a fighter does with its feet and its heavy blows, and echoes
+func _watch(dt: float) -> void:
+	for cid: int in st.fighters:
+		var p: Dictionary = st.fighters[cid]
+		var act: String = p.get("act", "")
+		var at := Vector2(p.x, p.y)
+		if act == "roll":
+			rolled[cid] = t
+			if _was.get(cid, "") != "roll" and perk(cid, "coldcalling"):
+				st.zones.append({"kind": "frost", "x": at.x, "y": at.y, "r": Gear.TUNE.frost_r, "left": Gear.TUNE.frost_time, "soft": true})
+		elif Fighter.is_heavy(act) and perk(cid, "acquisitive"):
+			if p.get("act_t", 9.0) < Fighter.swing_of(act, p.get("weapon", "pipe")).w:
+				if _was.get(cid, "") != act:
+					_tell("acquisitive", at, cid)
+				var spot := at + Vector2.from_angle(p.get("dir", 0.0)) * 1.6
+				for fid: int in near(at, Gear.TUNE.pull):
+					pull(fid, spot, dt * 2.0)
+		_was[cid] = act
+	for i in range(later.size() - 1, -1, -1):
+		var e: Dictionary = later[i]
+		if t >= e.t:
+			later.remove_at(i)
+			_tell("echoing", e.at, e.cid)
+			for fid: int in near(e.at, 1.4):
+				damage(fid, e.n, e.cid, 4.0, "melee")
 
 
 # ---- one creature ----
@@ -259,7 +363,7 @@ func _mind(fid: int, f: Dictionary) -> Dictionary:
 			f.dealt = {}
 		_ai[fid] = {"what": "", "id": 0, "key": "", "look": rng.randf() * 0.4, "gap": rng.randf_range(0.3, 1.2), "cd": {}, "side": 1.0 if rng.randf() < 0.5 else -1.0, "tilt": 0,
 			"push": Vector2.ZERO, "path": PackedVector2Array(), "pi": 0, "path_left": 0.0, "mark": Vector2(f.x, f.y), "mark_t": 0.0, "landed": false, "done": {}, "heat": {}, "last": "",
-			"poise": -9.0, "flinch": -9.0, "alone": 0.0, "shot": 0, "parried": {}, "met": {}, "at": Vector2.ZERO, "trad": 0.0, "swap": 0.0, "roam": Vector2(f.x, f.y), "summoned": false, "strafe": 0.0, "bleed_t": 0.0, "bleed_by": 0, "fence": 0, "wall": 0, "wall_until": 0.0, "tries": 0, "held": 0.0}
+			"poise": -9.0, "flinch": -9.0, "alone": 0.0, "shot": 0, "parried": {}, "met": {}, "at": Vector2.ZERO, "trad": 0.0, "swap": 0.0, "roam": Vector2(f.x, f.y), "summoned": false, "strafe": 0.0, "bleed_t": 0.0, "bleed_by": 0, "fence": 0, "wall": 0, "wall_until": 0.0, "tries": 0, "held": 0.0, "hop": 0.0, "hop_at": -9.0, "hop_way": Vector2.ZERO, "burn_t": 0.0, "burn_by": 0, "hit_by": 0, "echo": false}
 	return _ai[fid]
 
 
@@ -271,6 +375,17 @@ func _act(f: Dictionary, a: String) -> void:
 func _step_foe(fid: int, f: Dictionary, dt: float) -> void:
 	var a := _mind(fid, f)
 	var d: Dictionary = Attacks.FOES[f.kind]
+	if f.get("mark", 0.0) > 0.0:
+		f.mark = maxf(0.0, f.mark - dt)
+	if f.get("open", 0.0) > 0.0:
+		f.open = maxf(0.0, f.open - dt)
+	if f.get("burst", false) and f.act == "attack":
+		# already beaten, about to blow up
+		f.act_t += dt
+		if f.act_t > f.atk.windup + f.atk.active:
+			emit({"kind": "boom", "at": Vector2(f.x, f.y), "r": f.atk.r})
+			_die(fid, f)
+		return
 	if f.hp <= 0.0 and f.act != "dead":
 		_die(fid, f)
 	var k := 1.0
@@ -285,8 +400,17 @@ func _step_foe(fid: int, f: Dictionary, dt: float) -> void:
 		return
 	if f.get("bleed", 0.0) > 0.0:
 		_bleed(fid, f, a, dt)
-		if f.act == "dead":
+		if f.act == "dead" or f.hp <= 0.0:
 			return
+	if f.get("burn", 0.0) > 0.0:
+		a.burn_t += dt
+		if a.burn_t >= 0.5:
+			a.burn_t = 0.0
+			var n := minf(f.burn, maxf(2.0, f.burn * 0.25))
+			f.burn -= n
+			damage(fid, n, a.burn_by, 0.0, "burn")
+			if f.act == "dead" or f.hp <= 0.0:
+				return
 	if d.get("boss", false):
 		_boss_sense(fid, f, a, dt)
 	if f.act != "stagger" and f.posture > 0.0 and t - a.poise > 1.5:
@@ -330,7 +454,11 @@ func _think(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, sd: float, dt
 			_mind_fences(f, a, d, here)
 	if (_tick + fid) % 3 == 0:
 		a.push = _crowd(here, d.rad)
-	var speed: float = d.speed * (1.2 if f.phase == 3 else 1.0)
+	var speed: float = d.speed * (1.2 if f.phase == 3 else 1.0) * (1.25 if has(f, "fasttracked") else 1.0)
+	if d.has("hop") and a.what == "fighter" and _hops(f, a, d, here):
+		a.hop -= dt
+		_move(f, a, here, a.hop_way * 11.0, sd, d.rad)
+		return
 	var go := Vector2.ZERO
 	a.gap -= sd
 	if a.what == "":
@@ -381,12 +509,31 @@ func _think(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, sd: float, dt
 		_act(f, act)
 
 
+## Quick ones jump back from a blow that has just begun
+func _hops(f: Dictionary, a: Dictionary, d: Dictionary, here: Vector2) -> bool:
+	if a.hop > 0.0:
+		return true
+	var p: Dictionary = st.fighters.get(a.id, {})
+	if t - a.hop_at < d.hop or p.is_empty() or here.distance_to(a.at) > 3.4 or f.slow > 0.0:
+		return false
+	if not (String(p.get("act", "")).begins_with("swing") or Fighter.is_heavy(p.get("act", ""))) or p.get("act_t", 9.0) > 0.12:
+		return false
+	a.hop_at = t
+	if rng.randf() > 0.6:
+		return false
+	a.hop = 0.24
+	a.hop_way = (here - a.at).normalized().rotated(rng.randf_range(-0.5, 0.5))
+	a.gap = maxf(a.gap, 0.25)
+	_act(f, "walk")
+	return true
+
+
 ## Where the target is now. False when it's gone.
 func _aim_at(a: Dictionary, here: Vector2) -> bool:
 	match a.what:
 		"fighter":
 			var p: Dictionary = st.fighters.get(a.id, {})
-			if p.is_empty() or p.get("down", false):
+			if p.is_empty() or p.get("down", false) or in_rift(Vector2(p.x, p.y)) != in_rift(here):
 				return false
 			a.at = Vector2(p.x, p.y)
 			a.trad = Fighter.RADIUS
@@ -397,6 +544,13 @@ func _aim_at(a: Dictionary, here: Vector2) -> bool:
 				return false
 			a.at = Vector2(o.x, o.y)
 			a.trad = Attacks.radius_of(o)
+			return true
+		"truck":
+			var c: Dictionary = st.get("trucks", {}).get(a.id, {})
+			if c.is_empty():
+				return false
+			a.at = Vector2(c.x, c.y)
+			a.trad = 0.9
 			return true
 		"build":
 			var b: Dictionary = st.builds.get(a.id, {})
@@ -439,7 +593,7 @@ func _retarget(fid: int, f: Dictionary, a: Dictionary, here: Vector2) -> void:
 		var near := 13.0
 		for o: int in hostile:
 			var e: Dictionary = st.foes.get(o, {})
-			if e.is_empty() or e.act == "dead" or e.cid != 0:
+			if e.is_empty() or e.act == "dead" or e.cid != 0 or int(e.get("from", 0)) == f.cid:
 				continue
 			var q := Vector2(e.x, e.y)
 			if here.distance_to(q) < near and q.distance_to(f.home) < 20.0:
@@ -448,13 +602,15 @@ func _retarget(fid: int, f: Dictionary, a: Dictionary, here: Vector2) -> void:
 		_set_target(a, "foe" if best != 0 else "", best)
 		return
 	var who := 0
-	var score := AGGRO
+	var deep := in_rift(here)
+	var far := 99.0 if deep else AGGRO      # in the Rift there is nothing else to hunt
+	var score := far
 	for cid: int in st.fighters:
 		var p: Dictionary = st.fighters[cid]
-		if p.get("down", false):
+		if p.get("down", false) or int(f.get("from", 0)) == cid or in_rift(Vector2(p.x, p.y)) != deep:
 			continue
 		var dist := here.distance_to(Vector2(p.x, p.y))
-		if dist > DROP or (dist > AGGRO and not f.dealt.has(cid) and not (a.what == "fighter" and a.id == cid)):
+		if dist > maxf(far, DROP) or (dist > far and not f.dealt.has(cid) and not (a.what == "fighter" and a.id == cid)):
 			continue
 		dist -= 3.0 if a.what == "fighter" and a.id == cid else 0.0
 		if who == 0 or dist < score:
@@ -463,16 +619,31 @@ func _retarget(fid: int, f: Dictionary, a: Dictionary, here: Vector2) -> void:
 	if who != 0:
 		_set_target(a, "fighter", who)
 		return
+	if deep:
+		_set_target(a, "", 0)
+		return
 	var pal := 0
 	var by := 7.0
 	for o: int in friendly:
 		var e: Dictionary = st.foes.get(o, {})
-		if not e.is_empty() and e.act != "dead" and here.distance_to(Vector2(e.x, e.y)) < by:
+		if not e.is_empty() and e.act != "dead" and e.cid != int(f.get("from", 0)) and here.distance_to(Vector2(e.x, e.y)) < by:
 			by = here.distance_to(Vector2(e.x, e.y))
 			pal = o
 	if pal != 0:
 		_set_target(a, "foe", pal)
 		return
+	if _trucks:
+		var truck := 0
+		var close := 16.0 if a.what == "truck" else 10.0
+		for id: Variant in st.get("trucks", {}):
+			var c: Dictionary = st.trucks[id]
+			var gap := here.distance_to(Vector2(c.x, c.y))
+			if gap < close and (f.target == 0 or int(c.cid) == f.target) and int(c.cid) != int(f.get("from", 0)):
+				close = gap
+				truck = id
+		if truck != 0:
+			_set_target(a, "truck", truck)
+			return
 	if a.what == "build" and _aim_at(a, here):
 		return
 	var bid := _near_build(f.get("target", 0), here, 9999.0)
@@ -575,12 +746,13 @@ func _boss_sense(fid: int, f: Dictionary, a: Dictionary, dt: float) -> void:
 				f.dealt = {}
 	else:
 		a.alone = 0.0
-	if f.phase < 3 and f.act != "held" and f.hp / f.max <= PHASES[f.phase] + 0.0001 and f.act != "dead":
+	var phases := Attacks.phases_of(f.kind)
+	if f.phase < phases.size() and f.act != "held" and f.hp / f.max <= phases[f.phase] + 0.0001 and f.act != "dead":
 		f.phase += 1
 		f.stag = 0.0
 		f.posture = 0.0
 		f.atk = {}
-		a.cd = {"quake": t + 4.0, "whirl": t + 4.0}
+		a.cd = {"quake": t + 4.0, "whirl": t + 4.0, "clause": t + 4.0, "chain": t + 3.0}
 		_act(f, "roar")
 		emit({"kind": "boss", "what": "phase", "fid": fid, "phase": f.phase, "boss": f.kind})
 
@@ -632,16 +804,16 @@ func _pick(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, dist: float) -
 		return ""
 	var total := 0.0
 	var can := []
-	for m: String in d.moves:
+	for m: String in (d.moves + ["spark"] if has(f, "sponsored") else d.moves):
 		var v: Dictionary = Attacks.MOVES[m]
 		var near: float = v.near
 		if a.what == "build" and not v.get("ranged", false):
 			near = 0.0
-		if dist < near or dist > v.far or t < a.cd.get(m, 0.0) or f.phase < v.get("phase", 1):
+		if dist < near or dist > v.far or t < a.cd.get(m, 0.0) or f.phase < d.get("phase_of", {}).get(m, v.get("phase", 1)):
 			continue
-		if a.what == "build" and (m == "summon" or m == "rocks" or m == "quake" or m == "whirl"):
+		if a.what == "build" and (v.has("brings") or v.get("red", false) and v.shape != "arc"):
 			continue
-		if m == "summon" and hostile.size() > 1 and _adds() >= 4:
+		if v.has("brings") and _adds() >= mini(4, v.most):
 			continue
 		var w: float = v.w * (0.35 if a.last == m else 1.0)
 		total += w
@@ -671,12 +843,15 @@ func _start(f: Dictionary, a: Dictionary, m: String, here: Vector2) -> void:
 		f.atk.shots += 1
 	if v.has("every"):
 		f.atk.active = v.every * (f.atk.shots - 1) + 0.05
+	if has(f, "leveraged"):
+		f.atk.dmg *= 1.3
+	a.echo = false
 	a.last = m
 	a.landed = false
 	a.done = {}
 	a.cd[m] = t + v.cd + v.windup
 	_tokens[a.key] = _tokens.get(a.key, 0) + 1
-	if m == "rocks":
+	if v.get("spots", false):
 		var spots := []
 		for cid: int in st.fighters:
 			var p: Dictionary = st.fighters[cid]
@@ -745,12 +920,19 @@ func _swing(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, sd: float) ->
 		follow = v.get("next3", "")
 	if a.what == "fighter" and ults.has(a.id):
 		follow = ""
+	if follow == "" and has(f, "echoing") and not a.echo and atk.dmg > 0 and not atk.get("travel", false) and there and here.distance_to(a.at) < atk.r + 2.5:
+		var again: String = atk.name
+		_tell("echoing", here, 0, fid)
+		_start(f, a, again, here)
+		f.atk.windup = maxf(0.6, f.atk.windup * 0.7)
+		a.echo = true
+		return
 	if follow != "" and there and here.distance_to(a.at) < Attacks.MOVES[follow].r + 2.5:
 		_start(f, a, follow, here)
 		return
 	f.atk = {}
 	var g: Vector2 = d.gap
-	a.gap = rng.randf_range(g.x, g.y) * (1.0 - 0.25 * (f.phase - 1))
+	a.gap = rng.randf_range(g.x, g.y) * (1.0 - 0.25 * (f.phase - 1)) * (2.0 if f.kind == "enforcer" and f.get("summoned", false) else 1.0) * (0.5 if has(f, "fasttracked") else 1.0)
 	_act(f, "idle")
 
 
@@ -759,18 +941,24 @@ func _land(fid: int, f: Dictionary, a: Dictionary, v: Dictionary, here: Vector2)
 	if v.has("shots"):
 		a.shot = 0
 		_fire(fid, f, a, here)
-	elif f.atk.name == "summon":
-		for i in f.phase + (st.fighters.size() - 1) / 2:
-			if _adds() + i >= 5:
+	elif v.has("brings"):
+		for i in (f.phase if v.most > 2 else f.phase - 1) + (st.fighters.size() - 1) / 2:
+			if _adds() + (i if v.most > 2 else 0) >= v.most + (0 if v.most > 2 else (st.fighters.size() - 1) / 2):
 				break
 			var p := here + Vector2.from_angle(f.dir + PI + (i - 1) * 0.9) * 3.0
-			var c := spawn("crawler", _slide(here, p, 0.5, 0), 0)
+			var c := spawn(v.brings, _slide(here, p, 0.5, 0), 0)
 			st.foes[c].summoned = true
 			st.foes[c].home = f.home
 			hostile.append(c)
-	elif f.atk.name == "rocks" and f.phase == 3:
+	elif v.get("spots", false) and f.phase == 3:
 		for s: Vector2 in f.atk.spots:
 			st.zones.append({"kind": "fire", "x": s.x, "y": s.y, "r": 1.5, "left": 2.5})
+	if f.has("traits") and f.atk.dmg > 0:
+		var spot: Vector2 = f.atk.at if f.atk.shape == "circle" else here + Vector2.from_angle(f.dir) * minf(2.0, f.atk.r * 0.7)
+		if has(f, "inflammatory"):
+			st.zones.append({"kind": "fire", "x": spot.x, "y": spot.y, "r": 1.4, "left": 2.2})
+		if has(f, "coldcalling"):
+			st.zones.append({"kind": "frost", "x": spot.x, "y": spot.y, "r": 2.2, "left": 3.0, "foe": true})
 
 
 ## All its shots in a fan, or the next one of a row
@@ -782,6 +970,8 @@ func _fire(fid: int, f: Dictionary, a: Dictionary, here: Vector2) -> void:
 	for i in n:
 		var dir: float = f.dir + (i - (n - 1) * 0.5) * Attacks.FAN
 		Arsenal.add_shot(self, kind, here + Vector2.from_angle(dir) * 0.6, dir, f.cid, fid)
+		if f.has("from"):
+			st.shots[-1].from = f.from
 
 
 ## Fighters judge hits on themselves. Everything else that can be hit is judged here.
@@ -792,7 +982,7 @@ func _hit_others(fid: int, f: Dictionary, a: Dictionary, atk: Dictionary) -> voi
 		if a.done.has(o) or not st.foes.has(o):
 			continue
 		var e: Dictionary = st.foes[o]
-		if e.act != "dead" and Attacks.hits(atk, f, Vector2(e.x, e.y), Attacks.radius_of(e)):
+		if e.act != "dead" and e.cid != int(f.get("from", -1)) and int(e.get("from", -1)) != f.cid and Attacks.hits(atk, f, Vector2(e.x, e.y), Attacks.radius_of(e)):
 			a.done[o] = true
 			damage(o, atk.dmg, 0, atk.posture * 0.6, "melee")
 	if Attacks.FOES[f.kind].get("boss", false):
@@ -802,6 +992,9 @@ func _hit_others(fid: int, f: Dictionary, a: Dictionary, atk: Dictionary) -> voi
 				a.done["f%d" % e[0]] = true
 				if e[0] != a.id or a.what != "build":
 					hurt_build(e[0], atk.dmg * Attacks.FOES[f.kind].vs_build)
+	if a.what == "truck" and not a.done.has("b") and Attacks.hits(atk, f, a.at, 0.9):
+		a.done.b = true
+		hurt_truck(a.id, atk.dmg * Attacks.FOES[f.kind].vs_build)
 	if a.what == "build" and not a.done.has("b") and st.builds.has(a.id):
 		if Attacks.hits(atk, f, a.at, 0.6):
 			a.done.b = true
@@ -815,7 +1008,34 @@ func hurt_build(bid: int, n: float) -> void:
 			sim.hurt_build(bid, n)
 
 
-## how: "melee" "heavy" "gun" "spell" "ult" "tower" "fence" "bleed"
+func hurt_truck(id: int, n: float) -> void:
+	var sim: Object = _sim.get_ref()
+	if _trucks and sim != null and n > 0.0 and st.get("trucks", {}).has(id):
+		sim.hurt_truck(id, n)
+
+
+## The building on this spot if that company has a feud with its owner, or 0
+func rival_build(cid: int, p: Vector2) -> int:
+	var bid: int = _house.get(_index(p), 0)
+	if bid == 0 or not st.builds.has(bid) or st.builds[bid].kind == "hq":
+		return 0
+	return bid if company(cid).get("feud", {}).get(int(st.builds[bid].cid), 0.0) > st.get("t", 0.0) else 0
+
+
+## A fighter's bullet hits a rival's building. The sim may have its own rules for that: hurt_rival(cid, bid, n)
+func raze(cid: int, bid: int, n: float) -> void:
+	var sim: Object = _sim.get_ref()
+	if st.builds.has(bid):
+		emit({"kind": "build_hit", "bid": bid, "cid": cid, "n": n, "at": _rect(st.builds[bid]).get_center()})
+	if sim != null and sim.has_method("hurt_rival"):
+		sim.hurt_rival(cid, bid, n)
+	else:
+		if sim != null and sim.get("hid") is Dictionary and sim.hid.get("feud", {}).has("blows"):
+			sim.hid.feud.blows[bid] = [cid, st.get("t", 0.0)]      # so SimFeud knows who brought it down
+		hurt_build(bid, n)
+
+
+## how: "burn" (fire, treated like bleeding) "melee" "heavy" "gun" "spell" "ult" "tower" "fence" "bleed"
 func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more := {}) -> float:
 	if not st.foes.has(fid):
 		return 0.0
@@ -824,19 +1044,25 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 		return 0.0
 	var a := _mind(fid, f)
 	var d: Dictionary = Attacks.FOES[f.kind]
-	var crit: bool = f.act == "stagger" and how != "bleed"
+	if how == "gun":
+		posture *= d.get("gun_sway", 1.0)
+	var crit: bool = f.act == "stagger" and how != "bleed" and how != "burn"
 	if crit:
 		n *= Attacks.CRIT
 	elif f.act == "roar":
 		n *= 0.4
-	if d.get("boss", false) and f.phase < 3:
+	if has(f, "leveraged"):
+		n *= 1.25
+	var phases := Attacks.phases_of(f.kind)
+	if d.get("boss", false) and f.phase < phases.size():
 		# a big burst can't skip a phase
-		n = minf(n, maxf(0.0, f.hp - f.max * (PHASES[f.phase] - (ULT_PAST if how == "ult" else 0.0))))
+		n = minf(n, maxf(0.0, f.hp - f.max * (phases[f.phase] - (ULT_PAST if how == "ult" else 0.0))))
 	n = minf(n, f.hp)
 	f.hp -= n
 	if cid != 0:
 		f.dealt[cid] = f.dealt.get(cid, 0.0) + n
 		a.heat[cid] = a.heat.get(cid, 0.0) + n
+		a.hit_by = cid
 	var e := {"kind": "foe_hit", "fid": fid, "n": n, "at": Vector2(f.x, f.y), "how": how, "cid": cid, "crit": crit}
 	e.merge(more)
 	emit(e)
@@ -844,9 +1070,9 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 		_die(fid, f)
 	elif f.act == "held":
 		f.posture = minf(95.0, f.posture + posture * d.resist)
-	elif f.act != "stagger" and f.act != "roar" and how != "bleed":
+	elif f.act != "stagger" and f.act != "roar" and how != "bleed" and how != "burn":
 		_unbalance(fid, f, a, d, posture * d.resist)
-		if d.flinch and f.act != "stagger" and t - a.flinch > 1.4 and not (f.act == "attack" and f.act_t > f.atk.windup * 0.6):
+		if d.flinch and not has(f, "weighty") and f.act != "stagger" and t - a.flinch > 1.4 and not (f.act == "attack" and f.act_t > f.atk.windup * 0.6):
 			a.flinch = t
 			f.atk = {}
 			_act(f, "flinch")
@@ -865,8 +1091,8 @@ func _bleed(fid: int, f: Dictionary, a: Dictionary, dt: float) -> void:
 
 
 func _unbalance(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, n: float) -> void:
-	a.poise = t
-	f.posture = minf(100.0, f.posture + n)
+	a.poise = maxf(a.poise, t)
+	f.posture = minf(100.0, f.posture + n * ([1.0, 0.75, 0.5][f.get("elite", 0)]) * (0.5 if has(f, "weighty") else 1.0))
 	if f.posture >= 100.0:
 		f.stag = d.stagger
 		f.atk = {}
@@ -874,7 +1100,104 @@ func _unbalance(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, n: float)
 		emit({"kind": "stagger", "fid": fid})
 
 
+func ignite(fid: int, n: float, cid: int) -> void:
+	var f: Dictionary = st.foes.get(fid, {})
+	if not f.is_empty() and f.act != "dead" and f.hp > 0.0:
+		f.burn = minf(Gear.TUNE.burn_most, f.get("burn", 0.0) + n)
+		_mind(fid, f).burn_by = cid
+
+
+## Creatures get shoved, bosses don't. Into a wall it hurts
+func shove(fid: int, way: Vector2, cid: int) -> void:
+	var f: Dictionary = st.foes[fid]
+	var d: Dictionary = Attacks.FOES[f.kind]
+	if d.get("boss", false) or f.act in ["held", "dead"] or f.get("elite", 0) == 2:
+		return
+	var here := Vector2(f.x, f.y)
+	var to := here + way
+	var p := _slide(here, to, d.rad, f.cid)
+	f.x = p.x
+	f.y = p.y
+	if p.distance_to(to) > way.length() * 0.5 and way.length() > 0.1 and _now_and_then("wall%d" % fid, 0.5):
+		damage(fid, Gear.TUNE.slam, cid, 25.0, "melee")
+
+
+## What the traits of whoever struck do to the enemy it struck. n: the damage it dealt
+func _answer(cid: int, fid: int, f: Dictionary, e: Dictionary, heavy: bool, n: float, perks: Dictionary, at: Vector2) -> void:
+	var there := Vector2(f.x, f.y)
+	if heavy and perks.has("combustible") and f.get("burn", 0.0) > 0.0:
+		var fire: float = f.burn * Gear.TUNE.blow_up
+		f.burn = 0.0
+		_tell("combustible", there, cid, fid)
+		Arsenal.boom(self, there, 3.0, fire, 8.0, cid, "spell")
+	if e.get("act", "") == "swing3":
+		if perks.has("shocking") and _now_and_then("shock%d" % cid, 0.5):
+			var pts := [there]
+			for o: int in near(there, 6.0):
+				if o != fid and pts.size() < 3:
+					pts.append(Vector2(st.foes[o].x, st.foes[o].y))
+					damage(o, n * Gear.TUNE.shock, cid, 8.0, "spell")
+			if pts.size() > 1:
+				emit({"kind": "chain", "pts": pts})
+		if perks.has("echoing") and _now_and_then("echo%d" % cid, 0.5):
+			later.append({"t": t + Gear.TUNE.echo_wait, "at": there, "cid": cid, "n": n * Gear.TUNE.echo})
+	sponsor(cid, at, there, perks)
+	if heavy and perks.has("terminating") and st.foes.has(fid) and f.hp > 0.0 and f.hp < f.max * Gear.TUNE.finish and not f.get("elite", 0) and not Attacks.FOES[f.kind].get("boss", false):
+		_tell("terminating", there, cid, fid)
+		damage(fid, f.hp, cid, 0.0, "heavy")
+
+
+## Every fifth hit of any kind throws a bolt as well
+func sponsor(cid: int, at: Vector2, there: Vector2, perks: Dictionary, part := 1.0) -> void:
+	if perks.has("sponsored") and _now_and_then("hit%d" % cid, 0.1):
+		_combo[cid] = _combo.get(cid, 0) + 1
+		if _combo[cid] >= Gear.TUNE.every:
+			_combo[cid] = 0
+			var way := (there - at).angle()
+			Arsenal.add_shot(self, "bolt", at + Vector2.from_angle(way) * 0.4, way, cid, 0, {"power": Gear.TUNE.bolt * part, "how": "spell", "gift": true})
+
+
+## What it carried when it fell goes on to its neighbours
+func _infect(f: Dictionary, cid: int) -> void:
+	var there := Vector2(f.x, f.y)
+	if not perk(cid, "contagious") or (f.get("burn", 0.0) <= 0.0 and f.get("bleed", 0.0) <= 0.0 and f.slow <= 0.0):
+		return
+	_tell("contagious", there, cid)
+	for o: int in near(there, Gear.TUNE.spread_r):
+		var e: Dictionary = st.foes[o]
+		if e.hp <= 0.0:
+			continue
+		if f.get("burn", 0.0) > 0.0:
+			ignite(o, maxf(15.0, f.burn), cid)
+		if f.get("bleed", 0.0) > 0.0:
+			e.bleed = maxf(e.get("bleed", 0.0), maxf(15.0, f.bleed))
+			_mind(o, e).bleed_by = cid
+		if f.slow > 0.0 and not Attacks.FOES[e.kind].get("boss", false):
+			e.slow = maxf(e.slow, 2.5)
+
+
 func _die(fid: int, f: Dictionary) -> void:
+	if has(f, "insured"):
+		# once only: up again
+		f.traits = f.traits.filter(func(id: String) -> bool: return id != "insured")
+		f.hp = f.max * 0.25
+		f.posture = 0.0
+		f.stag = 0.0
+		f.atk = {}
+		_act(f, "roar")
+		_tell("insured", Vector2(f.x, f.y), 0, fid)
+		return
+	if has(f, "combustible") and not f.get("burst", false):
+		f.burst = true
+		f.hp = 0.0
+		f.stag = 0.0
+		_seq += 1
+		f.atk = Attacks.make("burst", Vector2(f.x, f.y), f.dir, _seq)
+		_act(f, "attack")
+		_tell("combustible", Vector2(f.x, f.y), 0, fid)
+		return
+	if f.cid == 0 and _ai.has(fid) and _ai[fid].hit_by != 0:
+		_infect(f, _ai[fid].hit_by)
 	f.hp = 0.0
 	f.atk = {}
 	f.stag = 0.0
@@ -903,9 +1226,10 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 	match e.get("kind", ""):
 		"strike":
 			var fid: int = e.get("fid", 0)
-			if not st.foes.has(fid) or st.foes[fid].cid != 0:
+			if not st.foes.has(fid) or Attacks.on_side(st.foes[fid], cid):
 				return
 			var f: Dictionary = st.foes[fid]
+			var perks: Dictionary = Gear.held(company(cid)).traits
 			var w: Dictionary = Defs.WEAPONS.get(owned(cid, "weapon", me.get("weapon", "pipe")), Defs.WEAPONS.pipe)
 			var weapon := owned(cid, "weapon", me.get("weapon", "pipe"))
 			var heavy: bool = e.get("heavy", false)
@@ -913,7 +1237,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			if at.distance_to(Vector2(f.x, f.y)) > maxf(w.reach, blow.reach) + Attacks.radius_of(f) + LATE:
 				return
 			# what they claim is cut down to what this weapon could do in that time
-			var mult := (1.0 + Arsenal.stat(self, cid, "melee")) * Arsenal.hone(self, cid, weapon) * (1.0 + Arsenal.stat(self, cid, "riposte"))
+			var mult := (1.0 + Arsenal.stat(self, cid, "melee")) * Arsenal.hone(self, cid, weapon) * (1.0 + Arsenal.stat(self, cid, "riposte")) * Fighter.power_most(perks)
 			var part := clampf(float(e.get("dmg", 0)) / (w.dmg * mult), 0.0, maxf(blow.dmg, 1.05) * 1.02)
 			var key := Vector2i(cid, fid)
 			var due: Array = _strikes.get(key, [t, 4.2])
@@ -928,7 +1252,21 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			var posture := clampf(float(e.get("posture", 0)), 0.0, w.posture * maxf(blow.posture, 1.0) * 1.02)
 			var from_front := absf(angle_difference(f.dir, (at - Vector2(f.x, f.y)).angle())) < 1.2
 			var more := {}
-			if not heavy and shielded(f, at):
+			if perks.has("backdated"):
+				var side := absf(angle_difference(f.dir, (at - Vector2(f.x, f.y)).angle()))
+				n *= 1.0 + (Gear.TUNE.behind if side > 1.9 else Gear.TUNE.front if side < 1.2 else 0.0)
+			if heavy and perks.has("litigious") and f.get("mark", 0.0) > 0.0:
+				n *= 1.0 + Gear.TUNE.mark
+				f.mark = minf(f.mark, 0.6)      # all the cuts of one blow count
+				_tell("litigious", Vector2(f.x, f.y), cid, fid)
+			if heavy and perks.has("disruptive") and f.act == "attack" and not f.atk.is_empty() and f.act_t < f.atk.windup:
+				posture *= Gear.TUNE.disrupt
+				_tell("disruptive", Vector2(f.x, f.y), cid, fid)
+			if heavy and shielded(f, at) and Attacks.FOES[f.kind].has("opens"):
+				n *= 0.35             # it knocks the riot shield aside, but the shield takes most of it
+				f.open = maxf(f.get("open", 0.0), 1.0)
+				more = {"blocked": true}
+			elif not heavy and shielded(f, at):
 				n *= Arsenal.LIGHT
 				posture *= Arsenal.LIGHT
 				more = {"blocked": true}
@@ -938,7 +1276,13 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 				f.bleed = minf(w.bleed * 14.0, f.get("bleed", 0.0) + w.bleed * part)
 				_mind(fid, f).bleed_by = cid
 			damage(fid, n, cid, posture, "heavy" if heavy else "melee", more)
+			if not perks.is_empty() and st.foes.has(fid):
+				_answer(cid, fid, f, e, heavy, n, perks, at)
 		"parry":
+			var perks: Dictionary = Gear.held(company(cid)).traits
+			if t - parried.get(cid, -9.0) > 0.12 and perks.has("rearming") and mags.has(cid):
+				mags[cid].n = mini(mags[cid].n + 1, Fighter.mag_of(mags[cid].gun, company(cid).get("skills", {})))
+			parried[cid] = t
 			if e.has("shot"):
 				for s: Dictionary in st.shots:
 					if s.id == e.shot and s.cid == 0 and at.distance_to(Vector2(s.x, s.y)) < 5.0:
@@ -949,7 +1293,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			if not st.foes.has(fid):
 				return
 			var f: Dictionary = st.foes[fid]
-			if f.cid != 0 or f.act != "attack" or f.atk.is_empty() or f.atk.red or at.distance_to(Vector2(f.x, f.y)) > f.atk.r + 5.0:
+			if Attacks.on_side(f, cid) or f.act != "attack" or f.atk.is_empty() or f.atk.red or at.distance_to(Vector2(f.x, f.y)) > f.atk.r + 5.0:
 				return
 			var a := _mind(fid, f)
 			var seq: int = e.get("seq", f.atk.seq)
@@ -957,9 +1301,19 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 				return
 			a.parried[cid] = seq
 			var d: Dictionary = Attacks.FOES[f.kind]
+			if d.has("opens"):
+				f.open = d.opens
+			if perks.has("litigious"):
+				f.mark = Gear.TUNE.mark_time
+			if perks.has("inflammatory"):
+				ignite(fid, Gear.TUNE.burn + Gear.TUNE.burn_part * Gear.WEAPONS.get(owned(cid, "weapon", "pipe"), Gear.WEAPONS.pipe).dmg, cid)
 			# the slow, heavy blows cost it more when they're turned
 			_unbalance(fid, f, a, d, d.parry * (Attacks.BIG if f.atk.windup >= 0.95 else 1.0) * (1.0 + Arsenal.stat(self, cid, "parry_posture")))
 		"hurt", "block":
+			var who: Dictionary = st.foes.get(int(e.get("by", 0)), {})
+			if not who.is_empty() and has(who, "clawback") and who.act != "dead" and who.hp > 0.0 and _now_and_then("claw%d" % int(e.by), 0.3):
+				who.hp = minf(who.max, who.hp + clampf(float(e.get("n", 0.0)), 0.0, 60.0) * 3.0)
+				_tell("clawback", Vector2(who.x, who.y), cid, int(e.by))
 			if e.has("shot"):
 				for i in st.shots.size():
 					if st.shots[i].id == e.shot and st.shots[i].cid == 0:
@@ -980,7 +1334,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 
 func owned(cid: int, key: String, fallback: String) -> String:
 	var c: Dictionary = st.get("companies", {}).get(cid, {})
-	return c.get(key, fallback)
+	return Gear.held(c)[key] if c.has(key) and key in ["weapon", "gun"] else c.get(key, fallback)
 
 
 ## Living hostile creatures touching the circle
@@ -1010,6 +1364,7 @@ func _refresh_builds() -> void:
 		_grid.set_point_solid(c, _rock[i] != 0)
 	_built.clear()
 	_fence.clear()
+	_house.clear()
 	_by_cid = {}
 	for bid: int in st.builds:
 		var b: Dictionary = st.builds[bid]
@@ -1024,6 +1379,7 @@ func _refresh_builds() -> void:
 				var c := Vector2i(int(b.x) + x, int(b.y) + y)
 				if _grid.is_in_boundsv(c):
 					_solid[c.y * Defs.MAP.x + c.x] = FENCE if b.kind == "fence" else HOUSE
+					_house[c.y * Defs.MAP.x + c.x] = bid
 					if b.kind == "fence":
 						_fence[c.y * Defs.MAP.x + c.x] = [bid, int(b.cid)]
 					_grid.set_point_solid(c)
@@ -1131,7 +1487,8 @@ func _move(f: Dictionary, a: Dictionary, here: Vector2, go: Vector2, sd: float, 
 ## Moves in small steps, sliding along walls. A body that starts inside one may leave
 func _slide(from: Vector2, to: Vector2, rad: float, own := 0) -> Vector2:
 	if blocked(from, own):
-		return to.clamp(Vector2.ONE, Vector2(Defs.MAP) * Defs.CELL - Vector2.ONE)
+		var side := Defs.RIFT if in_rift(from) else Rect2i(Vector2i.ZERO, Defs.LAND)
+		return to.clamp(Vector2(side.position) * Defs.CELL + Vector2.ONE, Vector2(side.end) * Defs.CELL - Vector2.ONE)
 	rad = minf(rad, 0.8)
 	var n := maxi(1, ceili(from.distance_to(to) / 0.8))
 	var d := (to - from) / n

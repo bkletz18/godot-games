@@ -90,7 +90,7 @@ func _go() -> void:
 	ui.close_panel(ui._panels["target"])
 	for p: Array in [["market", "goods"], ["market", "contracts"], ["market", "news"], ["bank", "loans"], ["bank", "insure"], ["bank", "lend"], ["bank", "auctions"],
 			["stocks", ""], ["company", "hq"], ["company", "orders"], ["company", "numbers"], ["company", "council"], ["company", "players"],
-			["gear", "melee"], ["gear", "guns"], ["gear", "armor"], ["gear", "spells"], ["gear", "boss"], ["skills", ""]]:
+			["gear", "melee"], ["gear", "guns"], ["gear", "armor"], ["gear", "spells"], ["chapter", "boss"], ["skills", ""]]:
 		if p[0] == "gear":
 			ui._panels["gear"].pick = {"melee": "hammer", "guns": "shotgun", "armor": "plate", "spells": "lance"}
 		ui.open(p[0], p[1])

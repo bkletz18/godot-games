@@ -1,6 +1,6 @@
 extends SceneTree
 ## Pictures of the view with an invented state. Run: xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 -s test/view_shot.gd -- <scene> <out.png> [frames]
-## Scenes: business fight boss build down perf | held swings guns cue cuered cuenow ult finish fence drill field spells foes grave
+## Scenes: business fight boss build down perf | rift choose chest trucks raid repo board boardin elites loot | held swings guns cue cuered cuenow ult finish fence drill field spells foes grave
 
 var view: WorldView
 var state := {}
@@ -13,6 +13,7 @@ var net := {}
 var cost := []
 var wall := []
 var wall_t := 0
+var cpu := 0.0
 
 
 func _initialize() -> void:
@@ -53,7 +54,7 @@ func _foe(kind: String, at: Vector2, act: String, act_t: float, move: String = "
 func _make() -> void:
 	var cos := {}
 	for i in 8:
-		cos[i + 1] = {"name": ["Acme", "Vantage", "Nocturne", "Goldline", "Rosewater", "Bluechip", "Verdant", "Blank"][i], "color": i, "ceo": "mage", "machine": 1, "robots": false, "hone": {"spear": 5, "edge": 4}, "cash": 9000.0, "pow_made": 20, "pow_used": 8, "research": [], "weapon": "sabre", "armor": "suit"}
+		cos[i + 1] = {"name": ["Acme", "Vantage", "Nocturne", "Goldline", "Rosewater", "Bluechip", "Verdant", "Blank"][i], "color": i, "ceo": "mage", "machine": 1, "robots": false, "hone": {"spear": 5, "edge": 4}, "cash": 9000.0, "pow_made": 20, "pow_used": 8, "research": [], "weapon": "sabre", "armor": "suit", "hq_level": 0, "policy": {}, "insured": false, "stock": {}, "chapter": 4, "feud": {}, "items": [], "item": 0, "gun_item": 0}
 	state = {"t": 0.0, "seed": 7, "anger": 35.0, "companies": cos, "claims": {"1,1": 1, "2,1": 1, "1,2": 1, "0,1": 1, "3,1": 2, "2,2": 2}, "left": {}, "builds": {}, "foes": {}, "shots": [], "zones": [], "fighters": {}, "boss": 0}
 	net = {"x": 27.0, "y": 27.5, "dir": 0.3, "hp": 100.0, "max": 100.0, "sta": 100.0, "mana": 100.0, "flasks": 3, "act": "idle", "act_t": 0.0, "combo": 0, "down": false, "weapon": "sabre", "armor": "suit"}
 	_build("hq", 10, 10)
@@ -139,6 +140,51 @@ func _make() -> void:
 		for k: String in ["bullet", "pellet", "rail", "shell", "needle", "lance", "bolt", "spit"]:
 			state.shots.append({"id": 10 + i, "kind": k, "x": 24.0 + (i % 4) * 3.0, "y": 24.3 if i < 4 else 32.5, "dir": 0.4, "cid": 0 if k in ["needle", "spit"] else 1})
 			i += 1
+	if scene in ["rift", "choose", "chest"]:
+		var depth := int(OS.get_environment("DEPTH")) if OS.has_environment("DEPTH") else 1
+		var at: Dictionary = WorldView.rift_places()
+		state.rift = {"seed": 11, "depth": depth, "phase": "fight" if scene == "rift" else "choose", "left": 5, "party": [1], "bag": {}, "items": {}, "t0": 0.0, "chests": [] if scene == "rift" else [{"x": at.mid.x, "y": at.mid.y, "open": scene == "chest"}]}
+		net.x = at.mid.x - 1.0 if scene != "choose" else at.mid.x + 1.5
+		net.y = at.mid.y + 3.4
+		net.dir = -0.5
+		if OS.has_environment("AT"): net.merge({"x": float(OS.get_environment("AT").get_slice(",", 0)), "y": float(OS.get_environment("AT").get_slice(",", 1))}, true)
+		if scene == "rift":
+			_foe("brute", at.mid + Vector2(3.2, 0.4), "attack", 0.4, "swipe")
+			_foe("crawler", at.mid + Vector2(-5, 1), "walk", 0.2)
+			_foe("needler", at.mid + Vector2(6, -6), "attack", 0.8, "needle")
+			_foe("stalker", at.mid + Vector2(-6, 6), "idle", 0.3)
+	if scene == "trucks":
+		_build("drill", 5, 13, 1, {"load": {"iron_ore": 40}})
+		_build("farm", 17, 12, 1, {"load": {"wheat": 18, "tomato": 9}})
+		state.trucks = {1: {"cid": 1, "x": 24.0, "y": 30.5, "dir": 0.0, "load": {"iron_ore": 30}, "state": "back"}, 2: {"cid": 1, "x": 33.5, "y": 24.0, "dir": 1.5, "load": {"wheat": 12}, "state": "go"}, 3: {"cid": 2, "x": 21.0, "y": 32.0, "dir": 3.14, "load": {}, "state": "go"}, 4: {"cid": 3, "x": 17.5, "y": 31.0, "dir": -1.6, "load": {"coal": 9}, "state": "back"}}
+		state.crates = [{"x": 28.5, "y": 33.0, "cid": 1, "load": {"steel": 12}}, {"x": 21.5, "y": 35.0, "cid": 2, "load": {"steel": 12}}]
+	if scene == "raid":
+		state.companies[1].feud = {2: 999.0}
+		_build("farm", 15, 10, 2)
+		_build("warehouse", 18, 11, 2, {"hp": 200})
+		_build("kitchen", 7, 12)
+		_foe("thug", Vector2(20.0, 29.5), "attack", 0.2, "baton", {"cid": 1, "from": 2, "dir": 3.6})
+		_foe("thug", Vector2(23.5, 31.0), "walk", 0.2, "", {"cid": 1, "from": 2, "dir": 3.3})
+		_foe("enforcer", Vector2(30.5, 28.5), "attack", 0.35, "swipe", {"cid": 1, "from": 2})
+		_foe("thug", Vector2(31.5, 32.0), "dead", 0.35, "", {"cid": 1, "from": 3})
+		_foe("guard", Vector2(25.5, 24.6), "idle", 0.2, "", {"cid": 1, "dir": 0.0})
+	if scene in ["repo", "board", "boardin"]:
+		net.x = 90.5
+		net.y = 78.0
+		net.dir = -1.9
+		state.boss = 1
+		state.boss_kind = "repo" if scene == "repo" else "board"
+		if scene == "repo": _foe("repo", Vector2(85.5, 73.0), "attack", 0.95, "charge", {"hp": 1200, "phase": 1})
+		elif scene == "board": _foe("board", Vector2(87.0, 72.5), "attack", 0.9, "sweep", {"hp": 1200, "phase": 2})
+		else: _foe("board", Vector2(87.0, 72.5), "roar", 0.0, "", {"phase": 1})
+	if scene == "elites":
+		var i := 0
+		for id: String in ["inflammatory", "fasttracked", "coldcalling", "combustible", "echoing", "insured", "leveraged", "weighty", "clawback", "sponsored"]:
+			_foe(["brute", "stalker", "crawler", "brute", "bulwark"][i % 5], Vector2(18.0 + (i % 5) * 4.6, 24.4 + (i / 5) * 7.0), "walk" if i in [1, 4] else "idle", 0.2, "", {"elite": 1, "traits": [id], "hp": 60})
+			i += 1
+	if scene in ["elites", "loot"]:
+		state.companies[1].items = [{"id": 1, "base": "sabre", "traits": ["inflammatory", "echoing"], "tier": 3}]
+		state.companies[1].item = 1
 	if scene == "down":
 		net.down = true
 		net.act = "down"
@@ -176,6 +222,7 @@ func _people() -> void:
 
 func _step() -> void:
 	n += 1
+	if n == 10: cpu = _cpu()
 	if n > 10: wall.append((Time.get_ticks_usec() - wall_t) / 1000.0)
 	wall_t = Time.get_ticks_usec()
 	var dt := 1.0 / 30.0
@@ -223,11 +270,36 @@ func _step() -> void:
 		view.set_mode("build")
 		view.set_help(scene)
 		view.set_ghost(scene, {"drill": Vector2i(3, 14), "field": Vector2i(16, 15), "tower": Vector2i(9, 15)}[scene], true, "")
+	if scene == "trucks" and n == 3:
+		for i in 14:
+			for k in 9: view.terrain.drive(Vector2(14.0 + k * 2.0, 34.0 + 0.7 * sin(k * 0.8)), Vector2(16.0 + k * 2.0, 34.0 + 0.7 * sin(k * 0.8 + 0.8)))
+	if scene in ["trucks"]:
+		for d: Dictionary in state.trucks.values():
+			d.x += cos(d.dir) * 7.0 * dt * 0.5
+			d.y += sin(d.dir) * 7.0 * dt * 0.5
+	if scene == "raid":
+		if n == 5: view.play_event({"kind": "raid", "what": "warn", "from": 2, "on": 1, "at": Vector2(16.0, 26.0)})
+		if n == 6: view.play_event({"kind": "raid", "what": "warn", "from": 3, "on": 1, "at": Vector2(60.0, 60.0)})
+		if n == frames - 2: view.play_event({"kind": "build_hit", "bid": 3, "cid": 1, "n": 22, "at": Vector2(38, 25)})
+	if scene in ["repo", "board", "boardin"]:
+		if n == 3: view.play_event({"kind": "boss", "what": "wake", "boss": state.boss_kind})
+		if n > frames - 10 or scene == "boardin":
+			for f: Dictionary in state.foes.values(): f.act_t += dt
+		if OS.has_environment("DIE"):
+			if n == 5: view.play_event({"kind": "boss", "what": "dead", "boss": state.boss_kind, "at": Vector2(87, 73)})
+			if n == 6: state.foes.clear()
+	if scene == "chest" and n == frames - 24: view.play_event({"kind": "rift", "what": "loot", "cid": 1, "at": WorldView.rift_places().mid, "goods": {"essence": 9, "voidglass": 3, "heartstone": 1}, "items": [{"base": "sabre", "tier": 2, "traits": ["vampiric"]}, {"base": "glaive", "tier": 3, "traits": ["echoing"]}]})
+	if scene == "loot" and n == frames - 26:
+		for i in 4:
+			view.tells.throw_loot(Vector2(27 + (i - 1.5) * 4.0, 29.0), {"essence": 3} if i == 0 else {}, [{"base": ["pipe", "spear", "hammer", "edge"][i], "tier": i, "traits": ["vampiric"]}])
 	if scene == "grave":
 		if n == frames - 12: view.play_event({"kind": "level", "cid": 1, "level": 4})
 	if scene == "spells":
 		if n == frames - 9: view.play_event({"kind": "cast", "cid": 1, "spell": "spikes", "at": Vector2(27, 27.5), "dir": 0.0})
 	if scene == "fight" and n == frames - 3: view.play_event({"kind": "fx", "what": "perfect", "at": Vector2(28.0, 27.2)})
+	if scene == "rift":
+		for f: Dictionary in state.foes.values(): f.act_t = fmod(f.act_t + dt * 0.3, 0.68)
+		if n > frames - 6: view.cue = {"fid": 1, "shot": 0, "left": 0.30, "windup": 0.7, "red": false, "at": Vector2(state.foes[1].x, state.foes[1].y), "sure": true}
 	view.set_local_fighter(net)
 	view.show_state(state, dt)
 	if n > 5: cost.append(view.frame_ms)
@@ -236,6 +308,15 @@ func _step() -> void:
 		root.get_texture().get_image().save_png(out)
 		cost.sort()
 		wall.sort()
+		print("processor ms a frame, drawing in software: %.0f" % ((_cpu() - cpu) / maxf(1.0, n - 10)))
 		print("whole frame ms median %.1f" % wall[wall.size() / 2])
 		print(scene, " script ms median ", cost[cost.size() / 2], " max ", cost[-1], " help ms ", view.help.last_ms, " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		quit()
+
+
+## Processor time of this program so far in ms, every thread together (Linux). Fair even when other programs are busy
+func _cpu() -> float:
+	var f := FileAccess.open("/proc/self/stat", FileAccess.READ)
+	if f == null: return 0.0
+	var a := f.get_buffer(1000).get_string_from_ascii().get_slice(") ", 1).split(" ")
+	return (float(a[11]) + float(a[12])) * 10.0

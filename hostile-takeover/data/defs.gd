@@ -3,16 +3,18 @@ extends RefCounted
 ## Every number and name the game shares. Rules, menus and drawing all read from here.
 
 const CELL := 2.0                     # metres
-const MAP := Vector2i(96, 72)         # cells
+const MAP := Vector2i(96, 112)        # cells: the land, then a strip of rock, then the Rift
+const LAND := Vector2i(96, 72)        # the part with claims, deposits, buildings and waves
+const RIFT := Rect2i(28, 76, 40, 32)  # where the Rift is laid out, in cells
 const CLAIM := 8                      # a claim is 8x8 cells
 const CLAIMS := Vector2i(12, 9)
 const HQ_CLAIMS: Array[Vector2i] = [Vector2i(1, 1), Vector2i(10, 7), Vector2i(10, 1), Vector2i(1, 7), Vector2i(5, 1), Vector2i(6, 7), Vector2i(1, 4), Vector2i(10, 4)]
 const PORTAL_CLAIM := Vector2i(5, 4)  # nobody can buy it. The Warden wakes here
 const COLORS: Array[Color] = [Color("35d0ba"), Color("ff7a45"), Color("b06bff"), Color("ffd23f"), Color("ff4f79"), Color("5aa9ff"), Color("9be564"), Color("f2f2f2")]
 const START_CASH := 2400
-const GOAL := 250000                  # worth that wins a new game
+const GOAL := 250000                  # worth that wins a game saved by an older version. New games are won by beating the Chairman
 
-## base = normal price. tier: 0 raw, 1 processed, 2 advanced
+## base = normal price. tier: 0 raw, 1 processed, 2 advanced. "traded": false = the market won't touch it (use trades(good)). "rift": true = made from things found in the Rift
 const GOODS := {
 	"wheat": {"title": "Wheat", "base": 6, "kind": "crop", "tier": 0}, "tomato": {"title": "Tomatoes", "base": 9, "kind": "crop", "tier": 0},
 	"emberroot": {"title": "Emberroot", "base": 16, "kind": "crop", "tier": 0},
@@ -23,6 +25,9 @@ const GOODS := {
 	"parts": {"title": "Machine parts", "base": 170, "kind": "made", "tier": 2}, "arms": {"title": "Weapons", "base": 200, "kind": "made", "tier": 2},
 	"golem": {"title": "Golem cores", "base": 420, "kind": "made", "tier": 2},
 	"ammo": {"title": "Ammo", "base": 5, "kind": "made", "tier": 1},
+	"essence": {"title": "Essence", "base": 30, "kind": "rift", "tier": 0, "traded": false}, "voidglass": {"title": "Voidglass", "base": 160, "kind": "rift", "tier": 1, "traded": false},
+	"heartstone": {"title": "Heartstone", "base": 900, "kind": "rift", "tier": 2, "traded": false},
+	"relicware": {"title": "Relicware", "base": 900, "kind": "made", "tier": 2, "rift": true}, "tonic": {"title": "Tonic", "base": 120, "kind": "food", "tier": 1, "rift": true},
 }
 ## Auto-sell leaves this many of each good in a player's storage until they choose otherwise.
 const KEEP := {"steel": 40, "fuel": 25, "crystal": 30, "parts": 20, "arms": 10, "golem": 10, "ammo": 120}
@@ -34,6 +39,7 @@ const RECIPES := {
 	"parts": {"at": "factory", "in": {"steel": 2, "fuel": 1}, "n": 1, "time": 12.0}, "arms": {"at": "factory", "in": {"steel": 2, "crystal": 1}, "n": 1, "time": 15.0},
 	"golem": {"at": "factory", "in": {"parts": 1, "crystal": 3}, "n": 1, "time": 20.0},
 	"ammo": {"at": "factory", "in": {"steel": 1, "coal": 1}, "n": 15, "time": 10.0},
+	"relicware": {"at": "factory", "in": {"voidglass": 2, "steel": 2}, "n": 1, "time": 16.0}, "tonic": {"at": "kitchen", "in": {"essence": 1, "bread": 2}, "n": 1, "time": 6.0},
 }
 ## size in cells. power: made (+) or used (-). anger: added per minute. on: "soil", "deposit" or "" for any dry ground
 const BUILDS := {
@@ -43,7 +49,7 @@ const BUILDS := {
 	"drill": {"title": "Drill", "size": Vector2i(2, 2), "cost": 400, "hp": 260, "power": -2, "anger": 0.6, "on": "deposit", "about": "Digs up the deposit it stands on until it runs out"},
 	"generator": {"title": "Generator", "size": Vector2i(2, 2), "cost": 300, "hp": 260, "power": 10, "anger": 0.4, "on": "", "about": "Makes power. Without enough, everything slows down"},
 	"kitchen": {"title": "Food plant", "size": Vector2i(2, 2), "cost": 650, "hp": 280, "power": -2, "anger": 0.15, "on": "", "about": "Turns crops into food"},
-	"refinery": {"title": "Refinery", "size": Vector2i(3, 2), "cost": 1100, "hp": 360, "power": -4, "anger": 0.8, "on": "", "about": "Makes steel or fuel"},
+	"refinery": {"title": "Refinery", "size": Vector2i(3, 2), "cost": 1030, "hp": 360, "power": -4, "anger": 0.8, "on": "", "about": "Makes steel or fuel"},
 	"factory": {"title": "Factory", "size": Vector2i(3, 3), "cost": 2900, "hp": 420, "power": -6, "anger": 1.0, "on": "", "about": "Makes machine parts, weapons, ammo or golem cores"},
 	"tower": {"title": "Defense tower", "size": Vector2i(1, 1), "cost": 400, "hp": 340, "power": -1, "anger": 0.05, "on": "", "about": "Shoots creatures within 14 m"},
 	"barracks": {"title": "Guard post", "size": Vector2i(2, 2), "cost": 700, "hp": 320, "power": -1, "anger": 0.0, "on": "", "about": "Keeps two hired guards on patrol"},
@@ -54,10 +60,29 @@ const BUILDS := {
 	"reactor": {"title": "Crystal reactor", "size": Vector2i(3, 3), "cost": 12000, "hp": 700, "power": 70, "anger": 2.0, "on": "", "about": "Enormous power, and everything you own works 15% faster. Burns 10 crystal a minute from your storage and nearly stops without it. The land hates it"},
 	"exchange": {"title": "Trading tower", "size": Vector2i(3, 3), "cost": 25000, "hp": 900, "power": -14, "anger": 0.4, "on": "", "about": "All your goods sell for 12% more. One per company"},
 }
+## The story. "need" is how much of each goal. "boss" may be woken when all goals are met (SimStory.progress says how far a company is), and beating it opens the next chapter.
+const CHAPTERS := [
+	{"title": "Startup", "text": "You have a desk, a pipe and a dream of quarterly growth. The land has noticed.",
+		"goals": [{"id": "refinery", "text": "Build a refinery", "need": 1}, {"id": "weapon", "text": "Own something better than a lead pipe", "need": 1}, {"id": "worth", "text": "Be worth $8,000", "need": 8000}],
+		"boss": "repo", "unlock": ["Everything up to the refinery and the factory", "The Rift down to depth 3"]},
+	{"title": "Expansion", "text": "The Repo Man has been written off. Investors are returning your calls.",
+		"goals": [{"id": "factory", "text": "Build a factory", "need": 1}, {"id": "jobs", "text": "Finish 3 jobs: contracts, or depths of the Rift", "need": 3}, {"id": "worth", "text": "Be worth $25,000", "need": 25000}],
+		"boss": "warden", "unlock": ["The Rift below depth 3", "Armory", "Faster, bigger trucks"]},
+	{"title": "Monopoly", "text": "The Warden is a line item now. Competitors have started locking their doors.",
+		"goals": [{"id": "armory", "text": "Build an armory", "need": 1}, {"id": "jobs", "text": "Finish 6 jobs: contracts, or depths of the Rift", "need": 6}, {"id": "worth", "text": "Be worth $50,000", "need": 50000}],
+		"boss": "foreman", "unlock": ["Shield dome", "Crystal reactor"]},
+	{"title": "Takeover", "text": "Only the Board is left above you. The Chairman would like a word.",
+		"goals": [{"id": "exchange", "text": "Build a trading tower", "need": 1}, {"id": "worth", "text": "Be worth $200,000", "need": 200000}],
+		"boss": "board", "unlock": ["Trading tower"]}]
+## The chapter a company needs before it may build these. Everything else is open from the start.
+const BUILD_CHAPTER := {"armory": 2, "shield": 3, "reactor": 3, "exchange": 4}
 const DEPOSITS: Array[String] = ["iron_ore", "coal", "crystal", "oil"]
 ## How a field is worked, bought once per company. Better machines make the robots that drive them faster.
 const MACHINES := [
 	{"title": "By hand", "cost": 0, "speed": 0.6}, {"title": "Tractor", "cost": 800, "speed": 1.0}, {"title": "Combine", "cost": 2600, "speed": 2.2}]
+## Raids on a rival by size: 1, 2 or 3 squads
+const RAID_COST := [1500, 3500, 7000]
+const ITEMS_MOST := 24
 const ROBOTS_COST := 3000             # robots drive the best machine you own, so you don't have to
 const CEOS := {
 	"banker": {"title": "The Banker", "about": "Loans cost 30% less interest, and you start with $500 more"},
@@ -72,6 +97,11 @@ const WEAPONS := Gear.WEAPONS
 const GUNS := Gear.GUNS
 const ARMOR := Gear.ARMOR
 const SPELLS := Gear.SPELLS
+
+
+## Can this good be bought and sold on the market?
+static func trades(good: String) -> bool:
+	return GOODS.has(good) and GOODS[good].get("traded", true)
 
 
 static func fmt(n: float) -> String:

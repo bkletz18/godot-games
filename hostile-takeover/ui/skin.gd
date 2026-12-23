@@ -190,6 +190,22 @@ static func icon(id: String, px := 20.0) -> TextureRect:
 	return r
 
 
+## A face or a creature. While its picture is missing: a plain sign in its place, never a hole.
+static func face(id: String, px := 48.0) -> Control:
+	if ResourceLoader.exists("res://assets/art/%s.png" % id):
+		return icon(id, px)
+	var p := PanelContainer.new()
+	p.custom_minimum_size = Vector2(px, px)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", box(CELL_HI, LINE, 0, 0))
+	var what: String = "boss" if id.begins_with("foe_") else {"face_bank": "bank", "face_board": "company", "face_land": "anger", "face_assistant": "mail"}.get(id, "people")
+	var g := UiW.Glyph.new(what, px * 0.55, VIOLET if what == "boss" else TEAL)
+	g.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.add_child(g)
+	return p
+
+
 static func tex(id: String) -> Texture2D:
 	if _icons.has(id):
 		return _icons[id]

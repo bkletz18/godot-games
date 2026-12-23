@@ -86,6 +86,18 @@ void fragment() {
 		float k = smoothstep(w, w * 0.25, abs(q.y)) * step(0.02, w) * step(abs(q.x), mix(0.35, 1.02, smoothstep(0.0, 0.25, p)));
 		rgb = mix(co.rgb, vec3(1.0), smoothstep(w * 0.6, 0.0, abs(q.y))) * k * 1.8;
 		a = k * 0.3;
+	} else if (kind == 15) {               // a chain, link after link. extra: how taut, 0 hangs loose
+		float n = UV.x * ln * 2.6;
+		float sag = (1.0 - cu.w) * 0.25 * sin(UV.x * 3.14159);
+		float y = q.y * 1.0 + sag;
+		float f = fract(n) * 2.0 - 1.0;
+		bool flat_link = mod(floor(n), 2.0) < 0.5;
+		float o = flat_link ? length(vec2(f * 0.8, y * 1.25)) : abs(y) * 3.4 + max(0.0, abs(f) - 0.85) * 6.0;
+		float on = flat_link ? step(o, 0.85) * step(0.42, o) : step(o, 0.8);
+		float ink = step(length(vec2(f * 0.7, y)), 1.0);
+		float sh = 0.55 + 0.6 * smoothstep(0.5, -0.6, y);
+		rgb = mix(vec3(0.30, 0.31, 0.36) * sh, co.rgb * 1.05, p * (0.35 + 0.65 * step(0.0, -y))) * on;
+		a = max(on, ink * 0.55 * step(abs(y), 0.9));
 	} else if (kind == 14) {               // a stone spike, root to tip: shoots up, stands, sinks
 		float up = min(1.0, p * 9.0) * (1.0 - smoothstep(0.75, 1.0, p));
 		float w = (1.0 - UV.x / max(up, 0.01)) * 0.9;

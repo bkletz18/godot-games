@@ -1,7 +1,7 @@
 extends SceneTree
 ## The view fed by the real fighter and the real creatures, played by a simple bot. Saves pictures at chosen moments and measures
 ## how far ahead of the real hit the parry sound came. Run like view_shot: -s test/view_live.gd -- <scene> <folder> [seconds]
-## Scenes: pack boss foreman guns ult <weapon>
+## Scenes: pack boss foreman repo board people elites guns ult <weapon>
 
 const DT := 1.0 / 60.0
 
@@ -43,9 +43,9 @@ func _initialize() -> void:
 	rng.seed = 4
 	sim.world = World.new(7)
 	var c := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 0, "robots": false, "weapon": weapon, "armor": "plate", "gun": "", "stock": {"ammo": 500}, "cash": 900.0,
-		"spells": ["bolt", "spikes", "meteor", "void"], "known_spells": ["bolt", "spikes", "meteor", "void"], "hone": {}, "skills": {"mana": 5, "stamina": 5, "health": 5}, "pow_made": 10, "pow_used": 2, "owned_gear": [weapon]}
+		"spells": ["bolt", "spikes", "meteor", "void"], "known_spells": ["bolt", "spikes", "meteor", "void"], "hone": {}, "skills": {"mana": 5, "stamina": 5, "health": 5}, "pow_made": 10, "pow_used": 2, "owned_gear": [weapon], "items": [], "item": 0, "gun_item": 0, "feud": {}, "color2": 0}
 	if scene == "guns": c.gun = "shotgun"
-	sim.state = {"t": 0.0, "seed": 7, "anger": 40.0, "companies": {1: c}, "claims": {}, "left": {}, "builds": {}, "foes": {}, "shots": [], "zones": [], "fighters": {}, "boss": 0, "graves": {}}
+	sim.state = {"t": 0.0, "seed": 7, "anger": 40.0, "companies": {1: c, 2: {"name": "Vantage", "color": 1, "feud": {}}}, "claims": {}, "left": {}, "builds": {}, "foes": {}, "shots": [], "zones": [], "fighters": {}, "boss": 0, "graves": {}}
 	sim.foes = Foes.new(sim)
 	view = WorldView.new()
 	root.add_child(view)
@@ -59,8 +59,13 @@ func _initialize() -> void:
 
 
 func _wave() -> void:
-	if scene in ["boss", "foreman"]:
-		sim.foes.wake_boss("warden" if scene == "boss" else "foreman")
+	if scene in ["boss", "foreman", "repo", "board"]:
+		sim.foes.wake_boss("warden" if scene == "boss" else scene)
+		return
+	if scene in ["people", "elites"]:
+		for i in 3:
+			if scene == "people": sim.foes.spawn(["thug", "enforcer", "thug"][i], f.pos + Vector2.from_angle(i * 1.9) * 7.0, 0, {"from": 2})
+			else: sim.foes.spawn(["brute", "stalker", "crawler"][i], f.pos + Vector2.from_angle(i * 1.9) * 7.0, 0, {"elite": 1 + i % 2, "traits": [["inflammatory", "echoing"], ["sponsored", "fasttracked"], ["combustible"]][i]})
 		return
 	var kinds: Array = ["crawler", "stalker", "needler", "brute"] if scene != "ult" else ["brute", "crawler"]
 	for i in kinds.size():

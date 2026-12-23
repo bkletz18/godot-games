@@ -10,10 +10,11 @@ const TOWER_DMG := 9.0                # per shot, a shot a second
 const GUARD_COST := 40
 const WAKE_COST := 3000
 const WAKE_FOREMAN := 8000
-const SIZE := {"crawler": 0.5, "brute": 0.9, "bulwark": 0.9, "warden": 1.5, "foreman": 1.6, "needler": 0.5, "stalker": 0.5}      # metres, for touching a fence
-const BOSSES := {"warden": "The Warden", "foreman": "The Foreman"}
+const WAKE := {"repo": 1000, "warden": WAKE_COST, "foreman": WAKE_FOREMAN, "board": 20000}
+const SIZE := {"crawler": 0.5, "brute": 0.9, "bulwark": 0.9, "warden": 1.5, "foreman": 1.6, "repo": 1.2, "board": 1.6, "thug": 0.5, "enforcer": 0.8, "needler": 0.5, "stalker": 0.5}      # metres, for touching a fence
+const BOSSES := {"warden": "The Warden", "foreman": "The Foreman", "repo": "The Repo Man", "board": "The Chairman"}
 const BOSS_STAYS := 480.0
-const BOUNTY := {"crawler": 10, "spitter": 20, "brute": 55, "bulwark": 60, "stalker": 40, "needler": 40}
+const BOUNTY := {"crawler": 10, "spitter": 20, "brute": 55, "bulwark": 60, "stalker": 40, "needler": 40, "thug": 25, "enforcer": 60}
 ## What each creature takes out of a wave's strength
 const POWER := {"crawler": 1.0, "spitter": 1.6, "stalker": 2.2, "needler": 2.4, "brute": 3.0, "bulwark": 3.2}
 const FALL := 0.9                     # anger lost per minute when nothing feeds it
@@ -46,7 +47,7 @@ static func _anger(sim: Sim, t: float, dt: float) -> void:
 	if t < sim.hid.calm:
 		rate -= 35.0
 	if s.boss == 0:
-		s.anger = clampf(s.anger + rate * dt / 60.0, 0.0, 100.0)
+		s.anger = clampf(s.anger + rate * dt / 60.0, 0.0, 100.0 if s.rift.is_empty() else 99.0)      # nothing wakes while the portal is in use
 		if s.anger >= 100.0:
 			_wake(sim)
 	elif not s.foes.has(s.boss):
@@ -70,8 +71,11 @@ static func can_wake(state: Dictionary, cid: int, boss: String) -> String:
 	if state.get("boss", 0) != 0:
 		return "%s is already awake" % BOSSES.get(state.get("boss_kind", "warden"), "The Warden")
 	var c: Dictionary = state.companies[cid]
-	if boss == "foreman" and int(c.get("bosses", 0)) < 1:
-		return "Beat the Warden first"
+	if not state.get("rift", {}).is_empty():
+		return "Someone is in the Rift. Wait until they are out"
+	var no := SimStory.boss_open(state, cid, boss)
+	if no != "":
+		return no
 	if state.t < state.get("wake_at", 0.0):
 		return "The portal is quiet. Try again in %d seconds" % ceili(state.wake_at - state.t)
 	var cost := wake_cost(boss)
@@ -79,7 +83,7 @@ static func can_wake(state: Dictionary, cid: int, boss: String) -> String:
 
 
 static func wake_cost(boss: String) -> int:
-	return WAKE_FOREMAN if boss == "foreman" else WAKE_COST
+	return WAKE.get(boss, WAKE_COST)
 
 
 static func wake(sim: Sim, cid: int, practice := false, boss := "warden") -> String:
@@ -124,6 +128,8 @@ static func _wake(sim: Sim, boss := "warden") -> void:
 		return
 	_call_boss(sim, boss)
 	sim.news("%s is awake at the portal" % BOSSES[boss])
+	for cid: int in sim.state.companies:
+		SimMail.on(sim, cid, "boss_wake", {"what": BOSSES[boss].replace("The", "the")})
 
 
 static func _call_boss(sim: Sim, boss: String) -> void:
@@ -145,8 +151,16 @@ static func saw(sim: Sim, e: Dictionary) -> void:
 		var sum := 0.0
 		for n in dealt.values():
 			sum += n
+		var below: bool = e.get("at") is Vector2 and World.in_rift(e.at)
+		var most := 0
 		for cid: int in dealt:
-			if sum > 0.0 and sim.state.companies.has(cid):
+			most = cid if dealt[cid] > dealt.get(most, 0.0) else most
+		if not below and sim.state.companies.has(most) and int(sim.state.foes.get(e.get("fid", 0), {}).get("elite", 0)) > 0 and sim.rnd() < 0.35:
+			SimItems.give(sim, most, SimItems.roll(sim, 2.0))
+		for cid: int in dealt:
+			if below and sum > 0.0 and sim.state.companies.has(cid):      # down there the haul is the pay
+				SimGrowth.add_xp(sim, cid, SimGrowth.KILLS.get(e.foe, 8) * 0.5 * dealt[cid] / sum, e.foe.capitalize())
+			elif sum > 0.0 and sim.state.companies.has(cid):
 				SimGrowth.add_xp(sim, cid, SimGrowth.KILLS.get(e.foe, 8) * dealt[cid] / sum, e.foe.capitalize())
 				sim.pay(cid, BOUNTY[e.foe] * dealt[cid] / sum, "Bounty", true, e.at)
 				if dealt[cid] >= sum * 0.5 and "tame" in sim.state.companies[cid].research and sim.rnd() < 0.2 and _pets(sim, cid) < 4:
@@ -170,7 +184,11 @@ static func _loot(sim: Sim, dealt: Dictionary, at: Vector2) -> void:
 	for n in dealt.values():
 		sum += n
 	# later kills find a richer hoard, and the Foreman kept the payroll
-	var pot: float = 2500.0 + minf(9000.0, sim.state.t * 1.1) if boss == "warden" else 14000.0 + minf(12000.0, sim.state.t * 1.6)
+	var pot: float = 14000.0 + minf(12000.0, sim.state.t * 1.6)
+	match boss:
+		"repo": pot = 1500.0 + minf(2500.0, sim.state.t * 0.6)
+		"warden": pot = 2500.0 + minf(9000.0, sim.state.t * 1.1)
+		"board": pot = 45000.0
 	var names := []
 	for cid: int in dealt:
 		if sum <= 0.0 or not sim.state.companies.has(cid):
@@ -179,13 +197,20 @@ static func _loot(sim: Sim, dealt: Dictionary, at: Vector2) -> void:
 		sim.pay(cid, pot * dealt[cid] / sum, BOSSES[boss] + "'s hoard", false, at)
 		SimGrowth.add_xp(sim, cid, SimGrowth.KILLS[boss] * dealt[cid] / sum, BOSSES[boss])
 		if dealt[cid] >= sum * 0.1:
-			c.relics += 1
+			if boss != "repo":             # he only had the pipe's paperwork
+				c.relics += 1
 			c.bosses += 1
 			names.append(c.name)
-	sim.news(BOSSES[boss] + " has fallen. " + ("%s took a relic" % ", ".join(names) if not names.is_empty() else "Its relic crumbled to dust"))
+			SimItems.give(sim, cid, SimItems.roll(sim, 4.0, SimStory.BOSSES.find(boss)))
+			SimStory.beat(sim, cid, boss)
+			SimMail.on(sim, cid, "boss_dead", {"what": BOSSES[boss].replace("The", "the")})
+	sim.news(BOSSES[boss] + " has fallen. " + ("%s took the spoils" % ", ".join(names) if not names.is_empty() else "Its relic crumbled to dust"))
 
 
 static func fighter_event(sim: Sim, cid: int, e: Dictionary) -> void:
+	if e.get("kind") is String and e.kind == "hit_build":
+		SimFeud.hit_build(sim, cid, e)
+		return
 	if sim.foes != null:
 		sim.foes.from_fighter(cid, e)
 	if sim.hid.get("practice", false):
@@ -205,16 +230,25 @@ static func _waves(sim: Sim, t: float) -> void:
 		return
 	if t < s.wave.at_t:
 		return
+	if SimRift.inside(s, s.wave.cid):              # they only come when somebody is home
+		s.wave = {}
+		sim.hid.wave_at = t + WARN + 25.0
+		return
 	var w: Dictionary = s.wave
 	s.wave = {}
 	sim.hid.wave_at = t + sim.rnd(70, 150) * lerpf(1.7, 1.0, minf(1.0, t / 1500.0))      # a small company needs time to get back on its feet
 	if sim.foes == null or not s.companies.has(w.cid) or s.foes.size() > 60:
 		return
+	var elites := 0
 	for kind: String in w.foes:
 		for i: int in w.foes[kind]:
 			var p: Vector2 = Vector2(w.x, w.y) + Vector2.from_angle(sim.rnd(0, TAU)) * sim.rnd(0.5, 5.0)
-			if sim.foes.spawn(kind, _free(sim, p), w.cid) == 0:
-				sim.foes.spawn("crawler", _free(sim, p), w.cid)      # this build doesn't know that creature
+			var fid: int = sim.foes.spawn(kind, _free(sim, p), w.cid)
+			if fid == 0:
+				fid = sim.foes.spawn("crawler", _free(sim, p), w.cid)      # this build doesn't know that creature
+			if elites == 0 and t > 1000.0 and not s.companies[w.cid].ai and kind != "crawler" and sim.rnd() < 0.12:
+				elites += 1
+				SimItems.elite(sim, fid, 1)
 	sim.emit_event({"kind": "wave", "what": "start", "cid": w.cid, "at": Vector2(w.x, w.y)})
 
 
@@ -232,13 +266,17 @@ static func _free(sim: Sim, p: Vector2) -> Vector2:
 static func _plan(sim: Sim, t: float) -> void:
 	var s := sim.state
 	var total := 0.0
-	for c: Dictionary in s.companies.values():
-		total += c.anger + 0.3
+	var home: Array = s.companies.keys().filter(func(o: int) -> bool: return not SimRift.inside(s, o))
+	if home.is_empty():
+		sim.hid.wave_at = t + WARN + 25.0
+		return
+	for cid: int in home:
+		total += s.companies[cid].anger + 0.3
 	var target := 0
 	var middle := (Vector2(Defs.PORTAL_CLAIM) + Vector2.ONE * 0.5) * Defs.CLAIM * Defs.CELL
 	if sim.rnd() < 0.7:
 		var r := sim.rnd(0, total)
-		for cid: int in s.companies:
+		for cid: int in home:
 			target = cid
 			r -= s.companies[cid].anger + 0.3
 			if r <= 0.0:
@@ -247,7 +285,7 @@ static func _plan(sim: Sim, t: float) -> void:
 		var near := INF
 		for b: Dictionary in s.builds.values():
 			var d := Sim.build_pos(b).distance_to(middle) * sim.rnd(0.7, 1.3)
-			if d < near:
+			if d < near and b.cid in home:
 				near = d
 				target = b.cid
 	# they come out of the wild on the portal's side of the company's land
@@ -257,7 +295,7 @@ static func _plan(sim: Sim, t: float) -> void:
 		if b.cid == target and Sim.build_pos(b).distance_to(middle) < best:
 			best = Sim.build_pos(b).distance_to(middle)
 			from = Sim.build_pos(b)
-	from = from.move_toward(middle, minf(22.0, best)).clamp(Vector2(3, 3), Vector2(Defs.MAP) * Defs.CELL - Vector2(3, 3))
+	from = from.move_toward(middle, minf(22.0, best)).clamp(Vector2(3, 3), Vector2(Defs.LAND) * Defs.CELL - Vector2(3, 3))
 	var c: Dictionary = s.companies[target]
 	var power: float = 1.5 + s.anger * 0.05 * minf(1.0, 0.5 + t / 2400.0) + minf(11.0, t / 480.0) + minf(3.0, c.worth / 25000.0)
 	var foes := {}

@@ -8,6 +8,7 @@ uniform sampler2D cells : filter_linear, repeat_disable;       // r soil, g wate
 uniform sampler2D pads : source_color, filter_nearest, repeat_disable;       // company colour, a: 0 bare, 0.5 field, 1 paved
 uniform sampler2D claims : source_color, filter_nearest, repeat_disable;     // company colour, a = owned
 uniform sampler2D help : filter_nearest, repeat_disable;        // r how good a spot is, g ore that wants a drill, b fertile soil in question
+uniform sampler2D wear : filter_linear, repeat_disable;          // r how often trucks have driven here
 uniform float help_k = 0.0;
 uniform vec2 map_cells = vec2(96.0, 72.0);
 uniform float tile = 8.0;
@@ -64,6 +65,13 @@ void fragment() {
 	col = mix(col * (1.0 - lip * 0.6), s * 0.55 * mix(0.6, 1.1, n1.r), soil);
 	em += soil * ember * vec3(0.9, 0.28, 0.04) * 0.7;
 	wet *= 1.0 - soil;
+
+	float rut = texture(wear, p / (map_cells * 2.0)).r * inside;                // tyre tracks: pressed flat, a little wet
+	rut = smoothstep(0.02, 0.75, rut) * (0.65 + 0.35 * step(0.45, fract((p.x + p.y) * 3.0)));
+	col *= 1.0 - rut * 0.62;
+	col += rut * vec3(0.030, 0.026, 0.024);
+	em *= 1.0 - rut * 0.8;
+	wet = max(wet, rut * 0.55);
 
 	// what companies laid down: steel plates and ploughed rows
 	ivec2 pc = ivec2(floor(cell));

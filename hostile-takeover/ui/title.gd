@@ -5,8 +5,9 @@ extends Control
 var ui: UiRoot
 var _name: LineEdit
 var _addr: LineEdit
+var _hint: Label
 var _ceo := "banker"
-var _boss := "warden"
+var _boss := "repo"
 var _rivals := 3
 var _at := "main"
 var _box: VBoxContainer
@@ -27,7 +28,8 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://assets/art/title.png"):
 		_art = load("res://assets/art/title.png")
 	_name = _edit(NAMES.pick_random(), "", 22)
-	_addr = _edit("", "Address, such as 192.168.1.20", 80)
+	_addr = _edit("", "Code or address", 80)
+	_addr.text_changed.connect(_typed)
 	_addr.text_submitted.connect(func(_t: String) -> void: _join())
 	_note = UiSkin.lab("", UiSkin.AMBER, 15, true)
 	_note_box = UiSkin.row([UiW.Glyph.new("warn", 18, UiSkin.AMBER), _note], 8)
@@ -105,7 +107,9 @@ func _main() -> void:
 	_box.add_child(gap(10))
 	var saved := FileAccess.file_exists(UiRoot.SAVE)
 	if saved:
-		_box.add_child(_choice("play", "Continue", "Back to the company you left", func() -> void: choose("continue"), "go"))
+		var open := UiW.Btn.new("With friends", func() -> void: choose("continue", true)).big(150, 62, 16)
+		open.tooltip_text = "Opens your saved game, so friends can join it with a code"
+		_box.add_child(UiSkin.row([_choice("play", "Continue", "Back to the company you left", func() -> void: choose("continue"), "go"), open], 8))
 	_box.add_child(_choice("company", "New game", "You against computer-run companies", func() -> void: page("solo"), "" if saved else "go"))
 	_box.add_child(_choice("people", "Play with friends", "Host a game, or join one", func() -> void: page("join")))
 	_box.add_child(_choice("boss", "Fight a boss", "Practice for free, straight away", func() -> void: page("practice")))
@@ -185,7 +189,7 @@ func _setup(what: String) -> void:
 	if what == "solo":
 		_title("New game", "Build a company and take over the others.")
 	else:
-		_title("Host a game", "Friends join with this computer's address.")
+		_title("Host a game", "You get a short code. Friends type it to join you.")
 	_you()
 	_box.add_child(gap(4))
 	var c := UiSkin.lab(str(_rivals), UiSkin.TEXT, 22, true)
@@ -199,11 +203,14 @@ func _setup(what: String) -> void:
 
 
 func _join_page() -> void:
-	_title("Play with friends", "One of you hosts. The others type the host's address.")
+	_title("Play with friends", "One of you hosts and reads out a code. The others type it here.")
 	_box.add_child(_choice("people", "Host a game", "Your friends join you", func() -> void: page("host")))
 	_box.add_child(gap(8))
 	_box.add_child(UiSkin.lab("Or join a game", UiSkin.DIM, 15))
-	_box.add_child(UiSkin.row([_addr, UiW.Btn.new("Join", _join, "go").big(110, 42)], 8))
+	_box.add_child(UiSkin.row([_addr, UiW.Btn.new("Paste", _paste).big(90, 42), UiW.Btn.new("Join", _join, "go").big(110, 42)], 8))
+	_hint = UiSkin.lab("", UiSkin.DIM)
+	_box.add_child(_hint)
+	_typed(_addr.text)
 	_box.add_child(gap(4))
 	_you()
 	_buttons(null)
@@ -211,24 +218,29 @@ func _join_page() -> void:
 
 func _practice() -> void:
 	_title("Fight a boss", "Nothing to lose here. It gets up again every time you do.")
+	var won := UiFacts.beaten_here()
 	var r := UiSkin.row([], 12)
-	for b: Array in [["warden", "The Warden", "Slow and heavy.\nStart with this one."], ["foreman", "The Foreman", "Fast, with a saw.\nFor when the first is easy."]]:
-		var on: bool = _boss == b[0]
+	for id: String in UiFacts.BOSSES:
+		var on: bool = _boss == id
 		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", UiSkin.box(Color("1b1430") if on else UiSkin.PANEL, UiSkin.VIOLET if on else Color("39435a"), 14, 12, 2 if on else 1))
-		p.custom_minimum_size = Vector2(240, 0)
+		p.set_meta("boss", id)
+		p.add_theme_stylebox_override("panel", UiSkin.box(Color("1b1430") if on else UiSkin.PANEL, UiSkin.VIOLET if on else Color("39435a"), 12, 12, 2 if on else 1))
+		p.custom_minimum_size = Vector2(minf(196.0, (size.x - 100.0) / 4.0 - 12.0), 0)
 		p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		var i := UiSkin.icon("foe_%s_idle" % b[0], 130)
-		p.add_child(UiSkin.col([i, UiSkin.lab(b[1], UiSkin.TEXT, 18, true), UiSkin.para(b[2])], 6))
+		var state_ := UiSkin.row([UiW.Glyph.new("ok" if id in won else "todo", 16, UiSkin.TEAL if id in won else UiSkin.DIM), UiSkin.lab("Beaten" if id in won else "Not beaten yet", UiSkin.TEAL if id in won else UiSkin.DIM)], 6)
+		p.add_child(UiSkin.col([UiSkin.face("foe_%s_idle" % id, 120), UiSkin.lab(UiFacts.boss_title(id), UiSkin.TEXT, 18, true), UiSkin.para(UiFacts.BOSSES[id]["short"]), state_], 6))
 		p.gui_input.connect(func(e: InputEvent) -> void:
 			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-				_boss = b[0]
+				_boss = id
 				_fill.call_deferred())
 		r.add_child(p)
 	_box.add_child(r)
 	_box.add_child(gap(4))
-	_box.add_child(UiSkin.para("Guard with %s just before a hit lands: that is a parry. Red attacks can't be parried, so roll with %s." % [UiSkin.key("guard"), UiSkin.key("roll")], UiSkin.TEXT, 15))
-	_buttons(UiW.Btn.new("Fight", func() -> void: choose("practice"), "magic").big(220, 48, 18))
+	var tip := UiSkin.para("Guard with %s just before a hit lands: that is a parry. Red attacks can't be parried, so roll with %s." % [UiSkin.key("guard"), UiSkin.key("roll")], UiSkin.TEXT, 15)
+	tip.custom_minimum_size.x = 520
+	tip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_box.add_child(tip)
+	_buttons(UiW.Btn.new("Fight %s" % UiFacts.boss_title(_boss).replace("The ", "the "), func() -> void: choose("practice"), "magic").big(260, 48, 18))
 
 
 ## Esc and right click go one page back.
@@ -251,18 +263,53 @@ func refresh() -> void:
 
 func _join() -> void:
 	if _addr.text.strip_edges() == "":
-		say("Type the host's address first")
+		say("Type the code your friend reads out first")
+	elif not good(_addr.text):
+		say("That code isn't right. Check it letter by letter with your friend")
 	else:
 		choose("join")
 
 
-func choose(what: String) -> void:
+## One click: what you copied goes in the box.
+func _paste() -> void:
+	var t := DisplayServer.clipboard_get().strip_edges()
+	if t == "" or t.contains("\n") or t.length() > 80:
+		say("There is no code to paste. Copy the one your friend sent you first")
+		return
+	say("")
+	_addr.text = t
+	_typed(t)
+
+
+## A code that adds up, or something that looks like an address: a dot or a colon in it, or this computer's own name.
+static func good(t: String) -> bool:
+	t = t.strip_edges()
+	return not JoinCode.read(t).is_empty() or t.contains(".") or t.contains(":") or t.to_lower() == "localhost"
+
+
+## Says while you type whether the code is complete.
+func _typed(t: String) -> void:
+	if not is_instance_valid(_hint):
+		return
+	var yes := good(t)
+	_hint.text = "That works. Press Join" if yes else ("A code looks like A6X42C-FCXH3B-W3EBYE" if t.strip_edges().length() < 18 else "Something in that code is wrong")
+	_hint.add_theme_color_override("font_color", UiSkin.TEAL if yes else (UiSkin.DIM if t.strip_edges().length() < 18 else UiSkin.AMBER))
+
+
+func choose(what: String, open := false) -> void:
 	var n := _name.text.strip_edges()
 	say("")
 	if what != "menu":
 		ui.practice = what == "practice"
 	get_viewport().gui_release_focus()
-	ui.menu_choice.emit(what, {"name": n if n != "" else NAMES[0], "ceo": _ceo, "rivals": _rivals, "address": _addr.text.strip_edges(), "boss": _boss})
+	ui.hosting = what == "host" or open
+	var info := {"name": n if n != "" else NAMES[0], "ceo": _ceo, "rivals": _rivals, "boss": _boss}
+	if open:
+		info["open"] = true
+	if what == "join":
+		var t := _addr.text.strip_edges()
+		info["code" if not JoinCode.read(t).is_empty() else "address"] = t
+	ui.menu_choice.emit(what, info)
 
 
 ## The text boxes are only in the tree on pages that show them.

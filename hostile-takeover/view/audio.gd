@@ -7,20 +7,24 @@ extends Node
 const RATE := 22050
 const BEAT := 0.5                      # 120 a minute
 const BARS := 4
-const LAYERS: Array[String] = ["drone", "pulse", "tick", "arp", "drums", "bossbass", "bosslead"]
+const LAYERS: Array[String] = ["drone", "pulse", "tick", "arp", "drums", "bossbass", "bosslead", "riftpad", "riftbell", "riftbeat", "boardbass", "boardchoir", "boardlead"]
 const NAMES: Array[String] = ["swing", "heavy", "charge", "clash", "block", "broken", "hurt", "hit", "crit", "roll", "step", "flask", "no", "bolt", "frost", "chain", "heal", "build", "cash", "wreck",
 	"alarm", "cue", "cue_red", "foe_swing", "foe_heavy", "slam", "stomp", "spit", "spawn", "die", "stagger", "roar", "down", "tower", "win",
 	"perfect", "early", "equip", "thrust", "saw", "clang", "gun_pistol", "gun_shotgun", "gun_rail", "gun_cannon", "dry", "reload", "reloaded", "boom", "ult_ready", "ult_start", "ult_beat", "finisher", "zap", "fence",
-	"lance", "blink", "ward", "spikes", "void", "meteor", "level", "coins", "grave", "lock", "foe_draw", "foe_shot"]
+	"lance", "blink", "ward", "spikes", "void", "meteor", "level", "coins", "grave", "lock", "foe_draw", "foe_shot",
+	"warp", "gate", "chest", "pickup", "item_0", "item_1", "item_2", "item_3", "truck", "truck_lost", "crate", "raid", "wall_hit", "elite_die", "chain_slam", "phase", "chapter", "mail", "rift_wave"]
 const LOUD := {"clash": 2.0, "cue": -1.0, "cue_red": -1.5, "step": -22.0, "swing": -8.0, "cash": -17.0, "tower": -13.0, "roar": 3.0, "no": -12.0, "spawn": -8.0, "roll": -8.0, "hit": -5.0, "stomp": -5.0,
 	"charge": -13.0, "foe_swing": -7.0, "flask": -7.0, "heal": -7.0, "build": -6.0, "spit": -7.0, "alarm": -7.0,
 	"perfect": 0.0, "early": -9.0, "equip": -8.0, "thrust": -7.0, "saw": -12.0, "clang": -8.0, "gun_pistol": -5.0, "gun_shotgun": -1.0, "gun_rail": -1.0, "gun_cannon": 0.0, "dry": -9.0, "reload": -9.0, "reloaded": -7.0,
-	"ult_ready": -5.0, "ult_beat": -4.0, "finisher": 2.0, "zap": -8.0, "fence": -10.0, "lance": -5.0, "blink": -5.0, "ward": -7.0, "void": -4.0, "coins": -6.0, "grave": -7.0, "lock": -14.0, "foe_draw": -10.0, "foe_shot": -5.0}
-const STEADY: Array[String] = ["cue", "cue_red", "win", "alarm", "ult_beat", "ult_ready", "level", "perfect"]      # always the same pitch, so the ear can trust them
+	"ult_ready": -5.0, "ult_beat": -4.0, "finisher": 2.0, "zap": -8.0, "fence": -10.0, "lance": -5.0, "blink": -5.0, "ward": -7.0, "void": -4.0, "coins": -6.0, "grave": -7.0, "lock": -14.0, "foe_draw": -10.0, "foe_shot": -5.0,
+	"warp": 1.0, "gate": -5.0, "chest": -4.0, "pickup": -13.0, "item_0": -10.0, "item_1": -8.0, "item_2": -6.0, "item_3": -4.0, "truck": -15.0, "truck_lost": -4.0, "crate": -8.0, "raid": -6.0, "wall_hit": -5.0, "elite_die": -4.0, "chain_slam": 1.0, "phase": 0.0, "chapter": -3.0, "mail": -14.0, "rift_wave": -7.0}
+const STEADY: Array[String] = ["cue", "cue_red", "win", "alarm", "ult_beat", "ult_ready", "level", "perfect", "item_0", "item_1", "item_2", "item_3", "chapter", "mail", "raid"]      # always the same pitch, so the ear can trust them
 const SFX_DB := -5.0
 const MUSIC_DB := -11.0
 
 static var ear := Vector2.ZERO         # where you stand; the view keeps it up to date
+static var rift := 0                   # depth of the Rift you are in, 0 = at home. The view sets this and the next one
+static var boss := ""                  # the kind of the boss that is awake
 static var _me: Audio
 
 var muted := false
@@ -99,7 +103,7 @@ func play(id: String, at: Variant = null, pitch: float = 0.0) -> void:
 	var db: float = LOUD.get(id, 0.0)
 	if at is Vector2:
 		var d: float = ear.distance_to(at)
-		if d > 45.0:
+		if d > 45.0 or World.in_rift(at) != World.in_rift(ear):      # the other side of the portal is out of earshot
 			return
 		db -= maxf(0.0, d - 6.0) * 0.75
 	_last[id] = now
@@ -133,7 +137,7 @@ func on_event(e: Dictionary, my_cid: int = 0) -> void:
 				"dry", "reload", "reloaded", "ult_ready", "blink": play(e.what)
 		"foe_hit":
 			match e.get("how", "melee"):
-				"tower", "fence", "bleed", "ult": pass   # they have sounds of their own
+				"tower", "fence", "bleed", "burn", "ult": pass   # they have sounds of their own
 				_: play("crit" if e.get("crit", e.get("n", 0) >= 40) else "hit", at)
 		"foe_dead": play("die", at)
 		"stagger": play("stagger", at)
@@ -174,17 +178,43 @@ func on_event(e: Dictionary, my_cid: int = 0) -> void:
 					play("wreck")
 					play("win")
 		"takeover", "won": play("win")
+		"rift":
+			match e.get("what", ""):
+				"open": play("gate", at)
+				"wave": play("rift_wave", at)
+		"raid":
+			if e.get("what", "") == "warn" and my_cid in [e.get("on", 0), e.get("from", 0)]:
+				play("raid")
+		"truck":
+			if e.get("what", "") == "lost":
+				play("truck_lost", at)
+			elif e.get("cid", 0) == my_cid and e.get("what", "") == "taken":
+				play("crate", at)
+		"chapter":
+			if e.get("cid", 0) == my_cid:
+				play("chapter")
+		"mail":
+			if e.get("cid", 0) == my_cid:
+				play("mail")
 		"down": play("down", at)
 
 
-func set_mood(anger: float, boss: bool, fighting: bool) -> void:
+## The layers for this moment. Where you are and which boss is awake come from the view (rift and boss above).
+func set_mood(anger: float, is_boss: bool, fighting: bool) -> void:
 	_calm = 0.0 if fighting else _calm + get_process_delta_time()
 	var fight := _calm < 5.0
-	if boss:
-		_want = PackedFloat32Array([0.5, 0.0, 0.6, 0.0, 1.0, 1.0, 1.0])
+	var m := {}
+	if rift > 0:                           # hollow and slow, with a heartbeat once somebody comes for you
+		m = {"drone": 0.35, "riftpad": 1.0, "riftbell": 0.9 if not fight else 0.55, "riftbeat": 0.95 if fight else 0.0, "bossbass": clampf((rift - 2) * 0.12, 0.0, 0.5) if fight else 0.0, "tick": 0.4 if fight and rift > 3 else 0.0}
+	elif is_boss and boss == "board":
+		m = {"drone": 0.4, "boardbass": 1.0, "boardchoir": 1.0, "boardlead": 0.9, "drums": 0.8}
+	elif is_boss:
+		m = {"drone": 0.5, "tick": 0.6, "drums": 1.0, "bossbass": 1.0, "bosslead": 1.0 if boss != "repo" else 0.35}
 	else:
-		_want = PackedFloat32Array([1.0, clampf(0.35 + anger / 70.0, 0, 0.9), clampf(anger / 60.0 + (0.6 if fight else 0.0), 0, 0.85),
-			clampf((anger - 25.0) / 50.0, 0, 0.7), (0.8 if fight else clampf((anger - 70.0) / 30.0, 0, 0.5)), 0.45 if fight and anger > 50.0 else 0.0, 0.0])
+		m = {"drone": 1.0, "pulse": clampf(0.35 + anger / 70.0, 0, 0.9), "tick": clampf(anger / 60.0 + (0.6 if fight else 0.0), 0, 0.85), "arp": clampf((anger - 25.0) / 50.0, 0, 0.7),
+			"drums": 0.8 if fight else clampf((anger - 70.0) / 30.0, 0, 0.5), "bossbass": 0.45 if fight and anger > 50.0 else 0.0}
+	for i in LAYERS.size():
+		_want[i] = m.get(LAYERS[i], 0.0)
 
 
 func toggle() -> void:
@@ -302,7 +332,8 @@ func _make_sounds() -> void:
 
 func _sound(id: String) -> PackedFloat32Array:
 	var b := _new({"clash": 1.5, "roar": 2.4, "wreck": 1.5, "win": 2.2, "alarm": 1.4, "down": 1.6, "stagger": 0.9, "slam": 0.8, "frost": 0.8, "heal": 0.9, "die": 0.7, "broken": 0.8, "chain": 0.5, "build": 0.6, "perfect": 1.3, "gun_shotgun": 0.7, "gun_rail": 1.0, "gun_cannon": 1.0, "boom": 1.3, "ult_ready": 1.0, "ult_start": 1.4, "ult_beat": 0.6, "finisher": 2.2,
-		"ward": 0.8, "spikes": 0.8, "void": 1.8, "meteor": 1.3, "level": 1.6, "coins": 0.8, "grave": 0.8, "reload": 0.5, "lance": 0.7, "cue_red": 0.45}.get(id, 0.4))
+		"ward": 0.8, "spikes": 0.8, "void": 1.8, "meteor": 1.3, "level": 1.6, "coins": 0.8, "grave": 0.8, "reload": 0.5, "lance": 0.7, "cue_red": 0.45,
+		"warp": 1.6, "gate": 1.5, "chest": 1.3, "item_1": 0.7, "item_2": 1.0, "item_3": 1.7, "truck": 0.7, "truck_lost": 1.2, "crate": 0.45, "raid": 1.3, "elite_die": 1.4, "chain_slam": 1.6, "phase": 1.8, "chapter": 2.4, "mail": 0.5, "rift_wave": 1.4}.get(id, 0.4))
 	match id:
 		"swing":
 			_hiss(b, 0, 0.24, 900, 5200, 1.0, 9, 0.05, 500)
@@ -565,16 +596,106 @@ func _sound(id: String) -> PackedFloat32Array:
 				var f: float = [220.0, 277.2, 329.6, 440.0][i]
 				_tone(b, i * 0.16, 1.7, f, f, 0.5, 1.8, 1, 0.02)
 				_tone(b, i * 0.16, 1.7, f * 1.004, f * 1.004, 0.4, 1.8, 1, 0.02)
-	if id in ["clash", "hit", "crit", "block", "slam", "wreck", "stagger", "hurt", "build", "broken", "boom", "finisher", "gun_shotgun", "gun_pistol", "gun_cannon", "gun_rail", "spikes"]:
+		"warp":                                # sucked in, then out the other side
+			_hiss(b, 0, 0.42, 300, 7000, 1.0, 0.3, 0.38)
+			_tone(b, 0, 0.42, 90, 700, 0.6, 0.5, 1, 0.3)
+			_tone(b, 0.42, 1.0, 220, 38, 1.7, 3.6)
+			_hiss(b, 0.42, 1.1, 5000, 200, 1.0, 4)
+			_metal(b, 0.42, 1.1, 392, 0.3, 3)
+		"gate":
+			for f: float in [98.0, 146.8, 220.0, 293.7]:
+				_tone(b, 0, 1.4, f * 1.006, f, 0.4, 1.4, 1, 0.35)
+			_hiss(b, 0, 1.2, 300, 3500, 0.7, 1.2, 0.6)
+			_soften(b, 0.25)
+		"chest":
+			_hiss(b, 0, 0.1, 2600, 900, 0.8, 30)
+			_metal(b, 0, 0.2, 380, 0.3, 18)
+			for i in 6:
+				var f: float = [587.3, 740.0, 880.0, 1174.7, 1480.0, 1760.0][i]
+				_tone(b, 0.12 + i * 0.055, 0.9, f, f, 0.34, 4.5)
+				_tone(b, 0.12 + i * 0.055, 0.9, f * 2.0, f * 2.0, 0.12, 6)
+		"pickup":
+			_tone(b, 0, 0.12, 880, 880, 0.6, 24)
+			_tone(b, 0.04, 0.2, 1318.5, 1318.5, 0.6, 18)
+		"item_0", "item_1", "item_2", "item_3":      # one more note for every tier
+			var n := int(id.right(1))
+			for i in n + 1:
+				var f: float = [440.0, 587.3, 880.0, 1174.7][i]
+				_tone(b, i * 0.09, 1.3, f, f, 0.5, 6.5 - n * 1.3, 0, 0.004)
+				_tone(b, i * 0.09, 1.3, f * 1.5, f * 1.5, 0.12 * n, 6.0)
+				_metal(b, i * 0.09, 0.5, f * 2.0, 0.10, 9)
+			if n == 3:
+				_tone(b, 0, 1.6, 146.8, 146.8, 0.6, 2, 1, 0.05)
+				_soften(b, 0.7)
+		"truck":
+			_tone(b, 0, 0.7, 48, 74, 1.0, 2.2, 1, 0.08)
+			_tone(b, 0, 0.7, 71, 112, 0.5, 2.4, 2, 0.08)
+			_hiss(b, 0.45, 0.2, 2200, 900, 0.5, 12, 0.02, 300)
+			_soften(b, 0.18)
+		"truck_lost":
+			_hiss(b, 0, 1.1, 4200, 200, 1.5, 4.5)
+			_tone(b, 0, 0.7, 130, 32, 1.4, 6)
+			for i in 4:
+				_metal(b, 0.15 + i * 0.13, 0.35, 300 + 97 * ((i * 3) % 4), 0.3, 13)
+		"crate":
+			_hiss(b, 0, 0.09, 1400, 500, 1.0, 32)
+			_tone(b, 0, 0.12, 190, 110, 0.8, 22)
+			_metal(b, 0.08, 0.3, 1650, 0.2, 14)
+		"raid":                                # a car horn and heavy boots, not the creatures' siren
+			for t: float in [0.0, 0.26]:
+				_tone(b, t, 0.2, 233, 233, 0.5, 1.0, 2, 0.01)
+				_tone(b, t, 0.2, 294, 294, 0.45, 1.0, 2, 0.01)
+			for i in 4:
+				_tone(b, 0.6 + i * 0.17, 0.16, 100, 48, 1.3, 17)
+				_hiss(b, 0.6 + i * 0.17, 0.07, 1200, 400, 0.6, 38, 0.002, 0, i + 1)
+			_soften(b, 0.5)
+		"wall_hit":
+			_hiss(b, 0, 0.3, 2800, 400, 1.2, 17)
+			_tone(b, 0, 0.25, 170, 60, 1.1, 14)
+			_metal(b, 0, 0.35, 235, 0.35, 12)
+		"elite_die":
+			_tone(b, 0, 1.1, 260, 36, 1.2, 3.2, 1)
+			_hiss(b, 0, 1.2, 4000, 220, 1.1, 4)
+			for i in 3:
+				_metal(b, 0.1 + i * 0.1, 0.9, [587.3, 440.0, 293.7][i], 0.3, 4)
+		"chain_slam":
+			_tone(b, 0, 1.1, 120, 26, 2.0, 4.2)
+			_hiss(b, 0, 1.0, 2600, 160, 1.5, 5)
+			for i in 12:
+				_metal(b, 0.05 + i * 0.075, 0.2, 820 + 170 * ((i * 5) % 7), 0.28 - i * 0.012, 20)
+		"phase":
+			_hiss(b, 0, 0.3, 300, 8000, 1.0, 1, 0.27)
+			_tone(b, 0.3, 1.4, 180, 30, 2.0, 3)
+			for f: float in [146.8, 155.6, 220.0, 311.1]:
+				_tone(b, 0.3, 1.4, f, f, 0.4, 1.8, 1)
+			_hiss(b, 0.3, 1.2, 6000, 300, 1.2, 4)
+		"chapter":
+			var chord := [[146.8, 220.0, 293.7], [174.6, 261.6, 349.2], [196.0, 293.7, 392.0], [293.7, 370.0, 587.3]]
+			for i in 4:
+				for f: float in chord[i]:
+					_tone(b, i * 0.22, 2.0 if i == 3 else 0.3, f, f, 0.4, 1.6 if i == 3 else 3.0, 1, 0.012)
+			_soften(b, 0.45)
+		"mail":
+			_hiss(b, 0, 0.12, 5000, 2500, 0.5, 26, 0.01, 1500)
+			_tone(b, 0.06, 0.4, 1174.7, 1174.7, 0.5, 11)
+			_tone(b, 0.15, 0.35, 880, 880, 0.4, 12)
+		"rift_wave":
+			_tone(b, 0, 1.3, 58, 73, 1.2, 1.4, 1, 0.3)
+			_hiss(b, 0, 1.3, 200, 2600, 1.0, 0.8, 0.8)
+			for i in 3:
+				_metal(b, 0.5 + i * 0.12, 0.8, 349.2 + i * 41.0, 0.18, 5)
+			_soften(b, 0.35)
+	if id in ["clash", "hit", "crit", "block", "slam", "wreck", "stagger", "hurt", "build", "broken", "boom", "finisher", "gun_shotgun", "gun_pistol", "gun_cannon", "gun_rail", "spikes", "wall_hit", "chain_slam", "phase", "truck_lost"]:
 		_crush(b, 2.4 if id == "clash" else 1.7)       # squeezed, so the ring carries as loudly as the hit
 	return b
 
 
-# ---------------------------------------------------------------- music: seven loops of the same length, in D minor
+# ---------------------------------------------------------------- music: loops of the same length, in D minor
 
 func _make_music() -> void:
 	for id in LAYERS:
-		_keep("m:" + id, _loop(id), true, {"drone": 0.55, "pulse": 0.5, "tick": 0.3, "arp": 0.28, "drums": 0.8, "bossbass": 0.62, "bosslead": 0.42}[id])
+		_keep("m:" + id, _loop(id), true, {"drone": 0.55, "pulse": 0.5, "tick": 0.3, "arp": 0.28, "drums": 0.8, "bossbass": 0.62, "bosslead": 0.42,
+			"riftpad": 0.55, "riftbell": 0.32, "riftbeat": 0.7, "boardbass": 0.42, "boardchoir": 0.5, "boardlead": 0.4}[id])
 
 
 func _loop(id: String) -> PackedFloat32Array:
@@ -640,6 +761,51 @@ func _loop(id: String) -> PackedFloat32Array:
 				for d: float in [0.5, 0.503, 1.0, 1.006]:
 					_tone(b, n[0] * BEAT, n[2] * BEAT, n[1] * d, n[1] * d, 0.35, 0.7, 1, 0.03)
 			_soften(b, 0.22)
+		"riftpad":                             # glass rubbed slowly: a chord that breathes, ends meeting
+			var fs := [73.5, 110.0, 164.75, 165.125, 233.0, 329.625]
+			for j in fs.size():
+				var w: float = TAU * fs[j] / RATE
+				var lfo := TAU * (j % 4 + 1) / float(b.size())
+				for i in b.size():
+					b[i] += sin(w * i) * [0.6, 0.45, 0.35, 0.35, 0.22, 0.16][j] * (0.55 + 0.45 * sin(lfo * i + j * 1.7))
+		"riftbell":
+			for n: Array in [[0.0, 1174.7], [1.5, 932.3], [3.0, 1318.5], [6.0, 880.0], [7.5, 659.3], [9.0, 1174.7], [10.5, 698.5], [13.0, 932.3]]:
+				for e in 3:                          # and its echoes
+					var t: float = (n[0] + e * 0.75) * BEAT
+					if t < total - 0.1:
+						_tone(b, t, minf(1.6, total - t), n[1], n[1], 0.5 * pow(0.45, e), 3.2)
+						_tone(b, t, minf(0.8, total - t), n[1] * 2.76, n[1] * 2.76, 0.12 * pow(0.45, e), 7)
+		"riftbeat":
+			for bar in BARS:
+				var t := bar * 4 * BEAT
+				for k: float in [0.0, 0.5, 2.0, 2.5, 3.5]:
+					_tone(b, t + k * BEAT, 0.42, 92, 34, 1.4 if k in [0.0, 2.0] else 0.8, 8)
+				_hiss(b, t + 1.0 * BEAT, 0.3, 900, 300, 0.9, 11, 0.002, 60, bar + 1)
+				_metal(b, t + 3.0 * BEAT, 0.45, 208, 0.35, 9)
+				for s in 8:
+					_tone(b, t + s * 0.5 * BEAT, 0.16, root[bar] * 4.0, root[bar] * 4.0, 0.22, 12, 1)
+			_crush(b, 1.3)
+		"boardbass":                           # an office clock that wants you dead
+			for bar in BARS:
+				for s in 8:
+					var f: float = [36.71, 34.65, 32.70, 34.65][bar] * 2.0 * [1.0, 1.0, 2.0, 1.0, 1.0, 1.5, 2.0, 1.06][s]
+					var t := (bar * 4 + s * 0.5) * BEAT
+					_tone(b, t, 0.23, f, f, 0.9, 4, 1, 0.003)
+					_tone(b, t, 0.23, f * 0.5, f * 0.5, 0.6, 3, 0, 0.003)
+					_metal(b, t, 0.05, 2100 if s % 2 == 0 else 1600, 0.14, 60)
+			_crush(b, 2.0)
+			_soften(b, 0.3)
+		"boardchoir":
+			for bar in BARS:
+				for f: float in [[146.8, 220.0, 349.2], [138.6, 220.0, 329.6], [130.8, 220.0, 311.1], [138.6, 207.7, 329.6]][bar]:
+					for d: float in [0.996, 1.0, 1.005]:
+						_tone(b, bar * 4 * BEAT, 4 * BEAT, f * d, f * d, 0.3, 0.15, 1, 0.12)
+			_soften(b, 0.16)
+		"boardlead":
+			for n: Array in [[0.0, 587.3, 0.75], [0.75, 554.4, 0.75], [1.5, 587.3, 0.5], [2.0, 698.5, 2.0], [4.0, 659.3, 0.75], [4.75, 554.4, 0.75], [5.5, 440.0, 2.5], [8.0, 622.3, 0.75], [8.75, 587.3, 0.75], [9.5, 523.3, 0.5], [10.0, 440.0, 2.0], [12.0, 554.4, 1.0], [13.0, 659.3, 1.0], [14.0, 830.6, 1.9]]:
+				for d: float in [0.5, 1.0, 1.005]:
+					_tone(b, n[0] * BEAT, n[2] * BEAT, n[1] * d, n[1] * d, 0.4, 1.1, 1, 0.012)
+			_soften(b, 0.3)
 	return b
 
 

@@ -186,6 +186,7 @@ static func _payday(sim: Sim, cid: int) -> void:
 		l.missed += 1
 		l.left += interest * 1.5
 		sim.news("%s missed a loan payment" % c.name)
+		SimMail.on(sim, cid, "missed")
 		if l.missed >= 3:
 			_foreclose(sim, cid, l)
 
@@ -232,6 +233,7 @@ static func _foreclose(sim: Sim, cid: int, l: Dictionary) -> void:
 	var id := sim.new_id()
 	sim.state.auctions.append({"id": id, "claim": "%d,%d" % [pick.x, pick.y], "bid": roundi(sim.claim_value(pick.x, pick.y) * 0.4), "by": 0, "ends": sim.state.t + 45.0})
 	sim.hid.auct[id] = {"cid": cid, "loan": l.id}
+	SimMail.on(sim, cid, "auction")
 	sim.news("%s can't pay its debts. A piece of its land is up for auction" % c.name)
 
 
@@ -324,6 +326,8 @@ static func _control(sim: Sim, of: int) -> void:
 		sim.news("%s has taken over %s" % [b.name, c.name])
 		SimGrowth.add_xp(sim, boss, 250.0, "Took over " + c.name)
 		sim.emit_event({"kind": "takeover", "of": of, "by": boss})
+		SimMail.on(sim, boss, "takeover", {"who": of})
+		SimMail.on(sim, of, "owned", {"who": boss})
 	c.owner = boss
 
 
@@ -392,6 +396,7 @@ static func command(sim: Sim, cid: int, what: String, args: Dictionary) -> Strin
 				return "You don't have that much"
 			sim.pay(cid, -amount, "Gift to " + companies[to].name, false)
 			sim.pay(to, amount, "Gift from " + c.name, false)
+			SimFeud.grudge(sim, to, cid, -minf(60.0, 1500.0 * amount / maxf(2000.0, companies[to].worth)), "")
 			sim.hid.gifts[to][cid] = sim.hid.gifts[to].get(cid, 0.0) + amount
 			return ""
 		"lend":
@@ -453,6 +458,7 @@ static func command(sim: Sim, cid: int, what: String, args: Dictionary) -> Strin
 				sim.pay(of, cost, "Forced to sell shares", false)
 				_hold(o, of, -n)
 				sim.news("%s forced %s's founder to sell %d shares" % [c.name, o.name, n])
+			SimFeud.grudge(sim, of, cid, n * (1.2 if n <= pool else 3.0), "shares")
 			_nudge(sim, of, n)
 			_hold(o, cid, n)
 			_control(sim, of)
@@ -493,6 +499,7 @@ static func command(sim: Sim, cid: int, what: String, args: Dictionary) -> Strin
 				p /= STEP
 			if got * FEE > c.cash:
 				return "You need %s as a deposit" % Defs.fmt(ceilf(got * FEE))
+			SimFeud.grudge(sim, on, cid, 6.0, "shares")
 			_nudge(sim, on, -n)
 			sim.pay(cid, -got * FEE, "Bet against " + companies[on].name, false)
 			c.shorts.append({"on": on, "n": n, "at": got / n})

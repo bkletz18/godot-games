@@ -73,7 +73,7 @@ static func think(sim: Sim, cid: int, b: Dictionary, style: Dictionary) -> void:
 
 ## One pass over the company's buildings: what it makes and uses per minute.
 static func look(sim: Sim, cid: int) -> Dictionary:
-	var info := {"count": {}, "prod": {}, "use": {}, "builds": [], "harvests": 0.0, "far": 0.0, "stuck": false, "plants": 0}
+	var info := {"count": {}, "prod": {}, "use": {}, "builds": [], "harvests": 0.0, "far": 0.0, "stuck": false, "plants": 0, "away": 0, "waiting": 0}
 	var at := sim.ceo_pos(cid)
 	for bid: int in sim.state.builds:
 		var b: Dictionary = sim.state.builds[bid]
@@ -105,6 +105,9 @@ static func look(sim: Sim, cid: int) -> Dictionary:
 					info.use[g] = info.use.get(g, 0.0) + rec["in"][g] * runs
 		if b.short == "Storage is full":
 			info.stuck = true
+		if b.get("far", false) and b.kind != "field":
+			info.away += 1
+			info.waiting += 1 if b.short == "Waiting for a truck" or Defs.RECIPES.has(b.make) and b.short.begins_with("Needs") else 0
 	return info
 
 
@@ -138,7 +141,7 @@ static func margin(sim: Sim, info: Dictionary, good: String, speed: float) -> fl
 static func best_recipe(sim: Sim, info: Dictionary, kind: String, speed: float) -> Array:
 	var best := ["", -INF]
 	for g: String in Defs.RECIPES:
-		if Defs.RECIPES[g].at == kind:
+		if Defs.RECIPES[g].at == kind and not Checks.needs_rift(g):       # rivals never enter the Rift; a player's plant set to it is left alone
 			var m := margin(sim, info, g, speed)
 			if m > best[1]:
 				best = [g, m]
@@ -266,6 +269,12 @@ static func _options(sim: Sim, cid: int, c: Dictionary, b: Dictionary, info: Dic
 		spot = _spot(sim, cid, b, "warehouse")
 		if spot.x >= 0:
 			list.append({"gain": 120.0, "cost": _cost(sim, cid, "warehouse"), "do": ["build", {"kind": "warehouse", "x": spot.x, "y": spot.y}]})
+	elif info.away >= 3 and info.count.get("warehouse", 0) < 5:       # a depot out there beats driving
+		spot = _spot(sim, cid, b, "warehouse")
+		if spot.x >= 0 and not SimTrucks.is_near(sim.state, cid, "warehouse", spot.x, spot.y):
+			list.append({"gain": 35.0 * info.away, "cost": _cost(sim, cid, "warehouse"), "do": ["build", {"kind": "warehouse", "x": spot.x, "y": spot.y}]})
+	if info.waiting > 0 and c.trucks < SimTrucks.MOST:
+		list.append({"gain": 60.0 * info.waiting, "cost": SimTrucks.price(c), "do": ["trucks", {"do": "buy"}]})
 	# towers follow how much there is to lose and how angry the land is
 	var want: float = style.guard * (info.builds.size() / 14.0 + sim.state.anger / 40.0 + sim.hid.heat[cid] / 300.0)
 	want = minf(want, 0.9 + c.worth / 1400.0)       # a small company can't live behind walls
@@ -403,7 +412,7 @@ static func _upgrades(sim: Sim, cid: int, info: Dictionary, list: Array, crop: A
 		if b == null:
 			continue
 		var key := "%s%s%d" % [b.kind, b.make, b.level]
-		if b.level >= 2 or done.has(key) or b.kind in Sim.NO_UPGRADE:
+		if b.level >= 2 or done.has(key) or b.kind in Sim.NO_UPGRADE or Sim.RARE.has(b.kind):
 			continue
 		done[key] = true
 		var gain := 0.0
@@ -469,7 +478,7 @@ static func _spot_in(sim: Sim, cid: int, claim: Vector2i, kind: String, good: St
 				if s < 120.0:
 					continue
 			elif kind == "farm":
-				for j in range(maxi(0, y - 3), mini(Defs.MAP.y, y + 5)):
+				for j in range(maxi(0, y - 3), mini(Defs.LAND.y, y + 5)):
 					for i in range(maxi(0, x - 3), mini(Defs.MAP.x, x + 5)):
 						if sim.world.soil(i, j) > 0.25 and sim._occ[j * Defs.MAP.x + i] == 0 and sim.claim_owner(i / Defs.CLAIM, j / Defs.CLAIM) == cid:
 							s += -2.0 if i >= x and j >= y and i < x + 2 and j < y + 2 else 1.0
@@ -477,6 +486,12 @@ static func _spot_in(sim: Sim, cid: int, claim: Vector2i, kind: String, good: St
 					continue
 			elif kind == "tower":
 				s = _tower_score(near, Vector2(x, y))
+			elif kind == "warehouse":          # beside what has the longest way
+				for bid: int in sim._far.get(cid, []):
+					var d := Vector2(x, y).distance_to(Vector2(sim.state.builds[bid].x, sim.state.builds[bid].y)) * Defs.CELL
+					s += 3.0 if d < SimTrucks.NEAR else 0.0
+				if s == 0.0:
+					s = -Vector2(x, y).distance_to(home) * 0.1
 			else:
 				# snug against others, off the good ground, near home
 				for p in Checks.rim(x, y, size):
@@ -530,14 +545,14 @@ static func _supplies(sim: Sim, cid: int, c: Dictionary, info: Dictionary) -> vo
 			continue
 		for g: String in rec["in"]:
 			var miss: int = rec["in"][g] * 2 - int(c.stock.get(g, 0))
-			if miss > 0:
+			if miss > 0 and Defs.trades(g):
 				sim.command(cid, "buy", {"good": g, "n": miss})
 
 
 static func _recipes(sim: Sim, cid: int, info: Dictionary) -> void:
 	for bid: int in info.builds:
 		var b = sim.state.builds.get(bid)
-		if b == null or not b.kind in ["kitchen", "refinery", "factory"] or b.next != "":
+		if b == null or not b.kind in ["kitchen", "refinery", "factory"] or b.next != "" or Checks.needs_rift(b.make):
 			continue
 		var speed: float = sim.fx(cid, b.kind)
 		var best := best_recipe(sim, info, b.kind, speed)
@@ -560,7 +575,11 @@ static func _contracts(sim: Sim, cid: int, c: Dictionary) -> void:
 	for d: Dictionary in sim.state.contracts.duplicate():
 		var left: int = d.n - int(d.done.get(cid, 0))
 		var have := int(c.stock.get(d.good, 0))
-		if have < left and sim.room(cid, d.good) >= left - have and SimMarket.quote(sim, d.good, left - have) < minf(c.cash, d.pay * 0.75):
+		var spite := 0.75                  # taking it from under someone they hate is worth losing money on
+		for o: int in d.done:
+			if o != cid and c.grudge.get(o, 0.0) >= 40.0:
+				spite = 1.1
+		if have < left and sim.room(cid, d.good) >= left - have and SimMarket.quote(sim, d.good, left - have) < minf(c.cash, d.pay * spite):
 			sim.command(cid, "buy", {"good": d.good, "n": left - have})
 		if int(c.stock.get(d.good, 0)) >= left:
 			sim.command(cid, "deliver", {"id": d.id, "n": left})

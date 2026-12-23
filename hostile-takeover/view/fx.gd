@@ -4,6 +4,7 @@ extends Node3D
 
 const SPARKS := 900
 const AIR := 128
+const DECALS := 200
 const FLOATS := 20                    # per decal: 12 transform, 4 colour, 4 custom
 
 var now := 0.0                        # stops during hitstop
@@ -49,7 +50,7 @@ func _init() -> void:
 		mat.shader = preload("decal.gdshader")
 		mat.render_priority = -3 if m == _still else -2
 		_add(m, mat)
-	_moving.instance_count = 160
+	_moving.instance_count = DECALS
 	_moving.visible_instance_count = 0
 	_mark_mesh.size = Vector2.ONE * 2
 	for m: MultiMesh in [_wires, _air]:
@@ -87,7 +88,7 @@ func glow(kind: int, at: Vector3, w: float, h: float, c: Color, p: float = 0.0, 
 	_air_write(kind, at, Vector3(w, 0, 0), Vector3(0, h, 0), c, p, seed_n)
 
 
-## A line this frame. kind: 10 wire 11 bullet (head at b) 12 cut 13 rail beam 14 stone spike (root at a)
+## A line this frame. kind: 10 wire 11 bullet (head at b) 12 cut 13 rail beam 14 stone spike (root at a) 15 chain
 func line(kind: int, a: Vector3, b: Vector3, w: float, c: Color, p: float = 0.0, seed_n: float = 0.0) -> void:
 	_air_write(kind, (a + b) * 0.5, b - a, Vector3(0, w, 0), c, p, seed_n)
 
@@ -120,7 +121,7 @@ func set_wires(list: Array) -> void:
 
 # ---- sparks
 
-## kind: 0 square spark, 1 smoke, 2 streak, 3 star
+## kind: 0 square spark, 1 smoke, 2 streak, 3 star, 4 sheet of paper, 5 coin
 func spark(pos: Vector3, vel: Vector3, life: float, size: float, c: Color, kind: int = 0, gravity: float = 0.0, drag: float = 0.0) -> void:
 	_mm.set_instance_transform(_next, Transform3D(Basis(vel, Vector3(now, life, size), Vector3(gravity, drag, kind)), pos))
 	_mm.set_instance_color(_next, c)
@@ -203,10 +204,20 @@ func ring(at: Vector2, r: float, life: float, c: Color) -> void:
 # ---- decals
 
 func decal(at: Vector2, size: Vector2, c: Color, kind: float, extra: float = 0.0, y: float = 0.05) -> void:
-	if _n >= 160:
+	if _n >= DECALS:
 		return
 	_n += 1
 	_write(at, size, c, kind, extra, y)
+
+
+## A cone of light on the ground from a point outwards, dir in radians
+func beam(at: Vector2, dir: float, long: float, wide: float, c: Color) -> void:
+	if _n >= DECALS:
+		return
+	_n += 1
+	var u := Vector2.from_angle(dir)
+	var mid := at + u * long * 0.5
+	_buf.append_array(PackedFloat32Array([u.x * long, 0, -u.y * wide, mid.x, 0, 1, 0, 0.055, u.y * long, 0, u.x * wide, mid.y, c.r, c.g, c.b, c.a, 7, 0, 0, 0]))
 
 
 func _write(at: Vector2, size: Vector2, c: Color, kind: float, extra: float, y: float) -> void:
@@ -261,9 +272,17 @@ func finish(delta: float) -> void:
 		_marks[j].visible = false
 	_moving.visible_instance_count = _n
 	if _n > 0:
-		_buf.resize(160 * FLOATS)
+		_buf.resize(DECALS * FLOATS)
 		_moving.buffer = _buf
 	_buf = PackedFloat32Array()
+
+
+## Everything that is still flying stops being seen: for a cut to another place
+func calm() -> void:
+	_timed.clear()
+	_cuts.clear()
+	for i in SPARKS:
+		_mm.set_instance_transform(i, Transform3D(Basis(Vector3.ZERO, Vector3(-99, 0.01, 0), Vector3.ZERO), Vector3.ZERO))
 
 
 func wipe() -> void:

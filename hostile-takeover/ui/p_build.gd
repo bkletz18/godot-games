@@ -62,7 +62,7 @@ func _group() -> Array:
 
 func sig() -> String:
 	var m := ui.me()
-	return "%s|%s|%s|%d|%s|%s|%s" % [tab, ui.picked, ui.crop, m["machine"], m["robots"], ui.goals.want().get("pick", ""), ui.rules.has_ore()]
+	return "%s|%s|%s|%d|%s|%s|%s" % [tab, ui.picked, ui.crop, m["machine"], m["robots"], ui.goals.want().get("pick", ""), ui.rules.has_ore()] + str(ui.facts.chapter())
 
 
 func build() -> void:
@@ -90,6 +90,11 @@ func build() -> void:
 		t.over.connect(func(yes: bool) -> void: look = id if yes else (ui.picked if ui.picked != "" else id); _refresh())
 		live(func() -> void:
 			var c := _price(id)
+			var shut := ui.facts.locked(id)
+			if shut > 0:
+				t.lock = true
+				t.put("Chapter %d" % shut, UiSkin.AMBER, true)
+				return
 			t.put("Pick a plot" if id == "claim" else Defs.fmt(c), UiSkin.RED if short_of(c) != "" else UiSkin.TEXT))
 		_tiles[id] = t
 		grid.add_child(t)
@@ -116,7 +121,7 @@ func _price(id: String) -> float:
 
 
 func _pick(id: String) -> void:
-	var no := short_of(_price(id))
+	var no := first([ui.facts.lock_text(id), short_of(_price(id))])
 	look = id
 	if no != "" and ui.picked != id:
 		ui.show_reply(no)
@@ -144,7 +149,7 @@ func _explain() -> void:
 	about.custom_minimum_size.y = 40 if _group()[3].size() > 1 else 20      # so nothing jumps as you point at different ones
 	foot.add_child(UiSkin.card([name_, about, line.call("power", need, UiSkin.AMBER), line.call("market", gets, UiSkin.TEAL),
 		act("Stop placing" if ui.picked != "" and ui.picked == look else "Place it", func() -> void: _pick(look),
-			func() -> float: return -1.0 if look == "claim" else _price(look), func() -> String: return short_of(_price(look)), "" if ui.picked == look else "go")], 6))
+			func() -> float: return -1.0 if look == "claim" else _price(look), func() -> String: return first([ui.facts.lock_text(look), short_of(_price(look))]), "" if ui.picked == look else "go")], 6))
 
 
 func _needs(id: String) -> String:

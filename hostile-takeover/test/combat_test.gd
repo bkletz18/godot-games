@@ -12,7 +12,7 @@ class FakeWorld:
 class FakeSim:
 	extends RefCounted
 	var state := {"t": 0.0, "seed": 5, "foes": {}, "shots": [], "zones": [], "fighters": {}, "builds": {}, "companies": {}, "boss": 0}
-	var world := FakeWorld.new()
+	var world: RefCounted = FakeWorld.new()
 	var foes: Foes
 	var log := {}
 	func emit_event(e: Dictionary) -> void:
@@ -36,6 +36,8 @@ class Bot:
 	var beat := 0.0
 	var ults := true
 	var tap_at := {}
+	var heavy := false                # holds the button for heavy blows whenever there's time, and uses the gun on whoever reels
+	var hold := 0.0
 
 	func input(st: Dictionary, dt: float) -> Dictionary:
 		var i := {"move": Vector2.ZERO, "aim": f.pos + Vector2.RIGHT, "attack": false, "attack_hit": false, "guard": false, "guard_hit": false, "roll_hit": false, "flask_hit": false, "spell": 0}
@@ -81,6 +83,7 @@ class Bot:
 			if f.pos.distance_to(home) > 22.0:
 				i.move = (home - f.pos).normalized() + i.move * 0.5
 			i.shoot = true
+			i.shoot_hit = f.traits.has("overdrawn") and f.mag <= 0 and f.hp > 45.0      # pays in health as long as it can afford to
 			i.ammo = 999
 			var c := f.incoming()
 			if not c.is_empty() and c.sure and c.left < 0.1 and rng.randf() > miss:
@@ -126,7 +129,7 @@ class Bot:
 			var lead: float = 0.07 + pl.off
 			if not pl.skip:
 				if by.atk.red:
-					if by.atk.name == "rocks" and soon > 0.3:
+					if by.atk.has("spots") and soon > 0.3:
 						i.move = (f.pos - Vector2(by.atk.at)).normalized() if f.pos.distance_to(by.atk.at) > 0.1 else to.orthogonal()
 					elif soon < lead and not pl.did:
 						pl.did = true
@@ -154,10 +157,26 @@ class Bot:
 			if near > 4.0 or e.act == "stagger":
 				i.flask_hit = true
 				stats.flask += 1
+		elif heavy and hold > 0.0:
+			hold -= dt
+			i.attack = true
+		elif heavy and near < maxf(2.0, Gear.WEAPONS[f.weapon].reach - 0.7) and f._free() and f.stamina > 35.0 and (e.act == "stagger" and e.stag > 0.9 or e.get("mark", 0.0) > 0.0 and e.act != "attack"):
+			hold = 0.45
+			i.attack = true
+			i.attack_hit = true
+		elif heavy and f.gun != "" and near > 3.0 and f.mag > 0 and f._free() and beat <= 0.0:
+			i.shoot_hit = true
+			i.lock = who
+			beat = 0.12
+		elif e.kind == "repo" and not open(e) and near < 2.5:
+			pass                      # nothing gets through the shield: wait for his next blow
 		elif near < maxf(2.0, Gear.WEAPONS[f.weapon].reach - 0.7) and beat <= 0.0 and (f.stamina > 40.0 or e.act == "stagger"):
 			i.attack_hit = true
 			beat = 0.12
 		return i
+
+	func open(e: Dictionary) -> bool:
+		return e.get("open", 0.0) > 0.0 or e.act in ["stagger", "held", "roar"] or e.act == "attack" and e.act_t > e.atk.windup or absf(angle_difference(e.dir, (f.pos - Vector2(e.x, e.y)).angle())) > 1.0
 
 var bad := 0
 
@@ -186,6 +205,19 @@ func _init() -> void:
 		duels()
 	if what in ["all", "table"]:
 		table(12 if args.size() < 2 else int(args[1]), "" if args.size() < 3 else args[2], args.size() > 3)
+	if what in ["all", "traits"]:
+		trait_units()
+	if what in ["all", "three"]:
+		people()
+		elites()
+		rift()
+		feud()
+	if what == "pairs":
+		pairs(int(args[1]) if args.size() > 1 else 6, args[2] if args.size() > 2 else "")
+	if what in ["all", "rings"]:
+		rings()
+	if what in ["all", "combos"]:
+		combos(8 if args.size() < 2 else int(args[1]), "" if args.size() < 3 else args[2], "" if args.size() < 4 else args[3])
 	if what in ["all", "soak"]:
 		soak()
 	print("FAILED %d" % bad if bad else "ALL OK")
@@ -274,10 +306,13 @@ func duels() -> void:
 	print("four fighters: %s" % r)
 	ok(r.log.get("boss:phase", 0) == 2 and r.dealt.size() == 4, "four fighters, both phases, damage tracked for each")
 
-## Scripted players against both bosses. Prints how often each wins out of n
+## Scripted players against the older bosses. Prints how often each wins out of n
 const PLAYERS := {"perfect": [0.0, 0.0], "expert": [0.035, 0.06], "skilled": [0.047, 0.12], "average": [0.06, 0.2]}
 
 func table(most := 12, only := "", guns_only := false) -> void:
+	for boss: String in ["repo", "board"]:
+		if only == "" or only == boss:
+			new_boss(boss, most, guns_only)
 	var strong := {"hone": {"sabre": 2, "daggers": 2, "spear": 2, "hammer": 2, "ripper": 2, "edge": 2, "glaive": 2, "pistol": 2, "rail": 2, "shotgun": 2, "cannon": 2}, "skills": {"stamina": 3, "health": 3, "blade": 2, "roll": 1, "riposte": 1}}
 	for boss: String in ["warden", "foreman"]:
 		if only != "" and boss != only:
@@ -1321,3 +1356,660 @@ func fences() -> void:
 	for k in 600:
 		sim.foes.step(DT)
 	ok(sim.state.builds.size() < 20 and boss.x < 92.0, "the Warden broke through: %d of 20 fences left" % sim.state.builds.size())
+
+
+# ---- version 3 ----
+
+const LATE_SKILLS := {"stamina": 4, "health": 4, "blade": 3, "roll": 2, "riposte": 2, "aim": 3}
+
+func honed(n: int) -> Dictionary:
+	var out := {}
+	for id: String in Gear.WEAPONS.keys() + Gear.GUNS.keys():
+		out[id] = n
+	return out
+
+## A company with these items in hand
+func with(weapon: String, traits: Array, gun := "", gun_traits: Array = []) -> Dictionary:
+	return {"weapon": weapon, "gun": gun, "items": [{"id": 1, "base": weapon, "traits": traits, "tier": 3}, {"id": 2, "base": gun, "traits": gun_traits, "tier": 3}], "item": 1, "gun_item": 2 if gun != "" else 0}
+
+## The gear a player has when they get to this boss
+func kit(boss: String) -> Dictionary:
+	match boss:
+		"repo": return {"boss": boss, "armor": "suit"}
+		"warden": return {"boss": boss, "armor": "vest"}
+		"foreman": return {"boss": boss, "armor": "plate", "hone": honed(2), "skills": {"stamina": 3, "health": 3, "blade": 2, "roll": 1, "riposte": 1}}
+	return {"boss": boss, "armor": "plate", "hone": honed(3), "skills": LATE_SKILLS}
+
+func many(who: String, boss: String, n: int, more: Dictionary, heavy := false) -> Dictionary:
+	var wins := 0
+	var time := 0.0
+	var low := 0.0
+	var by := {}
+	var gear := kit(boss)
+	gear.merge(more, true)
+	for s in n:
+		var b: Bot
+		match who:
+			"masher": b = bot("mash")
+			"shooter": b = bot("gun", 0.0, 0.4)
+			_: b = bot("good", PLAYERS[who][0], PLAYERS[who][1])
+		b.heavy = heavy
+		var r := fight([b], s + 101, gear.get("weapon", "sabre"), 480.0, gear.armor, gear)
+		wins += 1 if r.win else 0
+		time += r.time
+		low += r.boss
+		for k: String in b.stats.by:
+			by[k] = by.get(k, 0) + b.stats.by[k]
+	return {"by": by, "wins": wins, "n": n, "time": time / n, "left": low / n, "text": "%s %d/%d %3.0fs %3.0f%%" % [who, wins, n, time / n, low / n * 100]}
+
+## Prints wins, mean length and the boss health left on average
+func new_boss(boss: String, most: int, guns_only: bool) -> void:
+	print("%s, %s" % [boss, "suit, no skills" if boss == "repo" else "plate, honed three times, 18 skill points"])
+	var both := {}
+	for weapon: String in ([] if guns_only else ["pipe", "sabre"] if boss == "repo" else ["edge", "glaive", "hammer", "ripper"]):
+		var line := "  %-8s" % weapon
+		var main: bool = weapon in ["pipe", "sabre", "edge", "glaive"]
+		for who: String in ["perfect", "expert", "skilled", "average", "masher"]:
+			if not main and who in ["expert", "average"]:
+				continue
+			var n := most if main and who != "perfect" else maxi(3, most / 2)
+			var r := many(who, boss, n, {"weapon": weapon})
+			line += " | " + r.text
+			if guns_only or who == "perfect" and r.wins < n:
+				print("     hurt by: ", r.by)
+			var part: float = float(r.wins) / n
+			match who:
+				"perfect": ok(r.wins == n if main else r.wins * 2 >= n, "%s, %s: perfect play wins" % [boss, weapon])
+				"masher": ok(r.wins == 0, "%s, %s: a masher never wins" % [boss, weapon])
+				"skilled", "average":
+					if main:
+						both[who] = both.get(who, 0.0) + part * 0.5
+		print(line)
+	if not both.is_empty():
+		# over the two main weapons together
+		var want: Array = [0.8, 1.0, 0.35, 0.75] if boss == "repo" else [0.25, 0.6, 0.0, 0.2]
+		ok(both.skilled >= want[0] and both.skilled <= want[1], "%s: skilled wins %.0f%%" % [boss, both.skilled * 100])
+		ok(both.average >= want[2] and both.average <= want[3], "%s: average wins %.0f%%" % [boss, both.average * 100])
+	for gun: String in (["pistol"] if boss == "repo" else Gear.GUNS.keys()):
+		var r := many("shooter", boss, maxi(3, most / 3), {"weapon": "sabre", "gun": gun})
+		print("  only %-8s | %s" % [gun, r.text])
+		ok(r.wins == 0, "%s: only shooting the %s never wins" % [boss, gun])
+
+## A ring with these traits in hand and one still enemy in front
+func bout(traits: Array, kind := "brute", weapon := "sabre", gun := "", gun_traits: Array = [], x := 52.0) -> Dictionary:
+	var g := ring(with(weapon, traits, gun, gun_traits))
+	g.d = dummy(g, kind, Vector2(x, 50))
+	g.d.act = "idle"
+	g.d.hp = 5000.0
+	g.d.max = 5000.0
+	return g
+
+## Keeps the enemy standing still and lets time pass
+func pass_time(g: Dictionary, ticks: int, first := {}) -> void:
+	for k in ticks:
+		if g.d.act in ["idle", "walk"]:
+			g.d.act_t = 0.0
+			g.d.act = "idle"
+			if g.sim.foes._ai.has(1):
+				g.sim.foes._ai[1].gap = 9.0
+		var spot := Vector2(g.d.x, g.d.y)
+		tick(g, first.duplicate() if k == 0 else {})
+		if g.d.act == "idle" or g.d.act == "walk":
+			g.d.x = spot.x
+			g.d.y = spot.y
+
+func hit_for(g: Dictionary, heavy := false, act := "swing1") -> float:
+	var was: float = g.d.hp
+	g.f._go("heavy" if heavy else act)
+	g.f._struck = {}
+	var ev := []
+	g.f._cut(Fighter.swing_of(g.f.act, g.f.weapon), g.sim.state.foes, ev)
+	g.sim.foes.t += 1.0
+	for e: Dictionary in ev:
+		g.ev.append(e)
+		g.sim.foes.from_fighter(1, e)
+	g.f._go("idle")
+	return was - g.d.hp
+
+## One attack comes in and is parried. perfect: at the last moment
+func turn(g: Dictionary, perfect := true) -> void:
+	g.d.act = "attack"
+	g.d.act_t = 0.1
+	g.sim.foes._seq += 1
+	g.d.atk = Attacks.make("swipe", Vector2(g.d.x, g.d.y), PI, g.sim.foes._seq)
+	g.f._go("guard")
+	g.f.guard_t = 0.02 if perfect else 0.12
+	var ev := []
+	g.f._incoming(Vector2(g.d.x, g.d.y), g.d.atk, 1, {"seq": g.d.atk.seq}, ev)
+	for e: Dictionary in ev:
+		if e.kind != "fx":
+			g.sim.foes.from_fighter(1, e)
+	g.d.act = "idle"
+	g.d.atk = {}
+	g.d.posture = 0.0
+
+func trait_units() -> void:
+	var rng := RandomNumberGenerator.new()
+	var fine := true
+	for k in 800:
+		var it := Gear.roll_item(rng, k % 4, "" if k % 3 else ["rail", "sabre"][k % 2])
+		var seen := {}
+		for id: String in it.traits:
+			fine = fine and Gear.fits(id, it.base, it.tier) and not seen.has(id)
+			seen[id] = true
+		fine = fine and it.traits.size() == Gear.SLOTS[k % 4] and Gear.item_title(it) != "" and Gear.item_value(it) > 0
+	ok(fine and Gear.TRAITS.size() >= 24, "%d traits, 800 rolled items are sound" % Gear.TRAITS.size())
+	ok(Gear.item_title({"base": "sabre", "traits": ["litigious", "compounding"]}) == "Litigious Steel Sabre of Compound Interest", "names")
+	var base := 24.0
+	var g := bout([])
+	var plain := hit_for(g)
+	var big := hit_for(g, true)
+	ok(absf(plain - base * 0.6) < 0.1 and absf(big - base * 2.3) < 0.2, "without traits: %.1f and %.1f" % [plain, big])
+	var said := {}
+	g = bout(["litigious"])
+	turn(g)
+	said.litigious = [hit_for(g, true), big * 1.6]
+	g = bout(["inflammatory"])
+	turn(g)
+	pass_time(g, 240)
+	said.inflammatory = [5000.0 - g.d.hp, 17.6]
+	g = bout(["vampiric"])
+	g.f.hp = 50.0
+	turn(g)
+	turn(g, false)
+	said.vampiric = [g.f.hp, 55.0]
+	g = bout(["fasttracked"])
+	turn(g)
+	g.f._go("swing1")
+	g.f.step(0.1, {}, {}, Callable())
+	said.fasttracked = [g.f.act_t, 0.125]
+	g = bout(["rearming"], "brute", "sabre", "pistol")
+	tick(g, {"shoot_hit": true})
+	tick(g)
+	turn(g)
+	said.rearming = [g.f.mag + 10.0 * g.sim.foes.mags[1].n, 88.0]
+	g = bout(["spellbound"])
+	turn(g)
+	g.f._go("idle")
+	tick(g, {"spell": 2})
+	said.spellbound = [g.f.mana, 85.0]
+	g = bout(["coldcalling"], "crawler")
+	g.d.hp = 900.0
+	pass_time(g, 4, {"roll_hit": true, "move": Vector2.LEFT})
+	said.coldcalling = [g.sim.state.zones.size() + (10.0 if g.d.slow > 0.0 else 0.0), 11.0]
+	g = bout(["reciprocal"])
+	g.f._go("roll")
+	g.f.iframes = 0.2
+	g.f._incoming(Vector2(52, 50), {"dmg": 9, "posture": 1, "red": false}, 1, {}, [])
+	g.f.iframes = 0.0
+	said.reciprocal = [hit_for(g) + hit_for(g), plain * 2.7]
+	g = bout(["backdated"])
+	var front := hit_for(g)
+	g.d.dir = 0.0
+	said.backdated = [front * 100 + hit_for(g), plain * 90 + base * 1.45]
+	g = bout(["acquisitive"], "crawler", "sabre", "", [], 55.0)
+	g.d.hp = 9000.0
+	for k in 42:
+		tick(g, {"attack": true, "attack_hit": k == 0})
+	said.acquisitive = [1.0 if g.d.x < 53.6 else g.d.x, 1.0]
+	g = bout(["disruptive"])
+	var posture := []
+	for k in 2:
+		g.d.posture = 0.0
+		if k == 1:
+			g.d.act = "attack"
+			g.d.atk = Attacks.make("swipe", Vector2(52, 50), PI, 99)
+			g.d.act_t = 0.1
+		hit_for(g, true)
+		posture.append(g.d.posture)
+	said.disruptive = [posture[1] / posture[0], 2.0]
+	g = bout(["terminating"])
+	g.d.hp = 1400.0
+	hit_for(g, true)
+	said.terminating = [g.d.hp, 0.0]
+	g = bout(["combustible", "inflammatory"])
+	turn(g)
+	said.combustible = [hit_for(g, true), big + 17.6 * 3]
+	g = bout(["compounding"])
+	for k in 20:
+		hit_for(g)
+	var tall := hit_for(g)
+	g.f._harm(5, 0, {}, [])
+	said.compounding = [tall / hit_for(g), 1.25]
+	g = bout(["shocking"])
+	var other := dummy(g, "brute", Vector2(52, 53.5))
+	other.hp = 5000.0
+	other.act = "idle"
+	said.shocking = [hit_for(g, false, "swing3") * 0.6, 5000.0 - other.hp]
+	g = bout(["echoing"])
+	var once := hit_for(g, false, "swing3")
+	pass_time(g, 36)
+	said.echoing = [5000.0 - g.d.hp, once * 1.5]
+	g = bout(["overworked"])
+	g.f.stamina = 10.0
+	said.overworked = [hit_for(g), plain * 1.35]
+	g = bout(["theatrical"], "warden", "sabre", "", [], 54.0)
+	g.f.hp = 40.0
+	_perform(g, 320)
+	said.theatrical = [g.f.hp, 52.0]
+	g = bout(["insured"])
+	g.f._harm(500, 0, {}, [])
+	var saved: bool = not g.f.down and g.f.hp == 1.0
+	g.f._harm(500, 0, {}, [])
+	said.insured = [1.0 if saved and g.f.down else 0.0, 1.0]
+	g = bout(["catered"])
+	g.f.hp = 20.0
+	pass_time(g, 70, {"flask_hit": true})
+	said.catered = [hit_for(g) + hit_for(g), plain * 2.5]
+	g = bout(["renewable"], "crawler")
+	g.d.hp = 40.0
+	g.f.mana = 10.0
+	pass_time(g, 2)
+	hit_for(g)
+	pass_time(g, 1)
+	hit_for(g, true)
+	pass_time(g, 2)
+	said.renewable = [1.0 if g.f.mana >= 50.0 else g.f.mana, 1.0]
+	g = bout(["leveraged"])
+	g.f._harm(20, 0, {}, [])
+	said.leveraged = [hit_for(g) + g.f.hp, plain * 1.35 + 73.0]
+	g = bout(["clawback"])
+	g.f._harm(50, 0, {}, [])
+	pass_time(g, 1)
+	for k in 6:
+		hit_for(g)
+		pass_time(g, 1)
+	said.clawback = [g.f.hp, 60.0]
+	g = bout(["desperate"])
+	g.f.hp = 20.0
+	said.desperate = [hit_for(g), plain * 1.3]
+	g = bout(["sponsored"])
+	for k in 5:
+		hit_for(g)
+	said.sponsored = [g.sim.state.shots.size(), 1.0]
+	g = bout(["contagious"], "crawler")
+	other = dummy(g, "crawler", Vector2(54, 50))
+	g.d.hp = 1.0
+	g.d.burn = 20.0
+	hit_for(g)
+	said.contagious = [other.get("burn", 0.0), 20.0]
+	# guns: one pull at a staggered brute 6 m away, then what's left in the magazine
+	for c: Array in [["", "pistol", 0], ["final", "rail", 0], ["frozen", "pistol", 0], ["burnout", "pistol", 0], ["networking", "pistol", 0], ["punctual", "pistol", 0], ["facetoface", "shotgun", 0], ["predatory", "pistol", 0], ["weighty", "rail", 0], ["overdrawn", "pistol", 0], ["targeted", "pistol", 0], ["justintime", "pistol", 0]]:
+		var id: String = c[0]
+		g = bout([], "brute", "sabre", c[1], [id] if id != "" else [], 53.2 if id == "facetoface" else 56.0)
+		other = dummy(g, "brute", Vector2(59, 52.5))
+		other.hp = 5000.0
+		other.act = "idle"
+		match id:
+			"weighty":
+				g.d.act = "stagger"
+				g.d.stag = 5.0
+			"predatory":
+				g.d.act = "stagger"
+				g.d.stag = 5.0
+			"overdrawn":
+				tick(g, {"shoot_hit": true})
+				g.sim.foes.mags[1].n = 0
+				g.f.mag = 0
+				g.sim.foes.t += 1.0
+				g.f._gun_wait = 0.0
+				g.d.hp = 5000.0
+				g.sim.state.shots.clear()
+				g.f._go("idle")
+			"punctual":
+				g.sim.foes.rolled[1] = g.sim.foes.t
+			"justintime":
+				g.f.mag = 3
+				tick(g, {"reload_hit": true})
+				g.sim.foes.mags[1] = {"gun": "pistol", "n": 3, "t": -9.0, "kept": {}}
+				pass_time(g, 47)
+				tick(g, {"reload_hit": true})
+				tick(g)
+		var hp: float = g.f.hp
+		for pull in (3 if id == "burnout" else 1):
+			pass_time(g, 24, {"shoot_hit": true, "aim": g.f.pos + Vector2(6, 2.4 if id == "targeted" else 0.0), "lock": 1})
+		var lost: float = 5000.0 - g.d.hp
+		match id:
+			"": said.plain_gun = [lost, 13.0]
+			"final": said.final = [lost, 78 * 1.6]
+			"frozen": said.frozen = [1.0 if g.d.slow > 1.0 else 0.0, 1.0]
+			"burnout": said.burnout = [1.0 if g.d.get("burn", 0.0) > 5.0 else 0.0, 1.0]
+			"networking": said.networking = [5000.0 - other.hp, 13 * 0.6]
+			"punctual": said.punctual = [lost, 13 * 1.6]
+			"facetoface": said.facetoface = [lost, 63 * 1.3]
+			"predatory": said.predatory = [g.f.mag + g.sim.foes.mags[1].n * 10.0, 88.0]
+			"weighty": said.weighty = [g.d.x, 57.2]
+			"overdrawn": said.overdrawn = [lost * 100 + hp - g.f.hp, 1300 + Fighter.blood_price("pistol")]
+			"targeted": said.targeted = [lost, 13.0]
+			"justintime": said.justintime = [lost + g.f.mag, 13 * 1.3 + 7]
+	for id: String in said:
+		ok(absf(said[id][0] - said[id][1]) < maxf(0.35, absf(said[id][1]) * 0.012), "%s: %.2f, expected %.2f" % [id, said[id][0], said[id][1]])
+	ok(Gear.TRAITS.keys().all(func(id: String) -> bool: return said.has(id)), "every trait has a check")
+
+## Stands a creature or a person before a scripted player
+func scrap(kind: String, who: String, n: int, more := {}, company_ := {}) -> Dictionary:
+	var out := {"wins": 0, "time": 0.0}
+	for s in n:
+		var sim := setup()
+		sim.foes.rng.seed = s + 9
+		var c := COMPANY.duplicate(true)
+		c.armor = "vest"
+		c.merge(company_, true)
+		sim.state.companies[1] = c
+		var b := bot("mash") if who == "masher" else bot("good", PLAYERS[who][0], PLAYERS[who][1])
+		b.rng.seed = s
+		b.f = Fighter.new(1, c)
+		b.f.pos = Vector2(88, 72)
+		sim.state.fighters[1] = b.f.to_net()
+		sim.foes.spawn(kind, Vector2(95, 72), 0, more)
+		var t := 0.0
+		while t < 120.0 and not b.f.down and not sim.state.foes.is_empty():
+			t += DT
+			sim.foes.step(DT)
+			for sub in 2:
+				for e: Dictionary in b.f.step(DT * 0.5, b.input(sim.state, DT * 0.5), sim.state.foes, Callable(), sim.state.zones, sim.state.shots):
+					if e.kind != "fx":
+						sim.foes.from_fighter(1, e)
+			sim.state.fighters[1] = b.f.to_net()
+		out.wins += 1 if sim.state.foes.is_empty() and not b.f.down else 0
+		out.time += t / n
+	return out
+
+func people() -> void:
+	for kind: String in ["repo", "board", "thug", "enforcer"]:
+		var queue: Array = Attacks.FOES[kind].moves.duplicate()
+		var all := {}
+		var least := 9.0
+		var after := 9.0
+		while not queue.is_empty():
+			var m: String = queue.pop_back()
+			if all.has(m):
+				continue
+			var v: Dictionary = Attacks.MOVES[m]
+			all[m] = true
+			if m in Attacks.FOES[kind].moves:
+				least = minf(least, v.windup)
+			else:
+				after = minf(after, v.windup)
+			for k: String in ["next", "next2", "next3"]:
+				if v.has(k):
+					queue.append(v[k])
+		ok(least >= 0.42 and after >= 0.38, "%s: %d attacks, shortest wind-up %.2f, follow-up %.2f" % [kind, all.size(), least, after])
+	for kind: String in ["repo", "board"]:
+		var sim := setup()
+		var id := sim.foes.wake_boss(kind)
+		sim.state.fighters[1] = {"x": 98.0, "y": 72.0, "dir": 0.0, "hp": 100.0, "down": false, "weapon": "pipe"}
+		var phases := []
+		for k in 900:
+			sim.foes.step(DT)
+			if not sim.state.foes.has(id):
+				break
+			sim.foes.hurt(id, 300.0, 1)
+			if not sim.state.foes[id].phase in phases:
+				phases.append(sim.state.foes[id].phase)
+		ok(phases == range(1, Attacks.phases_of(kind).size() + 1) and sim.log.get("boss:dead", 0) == 1 and sim.state.boss == 0 and sim.state.boss_kind == kind, "%s goes through phases %s and dies" % [kind, phases])
+	# the riot shield
+	var said := []
+	for c: String in ["front", "behind", "parried", "heavy", "swinging"]:
+		var g := bout([], "repo", "sabre", "", [], 53.0)
+		if c == "behind":
+			g.d.dir = 0.0
+		elif c == "parried":
+			turn(g)
+		elif c == "swinging":
+			g.d.act = "attack"
+			g.d.atk = Attacks.make("baton1", Vector2(53, 50), PI, 77)
+			g.d.act_t = 1.0
+		said.append(snappedf(hit_for(g, c == "heavy"), 0.1))
+	ok(str(said) == "[2.4, 24.0, 24.0, 19.3, 24.0]", "riot shield, front, behind, parried, heavy, in mid-swing: %s" % [said])
+	# the chain drags you in, a roll goes through
+	for roll: bool in [false, true]:
+		var g := bout([], "repo", "sabre", "", [], 57.0)
+		g.d.act = "attack"
+		g.d.atk = Attacks.make("chain", Vector2(57, 50), PI, 77)
+		g.d.act_t = 0.9
+		for k in 60:
+			tick(g, {"roll_hit": roll and k == 6, "move": Vector2(0, 1) if roll and k == 6 else Vector2.ZERO})
+		ok(g.f.hp == 100.0 if roll else g.f.hp < 80.0 and g.f.pos.x > 53.5, "chain%s: health %.0f, at %.1f" % [" rolled through" if roll else "", g.f.hp, g.f.pos.x])
+	# hired hands leave whoever sent them alone, and wreck what they came for
+	var sim := setup()
+	sim.state.builds[1] = {"kind": "farm", "x": 34, "y": 30, "cid": 1, "hp": 300.0}
+	sim.state.builds[2] = {"kind": "farm", "x": 44, "y": 30, "cid": 2, "hp": 300.0}
+	sim.state.fighters[2] = {"x": 88.0, "y": 64.0, "dir": 0.0, "hp": 100.0, "down": false, "weapon": "pipe"}
+	for k in 3:
+		sim.foes.spawn(["thug", "thug", "enforcer"][k], Vector2(86 + k, 62), 1, {"from": 2})
+	var struck := false
+	var time := 0.0
+	while time < 90.0 and sim.state.builds.has(1):
+		time += DT
+		sim.foes.step(DT)
+		for id: int in sim.foes._ai:
+			struck = struck or sim.foes._ai[id].what == "fighter"
+	ok(not sim.state.builds.has(1) and sim.state.builds.has(2) and not struck and sim.state.foes[1].from == 2, "a raid of three wrecks the farm in %.0f s and never turns on its sender" % time)
+	var f := Fighter.new(2, {})
+	f.pos = Vector2(50, 50)
+	var thug := {"kind": "thug", "x": 51.0, "y": 50.0, "dir": PI, "hp": 80.0, "cid": 0, "from": 2, "act": "attack", "act_t": 0.44, "slow": 0.0, "atk": Attacks.make("club1", Vector2(51, 50), PI, 1)}
+	f.step(0.02, {}, {1: thug}, Callable())
+	ok(f.hp == 100.0, "their blows pass their sender")
+	# buckshot goes back
+	var g := ring()
+	g.sim.foes.spawn("enforcer", Vector2(56, 50), 0)
+	for k in 5400:
+		var c: Dictionary = g.f.incoming()
+		var foe: Dictionary = g.sim.state.foes.get(1, {})
+		if foe.is_empty():
+			break
+		var now: bool = not c.is_empty() and c.sure and c.left <= g.f.parry_window()
+		tick(g, {"guard_hit": now and g.f.act != "guard", "guard": now, "aim": Vector2(foe.x, foe.y)})
+	ok(g.sim.log.get("foe_dead", 0) == 1 and g.ev.filter(func(e: Dictionary) -> bool: return e.kind == "parry" and e.has("shot")).size() > 0, "an enforcer beaten with parries alone")
+	for kind: String in ["thug", "enforcer", "stalker", "bulwark"]:
+		print("     %s: average %s, masher %s" % [kind, scrap(kind, "average", 12), scrap(kind, "masher", 12)])
+
+func elites() -> void:
+	var line := ""
+	for id: String in Gear.elite_traits():
+		var r := scrap("stalker", "skilled", 6, {"elite": 2, "traits": [id]})
+		line += "%s %d/6 %.0fs  " % [id, r.wins, r.time]
+	print("     skilled against a mini-boss stalker: " + line)
+	var sim := setup()
+	var a := sim.foes.spawn("brute", Vector2(50, 50), 0, {"elite": true, "traits": ["insured"]})
+	var b := sim.foes.spawn("crawler", Vector2(60, 50), 0, {"elite": true, "traits": ["combustible"]})
+	var c := sim.foes.spawn("brute", Vector2(70, 50), 0, {"elite": 2, "traits": ["nonsense"]})
+	var fa: Dictionary = sim.state.foes[a]
+	ok(is_equal_approx(fa.max, 190 * 2.2) and fa.elite == 1 and sim.state.foes[c].traits.size() == 2 and sim.state.foes[c].max == 950.0, "elites: health, field and drawn traits %s" % [sim.state.foes[c].traits])
+	sim.foes.hurt(a, 9999.0, 1)
+	var up: bool = fa.hp > 0.0 and fa.act == "roar"
+	sim.foes.hurt(a, 9999.0, 1)
+	sim.foes.hurt(a, 9999.0, 1)
+	ok(up and fa.act == "dead", "insured: gets up once, not twice")
+	sim.foes.hurt(b, 9999.0, 1)
+	var fb: Dictionary = sim.state.foes[b]
+	ok(fb.act == "attack" and fb.atk.name == "burst" and sim.log.get("foe_dead", 0) == 1, "combustible: winds up a last blast")
+	for k in 45:
+		sim.foes.step(DT)
+	ok(sim.log.get("foe_dead", 0) == 2 and sim.log.get("boom", 0) == 1, "and is gone after it")
+
+func rift() -> void:
+	var land := World.new(4)
+	var host := RiftSim.new()
+	host.world = land
+	host.foes = Foes.new(host)
+	ok(host.foes.blocked(World.rift_door()), "before it opens the Rift is solid")
+	var open := true
+	for depth in range(1, 5):
+		land.set_rift(11, depth)
+		host.foes.step(DT)
+		for y in range(Defs.RIFT.position.y, Defs.RIFT.end.y):
+			for x in range(Defs.RIFT.position.x, Defs.RIFT.end.x):
+				open = open and host.foes.blocked((Vector2(x, y) + Vector2.ONE * 0.5) * 2.0) == land.blocked(x, y)
+	ok(open, "rock grids follow four depths")
+	# eight creatures hunt a fighter from the far side, one outside stays out
+	var door := World.rift_door()
+	host.state.fighters[1] = {"x": door.x, "y": door.y, "dir": 0.0, "hp": 100.0, "down": false, "weapon": "pipe"}
+	host.state.builds[1] = {"kind": "farm", "x": 40, "y": 66, "cid": 1, "hp": 9e9}
+	var far := door
+	for y in range(Defs.RIFT.position.y, Defs.RIFT.end.y):
+		for x in range(Defs.RIFT.position.x, Defs.RIFT.end.x):
+			var p := (Vector2(x, y) + Vector2.ONE * 0.5) * 2.0
+			if not land.blocked(x, y) and p.distance_to(door) > far.distance_to(door):
+				far = p
+	for k in 8:
+		host.foes.spawn(["crawler", "stalker", "brute", "spitter"][k % 4], far, 1)
+	var out := host.foes.spawn("crawler", Vector2(door.x, 141), 0)
+	var stayed := true
+	var came := {}
+	for k in 1200:
+		host.foes.step(DT)
+		for id: int in host.state.foes:
+			var f: Dictionary = host.state.foes[id]
+			var p := Vector2(f.x, f.y)
+			stayed = stayed and Foes.in_rift(p) == (id != out) and (not host.foes.blocked(p) or f.act == "spawn")
+			stayed = stayed and host.foes._ai[id].what in (["", "build"] if id == out else ["", "fighter"])
+			if p.distance_to(door) < 11.0:
+				came[id] = true
+	ok(stayed and came.size() == 8, "%d of 8 reached the fighter %.0f m away, nobody crossed over" % [came.size(), far.distance_to(door)])
+	host.state.fighters[1].y = 100.0
+	for k in 60:
+		host.foes.step(DT)
+	ok(host.foes._ai.values().all(func(a: Dictionary) -> bool: return a.what != "fighter"), "nobody hunts a fighter who left")
+	Arsenal.add_shot(host.foes, "bolt", door, -PI * 0.5, 1, 0)
+	host.foes.from_fighter(1, {"kind": "cast", "spell": "frost", "at": Vector2.ZERO, "dir": 0.0})
+	ok(host.state.shots.size() == 1, "shots fly there")
+
+class RiftSim:
+	extends FakeSim
+	var hurt_trucks := {}
+	func hurt_truck(id: int, n: float) -> void:
+		hurt_trucks[id] = hurt_trucks.get(id, 0.0) + n
+
+func feud() -> void:
+	# blows on a rival's building only count while the feud lasts
+	for on: bool in [true, false]:
+		var g := ring({"feud": {2: 10.0 if on else 0.0}, "gun": "cannon"})
+		g.sim.state.t = 5.0
+		g.sim.state.builds = {7: {"kind": "farm", "x": 26, "y": 24, "cid": 2, "hp": 300.0}, 8: {"kind": "farm", "x": 26, "y": 26, "cid": 1, "hp": 300.0}}
+		g.f.pos = Vector2(50.8, 50)
+		g.sim.foes.step(DT)
+		for k in 60:
+			tick(g, {"state": g.sim.state, "attack_hit": k == 0})
+		var got: Array = g.ev.filter(func(e: Dictionary) -> bool: return e.kind == "hit_build")
+		ok(got.size() == (1 if on else 0) and (not on or got[0].bid == 7 and absf(got[0].dmg - 9.6) < 0.01), "feud %s: %s" % [on, got])
+		tick(g, {"state": g.sim.state, "shoot_hit": true})
+		for k in 20:
+			tick(g)
+		ok((g.sim.state.builds[7].hp < 300.0) == on and g.sim.state.builds[8].hp == 300.0, "and a shell leaves it at %.0f" % g.sim.state.builds[7].hp)
+	# warp
+	var f := Fighter.new(1, {})
+	f.pos = Vector2(50, 50)
+	f.stage = Ult.make("pipe", 1, 1)
+	f._go("ult")
+	f.warp(World.rift_door())
+	f.step(DT, {}, {}, Callable())
+	ok(f.pos == World.rift_door() and f.act == "idle" and f.stage.is_empty() and f.iframes > 1.0 and f.pos.y > 144.0, "warp")
+	# trucks
+	for kind: String in ["crawler", "spitter", "thug"]:
+		var sim := RiftSim.new()
+		sim.foes = Foes.new(sim)
+		sim.state.trucks = {3: {"cid": 1, "x": 60.0, "y": 50.0, "dir": 0.0, "load": {}, "to": 1, "state": "go"}, 4: {"cid": 2, "x": 56.0, "y": 50.0, "dir": 0.0, "load": {}, "to": 1, "state": "go"}}
+		sim.foes.spawn(kind, Vector2(54, 50), 1, {"from": 2} if kind == "thug" else {})
+		for k in 300:
+			sim.foes.step(DT)
+			sim.state.trucks[3].x += 0.02
+		ok(sim.hurt_trucks.get(3, 0.0) > 0.0 and not sim.hurt_trucks.has(4), "a %s after company 1 hurts its truck for %.0f and no other" % [kind, sim.hurt_trucks.get(3, 0.0)])
+
+## An average player with the Chairman and every trait or pair of traits from a list. Slow, so it isn't part of "all":
+## -- pairs 8            every trait alone, 8 fights each
+## -- pairs 6 a,b,c,d    every pair of these
+func pairs(n: int, names: String) -> void:
+	var sets := []
+	if names == "":
+		for id: String in Gear.TRAITS:
+			if Gear.TRAITS[id].for != "gun":
+				sets.append([id])
+	else:
+		var ids := names.split(",")
+		for i in ids.size():
+			for k in range(i + 1, ids.size()):
+				sets.append([ids[i], ids[k]])
+	var out := []
+	for traits: Array in sets:
+		var more := with("edge", traits, "rail")
+		var r := many("average", "board", n, more, true)
+		out.append([r.wins, "%s %d/%d, %.0f%% left" % ["+".join(traits), r.wins, n, r.left * 100]])
+	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	for o: Array in out:
+		print("  ", o[1])
+
+## A ring lands when the cue says, once, and a roll through it in any direction is a roll through it
+func rings() -> void:
+	for m: String in ["quake", "clause", "clause2"]:
+		var off := 0.0
+		var hits := 0
+		var caught := {}
+		var rolls := 0
+		for far: float in [2.5, 4.0, 6.0, 8.0, 10.0]:
+			for way in range(-1, 8):
+				var f := Fighter.new(1, {})
+				f.pos = Vector2(50 + far, 50)
+				var foe := {"kind": "board", "x": 50.0, "y": 50.0, "dir": 0.0, "hp": 100.0, "cid": 0, "act": "attack", "act_t": 0.0, "slow": 0.0, "atk": Attacks.make(m, Vector2(50, 50), 0.0, 1)}
+				var due := -1.0
+				var hurt := 0
+				var rolled := false
+				for k in 170:
+					foe.act_t += 1.0 / 60
+					var c := f.incoming()
+					var go: bool = way >= 0 and not rolled and not c.is_empty() and c.left < 0.1
+					rolled = rolled or go
+					if not c.is_empty() and c.sure:
+						due = foe.act_t - 1.0 / 60 + c.left
+					for e: Dictionary in f.step(1.0 / 60, {"aim": Vector2(50, 50), "roll_hit": go, "move": Vector2.from_angle(way * PI / 4) if go else Vector2.ZERO}, {1: foe}, Callable()):
+						if e.kind == "hurt":
+							hurt += 1
+							if way < 0:
+								off = maxf(off, absf(foe.act_t - due))
+				if way < 0:
+					hits += hurt
+				else:
+					rolls += 1
+					if hurt > 0:
+						caught[way * 45] = caught.get(way * 45, 0) + 1
+		ok(hits == 5 and off < 0.035, "%s: five who stood still were hit %d times, %.0f ms off the cue" % [m, hits, off * 1000])
+		# running straight ahead of it only puts it off: the ring is faster, and gets there after the safe part of the roll
+		ok(caught.keys().all(func(a: int) -> bool: return a in [0, 45, 315]) and caught.get(45, 0) + caught.get(315, 0) <= 2, "%s: %d rolls on the cue, caught by angle (0 = outward) %s" % [m, rolls, caught])
+		print("     %s: rolls caught, by angle (0 = straight away from it): %s" % [m, caught])
+
+## Strong traits against the bosses: do they help, and does any mix make them trivial?
+const MIXES := [
+	["parry fire", ["inflammatory", "combustible", "litigious"], []], ["parry leech", ["vampiric", "fasttracked", "litigious"], []],
+	["debt", ["leveraged", "clawback", "desperate"], []], ["debt, insured", ["leveraged", "insured", "compounding"], []],
+	["echo", ["echoing", "sponsored", "shocking"], []], ["snowball", ["compounding", "fasttracked", "vampiric"], []],
+	["safety", ["insured", "theatrical", "clawback"], []], ["duellist and rail", ["rearming", "leveraged", "vampiric"], ["final", "predatory", "punctual"]],
+	["blood cannon", ["rearming", "clawback", "leveraged"], ["overdrawn", "predatory", "justintime"]]]
+const GUN_MIXES := [["final", "justintime", "punctual"], ["overdrawn", "clawback", "targeted"], ["facetoface", "predatory", "burnout"], ["final", "burnout", "sponsored"]]
+
+func combos(most: int, only := "", mix := "") -> void:
+	for boss: String in ["repo", "warden", "foreman", "board"]:
+		if only != "" and only != boss:
+			continue
+		var weapon: String = {"repo": "pipe", "board": "edge"}.get(boss, "sabre")
+		print("%s with the %s, and strong traits" % [boss, weapon])
+		for m: Array in [["none", [], []]] + (MIXES if boss == "board" else [["found early", ["inflammatory", "catered"], []], MIXES[1]] if boss == "repo" else [MIXES[0], MIXES[1], MIXES[2]]):
+			if mix != "" and not m[0] in mix.split(","):
+				continue
+			var more := with(weapon, m[1], "" if m[2].is_empty() else "cannon" if "overdrawn" in m[2] else "rail", m[2])
+			var line := "  %-18s" % m[0]
+			for who: String in ["skilled", "average", "masher"]:
+				var r := many(who, boss, most, more, who != "masher")
+				line += " | " + r.text
+				if who == "masher":
+					ok(r.wins == 0, "%s, %s: a masher still loses" % [boss, m[0]])
+				elif who == "average" and boss == "board":
+					ok(r.wins * 10 <= most * 7, "%s, %s: average doesn't walk through, %d of %d" % [boss, m[0], r.wins, most])
+			print(line)
+		for traits: Array in (GUN_MIXES if mix in ["", "guns"] else []):
+			var line := "  only shooting, %-30s" % ", ".join(traits)
+			for gun: String in (["pistol"] if boss == "repo" else ["rail", "cannon", "shotgun"]):
+				var r := many("shooter", boss, 2, with(weapon, [], gun, traits))
+				line += " | %s %d/2 %3.0f%% %3.0fs" % [gun, r.wins, r.left * 100, r.time]
+				ok(r.wins == 0, "%s: only shooting the %s with %s never wins" % [boss, gun, traits])
+			print(line)

@@ -25,7 +25,7 @@ func opened() -> void:
 
 func sig() -> String:
 	var t := b()
-	return "%d|%s|%s|%d|%s|%s" % [ui.target, t.get("make", ""), t.get("next", ""), t.get("level", 0), t.get("on", true), _sure]
+	return "%s|%d|%s|%s|%d|%s|%s" % [UiFacts.count(t.get("load", {})) > 0, ui.target, t.get("make", ""), t.get("next", ""), t.get("level", 0), t.get("on", true), _sure]
 
 
 func build() -> void:
@@ -78,6 +78,7 @@ func build() -> void:
 		"drill": _ore(t)
 		"kitchen", "refinery", "factory": _recipe(t, kind)
 		_: body.add_child(UiSkin.para(String(d["about"]) + "."))
+	_load()
 	var pw := ui.rules.power(t)
 	if pw != 0:
 		body.add_child(fact("Makes" if pw > 0 else "Uses", func() -> String: return "%d power" % absi(pw)))
@@ -90,7 +91,10 @@ func _actions(t: Dictionary, kind: String) -> void:
 	if up["cost"] > 0:
 		foot.add_child(UiSkin.rule())
 		foot.add_child(note("up", String(up["text"]), UiSkin.TEAL))
-		foot.add_child(act("Upgrade", func() -> void: ui.cmd("upgrade", {"bid": ui.target}), func() -> float: return float(up["cost"]), func() -> String: return short_of(up["cost"])))
+		var takes: Dictionary = up.get("needs", {})
+		if not takes.is_empty():
+			foot.add_child(needs(takes))
+		foot.add_child(act("Upgrade", func() -> void: ui.cmd("upgrade", {"bid": ui.target}), func() -> float: return float(up["cost"]), func() -> String: return first([short_goods(takes), short_of(up["cost"])])))
 	elif String(up["text"]) != "":
 		foot.add_child(note("ok", String(up["text"]), UiSkin.TEAL))
 	foot.add_child(UiSkin.rule())
@@ -117,6 +121,20 @@ func _hq() -> void:
 	body.add_child(fact("Room for", func() -> String: return "%d of every good" % int(ui.me()["cap"])))
 	foot.add_child(UiW.Btn.new("Upgrade it", func() -> void: ui.open("company", "hq"), "go").big())
 	foot.add_child(UiSkin.row([UiW.Btn.new("Gear", func() -> void: ui.open("gear")).wide(), UiW.Btn.new("Market", func() -> void: ui.open("market")).wide()], 6))
+
+
+## Too far from headquarters: what it made stands beside it until a truck comes.
+func _load() -> void:
+	if UiFacts.count(b().get("load", {})) == 0:
+		return
+	var goods := UiSkin.row([], 10)
+	var when := UiSkin.lab("", UiSkin.AMBER)
+	live(func() -> void:
+		UiMarket._fill_load(goods, b().get("load", {}))
+		var yes := ui.facts.truck_to(ui.target)
+		when.text = "A truck is coming" if yes else "Waiting for a truck"
+		when.add_theme_color_override("font_color", UiSkin.TEAL if yes else UiSkin.AMBER))
+	body.add_child(UiSkin.card([UiSkin.row([UiW.Glyph.new("truck", 20, UiSkin.AMBER), when], 8), goods, UiW.Btn.new("Trucks", func() -> void: ui.open("market", "trucks"))], 8))
 
 
 func _progress() -> Control:

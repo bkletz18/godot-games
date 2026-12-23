@@ -3,7 +3,7 @@ extends RefCounted
 ## What a company's boss learns and owns as a fighter: experience, levels, skills, honed gear, spells, and the cash dropped on death.
 
 const SPELLS_FIRST := ["bolt", "frost", "chain", "heal"]
-const KILLS := {"crawler": 9, "spitter": 14, "brute": 34, "bulwark": 38, "stalker": 24, "needler": 24, "warden": 420, "foreman": 850}
+const KILLS := {"crawler": 9, "spitter": 14, "brute": 34, "bulwark": 38, "stalker": 24, "needler": 24, "warden": 420, "foreman": 850, "repo": 220, "board": 1600, "thug": 16, "enforcer": 34}
 const FIRSTS := {"field": 5, "farm": 15, "drill": 15, "generator": 10, "kitchen": 25, "refinery": 45, "factory": 90, "tower": 15, "barracks": 20, "warehouse": 15, "fence": 10,
 	"armory": 60, "shield": 160, "reactor": 220, "exchange": 320}
 ## Your backers pay for each kind of building the first time, which carries a new company through its opening
@@ -15,7 +15,8 @@ const GRAVE_NEAR := 2.0
 ## Every field version 2 added to a company, with what it is worth on day one.
 static func fields() -> Dictionary:
 	return {"gun": "", "spells": SPELLS_FIRST.duplicate(), "known_spells": SPELLS_FIRST.duplicate(), "hone": {}, "skills": {}, "points": 0, "xp": 0.0, "level": 1, "bosses": 0,
-		"sell_rate": 1.0, "overdrive": false}
+		"sell_rate": 1.0, "overdrive": false,
+		"feud": {}, "grudge": {}, "items": [], "item": 0, "gun_item": 0, "chapter": 1, "beaten": [], "jobs": 0, "depth": 0, "rift_trips": 0, "trucks": 2, "truck_level": 0, "raid_rest": 0.0, "boost": {}, "mail": []}
 
 
 static func book(sim: Sim, cid: int) -> Dictionary:
@@ -37,12 +38,14 @@ static func add_xp(sim: Sim, cid: int, n: float, why: String) -> void:
 		c.level += 1
 		c.points += 1
 		sim.emit_event({"kind": "level", "cid": cid, "level": c.level})
+		SimMail.on(sim, cid, "level_%d" % c.level)
 
 
 ## Experience for doing something the first time.
 static func first(sim: Sim, cid: int, what: String) -> void:
 	var b := book(sim, cid)
 	if FIRSTS.has(what) and what not in b.firsts:
+		SimMail.on(sim, cid, what)
 		b.firsts.append(what)
 		add_xp(sim, cid, FIRSTS[what], "First " + Defs.BUILDS[what].title.to_lower())
 		if BACKING.has(what) and not sim.state.companies[cid].ai:
@@ -55,6 +58,7 @@ static func milestones(sim: Sim, cid: int) -> void:
 	while b.mark < at:
 		b.mark += 1
 		add_xp(sim, cid, 45.0 + 9.0 * b.mark, "Worth %s" % Defs.fmt(b.mark * MILE))
+		SimMail.on(sim, cid, "worth_%d" % (b.mark * 10))
 
 
 # ---------------------------------------------------------------- skills, honing, spells
@@ -84,7 +88,7 @@ static func can_hone(state: Dictionary, cid: int, id: String) -> String:
 	var c: Dictionary = state.companies[cid]
 	if not Gear.WEAPONS.has(id) and not Gear.GUNS.has(id):
 		return "Only weapons and guns can be honed"
-	if id not in c.owned_gear:
+	if id not in c.owned_gear and not c.items.any(func(it: Dictionary) -> bool: return it.base == id):
 		return "You don't own that"
 	var step := int(c.hone.get(id, 0))
 	if step >= Gear.HONE_MOST:
@@ -169,11 +173,15 @@ static func _where(sim: Sim, cid: int) -> Vector2:
 
 ## A fighter went down: part of its cash stays where it fell.
 static func died(sim: Sim, cid: int) -> void:
+	if SimRift.inside(sim.state, cid):
+		SimRift.died(sim, cid)
+		return
 	var c: Dictionary = sim.state.companies[cid]
+	SimMail.on(sim, cid, "death")
 	var at := _where(sim, cid)
 	if at == Vector2.INF:
 		at = sim.hq_pos(cid)
-	at = at.clamp(Vector2.ZERO, Vector2(Defs.MAP) * Defs.CELL)
+	at = at.clamp(Vector2.ZERO, Vector2(Defs.MAP) * Defs.CELL - Vector2.ONE * 0.1)
 	var old = sim.state.graves.get(cid)
 	if old != null:
 		sim.state.graves.erase(cid)

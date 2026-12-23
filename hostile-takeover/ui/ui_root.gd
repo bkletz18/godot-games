@@ -23,6 +23,11 @@ var practice := false
 var ledger: Array = []  # [time, what for, amount] of recent cash changes
 var rules: UiRules
 var goals: UiGoals
+var facts: UiFacts
+var raid := {}         # the last warning about a raid, see show_event
+var code := ""         # what friends type to join, "" while it is being worked out
+var code_note := ""
+var hosting := false
 
 var _panels := {}
 var _stack: Array[UiPanel] = []
@@ -34,6 +39,8 @@ var _title: UiTitle
 var _menu: Control
 var _settings: UiSettings
 var _toast: VBoxContainer
+var _cards: UiCards
+var _notes: UiNotes
 var _wait := 0.0
 var _dirty := true
 var _tip := ""
@@ -41,6 +48,7 @@ var _tip_ok := true
 
 const TOP := 56.0          # panels start here
 const LOW := 72.0          # and end this far above the bottom
+const MORE := [["chapter", KEY_J], ["mail", KEY_P]]      # menus without a button in the row, and the key each has unless the project gives it one
 const NAV := [["build", "Build"], ["market", "Market"], ["bank", "Bank"], ["stocks", "Stocks"], ["company", "Company"], ["gear", "Gear"], ["skills", "Skills"]]
 
 
@@ -52,12 +60,19 @@ func _ready() -> void:
 	UiW.Btn.complain = show_reply
 	rules = UiRules.new(self)
 	goals = UiGoals.new(self)
+	facts = UiFacts.new(self)
+	ensure_keys()
 	_hud = UiHud.new(self)
 	add_child(_hud)
 	_stage = UiStage.new()
 	add_child(_stage)
+	_cards = UiCards.new(self)         # below the panels: gear can be changed between two depths
+	add_child(_cards)
+	_notes = UiNotes.new(self)
+	add_child(_notes)
 	for p: Array in [["build", UiBuild.new(self, 412)], ["market", UiMarket.new(self, 480)], ["bank", UiBank.new(self, 480)],
-			["stocks", UiStocks.new(self, 480)], ["company", UiCompany.new(self, 480)], ["gear", UiGear.new(self, 480)], ["skills", UiSkills.new(self, 480)], ["target", UiTarget.new(self, 340)]]:
+			["stocks", UiStocks.new(self, 480)], ["company", UiCompany.new(self, 480)], ["gear", UiGear.new(self, 480)], ["skills", UiSkills.new(self, 480)], ["target", UiTarget.new(self, 340)],
+			["chapter", UiChapter.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)]]:
 		var n: UiPanel = p[1]
 		_panels[p[0]] = n
 		add_child(n)
@@ -99,8 +114,21 @@ func _layout() -> void:
 		_place(n, 1, 0, 1, 1, -8 - n.custom_minimum_size.x, TOP, -8, -LOW)
 	for b: UiW.Nav in _nav_btns.values():
 		b.small = size.x < 1160.0
+	_notes.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_notes.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_place(_notes, 1, 1, 1, 1, -8, -LOW - 8.0, -8, -LOW - 8.0)
 	_place(_toast, 0.5, 1, 0.5, 1, 0, -210, 0, -210)
 	_dirty = true
+
+
+## The chapter and mail keys, for as long as the project itself has none for them.
+static func ensure_keys() -> void:
+	for m: Array in MORE:
+		if not InputMap.has_action(m[0]):
+			InputMap.add_action(m[0])
+			var e := InputEventKey.new()
+			e.physical_keycode = m[1]
+			InputMap.action_add_event(m[0], e)
 
 
 ## Menu size from the settings. The whole 2D layer grows, so text stays sharp and mouse positions stay right.
@@ -130,8 +158,14 @@ func setup(my_cid: int) -> void:
 	target = 0
 	picked = ""
 	crop = ""
+	raid = {}
 	ledger.clear()
 	goals.reset()
+	ensure_keys()
+	_cards.fresh()
+	_notes.fresh()
+	if hosting:
+		_cards.push({"kind": "invite"})
 	while not _stack.is_empty():
 		close_panel(_stack[-1])
 	_title.visible = false
@@ -150,10 +184,24 @@ func show_menu(why := "") -> void:
 	_menu.visible = false
 	_settings.visible = false
 	_stage.put({}, Vector2.ZERO, 0.0)
+	_cards.fresh()
+	_notes.fresh()
+	hosting = false
+	code = ""
+	code_note = ""
 	_show_game(false)
 	_title.visible = true
 	_title.refresh()
 	_title.say(why)
+
+
+## The code friends type to join, and a line for when the router did not play along. Call it whenever either changes.
+func set_code(new_code: String, note := "") -> void:
+	code = new_code
+	code_note = note
+	hosting = hosting or new_code != "" or note != ""      # two empty ones only clear it
+	if _menu:
+		_fill_menu()
 
 
 func show_state(s: Dictionary) -> void:
@@ -181,6 +229,8 @@ func show_event(e: Dictionary) -> void:
 		"boss":
 			var what := String(e.get("what", ""))
 			var who := UiRules.foe(String(e.get("boss", state.get("boss_kind", "warden")))).to_upper()
+			if what == "dead":
+				UiFacts.remember(String(e.get("boss", state.get("boss_kind", "warden"))))
 			_hud.banner({"wake": who + " WAKES", "phase": who + " IS FURIOUS", "dead": who.trim_prefix("THE ") + " LIQUIDATED"}.get(what, ""), UiSkin.AMBER if what == "dead" else UiSkin.VIOLET)
 		"takeover":
 			if int(e.get("of", 0)) == cid:
@@ -195,8 +245,30 @@ func show_event(e: Dictionary) -> void:
 				show_reply("You got your %s back" % Defs.fmt(float(e.get("n", 0))), true)
 			elif mine and e.get("what", "") == "lost":
 				show_reply("The %s you dropped is gone for good" % Defs.fmt(float(e.get("n", 0))))
+		"raid":
+			_raid(e)
+		"rift":
+			if mine or facts.inside():
+				match String(e.get("what", "")):
+					"open", "deeper": _hud.banner("DEPTH %d" % facts.depth(), UiSkin.VIOLET, "An elite is waiting at the bottom" if facts.depth() % 3 == 0 else "")
 	_hud.event(e)
 	goals.event(e)
+	_cards.event(e)
+	_notes.event(e)
+
+
+func _raid(e: Dictionary) -> void:
+	var on := int(e.get("on", 0))
+	var from := int(e.get("from", 0))
+	match String(e.get("what", "")):
+		"warn":
+			raid = {"on": on, "from": from, "at": e.get("at"), "bid": int(e.get("bid", 0)), "until": float(state.get("t", 0.0)) + float(e.get("left", 15.0))}
+		"over":
+			raid = {}
+			if on == cid:
+				show_reply("The raid is over", true)
+			elif from == cid:
+				show_reply("Your squad is done at %s" % UiSkin.co_name(state, on), true)
 
 
 ## Called every frame with Fighter.stage while an ultimate runs, and {} otherwise. center and radius in screen units.
@@ -263,7 +335,7 @@ func mouse_over_ui() -> bool:
 	if not _hud.visible:
 		return false
 	var m := get_global_mouse_position()
-	if _nav.get_global_rect().has_point(m) or _hud.over(m):
+	if _cards.visible or _notes.over(m) or _nav.get_global_rect().has_point(m) or _hud.over(m):
 		return true
 	for p in _stack:
 		if p.visible and p.get_global_rect().has_point(m):
@@ -303,7 +375,7 @@ func right_click() -> bool:
 	if not _stack.is_empty():
 		close_panel(_stack[-1])
 		return true
-	return false
+	return _cards.close()
 
 
 func open_settings(tab := "") -> void:
@@ -375,7 +447,30 @@ func toggle(id: String) -> void:
 		open_panel(p)
 
 
-## Opens a panel by name: build market bank stocks company gear skills.
+func _stage_clear() -> bool:
+	return _hud.visible and not _stage.busy()
+
+
+func open_mail(id: int) -> void:
+	open("mail")
+	_panels["mail"].pick = id
+	_panels["mail"].redo()
+
+
+func open_item(id: int) -> void:
+	open("gear", "items")
+	_panels["gear"].item = id
+	_panels["gear"].redo()
+
+
+## What E does where you stand, when it is something the menus take care of: [key action, text] or []. The portal, for now.
+func prompt() -> Array:
+	if not facts.at_portal() or facts.rift().get("phase", "") == "boss" and rules.boss_awake():
+		return []
+	return ["use", "The portal: the Rift and the bosses"]
+
+
+## Opens a panel by name: build market bank stocks company gear skills chapter mail portal.
 func open(id: String, tab := "") -> void:
 	open_panel(_panels[id])
 	if tab != "":
@@ -446,7 +541,12 @@ func _process(dt: float) -> void:
 		_dirty = false
 		if target != 0 and not state["builds"].has(target):
 			set_target(0)
+		if _panels["portal"].visible and not facts.at_portal():
+			close_panel(_panels["portal"])      # you walked away, or went in
 		goals.tick()
+		_cards.tick()
+		_nav.visible = _stage_clear() and not (_cards.visible and size.y < 600.0)      # big menus on a small screen: the card needs the room
+		_notes.tick(not _cards.visible and not practice and facts.calm())
 		for p in _stack:
 			p.tick()
 		_badges()
@@ -454,6 +554,8 @@ func _process(dt: float) -> void:
 		var right := free_right()
 		_toast.offset_left = (right - size.x) * 0.5 if right > 420.0 else 0.0
 		_toast.offset_right = _toast.offset_left
+		_notes.offset_right = right - size.x - 8.0 if right > 420.0 else -8.0
+		_notes.offset_left = _notes.offset_right
 	_hud.fast()
 
 
@@ -466,7 +568,7 @@ func _badges() -> void:
 	for id: String in _nav_btns:
 		var b: UiW.Nav = _nav_btns[id]
 		var hint: bool = want.get("nav", "") == id and not _panels[id].visible
-		b.visible = not practice or id in ["gear", "skills"]
+		b.visible = (not practice or id in ["gear", "skills"]) and not (id == "build" and facts.inside())
 		if b.badge != int(n.get(id, 0)) or b.hint != hint:
 			b.badge = int(n.get(id, 0))
 			b.hint = hint
@@ -485,8 +587,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e.is_action("close"):
 		if not right_click() and _hud.visible and not _title.visible:
-			_menu.visible = true
-			_changed()
+			open_menu()
 		accept_event()
 		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and right_click():
@@ -494,6 +595,15 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if _title.visible or not _hud.visible or _menu.visible or _settings.visible:
 		return
+	if e.is_action("use") and (_panels["portal"].visible or facts.at_portal() and not is_building()):
+		toggle("portal")
+		accept_event()
+		return
+	for m: Array in MORE:
+		if not practice and InputMap.has_action(m[0]) and e.is_action(m[0]):
+			toggle(m[0])
+			accept_event()
+			return
 	for id: String in _nav_btns:
 		if e.is_action(id) and _nav_btns[id].visible:
 			toggle(id)
@@ -508,17 +618,30 @@ func _show_game(on: bool) -> void:
 
 
 func open_menu() -> void:
+	_fill_menu()
 	_menu.visible = true
 	_changed()
 
 
 ## Esc with nothing open. Three choices, and a reminder that the world goes on.
+var _menu_box := PanelContainer.new()
+
+
 func _make_menu() -> Control:
 	var back := UiW.Shade.new()
 	back.visible = false
-	var p := PanelContainer.new()
-	p.mouse_filter = Control.MOUSE_FILTER_STOP
-	p.custom_minimum_size.x = 340
+	_menu_box.mouse_filter = Control.MOUSE_FILTER_STOP
+	back.add_child(_menu_box)
+	_fill_menu.call_deferred()
+	return back
+
+
+func _fill_menu() -> void:
+	var p := _menu_box
+	for k in p.get_children():
+		p.remove_child(k)
+		k.queue_free()
+	p.custom_minimum_size.x = 460 if hosting else 340
 	var t := UiSkin.lab("Menu", UiSkin.TEXT, 28)
 	t.add_theme_font_override("font", UiSkin.font("t"))
 	p.add_child(UiSkin.col([t, UiSkin.para("The market keeps running, and so do your rivals.", UiSkin.DIM, 15), UiTitle.gap(4),
@@ -526,8 +649,14 @@ func _make_menu() -> Control:
 		UiW.Btn.new("Settings", func() -> void: open_settings("play")).big(0, 46),
 		UiW.Btn.new("Keys", func() -> void: open_settings("keys")).big(0, 46),
 		UiW.Btn.new("Leave the game", func() -> void: _title.choose("menu"), "bad").big(0, 46)], 10))
-	back.add_child(p)
-	return back
+	if hosting:
+		var v: Control = p.get_child(0)
+		v.add_child(UiSkin.rule())
+		v.add_child(UiSkin.lab("Friends join with this code", UiSkin.DIM, 15))
+		v.add_child(UiCards.code_row(self, 24))
+		if code_note != "":
+			v.add_child(UiSkin.para(code_note, UiSkin.AMBER))
+	p.reset_size()
 
 
 ## A callback left in a static variable outlives the script it belongs to and crashes the game on quitting.

@@ -22,7 +22,7 @@ func _order() -> Array:
 	var mine: Array = []
 	var rest: Array = []
 	for g: String in Defs.GOODS:
-		if ui.state["market"].has(g):
+		if ui.state["market"].has(g) and Defs.trades(g):
 			(mine if _have(g) > 0 else rest).append(g)
 	mine.sort_custom(func(a: String, b: String) -> bool: return _have(a) * SimMarket.base(a) > _have(b) * SimMarket.base(b))
 	return [mine, rest]
@@ -33,6 +33,8 @@ func sig() -> String:
 	if tab == "contracts":
 		for c: Dictionary in ui.state["contracts"]:
 			ids += "%d," % c["id"]
+	elif tab == "trucks":
+		ids = "%d %d %s" % [int(ui.me().get("truck_level", 0)), ui.facts.chapter(), ui.facts.waiting().keys()]
 	elif tab == "news":
 		ids = "%d %s" % [ui.state["news"].size(), ui.state["news"][-1]["t"] if not ui.state["news"].is_empty() else 0]
 	else:
@@ -44,8 +46,9 @@ func sig() -> String:
 func build() -> void:
 	head("market", "Market")
 	var n: int = ui.state["contracts"].size()
-	tabs([["goods", "Goods"], ["contracts", "Contracts" + (" (%d)" % n if n > 0 else "")], ["news", "News"]])
+	tabs([["goods", "Goods"], ["contracts", "Contracts" + (" (%d)" % n if n > 0 else "")], ["trucks", "Trucks"], ["news", "News"]])
 	match tab:
+		"trucks": _trucks()
 		"contracts": _contracts()
 		"news": _news()
 		_: _goods()
@@ -68,7 +71,21 @@ func _goods() -> void:
 	body.add_child(UiSkin.head("Everything else" if not o[0].is_empty() else "All goods"))
 	for g: String in o[1]:
 		_line(g)
+	_kept()
 	_detail()
+
+
+## What you carried out of the Rift. Nobody trades it, so there is nothing to press here, only what it is for.
+func _kept() -> void:
+	var first_ := true
+	for g: String in {"essence": 1, "voidglass": 1, "heartstone": 1}:
+		if _have(g) == 0:
+			continue
+		if first_:
+			body.add_child(UiSkin.head("From the Rift. Not for sale"))
+			first_ = false
+		var use: String = {"essence": "Tonics, and changing traits", "voidglass": "Relicware, and changing traits", "heartstone": "Rare. Keep them"}[g]
+		body.add_child(UiW.Line.new([UiSkin.icon("icon_" + g, 24), UiSkin.lab(UiSkin.good(g), UiSkin.TEXT, 14, true), UiSkin.grow(use, UiSkin.DIM), UiSkin.lab(str(_have(g)), UiSkin.TEXT, 15, true)], Callable(), 8, 1))
 
 
 ## Is today a good day to sell? In a word, with an arrow.
@@ -229,3 +246,51 @@ func _news() -> void:
 		when.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		body.add_child(r)
 		body.add_child(UiSkin.rule())
+
+
+# ---- trucks ----
+
+func _trucks() -> void:
+	body.add_child(UiSkin.para("Buildings close to your headquarters or a warehouse hand over their goods by themselves. Trucks fetch the rest by themselves. A warehouse next to far-off buildings saves the trip."))
+	var wait := ui.facts.waiting()
+	body.add_child(UiSkin.head("Waiting for a truck"))
+	if wait.is_empty():
+		body.add_child(note("ok", "Nothing is waiting", UiSkin.TEAL))
+	var ids: Array = wait.keys()
+	ids.sort_custom(func(a: int, b: int) -> bool: return wait[a] > wait[b])
+	for bid: int in ids:
+		var b: Dictionary = ui.state["builds"][bid]
+		var goods := UiSkin.row([], 10)
+		live(func() -> void: _fill_load(goods, ui.state["builds"].get(bid, {}).get("load", {})))
+		var on := UiSkin.lab("", UiSkin.TEAL)
+		live(func() -> void:
+			var yes := ui.facts.truck_to(bid)
+			on.text = "Truck coming" if yes else "Waiting"
+			on.add_theme_color_override("font_color", UiSkin.TEAL if yes else UiSkin.DIM))
+		body.add_child(UiW.Line.new([UiSkin.icon(UiBuild.pic(b["kind"]), 38), UiSkin.lab(Defs.BUILDS[b["kind"]]["title"], UiSkin.TEXT, 15, true), goods, UiSkin.grow(""), on], func() -> void: ui.set_target(bid), 10, 3))
+	var n := UiSkin.lab("", UiSkin.TEXT, 17, true)
+	var road := UiSkin.lab("", UiSkin.DIM)
+	live(func() -> void:
+		var t := ui.facts.trucks()
+		var out := t.filter(func(k: Dictionary) -> bool: return k.get("state", "idle") != "idle").size()
+		var all := ui.facts.truck_count()
+		n.text = "%d truck%s" % [all, "" if all == 1 else "s"]
+		road.text = "%d on the road" % out if out > 0 else "All parked")
+	foot.add_child(UiSkin.card([UiSkin.row([UiSkin.icon("truck_side", 56), UiSkin.col([n, road], 0), UiSkin.grow("")], 12),
+		act("Buy a truck", func() -> void: ui.cmd("trucks", {"buy": true}), func() -> float: return float(ui.facts.truck_cost()), func() -> String: return first([ui.facts.truck_why(), short_of(ui.facts.truck_cost())]))], 9))
+	var up := ui.facts.truck_upgrade()
+	if not up.is_empty() and up["why"] == "":
+		foot.add_child(UiSkin.card([note("up", up["text"], UiSkin.TEAL), act("Improve them all", func() -> void: ui.cmd("trucks", {"upgrade": true}), func() -> float: return float(up["cost"]), func() -> String: return first([up["why"], short_of(up["cost"])]))], 6))
+
+
+static func _fill_load(r: HBoxContainer, goods: Dictionary) -> void:
+	var key := str(goods)
+	if r.get_meta("key", "") == key:
+		return
+	r.set_meta("key", key)
+	for k in r.get_children():
+		r.remove_child(k)
+		k.queue_free()
+	for g: String in goods:
+		if int(goods[g]) > 0 and r.get_child_count() < 3:
+			r.add_child(UiSkin.row([UiSkin.icon("icon_" + g, 22), UiSkin.lab(str(int(goods[g])), UiSkin.TEXT, 14, true)], 4))

@@ -37,6 +37,29 @@ func _ready():
 		for k in S.state.companies.values(): print(k.name, " cash ", int(k.cash), " worth ", int(k.worth), " price ", k.price)
 		await wait(.5); await shot("later")
 		S.save(); print("save ", FileAccess.file_exists(Session.SAVE)); main._on_menu("menu", {}); await wait(.3); main._on_menu("continue", {}); await wait(1); print("continued ", S.role, " builds ", S.state.builds.size()); await shot("continued")
+	elif tag == "v3":
+		main._on_menu("solo", {"name": "Bletz", "ceo": "engineer", "rivals": 3}); await wait(1.5); await shot("a0")
+		var c = S.state.companies[S.my_cid]; c.cash = 60000.0; c.chapter = 3; c.weapon = "sabre"; c.armor = "plate"; S.state.t = 700.0
+		main.fighter.pos = main._portal() + Vector2(0, -8); await wait(1.0); await shot("a1"); print("prompt ", main._prompt_text.text)
+		print("enter '", S.sim.command(S.my_cid, "rift", {"what": "enter"}), "' or '", S.sim.command(S.my_cid, "rift", {"enter": true}), "'"); await wait(2.5); await shot("a2"); print("rift ", S.state.rift.get("phase"), " at ", main.fighter.pos, " blocked ", main._blocked(main.fighter.pos))
+		for i in 6: await wait(2.0); main.fighter.hp = 100.0; if i == 2: await shot("a3")
+		await shot("a4"); print("left ", S.state.rift.get("left"))
+		var n := 0
+		while S.state.rift.get("phase", "") in ["fight", "boss"] and n < 120:
+			for fid in S.state.foes.keys():
+				if S.state.foes[fid].cid == 0: S.sim.foes.hurt(fid, 40.0, S.my_cid)
+			main.fighter.hp = 100.0; await wait(.5); n += 1
+		await wait(2.0); await shot("a5"); print("phase ", S.state.rift.get("phase"), " bag ", S.state.rift.get("bag"))
+		print("leave '", S.sim.command(S.my_cid, "rift", {"what": "leave"}), "' or '", S.sim.command(S.my_cid, "rift", {"leave": true}), "'"); await wait(2.0); await shot("a6"); print("home ", main.fighter.pos, " rift ", S.state.get("rift", {}).size(), " essence ", c.stock.get("essence", 0), " items ", c.get("items", []).size())
+		var rival = S.state.companies.keys().filter(func(k): return k != S.my_cid)[0]
+		print("raid '", S.sim.command(S.my_cid, "raid", {"on": rival, "squad": 2}), "' feud ", c.get("feud")); main.ui.open("stocks", "rivals"); await wait(.6); await shot("a7"); main.ui.open("mail"); await wait(.6); await shot("a8"); main.ui.open("chapter"); await wait(.6); await shot("a9")
+		main._on_menu("menu", {}); await wait(.4)
+		for b in ["board"]:
+			main._on_menu("practice", {"name": "Bletz", "ceo": "engineer", "boss": b}); await wait(4.0); await shot("b_" + b); print(b, " ", S.state.boss_kind, " hp ", main.fighter.hp); main._on_menu("menu", {}); await wait(.4)
+	elif tag == "boss4":
+		main._on_menu("practice", {"name": "Bletz", "ceo": "engineer", "boss": "board"})
+		for i in 8: await wait(1.6); main.fighter.hp = 100.0; await shot("c%d" % i)
+		var f = S.state.foes[S.state.boss]; print("board hp ", f.hp, " of ", f.max, " foes ", S.state.foes.size()); S.sim.foes.hurt(S.state.boss, f.max * 0.45, S.my_cid); await wait(4.0); main.fighter.hp = 100.0; await shot("c8"); print("phase ", f.get("phase"))
 	elif tag == "guide":
 		main._on_menu("solo", {"name": "Bletz", "ceo": "engineer", "rivals": 2}); await wait(1.5); await shot("g0"); print(main.ui.goals.how(), main.ui.goals.now())
 		for n in 14:

@@ -1,9 +1,11 @@
 class_name UiStocks
 extends UiPanel
 ## Stocks: who owns whom, and how to own more. 51 shares of a rival and the company is yours.
+## The second tab is the other way to deal with a rival: how it feels about you, a raid, a truce.
 
 var pick := 0
 var amount := 5
+var squad := 1
 var bet := false          # the "bet against them" part is open
 
 
@@ -21,6 +23,11 @@ func co(c: int) -> Dictionary:
 
 
 func sig() -> String:
+	if tab == "rivals":
+		var r := "rivals|%d|%d" % [pick, squad]
+		for c: int in ui.state["companies"]:
+			r += ",%d%s%s%s" % [c, ui.facts.grudge(c) >= 20.0, ui.facts.mood(c)[0], co(c).get("owner", 0)]
+		return r
 	var s := "%d|%d|%s|%d|%s" % [pick, int(ui.me()["owner"]), co(pick).get("owner", 0), amount, bet]
 	for c: int in ui.state["companies"]:
 		s += ",%d" % c
@@ -31,6 +38,10 @@ func sig() -> String:
 
 func build() -> void:
 	head("stocks", "Stocks")
+	tabs([["shares", "Shares"], ["rivals", "Rivals"]])
+	if tab == "rivals":
+		_rivals()
+		return
 	var boss := int(ui.me()["owner"])
 	if boss != 0:
 		body.add_child(UiSkin.card([UiSkin.lab("%s owns you" % UiSkin.co_name(ui.state, boss), UiSkin.RED, 16, true), UiSkin.para("They take a quarter of your profit until you buy yourself free.", UiSkin.TEXT),
@@ -65,6 +76,71 @@ func build() -> void:
 			gain.add_theme_color_override("font_color", UiSkin.updown(v)))
 		body.add_child(UiW.Line.new([words(UiSkin.co_name(ui.state, h["on"]), "%d shares, from %s" % [h["n"], UiSkin.price(h["at"])]), gain, UiW.Btn.new("Cash out", func() -> void: ui.cmd("cover", {"i": i}))]))
 	_detail()
+
+
+# ---- how rivals feel about you ----
+
+func _rivals() -> void:
+	var list: Array = ui.state["companies"].keys().filter(func(c: int) -> bool: return c != ui.cid)
+	if list.is_empty():
+		empty("people", "You have no rivals in this game.")
+		return
+	if pick == ui.cid or not list.has(pick):
+		pick = list[0]
+	for c: int in list:
+		var m := ui.facts.mood(c)
+		var bar := UiW.Meter.new(6, m[1], 90)
+		bar.size_flags_horizontal = Control.SIZE_SHRINK_END
+		var left := UiSkin.lab("", UiSkin.RED, 15, true)
+		live(func() -> void:
+			var f := ui.facts.feud(c)
+			left.text = UiSkin.clock(f)
+			left.visible = f > 0.0
+			bar.visible = f <= 0.0
+			bar.put(ui.facts.grudge(c) / 100.0, ui.facts.mood(c)[1]))
+		var l := UiW.Line.new([UiSkin.face("face_rival_%d" % (c % 4), 38), _wide2(co(c)["name"], m), left, bar], func() -> void:
+			pick = c
+			_redo_soon(), 10, 3)
+		l.on = c == pick
+		body.add_child(l)
+	_rival()
+
+
+func _wide2(name_: String, m: Array) -> Control:
+	var v := UiSkin.col([UiSkin.grow(name_, UiSkin.TEXT, 15, true), UiSkin.grow(m[0], m[1])], 0)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return v
+
+
+func _rival() -> void:
+	var c := pick
+	var k := co(c)
+	var kids: Array = [UiSkin.grow(k["name"], UiSkin.TEXT, 17, true)]
+	if int(k.get("owner", 0)) == ui.cid:
+		kids.append(note("ok", "This one is yours. Raiding it would only cost you.", UiSkin.TEAL))
+		foot.add_child(UiSkin.card(kids, 8))
+		return
+	if ui.facts.feud(c) > 0.0:
+		var why := UiSkin.para("", UiSkin.TEXT)
+		live(func() -> void: why.text = "You are at war for another %s. They may send thugs, and your own hits hurt their buildings: go and break one to rob it." % UiSkin.clock(ui.facts.feud(c)))
+		kids.append(why)
+		kids.append(_peace(c))
+		kids.append(UiSkin.rule())
+	elif ui.facts.grudge(c) >= 20.0:
+		kids.append(UiSkin.para("They hold a grudge, and people with grudges send thugs. A truce settles it.", UiSkin.TEXT))
+		kids.append(_peace(c))
+		kids.append(UiSkin.rule())
+	else:
+		kids.append(UiSkin.para("On good terms, more or less.", UiSkin.TEXT))
+	kids.append(UiSkin.para("Hire thugs to wreck or rob one of their buildings. It means war for 4 minutes: they can hit you back.", UiSkin.DIM))
+	kids.append(chips([1, 2, 3], squad, func(v: int) -> void: squad = v, func(v: int) -> String: return "%d people" % ui.facts.gang(v)))
+	kids.append(act("Send them", func() -> void: ui.cmd("raid", {"on": c, "squad": squad}), func() -> float: return float(ui.facts.raid_cost(c, squad)),
+		func() -> String: return first([ui.facts.raid_why(c, squad), short_of(ui.facts.raid_cost(c, squad))]), "bad"))
+	foot.add_child(UiSkin.card(kids, 9))
+
+
+func _peace(c: int) -> Control:
+	return act("Make peace", func() -> void: ui.cmd("truce", {"with": c}), func() -> float: return float(ui.facts.truce_cost(c)), func() -> String: return short_of(ui.facts.truce_cost(c)))
 
 
 func _parts(k: Dictionary) -> Array:

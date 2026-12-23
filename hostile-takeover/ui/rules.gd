@@ -169,9 +169,9 @@ func market_shut() -> bool:
 ## Money made by one batch at today's prices, after its ingredients.
 func margin(good: String) -> float:
 	var r: Dictionary = Defs.RECIPES[good]
-	var v := float(ui.state["market"][good]["price"]) * float(r["n"])
+	var v := float(ui.state["market"].get(good, {"price": Defs.GOODS[good]["base"]})["price"]) * float(r["n"])
 	for g: String in r["in"]:
-		v -= float(ui.state["market"][g]["price"]) * float(r["in"][g])
+		v -= float(ui.state["market"].get(g, {"price": Defs.GOODS[g]["base"]})["price"]) * float(r["in"][g])
 	return v
 
 
@@ -268,13 +268,14 @@ func power(b: Dictionary) -> int:
 
 
 func upgrade(b: Dictionary) -> Dictionary:
-	if int(b["level"]) >= 2:
+	var rare: Dictionary = num("sim", "RARE", {}).get(b["kind"], {})      # late buildings go one step up, and take finds from the Rift
+	if int(b["level"]) >= (1 if not rare.is_empty() else 2):
 		return {"cost": 0, "text": "Fully upgraded"}
 	if b["kind"] in Sim.NO_UPGRADE:
 		return {"cost": 0, "text": "Can't be upgraded"}
 	var gain: String = {"generator": "+40% power", "warehouse": "Room for 100 more of each good", "tower": "+50% damage, 2 m more range",
 		"barracks": "Guards 40% tougher and hired faster", "farm": "Sturdier"}.get(b["kind"], "Works 40% faster")
-	return {"cost": Sim.upgrade_cost(b), "text": "%s, +35%% health%s" % [gain, ", +25% anger" if float(Defs.BUILDS[b["kind"]]["anger"]) > 0.0 else ""]}
+	return {"cost": Sim.upgrade_cost(b), "needs": rare, "text": "%s, +35%% health%s" % [gain, ", +25% anger" if float(Defs.BUILDS[b["kind"]]["anger"]) > 0.0 else ""]}
 
 
 func ore_left(b: Dictionary) -> int:
@@ -312,7 +313,7 @@ func wave() -> Dictionary:
 
 
 static func foe(kind: String) -> String:
-	return {"warden": "The Warden", "foreman": "The Foreman"}.get(kind, kind.capitalize())
+	return UiFacts.boss_title(kind)
 
 
 func boss_awake() -> bool:
@@ -320,6 +321,11 @@ func boss_awake() -> bool:
 
 
 func wake_cost(boss: String) -> float:
+	var v: Variant = ui.facts.ask("anger", "wake_cost", [boss], null)
+	if v == null:
+		v = ui.facts.ask("anger", "wake_cost", [ui.state, ui.cid, boss], null)
+	if v != null:
+		return float(v)
 	return float(num("anger", "WAKE_COST" if boss == "warden" else "WAKE_FOREMAN", 3000 if boss == "warden" else 8000))
 
 
@@ -332,6 +338,6 @@ func can_wake(boss: String) -> String:
 	if boss_awake():
 		return "%s is already awake" % foe(ui.state.get("boss_kind", "warden"))
 	if boss == "foreman" and int(ui.me().get("bosses", 0)) < 1:
-		return "Beat the Warden first"
+		return "Beat the boss before it first"
 	var miss := wake_cost(boss) - float(ui.me()["cash"])
 	return "You need %s more" % Defs.fmt(ceilf(miss)) if miss > 0.0 else ""

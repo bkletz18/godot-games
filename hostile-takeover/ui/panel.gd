@@ -233,3 +233,23 @@ func words(name_: String, about: String, col := UiSkin.TEXT) -> Control:
 	var v := UiSkin.col([UiSkin.lab(name_, col, 15, true), UiSkin.para(about)], 1)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return v
+
+
+## One boss: who it is, what waking it costs, and why it won't wake yet.
+func boss_card(id: String) -> Control:
+	var d: Dictionary = UiFacts.BOSSES[id]
+	var kids: Array = [UiSkin.row([UiSkin.face("foe_%s_idle" % id, 72), words(d["title"], d["about"], UiSkin.VIOLET)], 12)]
+	var n := 0
+	for i in ui.facts.chapters().size():
+		if ui.facts.chapters()[i].get("boss", "") == id:
+			n = i + 1
+	if n > ui.facts.chapter():
+		kids.append(note("locked", "Waits at the end of chapter %d" % n))
+		return UiSkin.card(kids, 8)
+	if n < ui.facts.chapter():
+		kids.append(note("ok", "Beaten. You can fight it again", UiSkin.TEAL))
+	kids.append(act("Wake it" if n < ui.facts.chapter() else "Wake %s" % String(d["title"]).replace("The ", "the "), func() -> void: ui.cmd("wake", {"boss": id}), func() -> float: return ui.rules.wake_cost(id),
+		func() -> String:
+			var left := ui.facts.goals_left() if n == ui.facts.chapter() else 0
+			return "%d goal%s left before it wakes" % [left, "" if left == 1 else "s"] if left > 0 else ui.rules.can_wake(id), "magic"))
+	return UiSkin.card(kids, 8)
