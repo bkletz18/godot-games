@@ -27,6 +27,8 @@ forward UDP port 24650 on the router. The code contains the host's internet addr
 | 1 to 4 | The four spells you have ready |
 | Q | Drink a flask |
 
+**X** opens the map. East of the farmland lie the Iron Hills: richer ore, creature nests and a place for an outpost.
+
 **H** calls a pack of creatures to beat for cash. Settings has Easy, Normal and Hard fights.
 
 A gold ring closes in on you before a hit: **guard as it touches you.** A broken red ring means you can't parry: **roll.**

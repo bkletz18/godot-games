@@ -155,6 +155,7 @@ func _go() -> void:
 	await _right_clicks()
 	await _keys()
 	await _cards()
+	await _map()
 	UiV3State.fill(sim.state, 1)
 	RenderingServer.render_loop_enabled = false      # nobody is watching, and it is ten times as fast
 	await _every_button()
@@ -174,6 +175,36 @@ static var CODE := JoinCode.make("81.20.3.4", "192.168.1.20", 24650)
 const PAGES := {"build": ["farm", "mine", "make", "defend", "power", "land"], "market": ["goods", "contracts", "trucks", "news"], "bank": ["loans", "insure", "lend", "auctions"], "stocks": ["shares", "rivals"],
 	"company": ["hq", "orders", "numbers", "council", "players"], "gear": ["melee", "guns", "items", "armor", "spells"], "skills": [""],
 	"chapter": ["goals", "boss"], "mail": [""], "portal": ["rift", "boss"]}
+
+
+## The big map by its key and all of its buttons. test/ui_map.gd looks at the rest.
+func _map() -> void:
+	sim.state.fighters[1] = {"x": 40.0, "y": 44.0}
+	ui.show_fighter({"x": 40.0, "y": 44.0, "hp": 50.0, "max": 100.0, "sta": 50.0, "mana": 50.0, "flasks": 3, "down": false, "weapon": "pipe"})
+	await press("map")
+	await create_timer(0.8).timeout
+	ok(ui.map_open() and ui.land.done, "%s opens the map" % UiSkin.key("map"))
+	var n0 := through
+	var tools: Array = ui._map.find_children("*", "Button", true, false)
+	for i in tools.size():
+		var was := [ui._map.k, ui._map.mid, ui.map_open()]
+		await click(tools[i].get_global_rect().get_center())
+		ok(was != [ui._map.k, ui._map.mid, ui.map_open()], "map button '%s' does something" % tools[i].tooltip_text)
+		if i == 1:
+			ui._map.mid.x += 20.0         # looked away, so that the next one has something to do
+	ok(not ui.map_open() and through == n0, "the last one closes it, and no click reached the game")
+	var mini := ui._mini.get_global_rect().get_center()
+	await create_timer(0.3).timeout
+	await click(mini)
+	ok(ui._mini.visible and through == n0 + 1, "a click on the small map goes to the game")
+	await press("map")
+	await click(Vector2(640, 400), MOUSE_BUTTON_RIGHT)
+	ok(not ui.map_open() and not ui.panel_open(), "right click closes the map")
+	ui.open("build", "land")
+	await create_timer(0.2).timeout
+	await hit("Open the map", ui._panels["build"])
+	ok(ui.map_open() and not ui._panels["build"].visible, "the Land page opens the map")
+	ui.close_map()
 
 
 ## Version 3: the portal, the choice in the Rift, the cards, mail and the join box.
@@ -392,7 +423,7 @@ func _keys() -> void:
 	await create_timer(0.1).timeout
 	var was: bool = Settings.v("numbers")
 	var sw: Array = ui._settings.find_children("*", "Button", true, false).filter(func(n: Node) -> bool: return n is UiW.Switch)
-	await click(sw[4].get_global_rect().get_center())
+	await click(sw[3].get_global_rect().get_center())
 	ok(bool(Settings.v("numbers")) != was, "a switch changes its setting")
 	Settings.put("numbers", was)
 	await hit("Done", ui._settings)

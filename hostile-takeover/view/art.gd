@@ -12,7 +12,7 @@ const BUILD_SIZE := {
 	"fence": Vector2(1.1, 2.0), "armory": Vector2(4.0, 4.4), "shield": Vector2(4.0, 5.2), "reactor": Vector2(6.0, 7.0), "exchange": Vector2(6.0, 9.5)}
 ## Everything else is scaled by HEIGHT in metres.
 const HEIGHT := {
-	"ceo": 1.9, "foe_crawler": 1.15, "foe_spitter": 2.1, "foe_brute": 3.1, "foe_guard": 1.95, "foe_warden": 6.5, "foe_bulwark": 3.0, "foe_stalker": 1.9, "foe_needler": 2.4, "foe_foreman": 6.8, "grave": 0.9,
+	"ceo": 1.9, "foe_crawler": 1.15, "foe_spitter": 2.1, "foe_brute": 3.1, "foe_guard": 1.95, "foe_warden": 6.5, "foe_bulwark": 3.0, "foe_stalker": 1.9, "foe_needler": 2.4, "foe_foreman": 6.8, "grave": 0.9, "nest": 3.6, "nest_dead": 1.9, "cache": 1.25, "cache_open": 1.25,
 	"deposit": 1.5, "crop_wheat": 1.3, "crop_tomato": 1.3, "crop_emberroot": 1.2, "tree_0": 4.6, "tree_1": 3.8, "tree_2": 5.4,
 	"rock_0": 0.9, "rock_1": 1.3, "rock_2": 1.8, "portal": 8.0,
 	"foe_repo": 4.7, "foe_board": 7.4, "foe_thug": 1.9, "foe_enforcer": 2.5, "truck_side": 2.3, "truck_front": 2.4, "truck_back": 2.4, "rift_rock_0": 4.0, "rift_rock_1": 4.0, "rift_rock_2": 3.6, "rift_stone_0": 1.7, "rift_stone_1": 3.4, "rift_stone_2": 2.1, "rift_crystal": 2.6,
@@ -255,6 +255,8 @@ static func _draw(id: String) -> Image:
 		"rift": return _rift(id.substr(5))
 		"gate": return _img("portal")
 		"chest": return _chest(parts[1] == "1")
+		"nest": return _nest(parts.size() == 1)
+		"cache": return _cache(parts.size() > 1)
 		"trait": return _trait(id.substr(6))
 		"face": return _face(id.substr(5))
 		"title": return _title()
@@ -1038,6 +1040,77 @@ static func _chest(open: bool) -> Image:
 		p.poly([Vector2(w * 0.32, h * 0.385), Vector2(w * 0.47, h * 0.33), Vector2(w * 0.70, h * 0.38), Vector2(w * 0.54, h * 0.44)], Color("fff6d6"))
 		return p.im
 	return im
+
+
+## Where creatures come from: a mound of slag and bone with glowing sacs, ribs bent over its mouth. Dead: the mound, torn open and cold.
+static func _nest(alive: bool) -> Image:
+	var p := Px.new(150, 118, 23)
+	var earth := Color("2a2230")
+	var bone := Color("6f6660")
+	for i in 26:                               # the mound, big lumps low and small ones high
+		var k := i / 25.0
+		var y := lerpf(100.0, 46.0 if alive else 70.0, k)
+		var x := 75.0 + (p.rng.randf() * 2.0 - 1.0) * lerpf(58.0, 18.0, k)
+		var s := lerpf(17.0, 9.0, k)
+		p.ell(x, y, s * 1.2, s * 0.85, earth.lerp(Color("3b3244"), p.rng.randf()), 0.45)
+	for i in 16:                               # plates of slag stuck in it
+		var x := p.rng.randf_range(20, 128)
+		var y := p.rng.randf_range(70, 104)
+		var w := p.rng.randf_range(5, 13)
+		p.poly([Vector2(x - w, y + 4), Vector2(x - w * 0.4, y - 7), Vector2(x + w * 0.7, y - 5), Vector2(x + w, y + 4)], Color("1b1b27"))
+		p.line(Vector2(x - w * 0.4, y - 7), Vector2(x + w * 0.7, y - 5), 1, Color("56506a"))
+	if not alive:
+		p.ell(75, 88, 24, 11, Color("0b0810"), 0.1)
+		for a: float in [-0.9, -0.5, 0.55, 0.95]:
+			p.seg(Vector2(75 + a * 30, 92), Vector2(75 + a * 52, 74), 3.0, 1.4, bone.darkened(0.35))
+		for i in 7:
+			p.ell(p.rng.randf_range(30, 120), p.rng.randf_range(84, 104), 4, 2.5, Color("3a2348"), 0.3)
+		return p.done()
+	p.ell(75, 84, 25, 20, Color("0c0612"), 0.1)
+	p.ell(75, 87, 18, 14, Color("4a1470"), 0.2)
+	p.ell(75, 90, 11, 9, Color("b03cff"), 0.2)
+	p.ell(75, 92, 5, 5, Color("f0c8ff"), 0.1)
+	for q: Array in [[-1.0, 58.0], [-0.62, 74.0], [0.62, 74.0], [1.0, 58.0]]:      # ribs
+		var a := Vector2(75 + q[0] * 36, 98)
+		var b := Vector2(75 + q[0] * 44, 98 - q[1] * 0.55)
+		var c := Vector2(75 + q[0] * 15, 98 - q[1])
+		var last := a
+		for i in range(1, 15):
+			var k := i / 14.0
+			var at := a.lerp(b, k).lerp(b.lerp(c, k), k)
+			p.seg(last, at, lerpf(4.4, 1.3, k), lerpf(4.4, 1.3, k), bone.darkened(0.12 * k))
+			last = at
+	for q: Array in [[28, 86, 9, 11], [44, 66, 7, 9], [112, 70, 8, 10], [126, 90, 9, 10], [60, 50, 6, 7], [92, 48, 7, 8]]:      # sacs with something in them
+		p.ell(q[0], q[1], q[2], q[3], Color("5a2a86"), 0.4)
+		p.ell(q[0], q[1] + 1, q[2] * 0.62, q[3] * 0.62, Color("a63cff"), 0.35)
+		p.ell(q[0] - q[2] * 0.25, q[1] - q[3] * 0.35, q[2] * 0.25, q[3] * 0.2, Color("ecc2ff"), 0.0)
+	for i in 9:
+		p.line(Vector2(p.rng.randf_range(34, 116), p.rng.randf_range(56, 80)), Vector2(p.rng.randf_range(34, 116), p.rng.randf_range(84, 100)), 1, Color("7a35b0"))
+	return p.done()
+
+
+## A steel crate somebody left behind, half sunk into the ground. Open: the lid lies beside it.
+static func _cache(open: bool) -> Image:
+	var p := Px.new(72, 50, 31)
+	var c := Color("46506a")
+	if open:
+		p.poly([Vector2(50, 47), Vector2(56, 22), Vector2(69, 26), Vector2(68, 47)], c.darkened(0.2))
+		p.line(Vector2(56, 22), Vector2(69, 26), 1, c.lightened(0.3))
+	p.box(8, 20 if not open else 24, 44, 26 if not open else 22, c)
+	if open:
+		p.poly([Vector2(9, 27), Vector2(14, 20), Vector2(48, 20), Vector2(51, 27)], Color("0a0b12"))
+		p.line(Vector2(9, 27), Vector2(51, 27), 2, c.lightened(0.25))
+	else:
+		p.poly([Vector2(8, 21), Vector2(14, 11), Vector2(48, 11), Vector2(52, 21)], c.lightened(0.14))
+		p.line(Vector2(14, 11), Vector2(48, 11), 1, c.lightened(0.45))
+		p.box(26, 24, 8, 8, AMBER)
+		p.r(29, 27, 2, 3, INK)
+	p.r(13, 30, 3, 16, c.darkened(0.4))
+	p.r(44, 30, 3, 16, c.darkened(0.4))
+	p.hazard(17, 38, 26, 4)
+	for i in 9:
+		p.ell(p.rng.randf_range(3, 68), 47, p.rng.randf_range(3, 7), 2.4, Color("2b2733"), 0.3)
+	return p.done()
 
 
 ## A rune in the trait's own colour, always the same for the same trait

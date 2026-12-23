@@ -1,108 +1,657 @@
 class_name ViewTerrain
 extends Node3D
-## The ground, cliffs, plants and deposits, built once from the World. Afterwards only small textures and single instances change.
+## The land. The ground is one mesh that follows the camera and is lifted by the height map on the graphics card. Rocks, plants and deposits
+## exist only in the pieces (one claim each) around the camera: worked out on a side thread, then handed over a few at a time.
+##
+## focus(rect, mid)         every frame: what the camera sees, in metres
+## height_at(p)             metres the ground lies above y = 0, exactly as the shaders lift it
+## set_pads / set_claims / set_help / set_left / drive      small pictures and piles that change during a game
 
-const CHUNK := 16.0
 const EDGE := 32.0                    # metres of land drawn past the map's edge
+const PIECE := 16.0                   # metres, a claim
+const WEAR_PER := 4                   # points a metre in the picture of tyre tracks
+const WEAR_TILES := 8                 # tiles of 16 m along each side of the window that is on the graphics card
+const COMMIT_MS := 1.0                # script time a frame for handing over finished pieces
+const SHEETS := [0.7, 1.7, 2.9, 4.3, 6.0]      # metres above the ground of the sheets of mist
+const JOBS := 2                       # pieces worked on at once
+
+
+class Piece:
+	var at := Vector2i.ZERO
+	var node: MeshInstance3D
+	var items: Array = []              # [art name, cell, x, z, scale, metres of rock under it]
+	var ores: Array = []               # [art name, cell, x, z, scale, start amount]
+	var bufs := {}                     # art name -> the instances it adds
+	var crystals: Array[Vector2] = []
+	var task := -1
+	var mesh: Array = []               # corners, normals, colours, straight from the side thread
+	var ready := false
+
 
 var world: Object
 var ground: ShaderMaterial
 var cliff: ShaderMaterial
-var crystals: Array[Vector2] = []      # where crystal glows
-var card := QuadMesh.new()
+var mist: ShaderMaterial
+var veins: Array[Dictionary] = []      # ore that lies together: {"good","mid": metres,"cells":[Vector2i]}
+var noise: ImageTexture                # shared with the Rift
+var height_tex: ImageTexture
+var highest := 0.0                     # metres, of the whole map
+var glows := 0                         # goes up when pieces with glowing crystals came or went
+var last_ms := 0.0                     # script time of the last focus()
 
+var _card := QuadMesh.new()
+var _land: MeshInstance3D
+var _sheets: MultiMeshInstance3D
+var _pieces := {}                      # claim -> Piece
+var _groups := {}                      # art name -> MultiMesh
+var _infos := {}                       # art name -> Art.info
+var _stale := {}                       # art names whose instances have to be put together again
+var _high := PackedFloat32Array()      # metres, one a cell
+var _kind := PackedByteArray()         # 0 open, 1 rock, 2 water, per cell
+var _soil := PackedFloat32Array()
+var _ore := {}                         # cell -> good
+var _clear := {}                       # cells around nests and lost crates
+var _shut := PackedByteArray()         # per claim: 1 = closed region
+var _raw := PackedByteArray()          # the noise picture
 var _pads: Image
 var _pads_tex: ImageTexture
 var _claims: Image
 var _claims_tex: ImageTexture
 var _help: Image
 var _help_tex: ImageTexture
-var veins: Array[Dictionary] = []      # ore that lies together: {"good","mid": metres,"cells":[Vector2i]}
-var _plants := {}                      # cell -> [[multimesh, index, transform, covered]]
-var _deposits := {}                    # cell -> [multimesh, index, position, size, start, last left]
 var _covered := {}
-var _noise: Image
 var _claims_seen := 0
-var noise: ImageTexture                # shared with the Rift
-var _wear: Image                       # where trucks have driven, WEAR_PER points a metre
-var _wear_tex: ImageTexture
+var _left := {}                        # cell -> what remains
+var _left_seen := {}                   # the same by the state's keys
+var _tiles := {}                       # tile -> Image, only where trucks have driven
+var _window: Image
+var _window_tex: ImageTexture
+var _window_at := Vector2i(-999, -999)
 var _wear_new := false
 var _wear_t := 0.0
-const WEAR_PER := 4
 
 
 func build(w: Object, sprite_shader: Shader, mats: Dictionary) -> void:
 	world = w
-	card.size = Vector2.ONE
-	card.center_offset = Vector3(0, 0.5, 0)
-	var n := FastNoiseLite.new()
-	n.frequency = 0.016
-	n.fractal_octaves = 4
-	var layers: Array[Image] = []
-	for i in 3:
-		n.seed = 5 + i * 31
-		var im := n.get_seamless_image(256, 256)
-		im.convert(Image.FORMAT_L8)
-		layers.append(im)
-	var bytes := PackedByteArray()
-	bytes.resize(256 * 256 * 3)
-	var a := layers[0].get_data()
-	var b := layers[1].get_data()
-	var c := layers[2].get_data()
-	for i in 256 * 256:
-		bytes[i * 3] = a[i]
-		bytes[i * 3 + 1] = b[i]
-		bytes[i * 3 + 2] = c[i]
-	_noise = Image.create_from_data(256, 256, false, Image.FORMAT_RGB8, bytes)
-	var mip := _noise.duplicate() as Image
-	mip.generate_mipmaps()
-
-	var cells := Image.create_empty(Defs.LAND.x, Defs.LAND.y, false, Image.FORMAT_RGB8)
-	for y in Defs.LAND.y:
-		for x in Defs.LAND.x:
-			var wet := _wet(x, y)
-			cells.set_pixel(x, y, Color(world.soil(x, y), 1.0 if wet else 0.0, 1.0 if _rock(x, y) else 0.0))
+	_card.size = Vector2.ONE
+	_card.center_offset = Vector3(0, 0.5, 0)
+	_make_noise()
+	_read_world()
 	_pads = Image.create_empty(Defs.LAND.x, Defs.LAND.y, false, Image.FORMAT_RGBA8)
 	_pads_tex = ImageTexture.create_from_image(_pads)
 	_claims = Image.create_empty(Defs.CLAIMS.x, Defs.CLAIMS.y, false, Image.FORMAT_RGBA8)
 	_claims_tex = ImageTexture.create_from_image(_claims)
 	_help = Image.create_empty(Defs.LAND.x, Defs.LAND.y, false, Image.FORMAT_RGB8)
 	_help_tex = ImageTexture.create_from_image(_help)
-	noise = ImageTexture.create_from_image(mip)
-	_wear = Image.create_empty(int(Defs.LAND.x * Defs.CELL) * WEAR_PER, int(Defs.LAND.y * Defs.CELL) * WEAR_PER, false, Image.FORMAT_L8)
-	_wear_tex = ImageTexture.create_from_image(_wear)
+	_window = Image.create_empty(WEAR_TILES * 16 * WEAR_PER, WEAR_TILES * 16 * WEAR_PER, false, Image.FORMAT_L8)
+	_window_tex = ImageTexture.create_from_image(_window)
 	ground = ShaderMaterial.new()
 	ground.shader = preload("ground.gdshader")
-	for q: Array in [["rock_tex", Art.tex("ground_rock")], ["soil_tex", Art.tex("ground_soil")], ["noise_tex", noise], ["wear", _wear_tex],
-			["cells", ImageTexture.create_from_image(cells)], ["pads", _pads_tex], ["claims", _claims_tex], ["help", _help_tex]]:
+	var shut := _shut_picture()
+	for q: Array in [["rock_tex", Art.tex("ground_rock")], ["soil_tex", Art.tex("ground_soil")], ["noise_tex", noise], ["wear", _window_tex], ["wear_size", WEAR_TILES * 16.0], ["closed", shut],
+			["cells", _cells_picture()], ["pads", _pads_tex], ["claims", _claims_tex], ["help", _help_tex], ["map_cells", Vector2(Defs.LAND)]]:
 		ground.set_shader_parameter(q[0], q[1])
 	cliff = ShaderMaterial.new()
 	cliff.shader = preload("cliff.gdshader")
 	cliff.set_shader_parameter("rock_tex", Art.tex("ground_rock"))
+	mist = ShaderMaterial.new()
+	mist.shader = preload("mist.gdshader")
+	mist.render_priority = 2
+	for q: Array in [["closed", shut], ["noise_tex", noise], ["map_cells", Vector2(Defs.LAND)]]:
+		mist.set_shader_parameter(q[0], q[1])
+	_land = MeshInstance3D.new()
+	_land.mesh = _land_mesh()
+	_land.material_override = ground
+	_land.custom_aabb = AABB(Vector3(-150, -5, -150), Vector3(300, 30, 300))
+	add_child(_land)
+	var sheet := PlaneMesh.new()
+	sheet.size = Vector2.ONE * 224.0
+	sheet.subdivide_width = 55
+	sheet.subdivide_depth = 55
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = sheet
+	mm.instance_count = SHEETS.size()
+	for i in SHEETS.size():
+		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(0, SHEETS[i], 0)))
+	_sheets = MultiMeshInstance3D.new()
+	_sheets.multimesh = mm
+	_sheets.material_override = mist
+	_sheets.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_sheets.custom_aabb = _land.custom_aabb
+	add_child(_sheets)
+	for id: String in ["rock_0", "rock_1", "rock_2", "tree_0", "tree_1", "tree_2", "deposit_iron_ore", "deposit_coal", "deposit_crystal", "deposit_oil"]:
+		_infos[id] = Art.info(id)
+		var g := MultiMesh.new()
+		g.transform_format = MultiMesh.TRANSFORM_3D
+		g.use_custom_data = true
+		g.mesh = _card
+		_groups[id] = g
+		var m := ShaderMaterial.new()
+		m.shader = sprite_shader
+		m.set_shader_parameter("tex", _infos[id].tex)
+		m.set_shader_parameter("tall", true)
+		if id.begins_with("tree"):
+			m.set_shader_parameter("sway", 0.03)
+		mats[id] = m
+		var n := MultiMeshInstance3D.new()
+		n.multimesh = g
+		n.material_override = m
+		ViewFx.wide(n)
+		add_child(n)
 
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(CHUNK, CHUNK)
-	plane.material = ground
-	var size := Vector2(Defs.LAND) * Defs.CELL
-	var y0 := -EDGE
-	while y0 < size.y + EDGE:
-		var x0 := -EDGE
-		while x0 < size.x + EDGE:
-			var g := MeshInstance3D.new()
-			g.mesh = plane
-			g.position = Vector3(x0 + CHUNK * 0.5, 0, y0 + CHUNK * 0.5)
-			add_child(g)
-			var m := _cliffs(int(x0 / 2), int(y0 / 2))
-			if m:
-				var ci := MeshInstance3D.new()
-				ci.mesh = m
-				ci.material_override = cliff
-				add_child(ci)
-			x0 += CHUNK
-		y0 += CHUNK
-	_scatter(sprite_shader, mats)
+
+func _exit_tree() -> void:
+	for p: Piece in _pieces.values():
+		if p.task >= 0:
+			WorkerThreadPool.wait_for_task_completion(p.task)
+			p.task = -1
+
+
+func _make_noise() -> void:
+	var n := FastNoiseLite.new()
+	n.frequency = 0.016
+	n.fractal_octaves = 4
+	var layers: Array[PackedByteArray] = []
+	for i in 3:
+		n.seed = 5 + i * 31
+		var im := n.get_seamless_image(256, 256)
+		im.convert(Image.FORMAT_L8)
+		layers.append(im.get_data())
+	_raw.resize(256 * 256 * 3)
+	for i in 256 * 256:
+		_raw[i * 3] = layers[0][i]
+		_raw[i * 3 + 1] = layers[1][i]
+		_raw[i * 3 + 2] = layers[2][i]
+	var mip := Image.create_from_data(256, 256, false, Image.FORMAT_RGB8, _raw)
+	mip.generate_mipmaps()
+	noise = ImageTexture.create_from_image(mip)
+
+
+## Everything the side thread needs, copied out of the world once
+func _read_world() -> void:
+	var size := Defs.LAND
+	_kind.resize(size.x * size.y)
+	_soil.resize(size.x * size.y)
+	for y in size.y:
+		for x in size.x:
+			var i := y * size.x + x
+			_kind[i] = 0 if not world.blocked(x, y) else (2 if world.water(x, y) else 1)
+			_soil[i] = world.soil(x, y)
+			var good: String = world.deposit(x, y)
+			if good != "":
+				_ore[Vector2i(x, y)] = good
+	for n: Dictionary in world.nests + world.caches:      # room to see them: nothing grows on them or right in front
+		var c := Vector2i((n.at / Defs.CELL).floor())
+		for y in range(-1, 3):
+			for x in range(-1, 2):
+				_clear[c + Vector2i(x, y)] = true
+	_shut.resize(Defs.CLAIMS.x * Defs.CLAIMS.y)
+	for cy in Defs.CLAIMS.y:
+		for cx in Defs.CLAIMS.x:
+			_shut[cy * Defs.CLAIMS.x + cx] = 0 if Defs.region_at(Vector2i(cx, cy) * Defs.CLAIM).get("open", false) else 1
+	var im: Image = world.height_image()
+	_high = im.get_data().to_float32_array()
+	height_tex = ImageTexture.create_from_image(im)
+	for y in _high:
+		highest = maxf(highest, y)
 	_find_veins()
 
+
+func _cells_picture() -> ImageTexture:
+	var out := PackedByteArray()
+	out.resize(_kind.size() * 3)
+	for i in _kind.size():
+		out[i * 3] = int(clampf(_soil[i], 0, 1) * 255.0)
+		out[i * 3 + 1] = 255 if _kind[i] == 2 else 0
+		out[i * 3 + 2] = 255 if _kind[i] == 1 else 0
+	return ImageTexture.create_from_image(Image.create_from_data(Defs.LAND.x, Defs.LAND.y, false, Image.FORMAT_RGB8, out))
+
+
+## One point a claim and a border of one around the map: white = nobody gets in
+func _shut_picture() -> ImageTexture:
+	var im := Image.create_empty(Defs.CLAIMS.x + 2, Defs.CLAIMS.y + 2, false, Image.FORMAT_L8)
+	im.fill(Color.WHITE)
+	for y in Defs.CLAIMS.y:
+		for x in Defs.CLAIMS.x:
+			if not _shut[y * Defs.CLAIMS.x + x]:
+				im.set_pixel(x + 1, y + 1, Color.BLACK)
+	return ImageTexture.create_from_image(im)
+
+
+## Fine around the camera (a point every metre), coarser further out. Its points lie on the middles of cells, so it bends exactly where the height map does.
+func _land_mesh() -> ArrayMesh:
+	var points := PackedVector3Array()
+	var list := PackedInt32Array()
+	for ring: Array in [[1, 48, 0], [2, 96, 48], [4, 144, 96]]:
+		var step: int = ring[0]
+		var half: int = ring[1]
+		var hole: int = ring[2]
+		var wide := half * 2 / step + 1
+		var base := points.size()
+		for y in wide:
+			for x in wide:
+				points.append(Vector3(x * step - half, 0, y * step - half))
+		for y in wide - 1:
+			for x in wide - 1:
+				var px := x * step - half
+				var py := y * step - half
+				if px >= -hole and py >= -hole and px + step <= hole and py + step <= hole:
+					continue
+				var i := base + y * wide + x
+				if (x + y) % 2 == 0:
+					list.append_array([i, i + 1, i + wide + 1, i, i + wide + 1, i + wide])
+				else:
+					list.append_array([i, i + 1, i + wide, i + 1, i + wide + 1, i + wide])
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = points
+	a[Mesh.ARRAY_INDEX] = list
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return m
+
+
+# ---------------------------------------------------------------- height
+
+func height_at(p: Vector2) -> float:
+	var w := Defs.LAND.x
+	var x := clampf(p.x / Defs.CELL, 0.0, w) - 0.5
+	var y := clampf(p.y / Defs.CELL, 0.0, Defs.LAND.y) - 0.5
+	var ix := floori(x)
+	var iy := floori(y)
+	var fx := x - ix
+	var fy := y - iy
+	var x0 := maxi(ix, 0)
+	var x1 := mini(ix + 1, w - 1)
+	var y0 := maxi(iy, 0) * w
+	var y1 := mini(iy + 1, Defs.LAND.y - 1) * w
+	return lerpf(lerpf(_high[y0 + x0], _high[y0 + x1], fx), lerpf(_high[y1 + x0], _high[y1 + x1], fx), fy)
+
+
+func _cell_height(x: int, y: int) -> float:
+	return _high[clampi(y, 0, Defs.LAND.y - 1) * Defs.LAND.x + clampi(x, 0, Defs.LAND.x - 1)]
+
+
+# ---------------------------------------------------------------- pieces
+
+## Keeps the pieces around the camera there and lets go of the rest. at_once: wait for all of them (a cut to another place).
+func focus(seen: Rect2, mid: Vector2, at_once := false) -> void:
+	var t0 := Time.get_ticks_usec()
+	var snap := (mid / 4.0).round() * 4.0 + Vector2.ONE
+	_land.position = Vector3(snap.x, 0, snap.y)
+	_sheets.position = _land.position
+	var near := seen.grow(6.0)
+	_sheets.visible = _any_shut(near)
+	_move_window(mid)
+	var want := Rect2i(Vector2i(((seen.position - Vector2(14, 22)) / PIECE).floor()), Vector2i.ZERO)      # further to the north: tall things there throw shadows this way
+	want.end = Vector2i(((seen.end + Vector2(14, 12)) / PIECE).floor()) + Vector2i.ONE
+	var keep := want.grow(1)
+	for c: Vector2i in _pieces.keys():
+		if not keep.has_point(c):
+			var p: Piece = _pieces[c]
+			if p.task >= 0:
+				if not WorkerThreadPool.is_task_completed(p.task):
+					continue
+				WorkerThreadPool.wait_for_task_completion(p.task)
+			if p.node:
+				p.node.queue_free()
+			for id: String in p.bufs:
+				_stale[id] = true
+			_pieces.erase(c)
+			glows += 0 if p.crystals.is_empty() else 1
+	var busy := 0
+	for p: Piece in _pieces.values():
+		if p.task >= 0:
+			busy += 1
+	if busy < JOBS or at_once:
+		var todo: Array[Vector2i] = []
+		for y in range(want.position.y, want.end.y):
+			for x in range(want.position.x, want.end.x):
+				if not _pieces.has(Vector2i(x, y)):
+					todo.append(Vector2i(x, y))
+		if not todo.is_empty():
+			var c := mid / PIECE - Vector2(0.5, 0.5)
+			todo.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return c.distance_squared_to(a) < c.distance_squared_to(b))
+			for at in todo:
+				if busy >= JOBS and not at_once:
+					break
+				var p := Piece.new()
+				p.at = at
+				_pieces[at] = p
+				if _hidden(at):
+					p.ready = true
+					continue
+				p.task = WorkerThreadPool.add_task(_work.bind(p))
+				busy += 1
+	for p: Piece in _pieces.values():
+		if p.task < 0:
+			continue
+		if at_once or WorkerThreadPool.is_task_completed(p.task):
+			WorkerThreadPool.wait_for_task_completion(p.task)
+			p.task = -1
+			_hand_over(p)
+			if not at_once and Time.get_ticks_usec() - t0 > COMMIT_MS * 1000.0:
+				break
+	if not _stale.is_empty():
+		for id: String in _stale.keys():
+			_gather(id)
+			_stale.erase(id)
+			if not at_once and Time.get_ticks_usec() - t0 > COMMIT_MS * 1500.0:
+				break
+	last_ms = (Time.get_ticks_usec() - t0) / 1000.0
+
+
+## How many pieces are still being worked on
+func waiting() -> int:
+	var n := 0
+	for p: Piece in _pieces.values():
+		n += 0 if p.ready else 1
+	return n
+
+
+## Places of the crystals that glow near the camera
+func crystals() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for p: Piece in _pieces.values():
+		if p.ready:
+			out.append_array(p.crystals)
+	return out
+
+
+func _closed_claim(c: Vector2i) -> bool:
+	return c.x < 0 or c.y < 0 or c.x >= Defs.CLAIMS.x or c.y >= Defs.CLAIMS.y or _shut[c.y * Defs.CLAIMS.x + c.x] == 1
+
+
+## So deep in a closed region that the mist swallows it whole
+func _hidden(c: Vector2i) -> bool:
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			if not _closed_claim(c + Vector2i(x, y)):
+				return false
+	return true
+
+
+func _any_shut(r: Rect2) -> bool:
+	var a := Vector2i((r.position / PIECE).floor())
+	var b := Vector2i((r.end / PIECE).floor())
+	for y in range(a.y, b.y + 1):
+		for x in range(a.x, b.x + 1):
+			if _closed_claim(Vector2i(x, y)):
+				return true
+	return false
+
+
+func _hand_over(p: Piece) -> void:
+	p.ready = true
+	glows += 0 if p.crystals.is_empty() else 1
+	if not p.mesh.is_empty():
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = p.mesh[0]
+		a[Mesh.ARRAY_NORMAL] = p.mesh[1]
+		a[Mesh.ARRAY_COLOR] = p.mesh[2]
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		p.node = MeshInstance3D.new()
+		p.node.mesh = m
+		p.node.material_override = cliff
+		p.node.custom_aabb = AABB(Vector3(p.at.x * PIECE - 2, -1, p.at.y * PIECE - 2), Vector3(PIECE + 4, 18, PIECE + 4))
+		add_child(p.node)
+		p.mesh = []
+	for o: Array in p.ores:
+		o[5] = world.rich(o[1].x, o[1].y)
+	_fill(p)
+
+
+## The instances a piece adds, without what lies under buildings
+func _fill(p: Piece) -> void:
+	for id: String in p.bufs:
+		_stale[id] = true
+	p.bufs = {}
+	for e: Array in p.items:
+		if not _covered.has(e[1]):
+			_put(p, e[0], e[2], e[3], e[4], e[5])
+	for o: Array in p.ores:
+		if _covered.has(o[1]):
+			continue
+		var left := 1.0 if not _left.has(o[1]) else clampf(float(_left[o[1]]) / maxf(o[5], 1), 0, 1)
+		if left > 0.0:
+			_put(p, o[0], o[2], o[3], o[4] * lerpf(0.35, 1.0, sqrt(left)), 0.0)
+
+
+func _put(p: Piece, id: String, x: float, z: float, s: float, raise: float) -> void:
+	if not p.bufs.has(id):
+		p.bufs[id] = PackedFloat32Array()
+		_stale[id] = true
+	var i: Dictionary = _infos[id]
+	var buf: PackedFloat32Array = p.bufs[id]
+	buf.append_array([i.w * s, 0, 0, x, 0, i.h * s, 0, -i.drop * s, 0, 0, 1, z, raise, 0, 0, 0])
+
+
+## One draw per picture: all pieces' instances behind each other
+func _gather(id: String) -> void:
+	var all := PackedFloat32Array()
+	for p: Piece in _pieces.values():
+		if p.bufs.has(id):
+			all.append_array(p.bufs[id])
+	var g: MultiMesh = _groups[id]
+	var n := all.size() / 16
+	if g.instance_count < n:
+		g.instance_count = n + 48
+	g.visible_instance_count = n
+	if n > 0:
+		all.resize(g.instance_count * 16)
+		g.buffer = all
+
+
+# ---- on the side thread: only reads, and writes only into its own piece
+
+static func h(a: int, b: int, s: int = 0) -> float:
+	var n := (a * 374761393 + b * 668265263 + s * 982451653) & 0x7fffffff
+	n = ((n ^ (n >> 13)) * 1274126177) & 0x7fffffff
+	return float((n ^ (n >> 16)) & 0xffff) / 65535.0
+
+
+func _n(x: float, y: float) -> float:
+	return _raw[(posmod(int(y * 5.0), 256) * 256 + posmod(int(x * 5.0), 256)) * 3] / 255.0
+
+
+static func inside(x: int, y: int) -> bool:
+	return x >= 0 and y >= 0 and x < Defs.LAND.x and y < Defs.LAND.y
+
+
+func _open(x: int, y: int) -> bool:
+	return inside(x, y) and _shut[(y / Defs.CLAIM) * Defs.CLAIMS.x + x / Defs.CLAIM] == 0
+
+
+func _rock(x: int, y: int) -> bool:
+	if _open(x, y):
+		return _kind[y * Defs.LAND.x + x] == 1
+	# closed land is only scenery: a broken rim of rock along the border, then lumps
+	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if _open(x + d.x, y + d.y):
+			return h(x, y, 20) < 0.86
+		if _open(x + d.x * 2, y + d.y * 2):
+			return h(x, y, 21) < 0.5
+	return _n(x * 0.9, y * 0.9) > 0.60
+
+
+func _work(p: Piece) -> void:
+	var o := p.at * Defs.CLAIM
+	var tops := {}
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	for y in range(o.y, o.y + Defs.CLAIM):
+		for x in range(o.x, o.x + Defs.CLAIM):
+			if _rock(x, y):
+				_boulder(x, y, tops, v, n, c)
+			_things(p, x, y, tops)
+	if not v.is_empty():
+		p.mesh = [v, n, c]
+
+
+## A rock cell: four squares on top, and walls where it borders open ground
+func _boulder(x: int, y: int, tops: Dictionary, v: PackedVector3Array, n: PackedVector3Array, col: PackedColorArray) -> void:
+	for q in 4:
+		var ix := x * 2 + q % 2
+		var iy := y * 2 + q / 2
+		var a := _top(ix, iy, tops)
+		var b := _top(ix + 1, iy, tops)
+		var c := _top(ix + 1, iy + 1, tops)
+		var d := _top(ix, iy + 1, tops)
+		if h(ix, iy, 3) < 0.5:
+			_tri(a, b, c, v, n, col)
+			_tri(a, c, d, v, n, col)
+		else:
+			_tri(a, b, d, v, n, col)
+			_tri(b, c, d, v, n, col)
+		if q >= 2 and not _rock(x, y + 1):
+			_wall(ix, iy + 1, ix + 1, iy + 1, Vector3(0, 0, 1), tops, v, n, col)
+		if q < 2 and not _rock(x, y - 1):
+			_wall(ix + 1, iy, ix, iy, Vector3(0, 0, -1), tops, v, n, col)
+		if q % 2 == 1 and not _rock(x + 1, y):
+			_wall(ix + 1, iy + 1, ix + 1, iy, Vector3(1, 0, 0), tops, v, n, col)
+		if q % 2 == 0 and not _rock(x - 1, y):
+			_wall(ix, iy, ix, iy + 1, Vector3(-1, 0, 0), tops, v, n, col)
+
+
+## The top of the rock at a point (metres), as metres above the ground there. Beside a step in the land it reaches up to the higher side, so the step gets a real face.
+func _top(ix: int, iy: int, tops: Dictionary) -> Vector3:
+	var key := Vector2i(ix, iy)
+	if tops.has(key):
+		return tops[key]
+	var open := 0
+	var high := -99.0
+	for dy in 2:
+		for dx in 2:
+			var cx := floori((ix - dx) / 2.0)
+			var cy := floori((iy - dy) / 2.0)
+			if not _rock(cx, cy):
+				open += 1
+			high = maxf(high, _cell_height(cx, cy))
+	var k := _n(ix * 1.7, iy * 1.7)
+	var at := Vector2(ix + (h(ix, iy, 1) - 0.5) * 0.55, iy + (h(ix, iy, 2) - 0.5) * 0.55)
+	var up := 0.4 + k * 0.6 + h(ix, iy) * 0.35 if open else 0.75 + k * 1.2 + h(ix, iy) * 0.6
+	var step := high - height_at(at)
+	if step > 0.8:                             # the brow of a terrace: flatter, level with the ground above
+		up = step + 0.15 + k * 0.45 + h(ix, iy) * 0.25
+	var out := Vector3(at.x, up, at.y)
+	tops[key] = out
+	return out
+
+
+func _tri(a: Vector3, b: Vector3, c: Vector3, v: PackedVector3Array, n: PackedVector3Array, col: PackedColorArray) -> void:
+	var ga := Vector3(a.x, a.y + height_at(Vector2(a.x, a.z)), a.z)
+	var gb := Vector3(b.x, b.y + height_at(Vector2(b.x, b.z)), b.z)
+	var gc := Vector3(c.x, c.y + height_at(Vector2(c.x, c.z)), c.z)
+	var nn := (gc - ga).cross(gb - ga).normalized()
+	for p: Vector3 in [a, b, c]:
+		v.append(p)
+		n.append(nn)
+		col.append(Color(clampf(0.35 + p.y * 0.5, 0.3, 1.0), 1, clampf((p.y - 1.2) * 0.8, 0, 1)))
+
+
+## From the edge of the top down into the ground, in as many ledges as it is tall. a and b are corners of the grid, so walls that meet share their points.
+func _wall(ax: int, ay: int, bx: int, by: int, out: Vector3, tops: Dictionary, v: PackedVector3Array, n: PackedVector3Array, col: PackedColorArray) -> void:
+	var pa := _side(ax, ay, tops)
+	var pb := _side(bx, by, tops)
+	var rows := maxi(pa.size(), pb.size())
+	var full := maxf(pa[0].y, pb[0].y)
+	for i in rows - 1:
+		var a0 := pa[mini(i, pa.size() - 1)]
+		var b0 := pb[mini(i, pb.size() - 1)]
+		var a1 := pa[mini(i + 1, pa.size() - 1)]
+		var b1 := pb[mini(i + 1, pb.size() - 1)]
+		for t: Array in [[a0, b0, b1], [a0, b1, a1]]:
+			var nn: Vector3 = ((t[2] as Vector3) - t[0]).cross((t[1] as Vector3) - t[0])
+			if nn.length_squared() < 0.000001:
+				continue
+			nn = nn.normalized()
+			if nn.dot(out) < 0.0:
+				nn = -nn
+			for p: Vector3 in t:
+				v.append(p)
+				n.append(nn)
+				col.append(Color(clampf(0.42 + p.y * 0.6 / maxf(1.0, full * 0.8), 0.3, 1.0), 1, 0))
+
+
+## The points down the side of the rock at one corner of the grid, from its top into the ground, leaning out towards the open cells
+func _side(ix: int, iy: int, tops: Dictionary) -> PackedVector3Array:
+	var key := Vector3i(ix, iy, 1)
+	if tops.has(key):
+		return tops[key]
+	var top := _top(ix, iy, tops)
+	var out := Vector3.ZERO
+	for dy in 2:
+		for dx in 2:
+			if not _rock(floori((ix - dx) / 2.0), floori((iy - dy) / 2.0)):
+				out += Vector3(0.5 - dx, 0, 0.5 - dy)
+	out = out.normalized()
+	var rows := clampi(int(top.y / 0.85), 1, 6)
+	var list := PackedVector3Array([top])
+	for i in range(1, rows + 1):
+		var k := float(i) / rows
+		var p := Vector3(top.x, lerpf(top.y, -0.15, k), top.z) + out * (0.12 + 0.18 * k + 0.30 * h(ix, iy, i + 30))
+		if i < rows:
+			p.y += (h(ix, iy, i + 40) - 0.5) * 0.3
+		list.append(p)
+	tops[key] = list
+	return list
+
+
+## Plants, loose rocks and ore of one cell
+func _things(p: Piece, x: int, y: int, tops: Dictionary) -> void:
+	var r := h(x, y, 9)
+	var at := Vector2(x + 0.2 + 0.6 * h(x, y, 10), y + 0.2 + 0.6 * h(x, y, 11)) * Defs.CELL
+	var cell := Vector2i(x, y)
+	var open := _open(x, y)
+	var id := ""
+	var s := 1.0
+	var raise := 0.0
+	var kind := _kind[y * Defs.LAND.x + x] if open else 0
+	if _rock(x, y):
+		if r < (0.45 if open else 0.3):
+			id = "rock_%d" % int(h(x, y, 12) * 2.99)
+			s = 0.7 + 0.5 * h(x, y, 13)
+		elif r < (0.62 if open else 0.7):
+			id = "tree_%d" % int(h(x, y, 12) * 2.99)
+			s = 0.8 + 0.4 * h(x, y, 13)
+		if id != "":
+			raise = maxf(0.0, _top(roundi(at.x), roundi(at.y), tops).y - 0.55)
+	elif not open:
+		if r < 0.10:
+			id = "tree_%d" % int(h(x, y, 12) * 2.99)
+		elif r < 0.16:
+			id = "rock_%d" % int(h(x, y, 12) * 2.99)
+			s = 0.5 + 0.4 * h(x, y, 13)
+	elif kind != 0 or _ore.has(cell):
+		pass
+	elif _soil[y * Defs.LAND.x + x] >= 0.2:
+		if r < 0.05:
+			id = "tree_2"
+			s = 0.5
+	elif Vector2i(x / Defs.CLAIM, y / Defs.CLAIM) == Defs.PORTAL_CLAIM:
+		if r < 0.10 and Vector2(x - Defs.PORTAL_CLAIM.x * Defs.CLAIM - 3.5, y - Defs.PORTAL_CLAIM.y * Defs.CLAIM - 3.5).length() > 3.4:
+			id = "rock_%d" % int(h(x, y, 12) * 2.99)
+			s = 0.3 + 0.2 * h(x, y, 13)
+	elif r < 0.012:
+		id = "tree_%d" % int(h(x, y, 12) * 2.99)
+	elif r < 0.05:
+		id = "rock_%d" % int(h(x, y, 12) * 2.99)
+		s = 0.3 + 0.3 * h(x, y, 13)
+	if id != "" and not _clear.has(cell):
+		p.items.append([id, cell, at.x, at.y, s, raise])
+	if open and _ore.has(cell):
+		var good: String = _ore[cell]
+		var q := (Vector2(x + 0.5, y + 0.85) + Vector2(h(x, y, 5) - 0.5, (h(x, y, 6) - 0.5) * 0.3) * 0.6) * Defs.CELL
+		p.ores.append(["deposit_" + good, cell, q.x, q.y, (0.8 + 0.45 * h(x, y, 7)) * (0.5 if _clear.has(cell) else 1.0), 1])
+		if good == "crystal" and (x + y * 2) % 3 == 0:
+			p.crystals.append(Vector2(x + 0.5, y + 0.5) * Defs.CELL)
+
+
+# ---------------------------------------------------------------- tyre tracks
 
 ## A truck went from a to b: two faint lines where its wheels were, a little deeper every time
 func drive(a: Vector2, b: Vector2) -> void:
@@ -114,12 +663,46 @@ func drive(a: Vector2, b: Vector2) -> void:
 	for i in n:
 		var p := a.lerp(b, float(i) / n)
 		for q: Vector2 in [p + side, p - side]:
-			var c := Vector2i((q * WEAR_PER).floor())
-			if c.x >= 0 and c.y >= 0 and c.x < _wear.get_width() and c.y < _wear.get_height():
-				var was := _wear.get_pixelv(c).r
-				if was < 0.9:
-					_wear.set_pixelv(c, Color(was + 0.10, 0, 0))
+			var t := Vector2i((q / PIECE).floor())
+			var im: Image = _tiles.get(t)
+			if im == null:
+				im = Image.create_empty(16 * WEAR_PER, 16 * WEAR_PER, false, Image.FORMAT_L8)
+				_tiles[t] = im
+			var c := Vector2i(((q - Vector2(t) * PIECE) * WEAR_PER).floor()).clampi(0, 16 * WEAR_PER - 1)
+			var was := im.get_pixelv(c).r
+			if was < 0.9:
+				var now := Color(was + 0.10, 0, 0)
+				im.set_pixelv(c, now)
+				if Rect2i(_window_at, Vector2i.ONE * WEAR_TILES).has_point(t):
+					_window.set_pixelv(c + _slot(t), now)
 					_wear_new = true
+
+
+static func _slot(t: Vector2i) -> Vector2i:
+	return Vector2i(posmod(t.x, WEAR_TILES), posmod(t.y, WEAR_TILES)) * 16 * WEAR_PER
+
+
+## The window of tracks moves with the camera, a tile at a time
+func _move_window(mid: Vector2) -> void:
+	var at := Vector2i((mid / PIECE).round()) - Vector2i.ONE * (WEAR_TILES / 2)
+	if at == _window_at:
+		return
+	var old := Rect2i(_window_at, Vector2i.ONE * WEAR_TILES)
+	_window_at = at
+	for y in WEAR_TILES:
+		for x in WEAR_TILES:
+			var t := at + Vector2i(x, y)
+			if old.has_point(t):
+				continue
+			var r := Rect2i(_slot(t), Vector2i.ONE * 16 * WEAR_PER)
+			if _tiles.has(t):
+				_window.blit_rect(_tiles[t], Rect2i(Vector2i.ZERO, r.size), r.position)
+			else:
+				_window.fill_rect(r, Color.BLACK)
+	ground.set_shader_parameter("wear_mid", (Vector2(at) + Vector2.ONE * WEAR_TILES * 0.5) * PIECE)
+	if not _tiles.is_empty():
+		_window_tex.update(_window)
+		_wear_new = false
 
 
 ## The picture of the tracks only goes to the graphics card every second and a half.
@@ -128,16 +711,18 @@ func step(delta: float) -> void:
 	if _wear_new and _wear_t <= 0.0:
 		_wear_new = false
 		_wear_t = 1.5
-		_wear_tex.update(_wear)
+		_window_tex.update(_window)
 
+
+# ---------------------------------------------------------------- what changes during a game
 
 ## Joins neighbouring ore cells (diagonals too), so one label can speak for all of them
 func _find_veins() -> void:
 	var seen := {}
-	for c: Vector2i in _deposits:
+	for c: Vector2i in _ore:
 		if seen.has(c):
 			continue
-		var good: String = world.deposit(c.x, c.y)
+		var good: String = _ore[c]
 		var list: Array[Vector2i] = [c]
 		seen[c] = true
 		var i := 0
@@ -145,7 +730,7 @@ func _find_veins() -> void:
 			for dy in range(-1, 2):
 				for dx in range(-1, 2):
 					var n: Vector2i = list[i] + Vector2i(dx, dy)
-					if not seen.has(n) and _deposits.has(n) and world.deposit(n.x, n.y) == good:
+					if not seen.has(n) and _ore.get(n, "") == good:
 						seen[n] = true
 						list.append(n)
 			i += 1
@@ -170,173 +755,19 @@ func set_help(spots: Dictionary, ore: Array) -> void:
 
 ## What is left of a deposit cell, 0..1
 func ore_left(c: Vector2i) -> float:
-	if not _deposits.has(c):
+	if not _ore.has(c):
 		return 0.0
-	return 1.0 if _deposits[c][4] < 0 else clampf(float(_deposits[c][4]) / maxf(_deposits[c][3], 1), 0, 1)
+	return 1.0 if not _left.has(c) else clampf(float(_left[c]) / maxf(world.rich(c.x, c.y), 1), 0, 1)
 
 
-## The Rift shares the rules' map with the land but is not drawn here.
-static func inside(x: int, y: int) -> bool:
-	return x >= 0 and y >= 0 and x < Defs.LAND.x and y < Defs.LAND.y
-
-
-func _wet(x: int, y: int) -> bool:
-	return inside(x, y) and world.water(x, y) if world.has_method("water") else false
-
-
-func _rock(x: int, y: int) -> bool:
-	return not inside(x, y) or (world.blocked(x, y) and not _wet(x, y))
-
-
-static func h(a: int, b: int, s: int = 0) -> float:
-	var n := (a * 374761393 + b * 668265263 + s * 982451653) & 0x7fffffff
-	n = ((n ^ (n >> 13)) * 1274126177) & 0x7fffffff
-	return float((n ^ (n >> 16)) & 0xffff) / 65535.0
-
-
-func _n(x: float, y: float) -> float:
-	return _noise.get_pixel(posmod(int(x * 5.0), 256), posmod(int(y * 5.0), 256)).r
-
-
-## Rock cells become boulders and walls: a rough mesh with a point every metre.
-func _cliffs(cx: int, cy: int) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var any := false
-	for y in range(cy, cy + 8):
-		for x in range(cx, cx + 8):
-			if not _rock(x, y):
-				continue
-			any = true
-			for q in 4:
-				var ix := x * 2 + q % 2
-				var iy := y * 2 + q / 2
-				var a := _top(ix, iy)
-				var b := _top(ix + 1, iy)
-				var c := _top(ix + 1, iy + 1)
-				var d := _top(ix, iy + 1)
-				if h(ix, iy, 3) < 0.5:
-					_tri(st, a, b, c)
-					_tri(st, a, c, d)
-				else:
-					_tri(st, a, b, d)
-					_tri(st, b, c, d)
-				if q >= 2 and not _rock(x, y + 1):
-					_wall(st, d, c, Vector3(0, 0, 1))
-				if q % 2 == 1 and not _rock(x + 1, y):
-					_wall(st, c, b, Vector3(1, 0, 0))
-				if q % 2 == 0 and not _rock(x - 1, y):
-					_wall(st, a, d, Vector3(-1, 0, 0))
-	return st.commit() if any else null
-
-
-func _top(ix: int, iy: int) -> Vector3:
-	var open := 0
-	var out := 0
-	for dy in 2:
-		for dx in 2:
-			var c := Vector2i(floori((ix - dx) / 2.0), floori((iy - dy) / 2.0))
-			if not _rock(c.x, c.y):
-				open += 1
-			if not inside(c.x, c.y):
-				out += 1
-	var k := _n(ix * 1.7, iy * 1.7)
-	var hh := 0.5 + k * 0.7 + h(ix, iy) * 0.35 if open else 0.9 + k * 1.3 + h(ix, iy) * 0.7
-	if out == 4:
-		var far := maxf(maxf(-ix, ix - Defs.LAND.x * 2.0), maxf(-iy, iy - Defs.LAND.y * 2.0))
-		hh += clampf(far * 0.16, 0, 2.6)
-	return Vector3(ix + (h(ix, iy, 1) - 0.5) * 0.55, hh, iy + (h(ix, iy, 2) - 0.5) * 0.55)
-
-
-func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, foot: float = 1.0) -> void:
-	var nn := (c - a).cross(b - a).normalized()
-	for v: Vector3 in [a, b, c]:
-		st.set_normal(nn)
-		st.set_color(Color(clampf(0.35 + v.y * 0.5, 0.3, 1.1) * foot, 1, clampf((v.y - 1.2) * 0.8, 0, 1)))
-		st.add_vertex(v)
-
-
-func _wall(st: SurfaceTool, a: Vector3, b: Vector3, out: Vector3) -> void:
-	var a2 := Vector3(a.x, -0.05, a.z) + out * (0.15 + 0.3 * h(int(a.x * 7), int(a.z * 7)))
-	var b2 := Vector3(b.x, -0.05, b.z) + out * (0.15 + 0.3 * h(int(b.x * 7), int(b.z * 7)))
-	var nn := (out + Vector3(0, 0.35, 0)).normalized()
-	for v: Vector3 in [a, b, b2, a, b2, a2]:
-		st.set_normal(nn)
-		st.set_color(Color(clampf(0.25 + v.y * 0.6, 0.2, 1.0), 1, 0))
-		st.add_vertex(v)
-
-
-func _scatter(sprite_shader: Shader, mats: Dictionary) -> void:
-	var put := {}                       # art name -> [[cell, position, scale]]
-	for y in range(-4, Defs.LAND.y + 4):
-		for x in range(-4, Defs.LAND.x + 4):
-			var r := h(x, y, 9)
-			var at := Vector2(x + 0.2 + 0.6 * h(x, y, 10), y + 0.2 + 0.6 * h(x, y, 11)) * Defs.CELL
-			var cell := Vector2i(x, y)
-			var id := ""
-			var s := 1.0
-			if _rock(x, y):
-				if r < (0.6 if inside(x, y) else 0.3):
-					id = "rock_%d" % int(h(x, y, 12) * 3)
-					s = 0.8 + 0.6 * h(x, y, 13)
-				elif r < 0.75:
-					id = "tree_%d" % int(h(x, y, 12) * 2.99)
-					s = 0.8 + 0.4 * h(x, y, 13)
-			elif world.blocked(x, y) or world.deposit(x, y) != "":
-				pass
-			elif world.soil(x, y) >= 0.2:
-				if r < 0.05:
-					id = "tree_2"
-					s = 0.5
-			elif world.claim_of(x, y) == Defs.PORTAL_CLAIM:
-				if r < 0.10 and Vector2(x - 43.5, y - 35.5).length() > 3.4:
-					id = "rock_%d" % int(h(x, y, 12) * 3)
-					s = 0.3 + 0.2 * h(x, y, 13)
-			elif r < 0.012:
-				id = "tree_%d" % int(h(x, y, 12) * 2.99)
-			elif r < 0.05:
-				id = "rock_%d" % int(h(x, y, 12) * 3)
-				s = 0.3 + 0.3 * h(x, y, 13)
-			if id != "":
-				if not put.has(id):
-					put[id] = []
-				put[id].append([cell, at, s])
-			var good: String = world.deposit(x, y) if inside(x, y) else ""
-			if good != "":
-				var k := "deposit_" + good
-				if not put.has(k):
-					put[k] = []
-				put[k].append([cell, (Vector2(x + 0.5, y + 0.85) + Vector2(h(x, y, 5) - 0.5, (h(x, y, 6) - 0.5) * 0.3) * 0.6) * Defs.CELL, 0.8 + 0.45 * h(x, y, 7)])
-				if good == "crystal" and (x + y * 2) % 3 == 0:
-					crystals.append(Vector2(x + 0.5, y + 0.5) * Defs.CELL)
-	for id: String in put:
-		var list: Array = put[id]
-		list.sort_custom(func(p: Array, q: Array) -> bool: return p[1].y > q[1].y)
-		var info := Art.info(id)
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = card
-		mm.instance_count = list.size()
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = mm
-		var m := ShaderMaterial.new()
-		m.shader = sprite_shader
-		m.set_shader_parameter("tex", info.tex)
-		mats[id] = m
-		node.material_override = m
-		node.custom_aabb = AABB(Vector3(-40, -1, -40), Vector3(Defs.LAND.x * 2 + 80, 20, Defs.LAND.y * 2 + 80))
-		add_child(node)
-		for i in list.size():
-			var e: Array = list[i]
-			var s: float = e[2]
-			var tr := Transform3D(Basis.from_scale(Vector3(info.w * s, info.h * s, 1)), Vector3(e[1].x, -info.drop * s, e[1].y))
-			mm.set_instance_transform(i, tr)
-			if id.begins_with("deposit_"):
-				_deposits[e[0]] = [mm, i, tr, world.rich(e[0].x, e[0].y), -1]
-			else:
-				if not _plants.has(e[0]):
-					_plants[e[0]] = []
-				_plants[e[0]].append([mm, i, tr])
+func _touch(cells: Array) -> void:
+	var done := {}
+	for c: Vector2i in cells:
+		var at := Vector2i(floori(c.x / float(Defs.CLAIM)), floori(c.y / float(Defs.CLAIM)))
+		if not done.has(at):
+			done[at] = true
+			if _pieces.has(at) and _pieces[at].ready:
+				_fill(_pieces[at])
 
 
 ## cells -> company colour with alpha 0.5 for fields and 1 for paved ground. Plants and deposits under them disappear.
@@ -346,37 +777,28 @@ func set_pads(cells: Dictionary) -> void:
 		if inside(c.x, c.y):
 			_pads.set_pixelv(c, cells[c])
 	_pads_tex.update(_pads)
+	var changed := []
 	for c: Vector2i in _covered:
 		if not cells.has(c):
-			_show(c, true)
+			changed.append(c)
 	for c: Vector2i in cells:
 		if not _covered.has(c):
-			_show(c, false)
-	_covered = cells.duplicate()
-
-
-func _show(c: Vector2i, on: bool) -> void:
-	for e: Array in _plants.get(c, []):
-		e[0].set_instance_transform(e[1], e[2] if on else Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
-	if _deposits.has(c):
-		var d: Array = _deposits[c]
-		_size_deposit(d, on)
-
-
-func _size_deposit(d: Array, on: bool) -> void:
-	var tr: Transform3D = d[2]
-	var left: float = 1.0 if d[4] < 0 else float(d[4]) / maxf(d[3], 1)
-	var s := 0.0 if left <= 0.0 or not on else lerpf(0.35, 1.0, sqrt(minf(left, 1.0)))
-	d[0].set_instance_transform(d[1], Transform3D(tr.basis * Basis.from_scale(Vector3.ONE * s), tr.origin))
+			changed.append(c)
+	_covered = cells
+	_touch(changed)
 
 
 ## left: "x,y" -> what remains
 func set_left(left: Dictionary) -> void:
+	var changed := []
 	for k: String in left:
-		var c := Vector2i(int(k.get_slice(",", 0)), int(k.get_slice(",", 1)))
-		if _deposits.has(c) and _deposits[c][4] != int(left[k]):
-			_deposits[c][4] = int(left[k])
-			_size_deposit(_deposits[c], not _covered.has(c))
+		var n := int(left[k])
+		if _left_seen.get(k, -1) != n:
+			_left_seen[k] = n
+			var c := Vector2i(int(k.get_slice(",", 0)), int(k.get_slice(",", 1)))
+			_left[c] = n
+			changed.append(c)
+	_touch(changed)
 
 
 func set_claims(claims: Dictionary, companies: Dictionary) -> void:

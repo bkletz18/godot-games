@@ -13,10 +13,10 @@ var _main: VBoxContainer
 
 const NAMES := {"move_up": "Walk up", "move_down": "Walk down", "move_left": "Walk left", "move_right": "Walk right", "attack": "Attack, and place", "guard": "Guard and parry", "roll": "Roll",
 	"shoot": "Shoot", "reload": "Reload", "ultimate": "Ultimate", "lock": "Lock on a target", "flask": "Drink a flask", "spell_1": "Spell 1", "spell_2": "Spell 2", "spell_3": "Spell 3", "spell_4": "Spell 4",
-	"chapter": "Chapter and goals", "mail": "Mail", "use": "Use, open the portal", "hunt": "Call a pack to hunt", "build": "Build", "market": "Market", "bank": "Bank", "stocks": "Stocks", "company": "Company", "gear": "Gear", "skills": "Skills", "mute": "Sound on or off", "fullscreen": "Full screen"}
+	"chapter": "Chapter and goals", "mail": "Mail", "map": "Map of the world", "use": "Use, open the portal", "hunt": "Call a pack to hunt", "build": "Build", "market": "Market", "bank": "Bank", "stocks": "Stocks", "company": "Company", "gear": "Gear", "skills": "Skills", "mute": "Sound on or off", "fullscreen": "Full screen"}
 const GROUPS := [["Fight", ["attack", "guard", "roll", "shoot", "reload", "ultimate", "lock", "flask", "spell_1", "spell_2", "spell_3", "spell_4"]],
 	["Move", ["move_up", "move_down", "move_left", "move_right"]],
-	["Menus", ["use", "hunt", "build", "market", "bank", "stocks", "company", "gear", "skills", "chapter", "mail"]], ["Other", ["mute", "fullscreen"]]]
+	["Menus", ["use", "hunt", "build", "market", "bank", "stocks", "company", "gear", "skills", "chapter", "mail", "map"]], ["Other", ["mute", "fullscreen"]]]
 
 
 func _init(ui_: UiRoot) -> void:
@@ -67,7 +67,7 @@ func _fill() -> void:
 	var t := UiSkin.lab("Settings", UiSkin.TEXT, 22)
 	t.add_theme_font_override("font", UiSkin.font("t"))
 	var bar := UiSkin.row([], 0)
-	for d: Array in [["play", "Game"], ["sound", "Sound"], ["keys", "Keys"]]:
+	for d: Array in [["play", "Game"], ["graphics", "Graphics"], ["sound", "Sound"], ["keys", "Keys"]]:
 		var b := UiW.Btn.new(d[1], func() -> void:
 			_tab = d[0]
 			_ask = ""
@@ -83,6 +83,7 @@ func _fill() -> void:
 	var foot := UiSkin.row([], 10)
 	match _tab:
 		"sound": _sound()
+		"graphics": _graphics()
 		"keys": _keys(foot)
 		_: _play()
 	foot.add_child(UiSkin.grow(""))
@@ -132,6 +133,42 @@ func _sound() -> void:
 	_slide("sounds", "Sounds", "Hits, machines and menus")
 
 
+## A row of buttons, one of them on: [[value, words]]
+func _choice(id: String, name_: String, about: String, list: Array) -> void:
+	var row := UiSkin.row([], 4)
+	for e: Array in list:
+		row.add_child(UiW.Btn.new(e[1], func() -> void:
+			Settings.put(id, e[0])
+			_fill.call_deferred(), "on" if Settings.v(id) == e[0] else ""))
+	_line(name_, about, row)
+
+
+func _graphics() -> void:
+	var plus := Settings.plus()
+	var lines := get_window().size.y
+	_choice("quality", "Quality", {"low": "No shadows. For small or old graphics cards", "medium": "Moon shadows and more lamps", "high": "Lamps throw shadows too, dark corners, smooth edges", "ultra": "Everything, with mist that catches the light. For strong cards"}.get(Settings.v("quality"), ""),
+		[["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]])
+	_choice("window", "Window", "", [["window", "Window"], ["full", "Full screen"], ["exclusive", "Exclusive"]])
+	if Settings.v("window") == "window":
+		var most := DisplayServer.screen_get_size()
+		var sizes := [["", "Free"]]
+		for q: Vector2i in [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3840, 2160)]:
+			if q.x <= most.x and q.y <= most.y:
+				sizes.append(["%dx%d" % [q.x, q.y], "%d x %d" % [q.x, q.y] if sizes.size() < 2 else str(q.y)])
+		_choice("resolution", "Window size", "", sizes)
+	var s := Settings.scale_now(lines)
+	_choice("render_scale", "World sharpness", "Now %d x %d. Menus and text are always drawn at full size" % [roundi(get_window().size.x * s), roundi(lines * s)],
+		[[0.0, "Auto"], [0.5, "50%"], [0.67, "67%"], [0.77, "77%"], [0.9, "90%"], [1.0, "100%"]])
+	if plus:
+		_choice("upscaler", "Upscaler", "How a smaller picture is brought up to size", [["auto", "Auto"], ["fsr2", "FSR 2"], ["fsr1", "FSR 1"], ["plain", "Plain"]])
+	_choice("shadows", "Shadows", "", [["auto", "By quality"], ["off", "Off"], ["low", "Low"], ["high", "High"]])
+	_choice("fps_limit", "Frame limit", "", [[0, "None"], [60, "60"], [90, "90"], [120, "120"], [144, "144"], [240, "240"]])
+	_switch("vsync", "Vertical sync", "No torn pictures, a little more delay")
+	_switch("show_fps", "Show frame rate", "")
+	if not plus:
+		_line("Simple renderer", "This graphics card can't run the full one, so lamp shadows, dark corners, mist and FSR are missing", Control.new())
+
+
 func _play() -> void:
 	var sizes := UiSkin.row([], 4)
 	for k: float in [0.8, 0.9, 1.0, 1.15, 1.3, 1.5]:
@@ -146,11 +183,11 @@ func _play() -> void:
 			Settings.put("fights", id)
 			_fill.call_deferred(), "on" if Settings.v("fights") == id else ""))
 	_line("Fights", {"easy": "Half damage, long parries, bosses with half health, 5 flasks", "normal": "Less damage, longer parries, weaker bosses, 4 flasks", "hard": "The original numbers. No mercy, 3 flasks"}.get(Settings.v("fights"), ""), fights)
-	_switch("fullscreen", "Full screen", "")
 	_switch("place_help", "Show where to build", "Marks the good spots on the ground while you place something")
 	_switch("parry_ring", "Parry ring", "A ring closes on you. Guard when it meets the edge")
 	_switch("parry_words", "Parry words", "Says early, late or perfect after you guard")
 	_switch("numbers", "Damage numbers", "")
+	_switch("minimap", "Small map", "In the top right corner, while no menu is open there")
 	_switch("hitstop", "Freeze on hit", "Hard hits stop the action for a blink")
 	_slide("shake", "Screen shake", "")
 

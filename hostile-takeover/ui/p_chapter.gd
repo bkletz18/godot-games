@@ -19,7 +19,7 @@ func build() -> void:
 	head("chapter", "Chapter %d: %s" % [ui.facts.chapter(), ui.facts.story(ui.facts.chapter())["title"]])
 	tabs([["goals", "Goals"], ["boss", "Bosses"]])
 	if tab == "boss":
-		body.add_child(UiSkin.para("Bosses sleep in the portal in the middle of the map. Beat one for a relic: relics make the best gear."))
+		body.add_child(UiSkin.para("Bosses sleep in the portal in the middle of the Lowlands. Beat one for a relic: relics make the best gear."))
 		for id in ui.facts.chapters().map(func(c: Dictionary) -> String: return c.get("boss", "")):
 			if UiFacts.BOSSES.has(id):
 				body.add_child(boss_card(id))

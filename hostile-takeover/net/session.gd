@@ -14,7 +14,8 @@ const PORT := 24650
 const MOST_PLAYERS := 8
 const STEP := 1.0 / 30.0
 const FAST := ["t", "anger", "foes", "shots", "zones", "fighters", "boss", "trucks", "rift"]
-const SAVE := "user://hostile-takeover.json"
+const RARE := ["seen", "caches"]          # sent only when they have changed
+const SAVE := "user://hostile-takeover-4.json"
 
 var role: Role = Role.NONE
 var sim: Sim
@@ -22,6 +23,7 @@ var state := {}
 var my_cid := 0
 
 var _seats := {}                         # peer id -> company
+var _told := {}                          # peer id -> what it last got of the rare things
 var _names := {}                         # company name -> company, so a dropped player gets theirs back
 var _left := 0.0
 var _fast := 0.0
@@ -69,8 +71,13 @@ func resume(open_to_friends := false) -> String:
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE)) if FileAccess.file_exists(SAVE) else null
 	if not data is Dictionary:
 		return "There's no saved game"
-	sim = Sim.new(int(data.seed))
-	sim.from_save(data.sim)
+	var no := Sim.save_ok(data.get("sim"))
+	if no != "":
+		return no
+	var from := Sim.new(int(data.get("seed", 1)))
+	if not from.from_save(data.sim) or not from.state.companies.has(int(data.get("cid", 0))):
+		return "The saved game is damaged. Start a new one"
+	sim = from
 	my_cid = int(data.cid)
 	_practice = false
 	_names.clear()                        # friends who come back under the same name get their company back
@@ -197,6 +204,7 @@ func stop(why := "") -> void:
 	sim = null
 	state = {}
 	_seats.clear()
+	_told.clear()
 	_names.clear()
 	_tries.clear()
 	my_cid = 0
@@ -273,8 +281,14 @@ func _physics_process(delta: float) -> void:
 func _send_slow(peer: int) -> void:
 	var part := {}
 	for k: String in state:
-		if not k in FAST:
+		if not k in FAST and not k in RARE:
 			part[k] = state[k]
+	var told: Dictionary = _told.get_or_add(peer, {})
+	for k: String in RARE:
+		var now := hash(state.get(k, {}))
+		if told.get(k, 0) != now:
+			told[k] = now
+			part[k] = state.get(k, {})
 	_snap_slow.rpc_id(peer, _pack(part))
 
 
@@ -324,6 +338,7 @@ func _join(company_name: String, ceo: String) -> void:
 		cid = sim.add_company(company_name, false, ceo if Defs.CEOS.has(ceo) else "engineer")
 		_names[company_name] = cid
 	_seats[peer] = cid
+	_told.erase(peer)
 	_welcome.rpc_id(peer, cid, int(state.seed), _pack(state))
 
 

@@ -4,6 +4,9 @@ extends RefCounted
 ## occ (cell -> building id) and land (claim -> company) are lookup tables the Sim already has; leave them out elsewhere.
 
 const SIDES: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+const HOME := "farm"                  # the region where companies start
+const OUTPOST_FROM := 4               # plots a company needs before it may buy one away from its own
+const OUTPOST_COST := 1.6
 
 
 ## "" = fine, otherwise the reason to show.
@@ -28,13 +31,13 @@ static func claim_cost(state: Dictionary, world: World, cid: int, cx: int, cy: i
 	if claim_free(state, cid, cx, cy) != "":
 		return -1
 	var own: int = state.claims.values().count(cid)
-	return roundi(claim_value(world, cx, cy) * pow(1.25, maxi(0, own - 1)) / 10.0) * 10
+	return roundi(claim_value(world, cx, cy) * pow(1.25, maxi(0, own - 1)) * (OUTPOST_COST if is_outpost(state, cid, cx, cy) else 1.0) / 10.0) * 10
 
 
 ## What the land itself is worth, before the "you already own a lot" surcharge.
 static func claim_value(world: World, cx: int, cy: int) -> int:
 	var at := Vector2i(cx, cy)
-	if not claim_ok(cx, cy):
+	if not claim_ok(cx, cy) or not Defs.region_of(at).open:
 		return 0
 	if not world.values.has(at):
 		var s := world.survey(cx, cy)
@@ -54,15 +57,49 @@ static func claim_free(state: Dictionary, cid: int, cx: int, cy: int) -> String:
 		return "That's off the map"
 	if Vector2i(cx, cy) == Defs.PORTAL_CLAIM:
 		return "Nobody can own the portal"
+	var region := Defs.region_of(Vector2i(cx, cy))
+	if not region.open:
+		return "Nobody can get into %s yet" % region.title.replace("The ", "the ")
+	if region.id != HOME and state.companies.get(cid, {}).get("ai", false):
+		return "They stay in the Lowlands"
 	var who: int = state.claims.get("%d,%d" % [cx, cy], 0)
 	if who == cid:
 		return "You already own this"
 	if who != 0:
 		return "%s owns this" % state.companies[who].name
+	if region.id != HOME and nest_by(state, cx, cy) != 0:
+		return "Creatures nest there. Destroy the nest first"
+	if touches(state, cid, cx, cy):
+		return ""
+	if region.id == HOME:
+		return "It has to touch land you own"
+	var had := String(state.companies[cid].get("outpost", ""))
+	if had != "" and state.claims.get(had, 0) == cid:
+		return "You already have an outpost. This has to touch land you own"
+	if state.claims.values().count(cid) < OUTPOST_FROM:
+		return "An outpost takes a company with %d plots" % OUTPOST_FROM
+	return ""
+
+
+static func touches(state: Dictionary, cid: int, cx: int, cy: int) -> bool:
 	for d in SIDES:
 		if state.claims.get("%d,%d" % [cx + d.x, cy + d.y], 0) == cid:
-			return ""
-	return "It has to touch land you own"
+			return true
+	return false
+
+
+## Would this be the one plot a company may buy away from its own land? For showing it: claim_free says whether it may.
+static func is_outpost(state: Dictionary, cid: int, cx: int, cy: int) -> bool:
+	return claim_ok(cx, cy) and Defs.region_of(Vector2i(cx, cy)).id != HOME and not touches(state, cid, cx, cy)
+
+
+## The living nest on this plot or right beside it, 0 = none.
+static func nest_by(state: Dictionary, cx: int, cy: int) -> int:
+	for id: int in state.get("nests", {}):
+		var n: Dictionary = state.nests[id]
+		if n.hp > 0.0 and absi(int(n.x / Defs.CELL) / Defs.CLAIM - cx) <= 1 and absi(int(n.y / Defs.CELL) / Defs.CLAIM - cy) <= 1:
+			return id
+	return 0
 
 
 ## What this company pays for a building, after its procurement skill.
@@ -104,6 +141,8 @@ static func spot(state: Dictionary, world: World, cid: int, kind: String, x: int
 				return "Something already stands here"
 			if world.blocked(i, j):
 				return "Rock or water is in the way"
+			if world.steep(i, j):
+				return "Too steep to build on"
 			if kind != "field" and i % Defs.CLAIM >= 2 and i % Defs.CLAIM <= 4 and j % Defs.CLAIM >= 5 and j % Defs.CLAIM <= 6:
 				var home := occ[(j / Defs.CLAIM * Defs.CLAIM + 3) * w + i / Defs.CLAIM * Defs.CLAIM + 3]
 				if home != 0 and state.builds[home].kind == "hq":
@@ -411,22 +450,22 @@ static func spot_info(state: Dictionary, world: World, cid: int, kind: String, x
 
 
 ## Every allowed top-left corner on this company's land with how good it is, and for drills, farms and fields the free plots next door that are worth claiming.
+## The same answers as spot() and _good(), but worked out for all cells at once: a big company has thousands. test/sim_check.gd compares the two.
 static func help_cells(state: Dictionary, world: World, cid: int, kind: String) -> Array:
 	var out := []
 	if not state.companies.has(cid) or not Defs.BUILDS.has(kind) or kind == "hq":
 		return out
 	var f := _facts(state, world, cid, kind)
-	var edge := {}
+	var own: Array[Vector2i] = []
 	for i in f.land.size():
-		if f.land[i] != cid:
-			continue
-		var claim := Vector2i(i % Defs.CLAIMS.x, i / Defs.CLAIMS.x)
+		if f.land[i] == cid:
+			own.append(Vector2i(i % Defs.CLAIMS.x, i / Defs.CLAIMS.x))
+	if (not Defs.BUILD_CHAPTER.has(kind) or SimStory.build_open(state, cid, kind) == "") and not (kind == "exchange" and SimGrowth.has_build(state, cid, kind)):
+		_help_spots(f, kind, own, out)
+	var edge := {}
+	for claim in own:
 		for d in SIDES:
 			edge[claim + d] = true
-		for y in range(claim.y * Defs.CLAIM, (claim.y + 1) * Defs.CLAIM):
-			for x in range(claim.x * Defs.CLAIM, (claim.x + 1) * Defs.CLAIM):
-				if f.occ[y * Defs.MAP.x + x] == 0 and not world.blocked(x, y) and spot(state, world, cid, kind, x, y, f.occ, f.land) == "":
-					out.append({"x": x, "y": y, "good": _good(f, kind, x, y)})
 	if not kind in ["drill", "farm", "field"]:
 		return out
 	for p: Vector2i in edge:
@@ -447,3 +486,132 @@ static func help_cells(state: Dictionary, world: World, cid: int, kind: String) 
 		elif s.soil >= 14:
 			out.append({"land": true, "cx": p.x, "cy": p.y, "good": clampf(s.soil / 44.0, 0.1, 1.0), "text": "Fertile soil for %d fields. %s" % [s.soil / 5, Defs.fmt(cost)]})
 	return out
+
+
+static func _help_spots(f: Dictionary, kind: String, own: Array[Vector2i], out: Array) -> void:
+	var world: World = f.world
+	var occ: PackedInt32Array = f.occ
+	var soil := world._soil
+	var rich := world._rich
+	var hard := world._block
+	var steep := world._steep
+	var left: Dictionary = f.state.left
+	var w := Defs.MAP.x
+	var c := Defs.CLAIM
+	var size: Vector2i = Defs.BUILDS[kind].size
+	# how many free cells in a row start at each cell. A row of the building fits where that is at least its width
+	var run := PackedByteArray()
+	run.resize(occ.size())
+	for k in range(own.size() - 1, -1, -1):       # east to west, so a run goes on into the next claim
+		var o := own[k] * c
+		var home: bool = kind != "field" and occ[(o.y + 3) * w + o.x + 3] != 0 and f.state.builds[occ[(o.y + 3) * w + o.x + 3]].kind == "hq"
+		for y in range(o.y, o.y + c):
+			for i in range(y * w + o.x + c - 1, y * w + o.x - 1, -1):
+				if occ[i] == 0 and hard[i] == 0 and steep[i] == 0 and not (home and y - o.y >= 5 and y - o.y <= 6 and i % c >= 2 and i % c <= 4) and (kind != "field" or soil[i] >= 0.25):
+					run[i] = mini(8, run[i + 1] + 1) if i % w < w - 1 else 1
+	var reach := {}                               # corners from which a field touches a farm or a field that has one
+	if kind == "field":
+		for b: Dictionary in f.state.builds.values():
+			if b.cid == f.cid and (b.kind == "farm" or (b.kind == "field" and b.farm)):
+				for y in range(b.y - FARM_REACH - 1, b.y + 2 + FARM_REACH):
+					for x in range(b.x - FARM_REACH - 1, b.x + 2 + FARM_REACH):
+						reach[y * w + x] = true
+	var sums := PackedInt32Array()                # fertile, free, own cells above and left of a place, for farms
+	var box := Rect2i()
+	if kind == "farm":
+		for claim in own:
+			box = Rect2i(claim * c, Vector2i(c, c)) if box.size == Vector2i.ZERO else box.merge(Rect2i(claim * c, Vector2i(c, c)))
+		box.size += Vector2i.ONE
+		sums.resize(box.size.x * box.size.y)
+		for y in range(1, box.size.y):
+			var row := 0
+			for x in range(1, box.size.x):
+				var i := (box.position.y + y - 1) * w + box.position.x + x - 1
+				if soil[i] >= 0.25 and occ[i] == 0 and f.land[(i / w / c) * Defs.CLAIMS.x + i % w / c] == f.cid:
+					row += 1
+				sums[y * box.size.x + x] = sums[(y - 1) * box.size.x + x] + row
+	var bare: Array = f.at                        # buildings a new tower or dome would be the first to cover
+	var range_of := SimAnger.RANGE if kind == "tower" else Sim.DOME
+	if kind in ["tower", "shield"]:
+		var had: Array = f.towers if kind == "tower" else f.domes
+		bare = bare.filter(func(b: Array) -> bool: return not had.any(func(h: Variant) -> bool: return h[0].distance_to(b[0]) <= h[1] if h is Array else h.distance_to(b[0]) <= range_of))
+	var portal := (Vector2(Defs.PORTAL_CLAIM) + Vector2.ONE * 0.5) * Defs.CLAIM * Defs.CELL
+	var half := Vector2(size) * 0.5
+	for claim in own:
+		var o := claim * c
+		var near: Array = bare
+		if kind in ["tower", "shield", "fence"]:  # only what can matter anywhere in this claim
+			var mid := (Vector2(o) + Vector2.ONE * c * 0.5) * Defs.CELL
+			var far := range_of
+			if kind == "fence":
+				far = INF
+				for b: Array in f.at:
+					far = minf(far, mid.distance_to(b[0]) + 12.0)
+			near = bare.filter(func(b: Array) -> bool: return mid.distance_to(b[0]) < far + 14.0)
+		for y in range(o.y, o.y + c):
+			for x in range(o.x, o.x + c):
+				var i := y * w + x
+				if run[i] < size.x or size.y > 1 and run[i + w] < size.x or size.y > 2 and run[i + w * 2] < size.x:
+					continue
+				var good := 0.0
+				match kind:
+					"drill":
+						if rich[i] + rich[i + 1] + rich[i + w] + rich[i + w + 1] == 0:
+							continue
+						good = _good(f, kind, x, y)
+						if good <= 0.0:
+							continue
+					"field":
+						if not reach.has(i):
+							continue
+						good = clampf(inverse_lerp(0.25, 0.95, (soil[i] + soil[i + 1] + soil[i + w] + soil[i + w + 1]) * 0.25), 0.05, 1.0)
+					"farm":
+						var x0 := maxi(0, x - 4 - box.position.x)
+						var y0 := maxi(0, y - 4 - box.position.y) * box.size.x
+						var x1 := mini(box.size.x - 1, x + 6 - box.position.x)
+						var y1 := mini(box.size.y - 1, y + 6 - box.position.y) * box.size.x
+						var n := sums[y1 + x1] - sums[y0 + x1] - sums[y1 + x0] + sums[y0 + x0]
+						for j: int in [i, i + 1, i + w, i + w + 1]:
+							n -= 1 if soil[j] >= 0.25 else 0
+						good = clampf(n / 32.0, 0.0, 1.0)
+					"tower":
+						var at := (Vector2(x, y) + half) * Defs.CELL
+						for b: Array in near:
+							if at.distance_to(b[0]) <= range_of:
+								good += 0.125
+								if good >= 1.0:
+									break
+					"shield":
+						var at := (Vector2(x, y) + half) * Defs.CELL
+						for b: Array in near:
+							good += b[1] if at.distance_to(b[0]) <= range_of else 0.0
+						good = clampf(good / 12000.0, 0.0, 1.0)
+					"fence":
+						var at := (Vector2(x, y) + half) * Defs.CELL
+						var gap := INF
+						var from := Vector2.ZERO
+						for b: Array in near:
+							var d := at.distance_to(b[0])
+							if d < gap:
+								gap = d
+								from = b[0]
+						good = clampf((0.5 + 0.5 * (at - from).normalized().dot((portal - from).normalized())) * (1.0 - absf(gap - 7.0) / 9.0), 0.0, 1.0)
+					_:
+						good = 0.75
+						for j in size.y:
+							for q in range(i + j * w, i + j * w + size.x):
+								if soil[q] >= 0.25 or rich[q] > 0 and int(left.get("%d,%d" % [q % w, q / w], rich[q]) if not left.is_empty() else rich[q]) > 0:
+									good -= 0.12
+							# the rim: snug against something is better
+							var p := i + j * w
+							if x == 0 or hard[p - 1] > 0 or occ[p - 1] != 0:
+								good += 0.04
+							if hard[p + size.x] > 0 or occ[p + size.x] != 0:
+								good += 0.04
+						for q in range(i, i + size.x):
+							if y == 0 or hard[q - w] > 0 or occ[q - w] != 0:
+								good += 0.04
+							if hard[q + w * size.y] > 0 or occ[q + w * size.y] != 0:
+								good += 0.04
+						good = clampf(good, 0.05, 1.0)
+				out.append({"x": x, "y": y, "good": good})

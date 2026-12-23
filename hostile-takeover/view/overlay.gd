@@ -138,6 +138,9 @@ func _draw() -> void:
 				var u := Vector2.from_angle(a)
 				draw_colored_polygon(PackedVector2Array([m + u * s * 0.75, m + u.rotated(0.28) * s * 1.7, m + u.rotated(-0.28) * s * 1.7]), Color(1, 0.86, 0.35))
 			draw_circle(m, s * 0.32, Color(1, 0.25, 0.2))
+	for n: Dictionary in view._nests.values():
+		if n.alive and n.hp < n.full:
+			_bar(view.world_to_screen(n.at, n.top + 0.3), 92, 6, n.hp / n.full, Color(0.82, 0.3, 1.0), n.ghost / n.full)
 	for v: WorldView.FighterView in view.fighters.values():
 		if v.cid == view.me or v.down or v.away:
 			continue

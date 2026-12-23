@@ -7,13 +7,14 @@ const FIRST := 35.0                   # seconds into the game
 const EVERY := 50.0                   # after a pack is beaten the next one turns up by itself
 const CALL := 15.0                    # or this soon, when the player calls
 const STAYS := 240.0
-const PAY := [2.5, 4.5, 8.0, 13.0]    # times the usual bounty, by chapter
+const PAY := [2.5, 4.5, 8.0, 13.0, 19.0]      # times the usual bounty, by chapter. Away from the Lowlands packs are one step up
 const BONUS := 0.6                    # of the pack's bounties again, for beating all of it
 const PACKS := [
 	[{"crawler": 3}, {"crawler": 2, "spitter": 1}, {"crawler": 4}],
 	[{"crawler": 3, "stalker": 1}, {"spitter": 2, "crawler": 3}, {"brute": 1, "crawler": 2}],
 	[{"brute": 1, "needler": 1, "stalker": 1}, {"bulwark": 1, "stalker": 2}, {"brute": 2, "spitter": 2}],
-	[{"bulwark": 1, "needler": 2, "stalker": 1}, {"brute": 2, "stalker": 2}, {"bulwark": 2, "needler": 2}]]
+	[{"bulwark": 1, "needler": 2, "stalker": 1}, {"brute": 2, "stalker": 2}, {"bulwark": 2, "needler": 2}],
+	[{"bulwark": 1, "needler": 2, "stalker": 2}, {"brute": 2, "stalker": 3}, {"bulwark": 2, "needler": 2, "spitter": 1}]]
 
 
 static func step(sim: Sim) -> void:
@@ -27,7 +28,17 @@ static func step(sim: Sim) -> void:
 		if s.hunt.has(cid):
 			_watch(sim, cid, h)
 		elif s.t >= h.next and can_call(s, cid) == "":
-			_send(sim, cid, h, sim.hq_pos(cid), 20.0, 34.0)
+			_send(sim, cid, h, _base(sim, cid), 20.0, 34.0)
+
+
+## Where a company's packs gather: by its headquarters, or round its boss when that one is out in wilder country.
+static func _base(sim: Sim, cid: int) -> Vector2:
+	var at := SimGrowth._where(sim, cid)
+	return at if at != Vector2.INF and not World.in_rift(at) and _region(at) != Checks.HOME and _region(at) != "" else sim.hq_pos(cid)
+
+
+static func _region(at: Vector2) -> String:
+	return Defs.region_at(Vector2i((at / Defs.CELL).floor())).get("id", "")
 
 
 ## "" = a pack could come now
@@ -60,13 +71,13 @@ static func call_pack(sim: Sim, cid: int) -> String:
 
 static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float, far: float) -> bool:
 	var s := sim.state
-	var tier := SimStory.chapter(s, cid) - 1
+	var tier := SimStory.chapter(s, cid) - (1 if _region(from) == Checks.HOME else 0)
 	var packs: Array = PACKS[tier]
 	var pack: Dictionary = packs[0] if h.get("sent", 0) == 0 else packs[int(sim.rnd(0, packs.size())) % packs.size()]      # the first one is always an easy one
 	var at := Vector2.INF
 	for i in 40:
 		var p := from + Vector2.from_angle(sim.rnd(0, TAU)) * sim.rnd(near, far)
-		if _fine(sim, p):
+		if _region(p) == _region(from) and _fine(sim, p):
 			at = p
 			break
 	if at == Vector2.INF:
@@ -100,6 +111,9 @@ static func _fine(sim: Sim, p: Vector2) -> bool:
 		for x in range(-1, 2):
 			if sim.world.blocked(c.x + x, c.y + y):
 				return false
+	for n: Dictionary in sim.state.nests.values():
+		if n.hp > 0.0 and Vector2(n.x, n.y).distance_to(p) < 22.0:
+			return false
 	for b: Dictionary in sim.state.builds.values():
 		if Sim.build_pos(b).distance_to(p) < 9.0:
 			return false

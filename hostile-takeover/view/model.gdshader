@@ -1,0 +1,109 @@
+shader_type spatial;
+// Every 3D building, one draw each. The pictures come from one atlas; UV counts texels on the face and CUSTOM0 says which tile to repeat.
+// See model_kit.gd for the vertex data.
+render_mode specular_disabled;
+
+uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable;
+uniform sampler2D glow : source_color, filter_nearest_mipmap, repeat_disable;   // a: 1 plain, 0.5 company paint
+uniform vec2 atlas_size = vec2(1024.0, 512.0);
+uniform float lift = 0.10;                             // a little light of its own, so it stays readable in the dark like the cards do
+instance uniform vec4 i_fx : instance_index(0) = vec4(0.0, 1.0, 0.0, 0.0);     // white flash, how lit the lamps are, damage 0..1, seconds it has been running
+instance uniform vec4 i_color : source_color, instance_index(1) = vec4(0.18, 0.95, 0.84, 1.0);
+instance uniform vec4 i_tint : instance_index(2) = vec4(1.0, 1.0, 1.0, 0.0);   // the ghost while placing: colour and how much of it
+instance uniform vec4 i_edge : instance_index(3) = vec4(0.0);                  // glowing edges: colour and strength
+instance uniform float i_aim : instance_index(4) = 1.57;                       // a gun's direction on the map, radians
+varying flat vec4 tile;
+varying vec3 wp;
+varying vec3 wn;
+varying flat float flick;
+
+#include "height.gdshaderinc"
+
+vec2 turned(vec2 v, float a) { return vec2(v.x * cos(a) - v.y * sin(a), v.x * sin(a) + v.y * cos(a)); }
+
+void vertex() {
+	tile = CUSTOM0;
+	float kind = floor(CUSTOM1.w);
+	float t = i_fx.w * fract(CUSTOM1.w) * 8.0;
+	vec3 p = CUSTOM1.xyz;
+	flick = 0.0;
+	if (kind == 1.0) {
+		VERTEX.xz = p.xz + turned(VERTEX.xz - p.xz, t * TAU);
+		NORMAL.xz = turned(NORMAL.xz, t * TAU);
+	} else if (kind == 2.0) {
+		float s = 1.4;                                 // heights are stretched, so the wheel turns in its own round space
+		vec3 ax = normalize(vec3(NORMAL.x, 0.0, NORMAL.z));     // only for flat upright wheels: they turn about the way they face
+		vec3 sx = vec3(ax.z, 0.0, -ax.x);
+		vec3 d = VERTEX - p;
+		vec2 q = turned(vec2(dot(d, sx), d.y / s), t * TAU);
+		VERTEX = p + ax * dot(d, ax) + sx * q.x + vec3(0.0, q.y * s, 0.0);
+	} else if (kind == 3.0) {
+		UV.x -= t * tile.z;
+	} else if (kind == 4.0) {
+		VERTEX.xz = p.xz + turned(VERTEX.xz - p.xz, i_aim);
+		NORMAL.xz = turned(NORMAL.xz, i_aim);
+	} else if (kind == 5.0) {
+		UV.y -= t * tile.w;
+	} else if (kind == 6.0) {
+		float up = VERTEX.y - p.y;
+		VERTEX.x += sin(TIME * 9.0 + up * 3.0) * 0.07 * up;
+		VERTEX.y = p.y + up * (0.86 + 0.14 * sin(TIME * 13.0) + 0.08 * sin(TIME * 31.0)) * mix(0.35, 1.0, clamp(i_fx.y, 0.0, 1.0));
+	} else if (kind == 7.0) {
+		VERTEX.y += sin(t * TAU) * 0.12;
+	}
+	if (i_fx.z > 0.45) flick = step(0.62, fract(sin(floor(TIME * 11.0) * 12.9898 + MODEL_MATRIX[3].x) * 43758.5453)) * smoothstep(0.45, 0.9, i_fx.z);
+	VERTEX.y += land_h(MODEL_MATRIX[3].xz);
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = normalize(mat3(MODEL_MATRIX) * NORMAL);
+}
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+
+void fragment() {
+	if (!IN_SHADOW_PASS && hides_player(SCREEN_UV, VIEWPORT_SIZE, FRAGCOORD.xy, wp.z)) discard;
+	vec2 q = clamp(mod(UV, tile.zw), vec2(0.01), tile.zw - 0.01);
+	vec2 at = (tile.xy + q) / atlas_size;
+	vec2 dx = dFdx(UV) / atlas_size;
+	vec2 dy = dFdy(UV) / atlas_size;
+	vec4 c = textureGrad(atlas, at, dx, dy);
+	if (c.a < 0.5) discard;
+	vec4 g = textureGrad(glow, at, dx, dy);
+	float paint = clamp((1.0 - g.a) * 2.0, 0.0, 1.0);
+	float lum = max(c.r, max(c.g, c.b));
+	c.rgb = mix(c.rgb, lum * mix(i_color.rgb, vec3(1.0), 0.08), paint);
+	g.rgb = mix(g.rgb, g.rgb * i_color.rgb, paint);
+	// a light line along the upper edges and a dark one below, one texel wide, as in the pictures
+	float line = 0.0;
+	if (UV2.x > 0.5) {
+		vec2 e = min(UV, UV2 - UV);
+		float w = max(1.0, fwidth(UV.y));
+		if (wn.y > 0.5) line = step(min(e.x, e.y), w);
+		else {
+			line = step(UV.y, w) * 0.8 + step(e.x, w) * step(w, UV.y) * 0.35;
+			c.rgb *= 1.0 - 0.6 * step(UV2.y - UV.y, w) - 0.35 * step(w, UV.y) * step(UV.y, w * 2.5);
+		}
+	}
+	c.rgb += line * (vec3(0.085, 0.095, 0.12) + c.rgb * 0.5) * (1.0 - smoothstep(0.2, 0.6, max(g.r, g.g))) * mix(0.5, 1.0, COLOR.a);
+	float key = 0.80 + 0.42 * max(wn.y, 0.0) - 0.26 * wn.x * (1.0 - abs(wn.y));    // the light in the pictures: from above and the left
+	g.rgb *= mix(0.55, 1.25, smoothstep(0.55, 1.15, key));
+	float open = mix(0.30, 1.0, COLOR.a);
+	float dead = i_fx.z;
+	if (dead > 0.12) {                                  // soot in patches, and embers in the worst of it
+		vec2 b = floor(wp.xz * 5.0 + wp.y * 3.1);
+		float n = hash(floor(wp.xy * 2.3 + wp.z)) * 0.5 + hash(b) * 0.5;
+		float burnt = smoothstep(1.0 - dead * 0.85, 1.05 - dead * 0.6, n);
+		c.rgb *= mix(1.0, 0.18, burnt);
+		g.rgb *= 1.0 - burnt * 0.8;
+		g.rgb += vec3(1.0, 0.25, 0.03) * step(0.93, hash(floor(UV) + tile.xy)) * burnt * smoothstep(0.55, 0.9, dead) * (0.6 + 0.4 * sin(TIME * 5.0 + n * 40.0));
+	}
+	float lit = i_fx.y * (1.0 - flick * 0.85);
+	ALBEDO = mix(c.rgb, c.rgb * i_tint.rgb * 1.6, i_tint.a) * key * open;
+	AO = mix(0.45, 1.0, COLOR.a);
+	EMISSION = g.rgb * mix(0.05, 1.45, clamp(lit, 0.0, 1.0)) * max(1.0, lit) + c.rgb * COLOR.rgb * 2.5 * lit + ALBEDO * lift
+		+ vec3(1.0, 0.97, 0.92) * i_fx.x * 0.6 + i_tint.rgb * i_tint.a * 0.10 + i_edge.rgb * i_edge.a * line * 1.6;
+	ROUGHNESS = 1.0;
+}
+
+void light() {
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (0.25 + 0.75 * clamp(dot(NORMAL, LIGHT) * 0.6 + 0.4, 0.0, 1.0)) / PI;
+}

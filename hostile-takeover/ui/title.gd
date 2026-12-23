@@ -105,7 +105,10 @@ func _main() -> void:
 	_box.add_child(t)
 	_box.add_child(UiSkin.lab("The land is priceless. We made an offer.", UiSkin.TEAL, 17))
 	_box.add_child(gap(10))
-	var saved := FileAccess.file_exists(UiRoot.SAVE)
+	var saved := false                    # only a game that can really be opened again
+	if FileAccess.file_exists(UiRoot.SAVE):
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(UiRoot.SAVE))
+		saved = d is Dictionary and Sim.save_ok(d.get("sim")) == ""
 	if saved:
 		var open := UiW.Btn.new("With friends", func() -> void: choose("continue", true)).big(150, 62, 16)
 		open.tooltip_text = "Opens your saved game, so friends can join it with a code"

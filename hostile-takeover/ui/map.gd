@@ -1,0 +1,549 @@
+class_name UiMap
+extends Control
+## The whole world on one screen. The land is drawn into a picture of its own (map_land.gd and map.gdshader), and that and the buildings are
+## drawn again only when they or the view change, and what moves about twenty times a second. Closed, it does nothing at all.
+
+const MOST := 26.0                    # pixels a cell, all the way in
+const NEAR := 9.0                     # from here on buildings are pictures instead of squares
+
+var ui: UiRoot
+var mid := Vector2.ZERO               # the cell in the middle
+var k := 0.0                          # pixels a cell. 0 = never opened
+
+var _land := ColorRect.new()
+var _vp := SubViewport.new()          # the picture of the land
+var _pic := TextureRect.new()
+var _turn := -1
+var _mat: ShaderMaterial
+var _still := Control.new()           # buildings and names
+var _live := Control.new()            # whatever moves
+var _bar: HBoxContainer
+var _info: PanelContainer
+var _info_t: Label
+var _info_a: Label
+var _info_b: Label
+var _legend: PanelContainer
+var _from := Vector2.ZERO             # where the mouse went down
+var _drag := false
+var _held := false
+var _wait := 0.0
+var _look := 0.0
+var _builds_key := 0
+var _spots: Array = []                # [where in cells, name] of everything you can point at
+var _over := ""
+var _hp := 0.0
+var _hurt := -9.0
+
+
+func _init(ui_: UiRoot) -> void:
+	ui = ui_
+	visible = false
+	clip_contents = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_default_cursor_shape = Control.CURSOR_CROSS
+
+
+func _ready() -> void:
+	UiRoot._place(self, 0, 0, 1, 1, 0, UiHud.BAR + 1.0, 0, 0)
+	_mat = ui.land.material()
+	_land.material = _mat
+	_vp.disable_3d = true
+	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_vp.add_child(_land)
+	add_child(_vp)
+	_pic.texture = _vp.get_texture()
+	_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	for c: Control in [_pic, _still, _live]:
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(c)
+		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_still.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_still.draw.connect(_draw_still)
+	_live.draw.connect(_draw_live)
+	# buttons, top right
+	_bar = UiSkin.row([], 2)
+	for b: Array in [["plus", func() -> void: zoom_by(1.5, size * 0.5), "Closer. The mouse wheel does the same"], ["minus", func() -> void: zoom_by(1.0 / 1.5, size * 0.5), "Further away"],
+			["point", func() -> void: _to_me(), "Go to where you are"], ["map", func() -> void: _whole(), "Show the whole world"], ["close", func() -> void: ui.close_map(), "Close. Right click or Esc does the same"]]:
+		_bar.add_child(UiW.Tool.new(b[0], b[1], b[2], 38.0))
+	var p := _plate()
+	p.add_child(_bar)
+	add_child(p)
+	UiRoot._place(p, 1, 0, 1, 0, -10, 10, -10, 10)
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	# what is under the mouse, bottom left
+	_info_t = UiSkin.lab("", UiSkin.TEXT, 16, true)
+	_info_a = UiSkin.para("", UiSkin.TEXT)
+	_info_b = UiSkin.para("")
+	_info = _plate()
+	_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_info.custom_minimum_size.x = 310
+	_info.add_child(UiSkin.col([_info_t, _info_a, _info_b], 3))
+	_legend = _plate()
+	_legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var low := UiSkin.row([_info, gap, _legend], 0)      # a row of its own, so both boxes always end above the edge
+	_info.size_flags_vertical = Control.SIZE_SHRINK_END
+	_legend.size_flags_vertical = Control.SIZE_SHRINK_END
+	add_child(low)
+	UiRoot._place(low, 0, 0, 1, 1, 10, 10, -10, -10)
+	resized.connect(func() -> void:
+		if visible:
+			_view())
+	set_process(false)
+
+
+static func _plate() -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UiSkin.box(UiSkin.PANEL, Color("39435a"), 10, 8))
+	return p
+
+
+# ---- opening, looking around ----
+
+func open() -> void:
+	visible = true
+	set_process(true)
+	get_viewport().disable_3d = true      # nobody sees the world behind it, so it isn't drawn
+	_held = false
+	_drag = false
+	_hp = float(ui.net.get("hp", 0.0))
+	_hurt = -9.0
+	_fill_legend()
+	if k <= 0.0:
+		k = clampf(size.x / (Defs.LAND.x * 0.52), _least(), MOST)      # the first time: your region and some of the next
+	_to_me()
+
+
+func close() -> void:
+	if visible:
+		get_viewport().disable_3d = false
+	visible = false
+	set_process(false)
+
+
+func fresh() -> void:
+	k = 0.0
+	_builds_key = 0
+
+
+## Where you are, or home while you are somewhere the map doesn't show.
+func me() -> Vector2:
+	var at := ui.facts.me_at()
+	if at.x < 0.0 or World.in_rift(at):
+		var home: Variant = ui.facts.office(ui.cid)
+		return home if home != null else UiFacts.portal()
+	return at
+
+
+func _to_me() -> void:
+	mid = me() / Defs.CELL
+	_view()
+
+
+func _least() -> float:
+	return minf((size.x - 24.0) / Defs.LAND.x, (size.y - 24.0) / Defs.LAND.y)
+
+
+func _whole() -> void:
+	k = _least()
+	_view()
+
+
+func zoom_by(f: float, at: Vector2) -> void:
+	var was := cell(at)
+	k = clampf(k * f, _least(), MOST)
+	mid += was - cell(at)                 # the spot under the mouse stays there
+	_view()
+
+
+## The cell under a spot of this control, and back.
+func cell(p: Vector2) -> Vector2:
+	return mid + (p - size * 0.5) / k
+
+
+func pixel(c: Vector2) -> Vector2:
+	return (c - mid) * k + size * 0.5
+
+
+func _view() -> void:
+	if size.x < 10.0:
+		return
+	k = clampf(k, _least(), MOST)
+	var half := size * 0.5 / k
+	for i in 2:                           # never past the edge, and centred when everything fits
+		mid[i] = Defs.LAND[i] * 0.5 if half[i] * 2.0 >= Defs.LAND[i] else clampf(mid[i], half[i] - 12.0 / k, Defs.LAND[i] - half[i] + 12.0 / k)
+	_mat.set_shader_parameter("at", mid - half)
+	_mat.set_shader_parameter("span", half * 2.0)
+	var px := (size * _sharp()).round()
+	_mat.set_shader_parameter("px", px)
+	_vp.size = Vector2i(px)
+	_land.size = px
+	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_still.queue_redraw()
+	_live.queue_redraw()
+
+
+## Screen pixels in one of ours, so lines stay one real pixel wide on a big screen.
+func _sharp() -> float:
+	return clampf(get_viewport().get_screen_transform().get_scale().x, 0.5, 4.0) if is_inside_tree() else 1.0
+
+
+func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton:
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP or e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			if e.pressed:
+				zoom_by(1.2 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.2, e.position)
+		elif e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				_held = true
+				_drag = false
+				_from = e.position
+			elif _held:
+				_held = false
+				if not _drag:
+					_pick(e.position)
+		else:
+			return
+		accept_event()
+	elif e is InputEventMouseMotion:
+		if _held and (_drag or e.position.distance_to(_from) > 6.0):
+			mid -= (e.position - _from) / k if not _drag else e.relative / k
+			_drag = true
+			_view()
+		_look = 0.0
+
+
+## A click puts your marker there, on the thing you pointed at when there is one. On the marker itself it takes it away.
+func _pick(p: Vector2) -> void:
+	if ui.mark is Vector2 and pixel(ui.mark / Defs.CELL).distance_to(p + Vector2(0, 14)) < 20.0:
+		ui.set_mark(null)
+		return
+	var at := cell(p)
+	if at.x < 0.0 or at.y < 0.0 or at.x >= Defs.LAND.x or at.y >= Defs.LAND.y:
+		return
+	var s := _near(p)
+	if not s.is_empty():
+		ui.set_mark(s[0] * Defs.CELL, s[1])
+	elif not ui.facts.region_at(at * Defs.CELL).get("open", true):
+		ui.show_reply("%s is closed" % ui.facts.region_at(at * Defs.CELL)["title"])
+	else:
+		ui.set_mark(at * Defs.CELL)
+	_live.queue_redraw()
+
+
+func _near(p: Vector2) -> Array:
+	var best := []
+	var least := 20.0
+	for s: Array in _spots:
+		var d := pixel(s[0]).distance_to(p)
+		if d < least:
+			least = d
+			best = s
+	return best
+
+
+# ---- running ----
+
+func _process(dt: float) -> void:
+	ui.land.follow(ui)
+	if _turn != ui.land.turn:
+		_turn = ui.land.turn
+		_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var hp := float(ui.net.get("hp", 0.0))
+	if hp < _hp - 0.5:
+		_hurt = Time.get_ticks_msec() / 1000.0
+	_hp = hp
+	_wait -= dt
+	if _wait <= 0.0:
+		_wait = 0.05
+		_live.queue_redraw()
+	_look -= dt
+	if _look <= 0.0:
+		_look = 0.25
+		_under()
+		var key := hash([ui.state["builds"].keys(), ui.state["claims"].size(), ui.facts.seen_plots()])
+		if key != _builds_key:
+			_builds_key = key
+			_still.queue_redraw()
+
+
+## What the mouse points at, in the corner.
+func _under() -> void:
+	var p := get_local_mouse_position()
+	if not Rect2(Vector2.ZERO, size).has_point(p):
+		return
+	var at := cell(p)
+	var c := Vector2i((at / Defs.CLAIM).floor())
+	var on := Checks.claim_ok(c.x, c.y)
+	var thing := _near(p)
+	if thing.size() == 2 and Vector2i((thing[0] / Defs.CLAIM).floor()) != c:
+		thing = []                        # a building next door says nothing about this plot
+	var reg := ui.facts.region_at(at * Defs.CELL)
+	var key := "%s|%s|%s|%s|%s" % [c, thing, ui.state["claims"].size(), int(float(ui.me()["cash"]) / 50.0), ui.facts.seen(at * Defs.CELL)]
+	if key == _over:
+		return
+	_over = key
+	var t := ""
+	var a := ""
+	var b := ""
+	var bc := UiSkin.DIM
+	if not on:
+		t = "The edge of the world"
+		a = "Nothing out there has a price yet."
+	elif not reg.get("open", true):
+		t = reg["title"]
+		a = String(reg.get("about", ""))
+		b = "Closed for now"
+	else:
+		t = String(thing[1]) if not thing.is_empty() else String(reg.get("title", "Open land"))
+		var far := roundi((at * Defs.CELL).distance_to(me()))
+		if not ui.facts.seen(at * Defs.CELL):
+			a = "You haven't been here. Walk close to see what the land holds."
+		elif c == Defs.PORTAL_CLAIM:
+			a = "The portal stands here. Nobody can own it."
+		else:
+			var plot := ui.rules.plot("%d,%d" % [c.x, c.y])
+			var who: int = plot["owner"]
+			a = ("Your land. " if who == ui.cid else "%s owns this. " % UiSkin.co_name(ui.state, who) if who != 0 else "Free land. ") + "It has %s." % plot["has"]
+			if who == 0:
+				var o := ui.rules.land_offer(c)
+				b = o["text"]
+				bc = UiSkin.TEAL if o["ok"] else UiSkin.DIM
+		if far > 8:
+			b += ("\n" if b != "" else "") + "%d m away, about %s on foot" % [far, UiFacts.walk(far)]
+	_info_t.text = t
+	_info_a.text = a
+	_info_b.text = b
+	_info_b.visible = b != ""
+	_info_b.add_theme_color_override("font_color", bc)
+
+
+func _fill_legend() -> void:
+	for n in _legend.get_children():
+		_legend.remove_child(n)
+		n.queue_free()
+	var list: Array = []
+	for g: String in Defs.DEPOSITS:
+		var r := Swatch.new(UiSkin.ORE[g])
+		list.append(UiSkin.row([r, UiSkin.lab(UiSkin.good(g), UiSkin.DIM)], 5))
+	list.append(UiSkin.row([Swatch.new(UiSkin.MAP["soil"].lightened(0.12)), UiSkin.lab("Fertile soil", UiSkin.DIM)], 5))
+	var top := UiSkin.row(list, 12)
+	var low := UiSkin.lab("Wheel: zoom.  Drag: move.  Click: set a marker.  %s: close" % UiSkin.key("map"), UiSkin.DIM)
+	low.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	top.alignment = BoxContainer.ALIGNMENT_END
+	var all := UiSkin.col([top, low], 5)
+	if size.x < 940.0:                    # big menus on a small screen: only the colours fit beside the other box
+		all.remove_child(low)
+		low.queue_free()
+		all.remove_child(top)
+		var two := GridContainer.new()
+		two.columns = 3
+		two.add_theme_constant_override("h_separation", 12)
+		for r: Control in list:
+			top.remove_child(r)
+			two.add_child(r)
+		top.queue_free()
+		all.add_child(two)
+	_legend.add_child(all)
+
+
+class Swatch extends Control:
+	var col: Color
+
+	func _init(c: Color) -> void:
+		col = c
+		custom_minimum_size = Vector2(14, 14)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		UiSkin.plate(self, Rect2(Vector2.ZERO, size), col, Color("8a93a6"), 3)
+
+
+# ---- drawing: what stands still ----
+
+func _draw_still() -> void:
+	var c := _still
+	if ui.me().is_empty() or k <= 0.0:
+		return
+	_spots.clear()
+	var view := Rect2(Vector2.ZERO, size).grow(60.0)
+	var offices := []
+	var list: Dictionary = ui.state["builds"]
+	for bid: int in list:
+		var b: Dictionary = list[bid]
+		var z: Vector2i = Defs.BUILDS[b["kind"]]["size"]
+		var r := Rect2(pixel(Vector2(b["x"], b["y"])), Vector2(z) * k)
+		var own := int(b["cid"])
+		if not view.intersects(r) or own != ui.cid and not ui.facts.seen((Vector2(b["x"], b["y"]) + Vector2(z) * 0.5) * Defs.CELL):
+			continue
+		if b["kind"] == "hq":
+			offices.append([own, r])
+			continue
+		var col := UiSkin.co_color(ui.state, own)
+		if b["kind"] == "field":
+			c.draw_rect(r.grow(-maxf(k * 0.12, 0.3)), Color("7f9440").darkened(0.15))
+		elif b["kind"] == "fence":
+			c.draw_rect(r.grow(-k * 0.3), Color("cfe6ff"))
+		elif k >= NEAR:
+			UiSkin.plate(c, r.grow(-1.0), Color(col.darkened(0.55), 0.85), col, 4)
+			_art(c, "build_" + String(b["kind"]), r)
+		else:
+			var q := r.grow(-maxf(k * 0.12, 0.25))
+			c.draw_rect(q, UiSkin.BG)
+			c.draw_rect(q.grow(-maxf(0.5, k * 0.14)), col.lightened(0.25))
+		if b["kind"] != "fence":
+			_spots.append([Vector2(b["x"], b["y"]) + Vector2(z) * 0.5, String(Defs.BUILDS[b["kind"]]["title"])])
+	for o: Array in offices:
+		_office(c, o[0], o[1])
+	_names(c)
+
+
+func _art(c: Control, id: String, r: Rect2) -> void:
+	var t := UiSkin.tex(id)
+	var f := minf(r.size.x / t.get_width(), r.size.y / t.get_height()) * 1.02
+	var z := t.get_size() * f
+	c.draw_texture_rect(t, Rect2(r.get_center() - z * 0.5, z), false)
+
+
+## A headquarters is always big enough to find, with the company's name when there is room for it.
+func _office(c: Control, own: int, r: Rect2) -> void:
+	var col := UiSkin.co_color(ui.state, own)
+	var at := r.get_center()
+	var name_ := "Your headquarters" if own == ui.cid else UiSkin.co_name(ui.state, own)
+	if k >= NEAR:
+		UiSkin.plate(c, r.grow(-1.0), Color(col.darkened(0.55), 0.9), col, 5, 2.0)
+		_art(c, "build_hq", r)
+	else:
+		_badge(c, at, "home", col)
+	if k >= 4.2 or own == ui.cid:
+		UiSkin.on_map(c, Vector2(at.x, minf(r.position.y, at.y - 13.0) - 5.0), name_, col.lightened(0.35), 14)
+	_spots.append([(Vector2(r.get_center()) - size * 0.5) / k + mid, name_])
+
+
+## A round sign, the same size at every zoom.
+func _badge(c: Control, at: Vector2, icon: String, col: Color, rad := 12.0) -> void:
+	c.draw_circle(at, rad + 1.5, UiSkin.BG, true, -1.0, true)
+	c.draw_circle(at, rad, col.darkened(0.72), true, -1.0, true)
+	c.draw_arc(at, rad, 0, TAU, 28, col, 2.0, true)
+	UiGlyph.draw(c, icon, Rect2(at - Vector2.ONE * rad * 0.66, Vector2.ONE * rad * 1.32), col.lightened(0.3))
+
+
+## The names of the regions: large while you look from far away, gone once you are close.
+func _names(c: Control) -> void:
+	for r: Dictionary in ui.facts.regions():
+		var q: Rect2 = Rect2(r["rect"])
+		var box := Rect2(pixel(q.position * Defs.CLAIM), q.size * Defs.CLAIM * k)
+		var open_: bool = r["open"]
+		var a := 1.0 if not open_ else clampf((8.0 - k) / 2.5, 0.0, 1.0)
+		if a <= 0.0 or not box.intersects(Rect2(Vector2.ZERO, size)):
+			continue
+		var px := clampi(roundi(box.size.x / 15.0), 15, 34)
+		var name_ := String(r["title"])
+		var wide := UiSkin.font("t").get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		var at := box.get_center() - Vector2(0, 8)
+		if open_:                         # under its own land, over the mist, where it covers nothing. On the land when the next region is open too
+			var under: Dictionary = ui.facts.region_at((q.get_center() + Vector2(0, q.size.y)) * Defs.CLAIM * Defs.CELL)
+			at.y = box.end.y + px + 2.0 if not under.get("open", true) else box.end.y - 34.0
+			if at.y > size.y - 125.0:         # the boxes at the bottom are in the way: then over its land
+				at.y = maxf(box.position.y, 0.0) + px + 10.0
+		UiSkin.on_map(c, at, name_, Color(UiSkin.TEXT if open_ else UiSkin.DIM, a * (0.95 if open_ else 0.8)), px, "t")
+		var y := at.y + 20.0
+		for s in _wrap(String(r.get("about", "")), maxf(wide, box.size.x - 28.0)):
+			UiSkin.on_map(c, Vector2(at.x, y), s, Color(UiSkin.TEXT if open_ else UiSkin.DIM, a * 0.85), 14, "")
+			y += 18.0
+
+
+## Lines no wider than w, about equally long, so no word stands alone at the end.
+static func _wrap(s: String, w: float) -> Array[String]:
+	var out := _lines(s, w)
+	if out.size() > 1:
+		var even := _lines(s, minf(w, UiSkin.font().get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x / out.size() * 1.12))
+		if even.size() == out.size():
+			return even
+	return out
+
+
+static func _lines(s: String, w: float) -> Array[String]:
+	var out: Array[String] = []
+	var line := ""
+	for t in s.split(" ", false):
+		var more := t if line == "" else line + " " + t
+		if line != "" and UiSkin.font().get_string_size(more, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > w:
+			out.append(line)
+			line = t
+		else:
+			line = more
+	if line != "":
+		out.append(line)
+	return out
+
+
+# ---- drawing: what moves ----
+
+func _draw_live() -> void:
+	var c := _live
+	if ui.me().is_empty() or k <= 0.0:
+		return
+	if not ui.land.done:
+		UiSkin.on_map(c, size * 0.5, "Drawing the map", UiSkin.DIM, 18)
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	var st := ui.state
+	_spots = _spots.filter(func(s: Array) -> bool: return s.size() == 2)       # those that move carry a third entry
+	for t: Dictionary in ui.facts.trucks():
+		if t.has("x"):
+			_sign(c, UiFacts.spot(t), "truck", UiSkin.co_color(st, ui.cid), "Your truck", 8.0 if k < NEAR else 11.0)
+	for n: Dictionary in ui.facts.nests():
+		_sign(c, UiFacts.spot(n), "nest", UiSkin.RED, "Creature nest")
+	_sign(c, UiFacts.portal() + Vector2(0, 8), "portal", UiSkin.VIOLET, "The portal", 13.0)
+	if ui.rules.boss_awake():
+		c.draw_arc(pixel((UiFacts.portal() + Vector2(0, 8)) / Defs.CELL), 18.0 + 4.0 * sin(now * 5.0), 0, TAU, 32, UiSkin.VIOLET, 2.0, true)
+	var pack: Dictionary = st.get("hunt", {}).get(ui.cid, {})
+	if not pack.is_empty():
+		_sign(c, UiFacts.spot(pack), "melee", UiSkin.AMBER, "Pack worth %s" % UiSkin.money(float(pack.get("pay", 0.0))))
+	var g: Dictionary = st.get("graves", {}).get(ui.cid, {})
+	if not g.is_empty():
+		_sign(c, UiFacts.spot(g), "grave", UiSkin.AMBER, "You dropped %s here" % UiSkin.money(float(g.get("cash", 0.0))))
+	var wave := ui.rules.wave()
+	if not wave.is_empty() and wave["mine"] and wave["at"] != null:
+		_sign(c, wave["at"], "warn", UiSkin.RED, "An attack comes from here")
+	var raid := ui.facts.raid_on_me()
+	if not raid.is_empty() and raid["at"] != null:
+		_sign(c, raid["at"], "people", UiSkin.RED, "Thugs come from here")
+	for f: Dictionary in ui.facts.friends():
+		var col := UiSkin.co_color(st, f["cid"])
+		var p := pixel(f["at"] / Defs.CELL)
+		_arrow(c, p, f["dir"], col, 9.0)
+		var name_ := UiSkin.co_name(st, f["cid"])
+		UiSkin.on_map(c, p + Vector2(0, -15), name_ + (" is down" if f["down"] else ""), col.lightened(0.35), 14)
+		_spots.append([f["at"] / Defs.CELL, name_, true])
+	if ui.mark is Vector2:
+		var p := pixel(ui.mark / Defs.CELL)
+		c.draw_circle(p, 3.0, UiSkin.BG, true, -1.0, true)
+		UiGlyph.draw(c, "mark", Rect2(p - Vector2(15, 28), Vector2(30, 30)), UiSkin.BG)
+		UiGlyph.draw(c, "mark", Rect2(p - Vector2(13, 25), Vector2(26, 26)), UiSkin.TEAL.lightened(0.3))
+		c.draw_dashed_line(pixel(me() / Defs.CELL), p, Color(UiSkin.TEAL, 0.55), 2.0, 8.0, true, true)
+	if not ui.facts.inside():
+		var p := pixel(me() / Defs.CELL)
+		c.draw_circle(p, 17.0 + 3.0 * sin(now * 3.0), Color(UiSkin.co_color(st, ui.cid), 0.22), true, -1.0, true)
+		_arrow(c, p, float(ui.net.get("dir", 0.0)), Color.WHITE, 12.0)
+	if now - _hurt < 3.0:                 # the world doesn't wait while you read
+		var s := "Something is hitting you!"
+		var w := UiSkin.font("b").get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 40.0
+		UiSkin.plate(c, Rect2(size.x * 0.5 - w * 0.5, 14, w, 38), Color("2a1118"), UiSkin.RED, 9, 2.0)
+		c.draw_string(UiSkin.font("b"), Vector2(size.x * 0.5 - w * 0.5, 39), s, HORIZONTAL_ALIGNMENT_CENTER, w, 18, UiSkin.TEXT)
+
+
+func _sign(c: Control, at: Vector2, icon: String, col: Color, name_: String, rad := 12.0) -> void:
+	_spots.append([at / Defs.CELL, name_, true])
+	var p := pixel(at / Defs.CELL)
+	if Rect2(Vector2.ZERO, size).grow(20.0).has_point(p):
+		_badge(c, p, icon, col, rad)
+
+
+static func _arrow(c: Control, p: Vector2, dir: float, col: Color, r: float) -> void:
+	var u := Vector2.from_angle(dir)
+	for s: float in [r + 3.0, r]:
+		c.draw_colored_polygon(PackedVector2Array([p + u * s, p + u.rotated(2.45) * s, p - u * s * 0.35, p + u.rotated(-2.45) * s]), UiSkin.BG if s > r else col)

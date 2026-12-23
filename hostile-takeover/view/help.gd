@@ -187,6 +187,8 @@ func paint(o: Control) -> void:
 	if not _ghost_link.is_empty():
 		_line(o, _ghost_link, Color(0.6, 1.0, 0.85, 1.0), 3.0)
 	for e in ores:
+		if not _view._seen.has_point(e.at):
+			continue
 		var p: Vector2 = _view.world_to_screen(e.at, 1.6)
 		if not screen.has_point(p):
 			continue

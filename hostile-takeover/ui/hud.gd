@@ -11,6 +11,7 @@ var _fight: Control
 var _goal_x: UiW.Tool
 var _menu_x: UiW.Tool
 var _mail_x: UiW.Tool
+var _map_x: UiW.Tool
 var _chap := Control.new()        # the chapter line under the top bar
 var _tips: Array[Control] = []       # hover areas in the top bar
 var _goals_end := 0.0
@@ -18,6 +19,9 @@ var _banner := ""
 var _banner_sub := ""
 var _banner_col := UiSkin.VIOLET
 var _banner_at := -99.0
+var _place := ""            # the region you just walked into
+var _place_sub := ""
+var _place_at := -99.0
 var _pops: Array = []       # cash changes: [amount, why, when]
 var _hp_slow := 1.0
 var _boss_slow := 1.0
@@ -57,6 +61,8 @@ func _ready() -> void:
 	add_child(_menu_x)
 	_mail_x = UiW.Tool.new("mail", func() -> void: ui.toggle("mail"), "Mail")
 	add_child(_mail_x)
+	_map_x = UiW.Tool.new("map", func() -> void: ui.toggle("map"), "Map")
+	add_child(_map_x)
 	_chap.mouse_filter = Control.MOUSE_FILTER_STOP
 	_chap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_chap.position = Vector2(8, BAR + 8)
@@ -78,6 +84,7 @@ func _ready() -> void:
 func fresh() -> void:
 	_pops.clear()
 	_banner_at = -99.0
+	_place_at = -99.0
 	_xp_n = 0
 	_ult_was = 0.0
 
@@ -101,6 +108,13 @@ func banner(t: String, c: Color, sub := "") -> void:
 		_banner_sub = sub
 		_banner_col = c
 		_banner_at = _now()
+
+
+## The name of a region, as you walk in.
+func place(t: String, sub: String) -> void:
+	_place = t
+	_place_sub = sub
+	_place_at = _now()
 
 
 func event(e: Dictionary) -> void:
@@ -162,6 +176,10 @@ func _draw_top() -> void:
 	for t in _tips:
 		t.visible = not ui.practice
 	_mail_x.visible = not ui.practice
+	_map_x.visible = not ui.practice and w >= 1000.0      # with very big menus the key has to do
+	var tools := 140.0 if _map_x.visible else 100.0
+	_map_x.position = Vector2(w - 122, 7)
+	_map_x.tooltip_text = "Map (%s)" % UiSkin.key("map")
 	_chap.visible = not ui.practice and not ui.left_taken() and not ui.facts.inside() and not ui.on_stage()
 	if ui.practice:             # no company to run here
 		_goal_x.visible = false
@@ -212,7 +230,7 @@ func _draw_top() -> void:
 			story = float(q["need"])
 	var goal := maxf(story if story > 0.0 else float(st.get("goal", 1.0)), 1.0)
 	var gw := 110.0 if slim else 170.0
-	var gx := w - 100.0 - gw
+	var gx := w - tools - gw
 	_mail_x.position = Vector2(w - 82, 7)
 	var new_ := ui.facts.unread()
 	if new_ > 0:                # behind the button's own drawing, so it sits at its corner
@@ -228,7 +246,7 @@ func _draw_top() -> void:
 		var rt := "#%d" % rank
 		from = gx - 62.0
 		_t(c, Vector2(from, 34), rt, UiSkin.AMBER if rank == 1 else UiSkin.TEXT, 22, "t")
-	_hover(3, from, w - 92.0, "What your company is worth, and what it needs %s.\nYou are number %d of %d." % ["for this chapter" if story > 0.0 else "to win", rank, st["companies"].size()])
+	_hover(3, from, w - tools + 8.0, "What your company is worth, and what it needs %s.\nYou are number %d of %d." % ["for this chapter" if story > 0.0 else "to win", rank, st["companies"].size()])
 	_draw_goals(c)
 
 
@@ -362,6 +380,7 @@ func _draw_fight() -> void:
 			_draw_pointers(c, n)
 	_draw_middle(c)
 	_draw_pops(c)
+	_draw_place_name(c)
 	_draw_banner(c)
 	if ui.in_hospital():
 		_draw_down(c)
@@ -374,7 +393,9 @@ func _middle() -> Vector2:
 	var side: bool = _goal_x.visible or (ui.facts.inside() or _chap.visible) and (size.x < 1240.0 or ui.free_right() < size.x)      # with a menu open the middle starts beside the chapter line
 	var l := 356.0 if ui.left_taken() else (332.0 if side else 8.0)
 	var r := ui.free_right()
-	if r >= size.x and not side and not ui.left_taken():
+	if r >= size.x and ui._mini.visible and (side or ui.left_taken() or size.x < 1000.0):
+		r = ui._mini.position.x - 8.0         # the small map keeps its corner
+	elif r >= size.x and not side and not ui.left_taken():
 		return Vector2(8, size.x - 8.0)
 	return Vector2(l, r) if r - l > 300.0 else Vector2.ZERO
 
@@ -470,6 +491,28 @@ func _draw_banner(c: Control) -> void:
 	_t(c, Vector2(0, y), _banner, Color(_banner_col, al), 36 if w >= size.x and w > 1100.0 else 27, "t", w, HORIZONTAL_ALIGNMENT_CENTER)
 	if _banner_sub != "":
 		_t(c, Vector2(0, y + 28), _banner_sub, Color(UiSkin.TEXT, al), 16, "b", w, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## Walking into another region: its name and what to expect, without the bar across the screen that a boss gets.
+func _draw_place_name(c: Control) -> void:
+	var age := _now() - _place_at
+	if age > 5.0 or ui.in_hospital() or _now() - _banner_at < 3.6:
+		return
+	var span := _middle()
+	if span == Vector2.ZERO:
+		return
+	var w := span.x + span.y              # twice the middle of the free part
+	var al := minf(age * 2.0, 1.0) * clampf((5.0 - age) * 1.2, 0.0, 1.0)
+	var y := size.y * 0.27
+	if ui.holding() and _card_on_top():
+		y += 30.0
+	var px := 32 if span.y - span.x > 520.0 else 24
+	var tw := _wide(_place, px, "t")
+	UiSkin.on_map(c, Vector2(w * 0.5, y), _place, Color(UiSkin.TEXT, al), px, "t")
+	c.draw_rect(Rect2(w * 0.5 - tw * 0.5 * minf(age * 2.0, 1.0), y + 11, tw * minf(age * 2.0, 1.0), 2), Color(UiSkin.AMBER, al * 0.9))
+	for s in UiMap._wrap(_place_sub, minf(span.y - span.x - 20.0, 620.0)):
+		UiSkin.on_map(c, Vector2(w * 0.5, y + 34), s, Color(UiSkin.TEXT, al), 15)
+		y += 20.0
 
 
 # ---- your body ----
@@ -619,15 +662,18 @@ func _draw_ult(c: Control, at: Vector2, rad: float, ult: float) -> void:
 func _screen(at: Vector2, me: Vector2) -> Array:
 	var cam := get_viewport().get_camera_3d()
 	var area := Rect2(Vector2(70, BAR + 70), size - Vector2(140, BAR + 250))
-	if cam != null and not cam.is_position_behind(Vector3(at.x, 0, at.y)):
-		var p := cam.unproject_position(Vector3(at.x, 0.8, at.y))
-		return [p, area.has_point(p) and not (_goal_x.visible and p.x < 440.0 and p.y < _goals_end + 90.0)]      # not behind the guide
+	var foot := Vector3(at.x, UiRules.ground_y(at), at.y)
+	if cam != null and not cam.is_position_behind(foot):
+		var p := cam.unproject_position(foot + Vector3(0, 0.8, 0))
+		return [p, area.has_point(p) and not (ui._mini.visible and ui._mini.get_rect().grow_individual(90, 0, 0, 80).has_point(p)) and not (_goal_x.visible and p.x < 440.0 and p.y < _goals_end + 90.0)]      # not behind the guide
 	return [size * 0.5 + (at - me).normalized() * 4000.0, false]
 
 
 func _draw_pointers(c: Control, n: Dictionary) -> void:
 	var me := Vector2(float(n.get("x", 0.0)), float(n.get("y", 0.0)))
 	_flags.clear()
+	if ui._mini.visible:
+		_flags.append(ui._mini.get_rect())
 	var graves: Dictionary = ui.state.get("graves", {})
 	var g: Dictionary = graves.get(ui.cid, {})
 	if not g.is_empty():
@@ -646,6 +692,18 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 		if box != null and ui.facts.rift().get("phase", "") == "choose":
 			_pointer(c, box, me, "bag", "Chest", "walk to it", UiSkin.AMBER)
 		return
+	if ui.mark is Vector2:
+		var far := (ui.mark as Vector2).distance_to(me)
+		_pointer(c, ui.mark, me, "mark", ui.mark_name if ui.mark_name != "" else "Your marker", "%d m, %s" % [roundi(far), UiFacts.walk(far)], UiSkin.TEAL)
+	var least := 60.0                     # the nearest nest you know of, never two signs for one hill
+	var nest := {}
+	for x: Dictionary in ui.facts.nests():
+		var far := UiFacts.spot(x).distance_to(me)
+		if far < least:
+			least = far
+			nest = x
+	if not nest.is_empty() and least > 9.0 and not (ui.mark is Vector2 and UiFacts.spot(nest).distance_to(ui.mark) < 4.0):
+		_pointer(c, UiFacts.spot(nest), me, "nest", "Creature nest", "Break it for cash, %d m" % roundi(least), UiSkin.RED)
 	var raid := ui.facts.raid_on_me()
 	if not raid.is_empty():
 		var b: Dictionary = ui.state["builds"].get(raid["bid"], {})

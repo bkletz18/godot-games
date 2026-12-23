@@ -3,6 +3,7 @@ extends SceneTree
 
 var bad := 0
 const DT := 1.0 / 30.0
+const LOWLANDS := [[1, 3339752928], [2, 45548013], [3, 355490995], [5, 1524345637], [8, 1422537950], [12, 615956113], [33, 2157621337], [47, 835485317], [900001, 3900314145]]      # seed, and what version 3.1 made of it
 
 
 func ok(yes: bool, what: String) -> void:
@@ -13,6 +14,10 @@ func ok(yes: bool, what: String) -> void:
 
 func _init() -> void:
 	_land()
+	_hills()
+	_outposts()
+	_nests()
+	_sight()
 	_rules()
 	_money()
 	_practice()
@@ -25,7 +30,6 @@ func _init() -> void:
 	_rescue()
 	_save()
 	_old_save()
-	_v2_save()
 	_rift()
 	_feuds()
 	_items()
@@ -74,12 +78,292 @@ func _land() -> void:
 				if not w.blocked(p.x + d.x, p.y + d.y) and not seen.has(p + d):
 					seen[p + d] = true
 					todo.append(p + d)
-		for y in Defs.LAND.y:
+		for y in Defs.MAP.y:
 			for x in Defs.MAP.x:
 				open += 0 if w.blocked(x, y) else 1
 				if Vector2(x + 0.5 - 44, y + 0.5 - 36).length() <= 9.0:
 					ok(not w.blocked(x, y), "clear arena")
 		ok(open == seen.size(), "nothing sealed off, seed %d" % s)
+
+
+## The Lowlands of version 3 and nothing else, as one number
+func _lowlands(w: World) -> int:
+	var all := []
+	for y in 72:
+		for x in 96:
+			var i := y * Defs.MAP.x + x
+			all.append([w._soil[i], w._dep[i], w._rich[i], w._block[i]])
+	return hash(all)
+
+
+func _hills() -> void:
+	var t0 := Time.get_ticks_usec()
+	for s in 10:
+		World.new(1000 + s)
+	print("a world takes %.0f ms" % ((Time.get_ticks_usec() - t0) / 1e4))
+	for pair: Array in LOWLANDS:
+		ok(_lowlands(World.new(pair[0])) == pair[1], "the Lowlands are what they were, seed %d" % pair[0])
+	var low := 0.0
+	var high := 0.0
+	var gems := [0.0, 0.0]
+	var cut := 0
+	for s in 30:
+		var w := World.new(s)
+		for r in Defs.REGIONS:
+			var o: Vector2i = r.rect.position * Defs.CLAIM
+			var free := 0
+			for i in 400:
+				free += 0 if w.blocked(o.x + i * 7 % 96, o.y + i * 5 % 72) else 1
+			ok((free > 150) == r.open, "%s is %s, seed %d" % [r.title, "open" if r.open else "closed", s])
+			ok(Defs.region_at(o) == r and Defs.region_at(o + Vector2i(95, 71)) == r, "region_at")
+		# ways in
+		var ways := 0
+		var run := 0
+		for y in 73:
+			if y < 72 and not w.blocked(95, y) and not w.blocked(96, y) and not w.blocked(98, y):
+				run += 1
+			else:
+				ways += 1 if run >= 3 else 0
+				run = 0
+		ok(ways >= 3, "three broad passes, seed %d (%d)" % [s, ways])
+		# height
+		var top := 0.0
+		var most := 0.0
+		for cy in 9:
+			for cx in 24:
+				var a := INF
+				var b := -INF
+				for y in range(cy * 8, cy * 8 + 8):
+					for x in range(cx * 8, cx * 8 + 8):
+						var h := w.height(Vector2(x + 0.5, y + 0.5) * 2.0)
+						ok(h >= 0.0 and h <= (1.5 if cx < 12 else 11.0), "height within bounds (%.1f)" % h)
+						top = maxf(top, h)
+						if not w.blocked(x, y) and not w.steep(x, y):
+							a = minf(a, h)
+							b = maxf(b, h)
+						if not w.blocked(x, y):
+							for d: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+								if y + d.y < 72 and not w.blocked(x + d.x, y + d.y):
+									most = maxf(most, absf(h - w.height(Vector2(x + d.x + 0.5, y + d.y + 0.5) * 2.0)))
+				ok(b - a <= 0.35, "level enough to build, claim %d,%d seed %d (%.2f)" % [cx, cy, s, b - a])
+				if Vector2i(cx, cy) in Defs.HQ_CLAIMS or Vector2i(cx, cy) == Defs.PORTAL_CLAIM:
+					ok(b - a < 0.02, "flat where it has to be (%.2f)" % (b - a))
+				if cx >= 12:
+					high += w.survey(cx, cy).iron_ore + w.survey(cx, cy).coal
+				else:
+					low += w.survey(cx, cy).iron_ore + w.survey(cx, cy).coal
+				gems[int(cx >= 12)] += w.survey(cx, cy).crystal
+		ok(top > 6.0, "the hills are hills (%.1f), seed %d" % [top, s])
+		cut += w._hills.carved
+		ok(most < 1.1, "no walking up walls (%.2f), seed %d" % [most, s])
+		ok(w.nests.size() >= 5 and w.caches.size() >= 12, "nests and crates, seed %d (%d, %d)" % [s, w.nests.size(), w.caches.size()])
+		for n: Dictionary in w.nests + w.caches:
+			var c := Vector2i((n.at / 2.0).floor())
+			ok(not w.blocked(c.x, c.y) and not w.steep(c.x, c.y), "it stands on open ground")
+	var w := World.new(5)
+	var im := w.height_image()
+	ok(im.get_size() == Defs.LAND and im.get_format() == Image.FORMAT_RF and is_equal_approx(im.get_pixel(150, 40).r, w.height(Vector2(150.5, 40.5) * 2.0)) and w.height(World.rift_door()) == 0.0, "the picture is the height")
+	ok(high > low * 2.0 and high < low * 3.4 and gems[1] > gems[0], "richer hills: iron and coal %.1f times, crystal %.1f times" % [high / low, gems[1] / gems[0]])
+	print("hills: iron and coal %.1f times, crystal %.1f times the Lowlands, %d paths cut" % [high / low, gems[1] / gems[0], cut])
+
+
+## A plot of the hills with no nest beside it that nobody's land touches.
+func _far_plot(sim: Sim, cid: int) -> Vector2i:
+	for cx in range(14, 24):
+		for cy in 9:
+			if Checks.nest_by(sim.state, cx, cy) == 0 and Checks.claim_free(sim.state, cid, cx, cy) == "" and sim.world.survey(cx, cy).blocked < 24:
+				return Vector2i(cx, cy)
+	return Vector2i(-1, -1)
+
+
+func _outposts() -> void:
+	var sim := Sim.new(12)
+	var a := sim.add_company("A", false, "mage")
+	var b := sim.add_company("", true, "mage")
+	var c: Dictionary = sim.state.companies[a]
+	c.cash = 1e7
+	ok(_far_plot(sim, a).x < 0 and Checks.claim_free(sim.state, a, 16, 4) != "", "no outpost with one plot")
+	for at: Array in [[1, 0], [2, 1], [0, 1]]:
+		ok(sim.command(a, "claim", {"cx": at[0], "cy": at[1]}) == "", "claim")
+	ok(sim.command(a, "claim", {"cx": 5, "cy": 6}) == "It has to touch land you own", "not in the Lowlands")
+	for at in [Vector2i(25, 3), Vector2i(3, 10), Vector2i(35, 26)]:
+		ok(sim.command(a, "claim", {"cx": at.x, "cy": at.y}).begins_with("Nobody can get into") and sim.claim_cost(a, at.x, at.y) == -1 and sim.claim_value(at.x, at.y) == 0, "closed land")
+	var p := _far_plot(sim, a)
+	var cost := sim.claim_cost(a, p.x, p.y)
+	ok(Checks.is_outpost(sim.state, a, p.x, p.y) and absf(cost - sim.claim_value(p.x, p.y) * pow(1.25, 3) * 1.6) < 6.0, "an outpost costs 1.6 times as much")
+	sim.state.companies[b].cash = 1e7
+	ok(Checks.claim_free(sim.state, b, p.x, p.y) == "They stay in the Lowlands", "rivals stay at home")
+	ok(sim.command(a, "claim", {"cx": p.x, "cy": p.y}) == "" and c.outpost == "%d,%d" % [p.x, p.y], "an outpost")
+	ok(_far_plot(sim, a).x < 0 or Checks.touches(sim.state, a, _far_plot(sim, a).x, _far_plot(sim, a).y), "only one, and it grows from there")
+	var grew := false
+	for d in Checks.SIDES:
+		grew = grew or sim.command(a, "claim", {"cx": p.x + d.x, "cy": p.y + d.y}) == ""
+	ok(grew, "plots beside the outpost")
+	for id: int in sim.state.nests:
+		var n: Dictionary = sim.state.nests[id]
+		ok(Checks.claim_free(sim.state, a, int(n.x) / 16, int(n.y) / 16) == "Creatures nest there. Destroy the nest first", "a nest keeps its land")
+	# nothing on a ramp
+	for y in 72:
+		for x in range(96, 192):
+			if sim.world.steep(x, y):
+				ok(not sim.world.blocked(x, y), "a ramp is open")
+	# trucks go all the way, and a warehouse makes it a delivery point
+	sim.hid.wave_at = 1e9
+	for i in 3:
+		_put(sim, a, "generator")
+	var far := 0
+	for h: Dictionary in Checks.help_cells(sim.state, sim.world, a, "drill"):
+		if not h.has("land") and h.x >= 96 and sim.command(a, "build", {"kind": "drill", "x": h.x, "y": h.y}) == "":
+			far = sim.build_at(h.x, h.y)
+			break
+	if ok_drill(far):
+		var b2: Dictionary = sim.state.builds[far]
+		b2.load[b2.make] = 58
+		var had := int(c.stock.get(b2.make, 0))
+		c.auto = {}
+		c.orders.sell = false
+		var secs := 0
+		while int(c.stock.get(b2.make, 0)) < had + 30 and secs < 240:
+			_run(sim, 1.0)
+			secs += 1
+		ok(secs < 240, "a truck brings ore home from the hills (%d s)" % secs)
+		for h: Dictionary in Checks.help_cells(sim.state, sim.world, a, "warehouse"):
+			if h.x >= 96 and SimTrucks.gap(Rect2(h.x * 2, h.y * 2, 4, 4), SimTrucks._box(b2)) < 16.0 and sim.command(a, "build", {"kind": "warehouse", "x": h.x, "y": h.y}) == "":
+				break
+		ok(not b2.far, "a warehouse out there takes it in")
+	# a rival's whole game never leaves the Lowlands
+	_run(sim, 300.0)
+	for key: String in sim.state.claims:
+		ok(sim.state.claims[key] != b or int(key.get_slice(",", 0)) < 12, "rivals stay in the Lowlands")
+
+
+func ok_drill(far: int) -> bool:
+	ok(far != 0, "a drill in the hills")
+	return far != 0
+
+
+func _nests() -> void:
+	var sim := Sim.new(12)
+	var a := sim.add_company("A", false, "mage")
+	var c: Dictionary = sim.state.companies[a]
+	if not sim.need_foes():
+		return
+	sim.hid.wave_at = 1e9
+	c.gun = "pistol"
+	c.owned_gear.append("pistol")
+	c.stock.ammo = 100
+	var id := 1
+	var n: Dictionary = sim.state.nests[id]
+	var at := Vector2(n.x, n.y)
+	ok(n.hp == n.max and n.left > 0 and SimAnger.can_wake(sim.state, a, "repo") != "", "a nest")
+	_stand(sim, a, at + Vector2(0, 12))
+	sim.state.fighters[a].hp = 1e6
+	_run(sim, 9.0)
+	var sent := _seen(sim.drain_events(), "nest", "send")
+	ok(sent.size() == mini(SimNests.AT_ONCE[n.tier - 1], SimNests.GUARDS[n.tier - 1].size()) and sim.state.foes.size() >= sent.size(), "it sends guards (%d)" % sent.size())
+	_stand(sim, a, at + Vector2(0, 90))
+	_run(sim, 16.0)
+	ok(n.left == SimNests.GUARDS[n.tier - 1].size() and sim.state.foes.values().filter(func(f): return Vector2(f.x, f.y).distance_to(at) < 30.0).is_empty(), "left alone, it calls them back")
+	# a swing, a bullet and a spell all count, and only what the host worked out
+	sim.drain_events()
+	var way := Vector2.ZERO               # the side with a clear line to it
+	for i in 16:
+		var d := Vector2.from_angle(i * TAU / 16.0)
+		if range(1, 19).all(func(k: int) -> bool: return not sim.foes.blocked(at + d * k * 0.5)):
+			way = d
+	ok(way != Vector2.ZERO, "room before the nest")
+	var look := (-way).angle()
+	n.left = 0
+	var me := {"x": at.x + way.x * 2.5, "y": at.y + way.y * 2.5, "dir": look, "hp": 100.0, "max": 100.0, "down": false, "weapon": "pipe", "armor": "suit", "gun": "pistol", "act": "swing1", "act_t": 0.0}
+	sim.state.fighters[a] = me
+	for i in 12:
+		me.act_t = i * DT
+		sim.step(DT)
+	var hits := _seen(sim.drain_events(), "nest", "hit")
+	ok(hits.size() == 1 and is_equal_approx(hits[0].n, Gear.WEAPONS.pipe.dmg) and hits[0].cid == a, "one swing, one hit (%d)" % hits.size())
+	me.act = "idle"
+	me.x = at.x + way.x * 8.0
+	me.y = at.y + way.y * 8.0
+	sim.fighter_event(a, {"kind": "shoot", "gun": "pistol", "at": Vector2(me.x, me.y), "dir": look})
+	_run(sim, 0.8)
+	hits = _seen(sim.drain_events(), "nest", "hit")
+	ok(hits.size() == 1 and hits[0].how == "gun", "a bullet (%d)" % hits.size())
+	for spell in ["bolt", "frost", "chain"]:
+		me.x = at.x + way.x * (3.0 if spell == "frost" else 8.0)
+		me.y = at.y + way.y * (3.0 if spell == "frost" else 8.0)
+		sim.fighter_event(a, {"kind": "cast", "spell": spell, "at": Vector2(me.x, me.y), "dir": look})
+		_run(sim, 1.2)
+		hits = _seen(sim.drain_events(), "nest", "hit")
+		ok(hits.size() == 1 and hits[0].how == "spell", "%s (%d)" % [spell, hits.size()])
+	c.spells = ["spikes", "void", "meteor", "heal"]
+	for spell: String in ["spikes", "void", "meteor"]:
+		sim.foes.manas.erase(a)
+		sim.fighter_event(a, {"kind": "cast", "spell": spell, "at": Vector2(me.x, me.y), "dir": look, "to": at})
+		_run(sim, 4.0)
+		hits = _seen(sim.drain_events(), "nest", "hit")
+		ok(hits.size() >= 1 and hits.size() <= 7 and (spell == "void" or hits.size() == 1), "%s (%d)" % [spell, hits.size()])
+	var before: float = c.cash
+	sim.hurt_nest(id, NAN, a, "melee")
+	sim.hurt_nest(99, 5.0, a, "melee")
+	sim.hurt_nest(id, 5.0, 77, "melee")
+	sim.hurt_nest(id, 1e9, a, "melee")
+	var e := sim.drain_events()
+	ok(n.hp == 0.0 and _seen(e, "nest", "dead").size() == 1 and c.cash >= before + SimNests.PAY[n.tier - 1] * 0.95 and _seen(e, "xp").size() == 1, "destroyed and paid (%d)" % (c.cash - before))
+	sim.hurt_nest(id, 50.0, a, "melee")
+	ok(_seen(sim.drain_events(), "nest").is_empty(), "dead is dead")
+	_stand(sim, a, sim.hq_pos(a))
+	n.again = sim.state.t + 1.0
+	sim.state.claims["%d,%d" % [int(n.x) / 16, int(n.y) / 16 - 1 if int(n.y) >= 16 else 1]] = a
+	sim._index()
+	_run(sim, 3.0)
+	ok(n.hp == 0.0, "it never comes back beside somebody's land")
+	sim.state.claims.erase(sim.state.claims.keys()[-1])
+	sim._index()
+	_run(sim, 3.0)
+	ok(n.hp == n.max and n.left > 0 and _seen(sim.drain_events(), "nest", "back").size() == 1, "but it does come back")
+	# crates
+	for id2: int in sim.state.caches:
+		var x: Dictionary = sim.state.caches[id2]
+		var had := [c.cash, c.stock.duplicate(), c.items.size()]
+		c.stock = {}
+		_stand(sim, a, Vector2(x.x + 1.0, x.y))
+		_run(sim, 1.0)
+		var got := _seen(sim.drain_events(), "cache", "open")
+		ok(x.open and got.size() == 1 and got[0].id == id2 and (got[0].cash > 0 or not got[0].goods.is_empty() or not got[0].item.is_empty()), "a crate opens (%s)" % x.kind)
+		ok(x.kind != "item" or c.items.size() > had[2], "with a weapon in it")
+		if c.items.size() > 18:
+			c.items = []
+	_run(sim, 1.0)
+	ok(_seen(sim.drain_events(), "cache").is_empty(), "once")
+	# packs out there are harder and pay more
+	sim.state.foes.clear()
+	sim.state.hunt = {}
+	sim.hid.erase("hunt")
+	var spot: Vector2 = sim.world.caches[2].at
+	_stand(sim, a, spot)
+	var said := ""
+	for i in 12:
+		said = SimHunt.call_pack(sim, a)
+		if said == "":
+			break
+	ok(said == "" and sim.hid.hunt[a].tier == SimStory.chapter(sim.state, a) and sim.state.hunt[a].x > 192.0, "a pack in the hills is one step up: " + said)
+
+
+func _sight() -> void:
+	var sim := Sim.new(3)
+	var a := sim.add_company("A", false, "mage")
+	var b := sim.add_company("", true, "mage")
+	var map: PackedByteArray = sim.state.seen[a]
+	ok(map.size() == 36 * 27 and map.count(1) == 16 and map[0] == 1 and map[4] == 0 and not sim.state.seen.has(b), "you know the land round your own")
+	_stand(sim, a, Vector2(300, 70))
+	_run(sim, 1.5)
+	map = sim.state.seen[a]
+	ok(map.count(1) == 16 + 25 and map[4 * 36 + 18] == 1 and map[2 * 36 + 16] == 1 and map[4 * 36 + 21] == 0, "and what you have walked past (%d)" % map.count(1))
+	_stand(sim, a, World.rift_door())
+	_run(sim, 1.5)
+	ok(sim.state.seen[a].count(1) == 41, "the Rift isn't on the map")
+	var other := Sim.new(1)
+	ok(other.from_save(JSON.parse_string(JSON.stringify(sim.to_save()))) and other.state.seen == sim.state.seen and other.state.nests == sim.state.nests and other.state.caches == sim.state.caches, "nests, crates and the map are saved")
 
 
 func _rules() -> void:
@@ -539,6 +823,11 @@ func _help() -> void:
 			_run(sim, 60.0)
 			var got: float = (c.stock.get(b.make, 0) + b.load.get(b.make, 0)) * price
 			ok(absf(got - said) < price * 1.6 + 1.0, "drill said %d, dug %d" % [said, got])
+		_put(sim, a, "farm")
+		for i in 6:
+			_put(sim, a, "field")
+		_put(sim, a, "tower")
+		_same_help(sim, a)
 		# plant: promised against made
 		c.stock = {"iron_ore": 200, "coal": 200, "steel": 0}
 		var spot: Dictionary = Checks.help_cells(sim.state, sim.world, a, "refinery")[0]
@@ -565,6 +854,7 @@ func _help() -> void:
 			ok(i.ok and i.line != "", "a line for " + kind)
 			if s == 12:
 				print("  %s: %s" % [kind, i.line])
+	print("help_cells takes at most %.1f ms for any building on 12 claims" % worst_help)
 	# no power is mentioned, and nonsense is refused
 	var sim := Sim.new(12)
 	var a := sim.add_company("A", false, "engineer")
@@ -575,6 +865,35 @@ func _help() -> void:
 	ok(Checks.spot_info(sim.state, sim.world, a, "kitchen", q.x, q.y).line.contains("Not enough power"), "lack of power is said")
 	ok(not Checks.spot_info(sim.state, sim.world, 7, "drill", 1, 1).ok and not Checks.spot_info(sim.state, sim.world, a, "zeppelin", 1, 1).ok and not Checks.spot_info(sim.state, sim.world, a, "drill", -4, 999).ok, "nonsense spots")
 	ok(Checks.help_cells(sim.state, sim.world, 7, "drill").is_empty() and Checks.help_cells(sim.state, sim.world, a, "zeppelin").is_empty(), "nonsense help")
+
+
+## help_cells takes shortcuts. They must give what asking about every cell gives.
+func _same_help(sim: Sim, a: int) -> void:
+	for kind: String in Defs.BUILDS:
+		if kind == "hq":
+			continue
+		var f := Checks._facts(sim.state, sim.world, a, kind)
+		var slow := {}
+		for claim in sim.claims_of(a):
+			for y in range(claim.y * 8, claim.y * 8 + 8):
+				for x in range(claim.x * 8, claim.x * 8 + 8):
+					if Checks.spot(sim.state, sim.world, a, kind, x, y, f.occ, f.land) == "":
+						slow[Vector2i(x, y)] = Checks._good(f, kind, x, y)
+		var wrong := 0
+		var best := INF
+		var n := 0
+		for i in 3:
+			var t0 := Time.get_ticks_usec()
+			var quick := Checks.help_cells(sim.state, sim.world, a, kind).filter(func(h): return not h.has("land"))
+			best = minf(best, (Time.get_ticks_usec() - t0) / 1000.0)
+			n = quick.size()
+			for h: Dictionary in quick:
+				wrong += 0 if slow.has(Vector2i(h.x, h.y)) and absf(slow[Vector2i(h.x, h.y)] - h.good) < 1e-5 else 1
+		ok(n == slow.size() and wrong == 0, "help_cells agrees with spot for %s (%d of %d, %d wrong)" % [kind, n, slow.size(), wrong])
+		worst_help = maxf(worst_help, best)
+
+
+var worst_help := 0.0
 
 
 ## The first dollar amount in a line.
@@ -626,27 +945,17 @@ func _save() -> void:
 	print("save size %d kB" % (text.length() / 1024))
 
 
-## A game saved by version 1 (its fields removed again, as the old version never wrote them) loads and plays on.
+## Games saved before the map grew are refused with a sentence, and nothing breaks.
 func _old_save() -> void:
-	var path := "res://test/sim_old_save.json"
-	if not FileAccess.file_exists(path):
-		print("old save: no sample, skipped")
-		return
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
-	var sim := Sim.new(1)
-	ok(sim.from_save(d), "old save loads")
-	ok(sim.state.goal == 100000 and sim.state.graves.is_empty() and sim.state.boss_kind == "warden" and sim.state.market.has("ammo"), "state filled in, old goal kept")
-	for c: Dictionary in sim.state.companies.values():
-		for k: String in SimGrowth.fields():
-			ok(c.has(k), "company field " + k)
-		ok(c.auto.has("ammo") and c.level == 1 and c.points == 0, "goods and level filled in")
-	var before: Array = sim.state.companies.values().map(func(c): return c.worth)
-	_run(sim, 120.0)
-	for c: Dictionary in sim.state.companies.values():
-		ok(is_finite(c.worth) and c.worth > 0.5 * before.pop_front(), "business goes on")
-	ok(sim.command(1, "buy", {"good": "ammo", "n": 5}) == "" or sim.state.companies[1].cash < 40.0, "old company buys ammo")
-	var again := Sim.new(1)
-	ok(again.from_save(JSON.parse_string(JSON.stringify(sim.to_save()))), "and saves as the new version")
+	for path in ["res://test/sim_old_save.json", "res://test/sim_v2_save.json"]:
+		var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+		var sim := Sim.new(1)
+		var a := sim.add_company("A", false, "mage")
+		ok(Sim.save_ok(d).contains("before the world grew") and not sim.from_save(d) and sim.state.companies.has(a), "an old save is refused: " + path)
+		_run(sim, 1.0)
+	for d: Variant in [null, 5, {}, [], {"version": "x"}, {"version": 4}, {"version": 99.0}]:
+		ok(not d is Dictionary or not Sim.new(1).from_save(d), "nonsense saves")
+		ok((Sim.save_ok(d) == "") == (d is Dictionary and d.get("version") is int and d.version == 4), "and said so")
 
 
 const COMMANDS := ["claim", "build", "demolish", "upgrade", "make", "toggle", "sell", "buy", "auto", "machine", "robots", "research", "hq", "gear", "equip", "orders",
@@ -715,23 +1024,6 @@ func _fuzz() -> void:
 	print("fuzz: 60000 commands, goods and money still add up")
 
 
-## A game saved by version 2, in chapter 3 by what it has done.
-func _v2_save() -> void:
-	var sim := Sim.new(1)
-	ok(sim.from_save(JSON.parse_string(FileAccess.get_file_as_string("res://test/sim_v2_save.json"))), "version 2 save loads")
-	var c: Dictionary = sim.state.companies[1]
-	ok(sim.state.win == "worth" and c.chapter == 3 and c.beaten == ["repo", "warden"] and c.trucks == 2 and c.gun == "pistol" and sim.state.rift.is_empty(), "its place in the story (%d)" % c.chapter)
-	for b: Dictionary in sim.state.builds.values():
-		ok(not b.kind in SimTrucks.PRODUCERS or b.has("load") and b.has("far"), "piles filled in")
-	var worth: float = c.worth
-	_run(sim, 150.0)
-	ok(c.worth > worth * 0.8, "business goes on (%d to %d)" % [worth, c.worth])
-	c.worth = sim.state.goal + 1.0
-	c.cash = sim.state.goal + 1.0
-	_run(sim, 1.5)
-	ok(sim.hid.won, "an old game is still won by worth")
-
-
 func _stand(sim: Sim, cid: int, at: Vector2) -> void:
 	sim.state.fighters[cid] = {"x": at.x, "y": at.y, "dir": 0.0, "hp": 100.0, "max": 100.0, "down": false, "weapon": "pipe", "armor": "suit"}
 
@@ -760,8 +1052,8 @@ func _rift() -> void:
 				for x in range(Defs.RIFT.position.x, Defs.RIFT.end.x):
 					open += 0 if w.blocked(x, y) else 1
 			var d := Vector2i((World.rift_door() / Defs.CELL).floor())
-			ok(open > 350 and not w.blocked(d.x, d.y) and not w.blocked(d.x - 2, d.y - 2) and not w.blocked(48, 92), "room to fight, depth %d (%d)" % [depth, open])
-			ok(w.blocked(48, 73) and w.blocked(48, 75) and w.blocked(48, 110), "sealed off")
+			ok(open > 350 and not w.blocked(d.x, d.y) and not w.blocked(d.x - 2, d.y - 2) and not w.blocked(48, 236), "room to fight, depth %d (%d)" % [depth, open])
+			ok(w.blocked(48, 217) and w.blocked(48, 219) and w.blocked(48, 254), "sealed off")
 	var sim := Sim.new(5)
 	var a := sim.add_company("A", false, "mage")
 	var b := sim.add_company("B", false, "mage")

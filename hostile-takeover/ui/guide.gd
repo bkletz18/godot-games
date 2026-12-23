@@ -142,27 +142,36 @@ static func _land(k: Dictionary, id: String, what: String, text: String) -> Dict
 	var best := Vector2i(-1, -1)
 	var top := -1.0
 	var price := 0
-	for cy in Defs.CLAIMS.y:
-		for cx in Defs.CLAIMS.x:
-			var cost := Checks.claim_cost(k.state, k.world, k.cid, cx, cy)
-			if cost < 0:
-				continue
-			var s: Dictionary = k.world.survey(cx, cy)
-			var v: float = 64.0 - s.blocked
-			if what == "farm":
-				v = minf(s.soil, 40.0)
-			elif what == "drill":
-				v = 0.0
-				for g: String in ["iron_ore", "coal"]:      # the two that steel takes, so the first drill is still right later
-					v += minf(s[g], 900.0)
-			elif what != "":
-				v = minf(s[what], 900.0) if s[what] >= 60 else 0.0
-			if v > 0.0:
-				v /= cost
-			if v > top and v > 0.0:
-				top = v
-				best = Vector2i(cx, cy)
-				price = cost
+	var next := {}                         # only plots that touch yours: the world has far too many to look at them all
+	for key: String in k.state.claims:
+		if int(k.state.claims[key]) == k.cid:
+			var p := key.split(",")
+			for d in Checks.SIDES:
+				next[Vector2i(int(p[0]), int(p[1])) + d] = true
+	var row: Array = next.keys()
+	row.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or a.y == b.y and a.x < b.x)      # the same order for everybody
+	for c: Vector2i in row:
+		var cx := c.x
+		var cy := c.y
+		var cost := Checks.claim_cost(k.state, k.world, k.cid, cx, cy)
+		if cost < 0:
+			continue
+		var s: Dictionary = k.world.survey(cx, cy)
+		var v: float = 64.0 - s.blocked
+		if what == "farm":
+			v = minf(s.soil, 40.0)
+		elif what == "drill":
+			v = 0.0
+			for g: String in ["iron_ore", "coal"]:      # the two that steel takes, so the first drill is still right later
+				v += minf(s[g], 900.0)
+		elif what != "":
+			v = minf(s[what], 900.0) if s[what] >= 60 else 0.0
+		if v > 0.0:
+			v /= cost
+		if v > top and v > 0.0:
+			top = v
+			best = Vector2i(cx, cy)
+			price = cost
 	if best.x < 0:                         # nothing beside you has it: take the cheapest plot and look again from there
 		if what != "":
 			return _land(k, id, "", text)
@@ -188,7 +197,7 @@ static func _spot(k: Dictionary, kind: String, joined := false) -> bool:
 					var ok := true
 					for j in 2:
 						for i in 2:
-							ok = ok and not used.has(at + Vector2i(i, j)) and occ[(at.y + j) * Defs.MAP.x + at.x + i] == 0 and not k.world.blocked(at.x + i, at.y + j) and k.world.soil(at.x + i, at.y + j) >= 0.25
+							ok = ok and not used.has(at + Vector2i(i, j)) and occ[(at.y + j) * Defs.MAP.x + at.x + i] == 0 and not k.world.blocked(at.x + i, at.y + j) and not k.world.steep(at.x + i, at.y + j) and k.world.soil(at.x + i, at.y + j) >= 0.25
 					if ok:
 						free += 1
 						for i in 4:

@@ -73,7 +73,7 @@ func how() -> Array:
 			return ["Choose the Bosses tab" if ui._panels["portal"].tab != "boss" else "Press Wake the Repo Man", ""]
 		if ui.facts.at_portal():
 			return ["Open the portal", "use"]
-		return ["Walk to the portal in the middle of the map. The violet marker shows the way", ""]
+		return ["Walk to the portal in the middle of the Lowlands. The violet marker shows the way", ""]
 	var nav: String = g["nav"]
 	if nav == "":
 		return [g["in"], ""]

@@ -70,7 +70,7 @@ static func mark(sim: Sim) -> void:
 		b.far = far
 		if far and b.kind != "field":
 			sim._far.get_or_add(b.cid, []).append(bid)
-	sim._roads = null
+	sim._road_new = true
 
 
 static func total(pile: Dictionary) -> int:
@@ -205,20 +205,28 @@ static func _unload(sim: Sim, tr: Dictionary) -> void:
 static func _roads(sim: Sim) -> AStarGrid2D:
 	if sim._roads == null:
 		var g := AStarGrid2D.new()
-		g.region = Rect2i(Vector2i.ZERO, Defs.LAND)
+		g.region = World.open_land()
 		g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 		g.update()
-		if sim._rocks.is_empty():
-			for y in Defs.LAND.y:
-				for x in Defs.LAND.x:
-					if sim.world.blocked(x, y):
-						sim._rocks.append(Vector2i(x, y))
-		for c: Vector2i in sim._rocks:
-			g.set_point_solid(c)
+		for y in range(g.region.position.y, g.region.end.y):
+			for x in range(g.region.position.x, g.region.end.x):
+				if sim.world.blocked(x, y):
+					g.set_point_solid(Vector2i(x, y))
+		sim._roads = g
+		sim._road_builds = []
+		sim._road_new = true
+	if sim._road_new:                                         # nothing is ever built on rock, so what is taken out was open before
+		sim._road_new = false
+		var now: Array[Rect2i] = []
 		for b: Dictionary in sim.state.builds.values():
 			if b.kind != "field" and b.kind != "fence":       # there is a gate in every fence for a man with a horn
-				g.fill_solid_region(Rect2i(Vector2i(b.x, b.y), Defs.BUILDS[b.kind].size))
-		sim._roads = g
+				now.append(Rect2i(Vector2i(b.x, b.y), Defs.BUILDS[b.kind].size))
+		if now != sim._road_builds:
+			for r in sim._road_builds:
+				sim._roads.fill_solid_region(r, false)
+			for r in now:
+				sim._roads.fill_solid_region(r)
+			sim._road_builds = now
 	return sim._roads
 
 
@@ -232,12 +240,12 @@ static func _route(sim: Sim, tr: Dictionary, p: Dictionary, bid: int) -> void:
 	sim.paths -= 1
 	var grid := _roads(sim)
 	var here := Vector2(tr.x, tr.y)
-	var from := Vector2i((here / Defs.CELL).floor()).clamp(Vector2i.ZERO, Defs.LAND - Vector2i.ONE)
+	var from := Vector2i((here / Defs.CELL).floor()).clamp(grid.region.position, grid.region.end - Vector2i.ONE)
 	var goal := Vector2i(-1, -1)
 	var near := INF
 	for c in Checks.rim(b.x, b.y, Defs.BUILDS[b.kind].size):
 		var d := here.distance_to((Vector2(c) + Vector2.ONE * 0.5) * Defs.CELL)
-		if c.x >= 0 and c.y >= 0 and c.x < Defs.LAND.x and c.y < Defs.LAND.y and d < near and not grid.is_point_solid(c):
+		if d < near and grid.is_in_boundsv(c) and not grid.is_point_solid(c):
 			near = d
 			goal = c
 	if goal.x >= 0:
@@ -304,7 +312,7 @@ static func plan(sim: Sim, cid: int) -> void:
 			var f := total(goods)
 			if n < 8 and f == 0:
 				continue
-			var score: float = mini(n, hold) + f * 1.3 + (25.0 if f > 0 and b.short.begins_with("Needs") else 0.0) + (15.0 if n >= PILE - 6 else 0.0) - here.distance_to(Sim.build_pos(b)) * 0.12
+			var score: float = mini(n, hold) + f * 1.3 + (25.0 if f > 0 and b.short.begins_with("Needs") else 0.0) + (15.0 if n >= PILE - 6 else 0.0) - minf(30.0, here.distance_to(Sim.build_pos(b)) * 0.12)      # an outpost is far, but never too far
 			if score > top:
 				top = score
 				best = bid

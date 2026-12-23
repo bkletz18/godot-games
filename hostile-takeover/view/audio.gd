@@ -193,6 +193,16 @@ func on_event(e: Dictionary, my_cid: int = 0) -> void:
 				play("truck_lost", at)
 			elif e.get("cid", 0) == my_cid and e.get("what", "") == "taken":
 				play("crate", at)
+		"nest":
+			match e.get("what", ""):
+				"send", "back": play("spawn", at)
+				"hit": play("hit", at)
+				"dead":
+					play("wreck", at)
+					play("elite_die", at)
+		"cache":
+			if e.get("what", "") == "open":
+				play("chest", at)
 		"chapter":
 			if e.get("cid", 0) == my_cid:
 				play("chapter")

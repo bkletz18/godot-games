@@ -9,7 +9,7 @@ signal menu_choice(what: String, info: Dictionary)
 
 ## send.call(what, args). The answer comes back through show_reply().
 var send: Callable
-const SAVE := "user://hostile-takeover.json"
+const SAVE := "user://hostile-takeover-4.json"
 
 var cid := 0
 var state := {}
@@ -26,6 +26,9 @@ var rules: UiRules
 var goals: UiGoals
 var facts: UiFacts
 var raid := {}         # the last warning about a raid, see show_event
+var land := UiMapLand.new()      # the ground both maps draw
+var mark: Variant = null         # the place you marked on the map, in metres
+var mark_name := ""
 var code := ""         # what friends type to join, "" while it is being worked out
 var code_note := ""
 var hosting := false
@@ -42,6 +45,11 @@ var _settings: UiSettings
 var _toast: VBoxContainer
 var _cards: UiCards
 var _notes: UiNotes
+var _map: UiMap
+var _mini: UiMapMini
+var _at_region := ""             # the region you are in, once you are well inside it
+var _next_region := ""
+var _region_t := 0.0
 var _wait := 0.0
 var _dirty := true
 var _tip := ""
@@ -65,6 +73,8 @@ func _ready() -> void:
 	ensure_keys()
 	_hud = UiHud.new(self)
 	add_child(_hud)
+	_mini = UiMapMini.new(self)
+	add_child(_mini)
 	_stage = UiStage.new()
 	add_child(_stage)
 	_cards = UiCards.new(self)         # below the panels: gear can be changed between two depths
@@ -87,6 +97,8 @@ func _ready() -> void:
 		var b := UiW.Nav.new(id, n[1], func() -> void: toggle(id))
 		_nav_btns[id] = b
 		_nav.add_child(b)
+	_map = UiMap.new(self)
+	add_child(_map)
 	_toast = UiSkin.col([], 6)
 	add_child(_toast)
 	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -122,9 +134,9 @@ func _layout() -> void:
 	_dirty = true
 
 
-## The chapter and mail keys, for as long as the project itself has none for them.
+## The chapter, mail and map keys, for as long as the project itself has none for them.
 static func ensure_keys() -> void:
-	for m: Array in MORE:
+	for m: Array in MORE + [["map", KEY_X]]:
 		if not InputMap.has_action(m[0]):
 			InputMap.add_action(m[0])
 			var e := InputEventKey.new()
@@ -160,6 +172,10 @@ func setup(my_cid: int) -> void:
 	picked = ""
 	crop = ""
 	raid = {}
+	mark = null
+	_at_region = ""
+	close_map()
+	_map.fresh()
 	ledger.clear()
 	goals.reset()
 	ensure_keys()
@@ -182,6 +198,7 @@ func show_menu(why := "") -> void:
 	while not _stack.is_empty():
 		close_panel(_stack[-1])
 	stop_building()
+	close_map()
 	_menu.visible = false
 	_settings.visible = false
 	_stage.put({}, Vector2.ZERO, 0.0)
@@ -249,6 +266,19 @@ func show_event(e: Dictionary) -> void:
 		"hunt":
 			if mine and e.get("what", "") == "start":
 				show_reply("A pack worth %s is near. Follow the marker" % Defs.fmt(float(e.get("n", 0))), true)
+		"nest":
+			if e.get("what", "") == "dead" and (mine or e.get("dealt", {}).has(cid)):
+				show_reply("The nest is gone. The plots around it are for sale now", true)
+		"cache":
+			if mine:
+				var got: Array[String] = []
+				if float(e.get("cash", 0)) > 0.0:
+					got.append(Defs.fmt(float(e["cash"])))
+				if not e.get("goods", {}).is_empty():
+					got.append(UiSkin.goods_list(e["goods"]))
+				if not e.get("item", {}).is_empty():
+					got.append(facts.title(e["item"]))
+				show_reply("In the crate: %s" % (", ".join(got) if not got.is_empty() else "nothing but dust"), true)
 		"raid":
 			_raid(e)
 		"rift":
@@ -278,6 +308,8 @@ func _raid(e: Dictionary) -> void:
 ## Called every frame with Fighter.stage while an ultimate runs, and {} otherwise. center and radius in screen units.
 func show_stage(stage: Dictionary, center: Vector2, radius: float) -> void:
 	_stage.put(stage, center, radius)
+	if not stage.is_empty():
+		close_map()
 	var clear := _hud.visible and stage.is_empty()
 	if _nav.visible != clear:
 		_nav.visible = clear
@@ -338,6 +370,8 @@ func mouse_over_ui() -> bool:
 		return true
 	if not _hud.visible:
 		return false
+	if _map.visible:
+		return true
 	var m := get_global_mouse_position()
 	if _cards.visible or _notes.over(m) or _nav.get_global_rect().has_point(m) or _hud.over(m):
 		return true
@@ -357,7 +391,7 @@ func holding() -> bool:
 
 
 func panel_open() -> bool:
-	return not _stack.is_empty() or _menu.visible or _settings.visible
+	return not _stack.is_empty() or _menu.visible or _settings.visible or _map.visible
 
 
 ## Right click, and Esc: puts down what you are placing, else closes the top menu. True when it did something.
@@ -372,6 +406,9 @@ func right_click() -> bool:
 	if _menu.visible:
 		_menu.visible = false
 		_changed()
+		return true
+	if _map.visible:
+		close_map()
 		return true
 	if holding():
 		stop_building()
@@ -445,7 +482,41 @@ func stop_building() -> void:
 	_tip = ""
 
 
+func map_open() -> bool:
+	return _map.visible
+
+
+## The big map. Everything else closes, and it closes when anything else opens.
+func open_map() -> void:
+	if _map.visible or practice or not _stage_clear():
+		return
+	while not _stack.is_empty():
+		_drop(_stack[-1])
+	stop_building()
+	_map.open()
+	_mini.slow()
+	_changed()
+
+
+func close_map() -> void:
+	if _map.visible:
+		_map.close()
+		_changed()
+
+
+## Puts your marker on the land, in metres. null takes it away. The screen points at it until you get there.
+func set_mark(at: Variant, name_ := "") -> void:
+	mark = at
+	mark_name = name_
+
+
 func toggle(id: String) -> void:
+	if id == "map":
+		if _map.visible:
+			close_map()
+		else:
+			open_map()
+		return
 	var p: UiPanel = _panels[id]
 	if id == "build" and holding() and p in _stack:
 		stop_building()
@@ -478,8 +549,11 @@ func prompt() -> Array:
 	return ["use", "The portal: the Rift and the bosses"]
 
 
-## Opens a panel by name: build market bank stocks company gear skills chapter mail portal.
+## Opens a panel by name: build market bank stocks company gear skills chapter mail portal, or the map.
 func open(id: String, tab := "") -> void:
+	if id == "map":
+		open_map()
+		return
 	open_panel(_panels[id])
 	if tab != "":
 		_panels[id].tab = tab
@@ -487,6 +561,7 @@ func open(id: String, tab := "") -> void:
 
 
 func open_panel(p: UiPanel) -> void:
+	_map.close()
 	if p != _panels["target"]:
 		for o: UiPanel in _stack.duplicate():
 			if o != p and o != _panels["target"]:
@@ -519,7 +594,7 @@ func _changed() -> void:
 		_nav_btns[id].on = _panels[id].visible
 		_nav_btns[id].queue_redraw()
 	_dirty = true
-	panel_changed.emit(not _stack.is_empty())
+	panel_changed.emit(not _stack.is_empty() or _map.visible)
 
 
 ## Right edge of the space no panel covers.
@@ -553,6 +628,8 @@ func _process(dt: float) -> void:
 			close_panel(_panels["portal"])      # you walked away, or went in
 		goals.tick()
 		_cards.tick()
+		_walk()
+		_mini.slow()
 		_nav.visible = _stage_clear() and not (_cards.visible and size.y < 600.0)      # big menus on a small screen: the card needs the room
 		_notes.tick(not _cards.visible and not practice and facts.calm())
 		for p in _stack:
@@ -565,6 +642,30 @@ func _process(dt: float) -> void:
 		_notes.offset_right = right - size.x - 8.0 if right > 420.0 else -8.0
 		_notes.offset_left = _notes.offset_right
 	_hud.fast()
+
+
+## About five times a second: the marker goes when you reach it, and a new region says its name once you are well inside.
+func _walk() -> void:
+	var at := facts.me_at()
+	if at.x < 0.0 or World.in_rift(at):
+		return
+	if mark is Vector2 and at.distance_to(mark) < 5.0:
+		set_mark(null)
+	var r := facts.region_at(at)
+	var id := String(r.get("id", ""))
+	if id == "" or id == _at_region:
+		_next_region = ""
+		return
+	if _at_region == "":                  # where the game starts needs no introduction
+		_at_region = id
+		return
+	if id != _next_region:
+		_next_region = id
+		_region_t = Time.get_ticks_msec() / 1000.0
+	elif Time.get_ticks_msec() / 1000.0 - _region_t > 1.0:
+		_at_region = id
+		_next_region = ""
+		_hud.place(String(r["title"]), String(r.get("about", "")))
 
 
 ## A number on a menu button means something waits for you there.
@@ -605,6 +706,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e.is_action("use") and (_panels["portal"].visible or facts.at_portal() and not is_building()):
 		toggle("portal")
+		accept_event()
+		return
+	if e.is_action("map"):
+		toggle("map")
 		accept_event()
 		return
 	for m: Array in MORE:

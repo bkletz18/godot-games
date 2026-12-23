@@ -4,6 +4,7 @@ extends RefCounted
 ## market.gd, finance.gd, council.gd, anger.gd and rival.gd hold the rest as static functions on this object.
 ## `state` is what everybody sees. `hid` is the host's private bookkeeping (saved, never sent).
 
+const VERSION := 4                    # of saved games. Older ones were played on a smaller map
 const SLOTS := 6                      # buildings take turns: each one is worked out every 6th step
 const YIELD := {"wheat": 4, "tomato": 3, "emberroot": 2}
 const WORK := 4.0                     # seconds a tractor needs for one ripe field
@@ -38,6 +39,7 @@ var foes: RefCounted                  # keeps only a weak link back, so nothing 
 var _events: Array = []
 var _occ := PackedInt32Array()        # cell -> bid
 var _land := PackedInt32Array()       # claim -> cid
+var _mine := {}                       # cid -> its claims, worked out when asked for
 var _slots: Array = []                # step slot -> bids
 var _slot_dt := PackedFloat32Array()
 var _fields := {}                     # cid -> field bids
@@ -51,8 +53,9 @@ var _tick := 0
 var _far := {}                        # cid -> its buildings that need trucks
 var _depots := {}                     # cid -> headquarters and warehouses
 var _marked := {}                     # the depots b.far was last worked out for
-var _roads: AStarGrid2D = null        # where trucks can drive, rebuilt when buildings change
-var _rocks: Array[Vector2i] = []
+var _roads: AStarGrid2D = null        # where trucks can drive
+var _road_new := true                 # buildings have changed since
+var _road_builds: Array[Rect2i] = []  # what stands in it now
 var paths := 0                        # routes that may still be worked out in this step
 var _foes_tried := false
 
@@ -62,13 +65,15 @@ func _init(world_seed: int = 1) -> void:
 	state = {"t": 0.0, "seed": world_seed, "anger": 0.0, "goal": Defs.GOAL, "companies": {}, "claims": {}, "left": {}, "builds": {},
 		"market": {}, "news": [], "contracts": [], "vote": {}, "auctions": [], "foes": {}, "shots": [], "zones": [], "fighters": {},
 		"boss": 0, "boss_kind": "warden", "wake_at": 0.0, "graves": {}, "policy": {}, "wave": {},
-		"rift": {}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "board"}
+		"rift": {}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "board",
+		"nests": {}, "caches": {}, "seen": {}}
 	hid = {"next": 1, "rng": 0, "paid": {}, "led": {}, "fair": {}, "mood": {}, "brain": {}, "won": false,
 		"shocks": [], "news_at": 100.0, "deal_at": 45.0, "vote_at": 0.0, "wave_at": 170.0, "calm": 0.0, "wake_at": 0.0,
 		"boss_dmg": {}, "auct": {}, "gifts": {}, "heat": {}, "avg": {}, "down": {}, "tick": 0}
 	for g: String in Defs.GOODS:
 		state.market[g] = {"price": float(SimMarket.base(g)), "hist": [float(SimMarket.base(g))]}
 	_rng.seed = hash([world_seed, "luck"])
+	SimNests.begin(self)
 	_index()
 
 
@@ -144,7 +149,7 @@ func pay(cid: int, n: float, why: String, op := true, at := Vector2.INF, quiet :
 
 func hq_pos(cid: int) -> Vector2:
 	var b = state.builds.get(hid.get("hq", {}).get(cid, 0))
-	return build_pos(b) if b != null else Vector2(Defs.LAND) * Defs.CELL * 0.5
+	return build_pos(b) if b != null else SimRift.gate()
 
 
 func hq_bid(cid: int) -> int:
@@ -163,11 +168,13 @@ func claim_owner(cx: int, cy: int) -> int:
 
 
 func claims_of(cid: int) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	for i in _land.size():
-		if _land[i] == cid:
-			out.append(Vector2i(i % Defs.CLAIMS.x, i / Defs.CLAIMS.x))
-	return out
+	if _mine.is_empty():
+		for i in _land.size():
+			if _land[i] != 0:
+				var list: Array[Vector2i] = _mine.get(_land[i], [] as Array[Vector2i])
+				list.append(Vector2i(i % Defs.CLAIMS.x, i / Defs.CLAIMS.x))
+				_mine[_land[i]] = list
+	return _mine.get(cid, [] as Array[Vector2i])
 
 
 func claim_value(cx: int, cy: int) -> int:
@@ -184,6 +191,9 @@ func _claim(cid: int, cx: int, cy: int) -> String:
 	if no != "":
 		return no
 	var cost := claim_cost(cid, cx, cy)
+	if Checks.is_outpost(state, cid, cx, cy):
+		state.companies[cid].outpost = "%d,%d" % [cx, cy]
+		news("%s has opened an outpost in %s" % [state.companies[cid].name, Defs.region_of(Vector2i(cx, cy)).title.replace("The ", "the ")])
 	pay(cid, -cost, "Land", false)
 	_take_claim(cid, cx, cy, cost)
 	return ""
@@ -193,7 +203,9 @@ func _take_claim(cid: int, cx: int, cy: int, paid: int) -> void:
 	state.claims["%d,%d" % [cx, cy]] = cid
 	hid.paid["%d,%d" % [cx, cy]] = paid
 	_land[_ci(cx, cy)] = cid
+	_mine = {}
 	_changed(cx * Defs.CLAIM, cy * Defs.CLAIM, Vector2i(8, 8))
+	SimNests.look(self, cid, Vector2i(cx, cy))
 
 
 ## The bank sells land: buildings fully on it go with it, ones that straddle the border are lost.
@@ -215,6 +227,7 @@ func move_claim(cx: int, cy: int, to: int, paid: int) -> void:
 		state.claims.erase(key)
 		hid.paid.erase(key)
 		_land[_ci(cx, cy)] = 0
+		_mine = {}
 	else:
 		_take_claim(to, cx, cy, paid)
 	_changed(cx * Defs.CLAIM, cy * Defs.CLAIM, Vector2i(8, 8))
@@ -334,7 +347,7 @@ func _fence(cid: int, cells: Array) -> String:
 	for p in cells.slice(0, 40):
 		if not (p is Vector2i or (p is Vector2 and p.is_finite())):
 			continue
-		if absf(p.x) > Defs.MAP.x or absf(p.y) > Defs.MAP.x:
+		if absf(p.x) > Defs.MAP.x or absf(p.y) > Defs.MAP.y:
 			continue
 		var at := Vector2i(p)
 		var no := spot_ok(cid, "fence", at.x, at.y)
@@ -522,6 +535,11 @@ func hurt_rival(cid: int, bid: int, n: float) -> void:
 	SimFeud.shot(self, cid, bid, n)
 
 
+## A fighter's blow, shot or spell on a nest. The combat side has worked out n.
+func hurt_nest(id: int, n: float, cid: int, how: String) -> void:
+	SimNests.hurt(self, id, n, cid, how)
+
+
 ## Anything that hits a truck calls this.
 func hurt_truck(id: int, n: float) -> void:
 	SimTrucks.hurt(self, id, n)
@@ -564,6 +582,7 @@ func _join_fields(cid: int) -> void:
 func _index() -> void:
 	_occ = Checks.occupied(state)
 	_land = Checks.owners(state)
+	_mine = {}
 	_cver.resize(_land.size())
 	_slots = []
 	for i in SLOTS:
@@ -619,6 +638,7 @@ func step(dt: float) -> void:
 		SimTrucks.step(self, dt)
 	if _tick % 15 == 4:
 		SimTrucks.danger(self)
+		SimNests.crates(self)
 		SimRift.step(self, 15.0 * dt)
 	if _tick % 30 == 12:
 		SimFeud.step(self, 30.0 * dt)
@@ -634,6 +654,7 @@ func step(dt: float) -> void:
 	if _tick % 30 == 22:
 		SimAnger.step(self, 30.0 * dt)
 		SimHunt.step(self)
+		SimNests.step(self)
 	SimRival.step(self)
 	need_foes()
 	for cid in state.fighters.keys():
@@ -1198,10 +1219,23 @@ func drain_events() -> Array:
 func to_save() -> Dictionary:
 	hid.rng = _rng.state
 	hid.tick = _tick
-	return {"version": 3, "state": JSON.from_native(state), "hid": JSON.from_native(hid)}
+	return {"version": VERSION, "state": JSON.from_native(state), "hid": JSON.from_native(hid)}
+
+
+## "" = this save can be played, otherwise the sentence to show.
+static func save_ok(d: Variant) -> String:
+	if not d is Dictionary or not d.get("version", 0) is float and not d.get("version", 0) is int:
+		return "The saved game is damaged. Start a new one"
+	if int(d.get("version", 0)) < VERSION:
+		return "This game was saved before the world grew, and its map no longer exists. Start a new one"
+	if int(d.version) > VERSION:
+		return "This game was saved by a newer version of Hostile Takeover. Update the game to play it"
+	return ""
 
 
 func from_save(d: Dictionary) -> bool:
+	if save_ok(d) != "":
+		return false
 	var s = JSON.to_native(d.get("state")) if d.get("state") is Dictionary and d.state.has("type") else null
 	var h = JSON.to_native(d.get("hid")) if d.get("hid") is Dictionary and d.hid.has("type") else null
 	if not s is Dictionary or not h is Dictionary or not s.has("companies") or not h.has("led"):
@@ -1218,7 +1252,8 @@ func from_save(d: Dictionary) -> bool:
 	_tick = hid.tick
 	_foes_tried = false
 	foes = null
-	_rocks = []
+	_roads = null
+	_road_builds = []
 	_marked = {}
 	_catch_up()
 	_index()

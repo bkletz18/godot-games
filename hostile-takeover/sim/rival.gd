@@ -623,6 +623,8 @@ static func _loans(sim: Sim, cid: int, c: Dictionary, style: Dictionary) -> void
 static func _auctions(sim: Sim, cid: int, c: Dictionary) -> void:
 	for a: Dictionary in sim.state.auctions:
 		var p: PackedStringArray = a.claim.split(",")
+		if Defs.region_of(Vector2i(int(p[0]), int(p[1]))).id != Checks.HOME:
+			continue                      # they stay in the Lowlands
 		var value := float(sim.claim_value(int(p[0]), int(p[1])))
 		for b: Dictionary in sim.state.builds.values():
 			if b.x / Defs.CLAIM == int(p[0]) and b.y / Defs.CLAIM == int(p[1]):

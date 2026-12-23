@@ -3,11 +3,23 @@ extends RefCounted
 ## Every number and name the game shares. Rules, menus and drawing all read from here.
 
 const CELL := 2.0                     # metres
-const MAP := Vector2i(96, 112)        # cells: the land, then a strip of rock, then the Rift
-const LAND := Vector2i(96, 72)        # the part with claims, deposits, buildings and waves
-const RIFT := Rect2i(28, 76, 40, 32)  # where the Rift is laid out, in cells
+const MAP := Vector2i(288, 256)       # cells: the land, then a strip of rock, then the Rift
+const LAND := Vector2i(288, 216)      # the part with claims, deposits, buildings and waves
+const RIFT := Rect2i(28, 220, 40, 32) # where the Rift is laid out, in cells
 const CLAIM := 8                      # a claim is 8x8 cells
-const CLAIMS := Vector2i(12, 9)
+const CLAIMS := Vector2i(36, 27)
+const REGION := Vector2i(12, 9)       # claims in one region
+## Three rows of three, west to east. "rect" in claims. A closed region is solid: nobody walks, builds or spawns there
+const REGIONS: Array[Dictionary] = [
+	{"id": "farm", "title": "The Lowlands", "rect": Rect2i(0, 0, 12, 9), "open": true, "about": "Soft soil and a little of everything. Every company starts here"},
+	{"id": "hills", "title": "The Iron Hills", "rect": Rect2i(12, 0, 12, 9), "open": true, "about": "Rich iron, coal and crystal between the cliffs, and nests of what lives off them"},
+	{"id": "frost", "title": "The White Reach", "rect": Rect2i(24, 0, 12, 9), "open": false, "about": "Snow, and lights under it"},
+	{"id": "marsh", "title": "The Drowned Marsh", "rect": Rect2i(0, 9, 12, 9), "open": false, "about": "Black water. Oil floats on it"},
+	{"id": "forest", "title": "The Hollow Forest", "rect": Rect2i(12, 9, 12, 9), "open": false, "about": "The trees have grown over something"},
+	{"id": "dead", "title": "The Dead Fields", "rect": Rect2i(24, 9, 12, 9), "open": false, "about": "Somebody farmed here once, too well"},
+	{"id": "coast", "title": "The Grey Coast", "rect": Rect2i(0, 18, 12, 9), "open": false, "about": "Wrecks and salt"},
+	{"id": "works", "title": "The Old Works", "rect": Rect2i(12, 18, 12, 9), "open": false, "about": "The factory of whoever was here before you"},
+	{"id": "ash", "title": "The Ashlands", "rect": Rect2i(24, 18, 12, 9), "open": false, "about": "Still warm"}]
 const HQ_CLAIMS: Array[Vector2i] = [Vector2i(1, 1), Vector2i(10, 7), Vector2i(10, 1), Vector2i(1, 7), Vector2i(5, 1), Vector2i(6, 7), Vector2i(1, 4), Vector2i(10, 4)]
 const PORTAL_CLAIM := Vector2i(5, 4)  # nobody can buy it. The Warden wakes here
 const COLORS: Array[Color] = [Color("35d0ba"), Color("ff7a45"), Color("b06bff"), Color("ffd23f"), Color("ff4f79"), Color("5aa9ff"), Color("9be564"), Color("f2f2f2")]
@@ -102,6 +114,18 @@ const SPELLS := Gear.SPELLS
 ## Can this good be bought and sold on the market?
 static func trades(good: String) -> bool:
 	return GOODS.has(good) and GOODS[good].get("traded", true)
+
+
+## The region a cell lies in, {} outside the land
+static func region_at(cell: Vector2i) -> Dictionary:
+	if cell.x < 0 or cell.y < 0 or cell.x >= LAND.x or cell.y >= LAND.y:
+		return {}
+	return REGIONS[cell.y / (REGION.y * CLAIM) * 3 + cell.x / (REGION.x * CLAIM)]
+
+
+## The same for a claim
+static func region_of(claim: Vector2i) -> Dictionary:
+	return region_at(claim * CLAIM)
 
 
 static func fmt(n: float) -> String:

@@ -3,6 +3,8 @@ extends RefCounted
 ## The land. A pure function of the seed, so every player's machine builds the same map.
 ## All arguments are cells unless a name says metres.
 
+const OLD := Vector2i(96, 72)         # cells of one region. The Lowlands are laid out on their own
+const TILT := 0.33                    # metres the ground may rise across one claim
 const ARENA := 9.0                    # cells around the portal without rocks or water
 const NEEDED: Array[String] = ["iron_ore", "coal", "soil", "oil"]   # found around every headquarters
 
@@ -13,35 +15,163 @@ var _soil := PackedFloat32Array()
 var _dep := PackedByteArray()      # 0 = none, else index into Defs.DEPOSITS + 1
 var _rich := PackedInt32Array()
 var _block := PackedByteArray()    # 1 rock, 2 water
+var _steep := PackedByteArray()    # 1 = a ramp: you walk up it, but nothing can stand on it
+var _high := PackedFloat32Array()  # worked out when somebody first asks
+var _hills: Hills
+var nests: Array = []                 # where creatures nest: {"at" metres,"tier"}
+var caches: Array = []                # hidden crates: {"at","kind","tier"}
 var _surveys := {}
 var _rng := RandomNumberGenerator.new()
 
 
 func _init(world_seed: int) -> void:
 	seed_value = world_seed
-	_rng.seed = hash([world_seed, "land"])
-	var size := Defs.MAP.x * Defs.MAP.y
+	_farm()
+	var hills := Hills.new(world_seed, _block)
+	_steep.resize(Defs.MAP.x * Defs.MAP.y)
+	_soil = _wide(_soil, hills.soil, 0.0)
+	_dep = _wide(_dep, hills.dep, 0)
+	_rich = _wide(_rich, hills.rich, 0)
+	_block = _wide(_block, hills.block, 1)          # what no region has opened yet is solid
+	for i in hills.steep.size():
+		if hills.steep[i] != 0:
+			_steep[(i / OLD.x) * Defs.MAP.x + i % OLD.x + OLD.x] = 1
+	_hills = hills
+	nests = hills.nests
+	caches = hills.caches
+	_hide_caches()
+
+
+## Two regions side by side, laid into the top of an array for the whole map.
+static func _wide(west: Variant, east: Variant, rest: Variant) -> Variant:
+	var out: Variant = west.duplicate()
+	out.clear()
+	var blank: Variant = out.duplicate()
+	blank.resize(Defs.MAP.x - OLD.x * 2)
+	blank.fill(rest)
+	for y in OLD.y:
+		out.append_array(west.slice(y * OLD.x, (y + 1) * OLD.x))
+		out.append_array(east.slice(y * OLD.x, (y + 1) * OLD.x))
+		out.append_array(blank)
+	blank.resize(Defs.MAP.x * (Defs.MAP.y - OLD.y))
+	blank.fill(rest)
+	out.append_array(blank)
+	return out
+
+
+## The Lowlands, on arrays of their own size. Nothing here may change: the same seed has to give the same land as before version 4.
+func _farm() -> void:
+	_rng.seed = hash([seed_value, "land"])
+	var size := OLD.x * OLD.y
 	_soil.resize(size)
 	_dep.resize(size)
 	_rich.resize(size)
 	_block.resize(size)
 	var plan := _plan()
-	for cy in Defs.CLAIMS.y:
-		for cx in Defs.CLAIMS.x:
+	for cy in Defs.REGION.y:
+		for cx in Defs.REGION.x:
 			_fill(Vector2i(cx, cy), plan[Vector2i(cx, cy)])
 	# room for the Warden fight, and a clear way out of every headquarters
 	var mid := Vector2(Defs.PORTAL_CLAIM * Defs.CLAIM) + Vector2.ONE * Defs.CLAIM * 0.5
-	for y in Defs.LAND.y:
-		for x in Defs.LAND.x:
+	for y in range(floori(mid.y - ARENA - 1.0), ceili(mid.y + ARENA + 1.0)):
+		for x in range(floori(mid.x - ARENA - 1.0), ceili(mid.x + ARENA + 1.0)):
 			if (Vector2(x, y) + Vector2.ONE * 0.5).distance_to(mid) <= ARENA + 0.71:
-				_block[y * Defs.MAP.x + x] = 0
+				_block[y * OLD.x + x] = 0
 	for hq in Defs.HQ_CLAIMS:
 		for y in range(5, 9):
 			for x in range(2, 5):
-				_block[(hq.y * Defs.CLAIM + y) * Defs.MAP.x + hq.x * Defs.CLAIM + x] = 0
+				_block[(hq.y * Defs.CLAIM + y) * OLD.x + hq.x * Defs.CLAIM + x] = 0
 	_open_up()
-	for i in range(Defs.LAND.x * Defs.LAND.y, _block.size()):
-		_block[i] = 1
+
+
+## A few crates in the Lowlands too, away from every headquarters.
+func _hide_caches() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_value, "crates"])
+	var n := 0
+	for i in 200:
+		var p := Vector2i(rng.randi_range(2, OLD.x - 3), rng.randi_range(2, OLD.y - 3))
+		var c := claim_of(p.x, p.y)
+		if blocked(p.x, p.y) or maxi(absi(c.x - Defs.PORTAL_CLAIM.x), absi(c.y - Defs.PORTAL_CLAIM.y)) < 2 or Defs.HQ_CLAIMS.any(func(h: Vector2i) -> bool: return absi(h.x - c.x) + absi(h.y - c.y) < 2):
+			continue
+		caches.append({"at": (Vector2(p) + Vector2.ONE * 0.5) * Defs.CELL, "kind": ["cash", "goods"][n % 2], "tier": 0})
+		n += 1
+		if n == 4:
+			return
+
+
+# ---------------------------------------------------------------- height. Only for drawing: the rules are flat
+
+## Metres above the plain at a place in metres, smooth between the middles of the cells.
+func height(at: Vector2) -> float:
+	if at.y >= Defs.LAND.y * Defs.CELL:
+		return 0.0                        # the Rift is flat
+	if _high.is_empty():
+		_raise()
+	var p := (at / Defs.CELL - Vector2.ONE * 0.5).clamp(Vector2.ZERO, Vector2(Defs.LAND - Vector2i.ONE))
+	var x := mini(int(p.x), Defs.LAND.x - 2)
+	var y := mini(int(p.y), Defs.LAND.y - 2)
+	var i := y * Defs.LAND.x + x
+	var k := p.x - x
+	return lerpf(lerpf(_high[i], _high[i + 1], k), lerpf(_high[i + Defs.LAND.x], _high[i + Defs.LAND.x + 1], k), p.y - y)
+
+
+## The same as a picture for the graphics card: one texel for the middle of each cell of the land.
+func height_image() -> Image:
+	if _high.is_empty():
+		_raise()
+	return Image.create_from_data(Defs.LAND.x, Defs.LAND.y, false, Image.FORMAT_RF, _high.to_byte_array())
+
+
+func _raise() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_value, "height"])
+	var a := rng.randf() * TAU
+	var b := rng.randf() * TAU
+	var c := rng.randf() * TAU
+	var w := OLD.x * 2
+	var roll := PackedFloat32Array()          # long, low swells under everything
+	roll.resize(w * OLD.y)
+	var flats: Array[Vector3] = [Vector3(Defs.PORTAL_CLAIM.x * 8 + 4, Defs.PORTAL_CLAIM.y * 8 + 4, ARENA + 1.0)]
+	for hq in Defs.HQ_CLAIMS:
+		flats.append(Vector3(hq.x * 8 + 4, hq.y * 8 + 4, 5.7))
+	for y in OLD.y:
+		for x in w:
+			roll[y * w + x] = 0.5 + 0.34 * sin(x * 0.052 + y * 0.021 + a) + 0.24 * sin(y * 0.071 - x * 0.02 + b) + 0.1 * sin(x * 0.11 + y * 0.09 + c)
+	var was := roll.duplicate()
+	for f in flats:
+		var level := was[int(f.y) * w + int(f.x)]
+		var out := f.z + 9.0
+		for y in range(maxi(0, floori(f.y - out)), mini(OLD.y, ceili(f.y + out))):
+			for x in range(maxi(0, floori(f.x - out)), ceili(f.x + out)):
+				var k := smoothstep(f.z, out, Vector2(x + 0.5 - f.x, y + 0.5 - f.y).length())
+				var i := y * w + x
+				roll[i] = lerpf(level, roll[i], k)
+	# no claim may tilt so much that a building would hang in the air
+	var most := 0.0
+	for cy in Defs.REGION.y:
+		for cx in Defs.REGION.x * 2:
+			var lo := INF
+			var hi := -INF
+			for y in range(cy * 8, cy * 8 + 8):
+				for x in range(cx * 8, cx * 8 + 8):
+					lo = minf(lo, roll[y * w + x])
+					hi = maxf(hi, roll[y * w + x])
+			most = maxf(most, hi - lo)
+	var part := minf(1.0, TILT / most)
+	for i in roll.size():
+		roll[i] = 0.55 + (roll[i] - 0.55) * part
+	_high.resize(Defs.LAND.x * Defs.LAND.y)
+	for y in OLD.y:
+		for x in w:
+			_high[y * Defs.LAND.x + x] = maxf(0.0, roll[y * w + x] + (_hills.lift[y * OLD.x + x - OLD.x] if x >= OLD.x else 0.0))
+	# closed country goes on from the edge of the open one and sinks into the mist
+	for y in Defs.LAND.y:
+		var from := mini(y, OLD.y - 1) * Defs.LAND.x
+		var south := maxi(0, y - OLD.y + 1)
+		for x in range(0 if south > 0 else w, Defs.LAND.x):
+			var off := maxi(south, x - w + 1)
+			_high[y * Defs.LAND.x + x] = lerpf(_high[from + mini(x, w - 1)], 1.0, smoothstep(0.0, 26.0, off)) if off < 26 else 1.0
 
 
 # ---------------------------------------------------------------- the Rift
@@ -115,6 +245,15 @@ func follow(state: Dictionary) -> bool:
 	return rift_key != was
 
 
+## The smallest rectangle of cells that holds every open region. Whoever has to look at all the land looks only here.
+static func open_land() -> Rect2i:
+	var out := Rect2i()
+	for r in Defs.REGIONS:
+		if r.open:
+			out = r.rect if out.size == Vector2i.ZERO else out.merge(r.rect)
+	return Rect2i(out.position * Defs.CLAIM, out.size * Defs.CLAIM)
+
+
 ## Is this place (metres) in the Rift?
 static func in_rift(at: Vector2) -> bool:
 	return at.y > Defs.LAND.y * Defs.CELL
@@ -147,6 +286,11 @@ func water(x: int, y: int) -> bool:
 	return inside(x, y) and _block[y * Defs.MAP.x + x] == 2
 
 
+## A ramp between two terraces: open to walk on, but no place for a building.
+func steep(x: int, y: int) -> bool:
+	return inside(x, y) and _steep[y * Defs.MAP.x + x] > 0
+
+
 func claim_of(x: int, y: int) -> Vector2i:
 	return Vector2i(floori(x / float(Defs.CLAIM)), floori(y / float(Defs.CLAIM)))
 
@@ -161,9 +305,12 @@ func survey(cx: int, cy: int) -> Dictionary:
 
 func _survey(cx: int, cy: int) -> Dictionary:
 	var out := {"soil": 0, "blocked": 0, "iron_ore": 0, "coal": 0, "crystal": 0, "oil": 0}
+	if not Defs.region_of(Vector2i(cx, cy)).get("open", false):
+		out.blocked = Defs.CLAIM * Defs.CLAIM
+		return out
 	for y in range(cy * Defs.CLAIM, (cy + 1) * Defs.CLAIM):
 		for x in range(cx * Defs.CLAIM, (cx + 1) * Defs.CLAIM):
-			if blocked(x, y):
+			if blocked(x, y) or steep(x, y):
 				out.blocked += 1
 			elif soil(x, y) >= 0.25:
 				out.soil += 1
@@ -182,8 +329,8 @@ func _plan() -> Dictionary:
 		_shuffle(kinds)
 		for dir: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			plan[hq + dir] = kinds.pop_back()
-	for cy in Defs.CLAIMS.y:
-		for cx in Defs.CLAIMS.x:
+	for cy in Defs.REGION.y:
+		for cx in Defs.REGION.x:
 			var c := Vector2i(cx, cy)
 			if plan.has(c):
 				continue
@@ -210,7 +357,7 @@ func _fill(c: Vector2i, kind: String) -> void:
 					if b == 7 and _rng.randf() < 0.2:
 						continue
 					var p := o + (Vector2i(b, a) if tall else Vector2i(a, b))
-					_soil[p.y * Defs.MAP.x + p.x] = _rng.randf_range(0.55, 0.85)
+					_soil[p.y * OLD.x + p.x] = _rng.randf_range(0.55, 0.85)
 			return
 		"soil":
 			_blob(o, _rng.randi_range(30, 46), "soil", near)
@@ -252,7 +399,7 @@ func _blob(o: Vector2i, n: int, kind: String, near: float) -> void:
 		if not _plain(p):
 			continue
 		n -= 1
-		var i := p.y * Defs.MAP.x + p.x
+		var i := p.y * OLD.x + p.x
 		match kind:
 			"soil":
 				_soil[i] = clampf(_rng.randf_range(0.5, 0.95) * strength, 0.35, 1.0)
@@ -273,15 +420,15 @@ func _blob(o: Vector2i, n: int, kind: String, near: float) -> void:
 
 
 func _plain(p: Vector2i) -> bool:
-	var i := p.y * Defs.MAP.x + p.x
+	var i := p.y * OLD.x + p.x
 	return _soil[i] == 0.0 and _dep[i] == 0 and _block[i] == 0
 
 
 ## Walks the whole map from the portal and knocks out rocks wherever something can't be reached.
 func _open_up() -> void:
-	var w := Defs.MAP.x
+	var w := OLD.x
 	var seen := PackedByteArray()
-	seen.resize(Defs.LAND.x * Defs.LAND.y)
+	seen.resize(OLD.x * OLD.y)
 	var todo: Array[int] = [(Defs.PORTAL_CLAIM.y * Defs.CLAIM + 4) * w + Defs.PORTAL_CLAIM.x * Defs.CLAIM + 4]
 	seen[todo[0]] = 1
 	var from := 0

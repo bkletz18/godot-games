@@ -37,6 +37,7 @@ func _ready() -> void:
 	add_child(view)
 	audio = Audio.new()
 	add_child(audio)
+	add_child(ViewFps.new())
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	ui = UiRoot.new()

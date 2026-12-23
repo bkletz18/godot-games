@@ -1,22 +1,34 @@
 shader_type spatial;
-render_mode world_vertex_coords, shadows_disabled;
+// The land: one mesh that follows the camera, lifted by the height map. Rock, soil, water, tyre tracks, plates, borders and building help all come from small pictures of the map.
+render_mode world_vertex_coords;
+#include "height.gdshaderinc"
+#include "peek.gdshaderinc"
 
-uniform sampler2D rock_tex : source_color, filter_nearest_mipmap, repeat_enable;
-uniform sampler2D soil_tex : source_color, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D rock_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D soil_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D cells : filter_linear, repeat_disable;       // r soil, g water, b rock
 uniform sampler2D pads : source_color, filter_nearest, repeat_disable;       // company colour, a: 0 bare, 0.5 field, 1 paved
 uniform sampler2D claims : source_color, filter_nearest, repeat_disable;     // company colour, a = owned
 uniform sampler2D help : filter_nearest, repeat_disable;        // r how good a spot is, g ore that wants a drill, b fertile soil in question
-uniform sampler2D wear : filter_linear, repeat_disable;          // r how often trucks have driven here
+uniform sampler2D closed : filter_linear, repeat_disable;       // r 1 = a closed region or past the edge of the map, one point a claim with a border of one
+uniform sampler2D wear : filter_linear, repeat_enable;          // r how often trucks have driven here: a window of wear_size metres that wraps around
+uniform float wear_size = 128.0;
+uniform vec2 wear_mid = vec2(0.0);
 uniform float help_k = 0.0;
 uniform vec2 map_cells = vec2(96.0, 72.0);
 uniform float tile = 8.0;
 uniform float build_k = 0.0;
 uniform float anger = 0.0;                                      // 0..1
 varying vec3 wp;
+varying vec3 up;
 
-void vertex() { wp = VERTEX; }
+void vertex() {
+	VERTEX.y += land_h(VERTEX.xz);
+	wp = VERTEX;
+	up = land_n(VERTEX.xz);
+	NORMAL = up;
+}
 
 vec4 owner(ivec2 c) {
 	ivec2 n = textureSize(claims, 0);
@@ -29,28 +41,42 @@ float edge(vec4 me, ivec2 other, float d) {
 }
 
 vec4 pad_at(ivec2 c) {
-	if (c.x < 0 || c.y < 0 || c.x >= 96 || c.y >= 72) return vec4(0.0);
+	ivec2 n = textureSize(pads, 0);
+	if (c.x < 0 || c.y < 0 || c.x >= n.x || c.y >= n.y) return vec4(0.0);
 	return texelFetch(pads, c, 0);
 }
 
+// 64 hard points a metre, each edge blended over one screen pixel
+vec2 grid64(vec2 p, vec2 wide) {
+	p *= 64.0;
+	vec2 seam = floor(p + 0.5);
+	return (seam + clamp((p - seam) / max(wide * 64.0, vec2(0.0001)), -0.5, 0.5)) / 64.0;
+}
+
 void fragment() {
-	vec2 p = (floor(wp.xz * 64.0) + 0.5) / 64.0;
-	vec2 big_p = (floor(wp.xz * 32.0) + 0.5) / 32.0;
+	if (peek_n > 0 && !IN_SHADOW_PASS && peeked(wp, 0.35, SCREEN_UV, VIEWPORT_SIZE, FRAGCOORD.xy)) discard;
+	vec2 at = wp.xz;
+	vec2 dx = dFdx(at);
+	vec2 dy = dFdy(at);
+	vec2 p = grid64(at, abs(dx) + abs(dy));
+	vec2 big_p = (floor(at * 32.0) + 0.5) / 32.0;
 	vec2 cell = p * 0.5;
 	vec4 n1 = texture(noise_tex, big_p * 0.035);
 	vec4 n2 = texture(noise_tex, big_p * 0.009 + 0.37);
 	vec4 d = texture(cells, (cell + (n1.rg - 0.5) * 1.3) / map_cells);
 	float inside = step(0.0, min(min(p.x, p.y), min(map_cells.x * 2.0 - p.x, map_cells.y * 2.0 - p.y)));
+	vec3 slope = normalize(up);
+	float steep = smoothstep(0.90, 0.72, slope.y + (n1.b - 0.5) * 0.08);
 
-	vec3 rock = texture(rock_tex, p / tile).rgb;
-	vec3 other = texture(rock_tex, vec2(p.y, -p.x) / (tile * 1.31) + 0.3).rgb;
+	vec3 rock = textureGrad(rock_tex, p / tile, dx / tile, dy / tile).rgb;
+	vec3 other = textureGrad(rock_tex, vec2(p.y, -p.x) / (tile * 1.31) + 0.3, vec2(dx.y, -dx.x) / (tile * 1.31), vec2(dy.y, -dy.x) / (tile * 1.31)).rgb;
 	vec3 col = mix(rock, other, smoothstep(0.44, 0.54, n2.b));
 	float height = dot(col, vec3(0.6, 0.8, 0.6));
-	col *= mix(0.42, 1.05, smoothstep(0.25, 0.75, n2.r)) * vec3(0.98, 1.0, 1.08);
+	col *= mix(0.58, 1.0, smoothstep(0.25, 0.75, n2.r)) * vec3(0.98, 1.0, 1.08);
 	float rough = 0.62;
-	// water lies in the low cracks and in wide shallow pools
+	// water lies in the low cracks and in wide shallow pools, never on a slope
 	float pool = smoothstep(0.50, 0.60, n1.b * 0.5 + n2.g * 0.62 - height * 0.35);
-	float wet = max(pool, 0.35 * smoothstep(0.35, 0.1, height));
+	float wet = max(pool, 0.35 * smoothstep(0.35, 0.1, height)) * smoothstep(0.93, 0.985, slope.y);
 	vec3 em = vec3(0.0);
 
 	float vein = 1.0 - smoothstep(0.004, 0.018, abs(n1.g - 0.5));
@@ -60,18 +86,31 @@ void fragment() {
 
 	float soil = smoothstep(0.22, 0.3, d.r);
 	float lip = smoothstep(0.14, 0.22, d.r) - soil;
-	vec3 s = texture(soil_tex, p / tile).rgb;
+	vec3 s = textureGrad(soil_tex, p / tile, dx / tile, dy / tile).rgb;
 	float ember = smoothstep(0.35, 0.7, s.r - s.b) * smoothstep(0.55, 0.85, s.r);
 	col = mix(col * (1.0 - lip * 0.6), s * 0.55 * mix(0.6, 1.1, n1.r), soil);
 	em += soil * ember * vec3(0.9, 0.28, 0.04) * 0.7;
 	wet *= 1.0 - soil;
 
-	float rut = texture(wear, p / (map_cells * 2.0)).r * inside;                // tyre tracks: pressed flat, a little wet
-	rut = smoothstep(0.02, 0.75, rut) * (0.65 + 0.35 * step(0.45, fract((p.x + p.y) * 3.0)));
-	col *= 1.0 - rut * 0.62;
-	col += rut * vec3(0.030, 0.026, 0.024);
-	em *= 1.0 - rut * 0.8;
-	wet = max(wet, rut * 0.55);
+	if (steep > 0.0) {                         // the side of a terrace: layered stone, drawn from the side so it isn't smeared
+		vec2 uv = abs(slope.x) > abs(slope.z) ? wp.zy : wp.xy;
+		vec3 face = texture(rock_tex, grid64(uv, fwidth(uv)) / tile * 1.3).rgb;
+		float band = 0.62 + 0.38 * smoothstep(-0.3, 0.2, sin(wp.y * 5.5 + sin(wp.x * 0.7 + wp.z * 0.5) * 1.6));
+		col = mix(col, face * 1.05 * band, steep);
+		em *= 1.0 - steep;
+		rough = mix(rough, 0.5, steep);
+		height = mix(height, dot(face, vec3(0.66)), steep);
+	}
+
+	vec2 off = abs(at - wear_mid);
+	if (max(off.x, off.y) < wear_size * 0.5 - 1.0) {                              // tyre tracks: pressed flat, a little wet
+		float rut = texture(wear, p / wear_size).r * inside;
+		rut = smoothstep(0.02, 0.75, rut) * (0.65 + 0.35 * step(0.45, fract((p.x + p.y) * 3.0)));
+		col *= 1.0 - rut * 0.62;
+		col += rut * vec3(0.030, 0.026, 0.024);
+		em *= 1.0 - rut * 0.8;
+		wet = max(wet, rut * 0.55);
+	}
 
 	// what companies laid down: steel plates and ploughed rows
 	ivec2 pc = ivec2(floor(cell));
@@ -104,25 +143,30 @@ void fragment() {
 		}
 	}
 	col *= 1.0 - wet * 0.62;
-	rough = mix(rough, 0.3, wet);
-	col *= 1.0 - d.b * 0.45;
+	rough = mix(rough, 0.24, wet);
+	col *= 1.0 - d.b * 0.45 * (1.0 - steep);
 
 	float water = smoothstep(0.42, 0.5, d.g);
 	float shore = smoothstep(0.3, 0.44, d.g) - water;
-	float wave = texture(noise_tex, big_p * 0.05 + vec2(TIME * 0.012, TIME * 0.02)).r + texture(noise_tex, big_p * 0.09 - vec2(TIME * 0.02, 0.0)).g;
-	col = mix(col, vec3(0.004, 0.012, 0.022), water);
+	float wave = 1.0;
+	if (water > 0.0) {
+		wave = texture(noise_tex, big_p * 0.05 + vec2(TIME * 0.012, TIME * 0.02)).r + texture(noise_tex, big_p * 0.09 - vec2(TIME * 0.02, 0.0)).g;
+		col = mix(col, vec3(0.004, 0.012, 0.022), water);
+		rough = mix(rough, 0.16, water);
+		em = em * (1.0 - water) + water * (smoothstep(0.022, 0.0, abs(wave - 1.0)) * vec3(0.02, 0.22, 0.26) + (1.0 - smoothstep(0.5, 0.58, d.g)) * vec3(0.01, 0.2, 0.2) * (0.7 + 0.3 * sin(TIME + p.x)));
+	}
 	col *= 1.0 - shore * 0.6;
-	rough = mix(rough, 0.22, water);
-	em += water * (smoothstep(0.022, 0.0, abs(wave - 1.0)) * vec3(0.02, 0.22, 0.26) + (1.0 - smoothstep(0.5, 0.58, d.g)) * vec3(0.01, 0.2, 0.2) * (0.7 + 0.3 * sin(TIME + p.x)));
 
 	vec2 cl = cell / 8.0;
 	ivec2 ci = ivec2(floor(cl));
 	vec2 f = fract(cl) * 16.0;
 	vec4 me = owner(ci);
-	float e8 = min(min(edge(me, ci - ivec2(1, 0), f.x), edge(me, ci + ivec2(1, 0), 16.0 - f.x)), min(edge(me, ci - ivec2(0, 1), f.y), edge(me, ci + ivec2(0, 1), 16.0 - f.y)));
-	float dash = step(0.3, fract((p.x + p.y) * 0.4));
-	float line = step(e8, 0.13) * dash + exp(-e8 * 1.8) * 0.16;
-	em += me.a * me.rgb * (line * mix(0.75, 1.3, build_k) + build_k * 0.035) * (1.0 - water * 0.6);
+	if (me.a > 0.0) {
+		float e8 = min(min(edge(me, ci - ivec2(1, 0), f.x), edge(me, ci + ivec2(1, 0), 16.0 - f.x)), min(edge(me, ci - ivec2(0, 1), f.y), edge(me, ci + ivec2(0, 1), 16.0 - f.y)));
+		float dash = step(0.3, fract((p.x + p.y) * 0.4));
+		float line = step(e8, 0.13) * dash + exp(-e8 * 1.8) * 0.16;
+		em += me.rgb * (line * 0.7 + build_k * 0.016) * (1.0 - water * 0.6);
+	}
 	em += pd.rgb * trim * 0.45;
 
 	if (build_k > 0.01) {
@@ -130,13 +174,14 @@ void fragment() {
 		float grid = step(min(g.x, g.y), 0.02);
 		vec2 g8 = min(f, 16.0 - f);
 		float big = step(min(g8.x, g8.y), 0.09);
-		vec4 raw = texelFetch(cells, clamp(pc, ivec2(0), ivec2(95, 71)), 0);
+		ivec2 most = textureSize(cells, 0) - 1;
+		vec4 raw = texelFetch(cells, clamp(pc, ivec2(0), most), 0);
 		float hatch = step(0.55, fract((p.x + p.y) * 0.9));
 		vec3 b = vec3(0.30, 0.45, 0.65) * (grid * 0.22 + big * 0.5);
 		b += step(0.25, raw.r) * vec3(1.0, 0.42, 0.08) * (0.05 + 0.12 * hatch);
 		b += step(0.5, raw.g) * vec3(0.05, 0.25, 0.5) * 0.3 * hatch;
 		if (help_k > 0.01) {
-			vec4 hp = texelFetch(help, clamp(pc, ivec2(0), ivec2(95, 71)), 0);
+			vec4 hp = texelFetch(help, clamp(pc, ivec2(0), most), 0);
 			vec2 fc = fract(cell);
 			if (hp.r > 0.02) {                    // good spots: brighter, denser stripes, and a plus on the best
 				float k = hp.r;
@@ -152,15 +197,18 @@ void fragment() {
 				b += vec3(1.0, 0.78, 0.25) * hp.g * beat * (0.14 + 0.35 * ring);
 			}
 		}
-		em += b * build_k * inside;
+		em += b * build_k * inside * 0.42;
 		col *= 1.0 + build_k * 0.6;
 	}
-	col *= mix(0.25, 1.0, inside);
+	float gone = smoothstep(0.45, 0.95, texture(closed, (cl + 1.0) / vec2(textureSize(closed, 0))).r + (n1.r - 0.5) * 0.25);      // land nobody may enter yet
+	col *= 1.0 - gone * 0.85;
+	em *= 1.0 - gone;
+	wet *= 1.0 - gone;
 	ALBEDO = col;
 	EMISSION = em;
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.3, 0.75, max(wet, water));
-	float bump = mix(1.1, 0.5, wet);
-	vec3 nn = normalize(vec3((n1.r - 0.5) * bump + (height - 0.3) * (1.0 - wet) * 0.6 + (wave - 1.0) * water * 0.5, 1.0, (n1.b - 0.5) * bump));
+	SPECULAR = mix(0.3, 0.8, max(wet, water));
+	float bump = mix(1.1, 0.35, wet);
+	vec3 nn = normalize(slope + vec3((n1.r - 0.5) * bump + (height - 0.3) * (1.0 - wet) * 0.6 + (wave - 1.0) * water * 0.5, 0.0, (n1.b - 0.5) * bump));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
 }

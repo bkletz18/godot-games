@@ -16,9 +16,11 @@ extends Node3D
 ## Sounds go out through Audio.cue(), which does nothing when there is no Audio node.
 
 const FOV := 26.0
-const PLAY := {"pitch": 50.0, "dist": 36.0}
+const PLAY := {"pitch": 45.0, "dist": 36.0}
 const BUILD := {"pitch": 58.0, "dist": 74.0}
-const LAMPS := 7                      # real lights besides the one that follows you
+const LAMPS := 16                     # the most real lights besides the one that follows you. Settings.LEVELS says how many are used
+const SCAN := 60                      # buildings looked at in one frame
+const FAR := 60.0                     # creatures further away than this are not drawn or followed
 const ORANGE := Color(1.0, 0.42, 0.06)
 const DANGER := Color(1.0, 0.03, 0.08)
 const TEAL := Color("2ff3d6")
@@ -40,7 +42,7 @@ const HOT := {"warden": Color("9a4dff"), "foreman": Color(1.0, 0.5, 0.12), "repo
 const TIER: Array[Color] = [Color("c3cedd"), Color("4aa8ff"), Color("b96bff"), Color("ffc24a")]
 const GOLD := Color(1.0, 0.82, 0.30)
 const SOLID := 1.15                    # how high above the ground a slash hangs
-const SEEN_FLAT := 0.766               # how much of a ground direction's depth the play camera shows
+const SEEN_FLAT := 0.707               # how much of a ground direction's depth the play camera shows
 const CUE_AT := 0.35                   # the parry signal always comes this long before the hit
 const GUN_KICK := {"pistol": 0.35, "shotgun": 0.75, "rail": 0.6, "cannon": 0.9}
 ## How each weapon's cut looks: the shape of its trail (mark.gdshader style), its colour and how much of the company colour is in it
@@ -153,7 +155,8 @@ class FighterView:
 
 
 class BuildView:
-	var node: MeshInstance3D
+	var node: Node3D                   # a model, or a card when there is no model of it
+	var solid := false                 # it is a model
 	var id := 0
 	var kind := ""
 	var cid := 0
@@ -182,6 +185,9 @@ class BuildView:
 
 
 signal signalled(fid: int, left: float, red: bool)      # the parry sound just went off (for tests)
+
+static var now: WorldView                # the view while a game is shown, else null
+static var models: Script              # BuildModels, or null when that file is missing
 
 var live := false
 var me := 0
@@ -227,12 +233,14 @@ var _lamps: Array[OmniLight3D] = []
 var _lamp_of: Array[Dictionary] = []
 var _wants: Array[Dictionary] = []     # places that would like a real light this moment
 var _spots: Array[Dictionary] = []     # the ones that don't move
+var _flashes: Array[Dictionary] = []   # short lights: shots, blows, explosions
 var _local: Dictionary = {}
 var _state: Dictionary = {}
 var _focus := Vector2.ZERO
 var _dist := 33.0
-var _pitch := 50.0
-var _stretch := 1.555
+var _pitch := 45.0
+var _push := 0.0                       # 1 = the low, close picture of a boss fight
+var _stretch := 1.414
 var _shake := 0.0
 var _stop := 0.0                       # hitstop left
 var _hurt := 0.0
@@ -242,20 +250,39 @@ var _anger := 0.0
 var _tick := 0.0
 var _look_t := 0.0
 var _pads_key := 0
+var _near_key := 0
+var _near_due := false
+var _scan_i := -1                      # the round through all buildings: how far it is, -1 = resting
+var _scan_list: Array = []
+var _scan_pads := 0
+var _scan_near := 0
+var _scan_found: Array[BuildView] = []
+var _scan_around: Array[BuildView] = []
+var _around: Array[BuildView] = []     # everything within reach of the camera, a little more than near_builds
 var _still_key := 0
 var _crop_mm: Dictionary = {}          # crop art -> MultiMesh
 var _crop_t := 0.0
 var _shots: Dictionary = {}            # id -> Mover
 var _tractors: Dictionary = {}         # cid -> {"node","at","flip"}
 var _ghost: MeshInstance3D
+var _ghost_model: Node3D
 var _seen := Rect2()
 var _last_clash := -9.0
 var _rng := RandomNumberGenerator.new()
 var _checks: Script
 var _rules: Script = Fighter
-var _who: Array[ShaderMaterial] = []   # tall things that turn see-through in front of you
-var _posts := MultiMesh.new()
-var _post_list: Array[BuildView] = []
+var _see_through: Array[ShaderMaterial] = []      # land, plants and rocks that open up in front of creatures
+var _foot := 0.0                       # height of the ground the camera goes by
+var _lines := 0                        # height of the window then
+var _look := -1                        # Settings.changes when the graphics were last set up
+var _lamp_n := 7                       # lamps used at this quality
+var _laid_at := Vector2.INF            # where the camera was when the still things around it were laid out
+var _laid := -1
+var _laid_wide := 0.0
+var _nests := {}
+var _caches := {}
+var _flat: ImageTexture                # a height map without heights, for the Rift
+var _post_sets := {}                   # cid -> {"mm","list"}: fence posts, one draw a company
 var _graves: Dictionary = {}
 var _risen: Dictionary = {}            # spikes already shown
 var _cued: Array[Array] = []            # hits that have had their signal: [fid, when they land]
@@ -276,15 +303,17 @@ func _ready() -> void:
 	for c: Dictionary in ProjectSettings.get_global_class_list():
 		if c["class"] == "Checks":
 			_checks = load(c.path)
+		elif c["class"] == "BuildModels":
+			models = load(c.path)
 	camera.fov = FOV
-	camera.near = 1.0
+	camera.near = 4.0
 	camera.far = 260.0
 	add_child(camera)
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("04050a")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("6a7490")
-	env.ambient_light_energy = 1.25
+	env.ambient_light_energy = 0.5
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = Color("0a1020")
@@ -299,24 +328,37 @@ func _ready() -> void:
 	env.tonemap_exposure = 1.15
 	env.tonemap_white = 1.6
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.0
+	env.adjustment_contrast = 1.06
 	env.adjustment_saturation = 1.08
 	camera.environment = env
-	_moon.light_color = Color("aab8d8")
-	_moon.light_energy = 0.55
-	_moon.light_specular = 0.0
-	_moon.rotation_degrees = Vector3(-52, 168, 0)     # from behind the scene, so wet ground shines towards you
+	_moon.light_color = Color("9db1e4")
+	_moon.light_energy = 4.6
+	_moon.light_specular = 0.25
+	_moon.look_at_from_position(Vector3(-0.74, 0.62, 0.26), Vector3.ZERO)      # low, from the left and a little in front: shadows lie to the right and every step in the land shows its shape
+	_moon.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_moon.directional_shadow_fade_start = 0.95
+	_moon.shadow_bias = 0.04
+	_moon.shadow_normal_bias = 1.2
+	_moon.shadow_opacity = 0.85
 	add_child(_moon)
 	_hand.light_color = Color("cfe0ff")
 	_hand.light_energy = 2.0
 	_hand.omni_range = 13.0
 	_hand.omni_attenuation = 1.1
-	_hand.light_specular = 0.25
+	_hand.light_specular = 0.0
+	_hand.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+	_hand.shadow_bias = 0.08
 	add_child(_hand)
 	for i in LAMPS:
 		var l := OmniLight3D.new()
 		l.omni_attenuation = 1.2
 		l.light_energy = 0.0
+		l.light_specular = 0.4
+		l.light_volumetric_fog_energy = 0.3
+		l.light_size = 0.15
+		l.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+		l.shadow_bias = 0.08
+		l.shadow_opacity = 0.9
 		l.visible = false
 		add_child(l)
 		_lamps.append(l)
@@ -339,7 +381,8 @@ func _ready() -> void:
 	mn.multimesh = mm
 	_motes.shader = preload("motes.gdshader")
 	mn.material_override = _motes
-	mn.custom_aabb = AABB(Vector3(-60, -5, -60), Vector3(320, 60, 270))
+	ViewFx.wide(mn)
+	mn.name = "Motes"
 	add_child(mn)
 	var under := CanvasLayer.new()
 	under.layer = -10
@@ -353,11 +396,54 @@ func _ready() -> void:
 	overlay = ViewOverlay.new()
 	overlay.view = self
 	under.add_child(overlay)
+	_flat = ImageTexture.create_from_image(Image.create_empty(2, 2, false, Image.FORMAT_RF))
 	_show_all(false)
+
+
+## Lights, shadows and air for the chosen quality. Runs again whenever a setting changes.
+func _dress_up() -> void:
+	_look = Settings.changes
+	var vp := get_viewport()
+	Settings.dress(vp)
+	_lamp_n = Settings.look("lamps")
+	var moon := Settings.moon()
+	_moon.shadow_enabled = moon > 0
+	if moon > 0:
+		RenderingServer.directional_shadow_atlas_set_size(moon, false)
+	var soft: int = [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][Settings.level()]
+	RenderingServer.directional_soft_shadow_filter_set_quality(soft)
+	RenderingServer.positional_soft_shadow_filter_set_quality(mini(soft, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM))
+	var cast := Settings.casters()
+	_hand.shadow_enabled = cast > 1
+	for i in LAMPS:
+		_lamps[i].shadow_enabled = i < cast - (1 if cast > 1 else 0)
+		if i >= _lamp_n:
+			_lamp_of[i] = {}
+			_lamps[i].visible = false
+	env.ambient_light_energy = 0.5 if Settings.plus() else 0.7      # the simple renderer mixes light darker
+	env.adjustment_contrast = 1.06 if Settings.plus() else 1.0
+	var ao: int = Settings.look("ao") if Settings.plus() else 0
+	env.ssao_enabled = ao > 0
+	env.ssao_radius = 1.6
+	env.ssao_intensity = 2.6
+	env.ssao_power = 1.4
+	env.ssao_light_affect = 0.25
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW if ao < 2 else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
+	var fog: bool = Settings.look("fog") and Settings.plus()
+	env.volumetric_fog_enabled = fog
+	env.volumetric_fog_density = 0.006
+	env.volumetric_fog_albedo = Color("8fa4d0")
+	env.volumetric_fog_ambient_inject = 0.0
+	env.volumetric_fog_sky_affect = 0.0
+	env.volumetric_fog_temporal_reprojection_amount = 0.85
+	_moon.light_volumetric_fog_energy = 0.15
+	env.volumetric_fog_length = 90.0
+	(get_node("Motes") as MultiMeshInstance3D).multimesh.visible_instance_count = Settings.look("motes")
 
 
 func _show_all(on: bool) -> void:
 	live = on
+	now = self if on else (null if now == self else now)
 	visible = on
 	(overlay.get_parent() as CanvasLayer).visible = on
 
@@ -374,21 +460,20 @@ func setup(w: Object, my_cid: int) -> void:
 	terrain = ViewTerrain.new()
 	_home.add_child(terrain)
 	terrain.build(world, _sprite, _mats)
-	for id: String in _mats:
-		if id.begins_with("tree_"):
-			_mats[id].set_shader_parameter("sway", 0.03)
-		if id.begins_with("tree") or id.begins_with("rock") or id.begins_with("deposit"):
-			_who.append(_mats[id])
+	RenderingServer.global_shader_parameter_set("height_size", Vector2(Defs.LAND) * Defs.CELL)
+	RenderingServer.global_shader_parameter_set("height_map", terrain.height_tex)
 	rift = ViewRift.new()
 	_root.add_child(rift)
 	rift.build(self, terrain.noise)
+	_see_through = [terrain.ground, terrain.cliff]
+	for id: String in _mats:
+		if id.begins_with("rock_") or id.begins_with("tree_") or id.begins_with("deposit_") or id.begins_with("r:rift"):
+			_see_through.append(_mats[id])
 	freight.build()
 	var p := _stand("portal", _home)
 	p.position = Vector3(_gate_at.x, 0, _gate_at.y)
 	_spots = [{"id": "portal", "at": _gate_at + Vector2(0, 2.2), "h": 3.5, "c": VIOLET, "e": 3.2, "r": 15.0, "w": 3.0},
 		{"id": "arena", "at": _portal_at + Vector2(0, 3), "h": 7.0, "c": Color("9fb4e8"), "e": 2.6, "r": 19.0, "w": 2.5}]
-	for i in terrain.crystals.size():
-		_spots.append({"id": "c%d" % i, "at": terrain.crystals[i] + Vector2(0, 1.0), "h": 1.6, "c": Color(0.1, 1.0, 0.85), "e": 1.5, "r": 7.5, "w": 0.8})
 	for kind: String in ["crawler", "spitter", "brute", "guard", "bulwark", "stalker", "needler", "warden", "foreman", "repo", "board", "thug", "enforcer"]:      # load every pose now, not in the middle of a fight
 		for pose: String in ["idle", "walk", "windup", "strike", "stagger", "hurt", "slam"]:
 			if pose not in ["hurt", "slam"] or (pose == "slam") == (kind in BIG):
@@ -397,19 +482,20 @@ func setup(w: Object, my_cid: int) -> void:
 		for side: String in ["front", "back"]:
 			for pose: String in ["idle", "walk", "windup", "swing", "heavy", "guard", "roll", "down"]:
 				_mat("ceo_%d_%s_%s" % [look, side, pose])
+	if models:                               # the first of each kind costs up to 0.2 s
+		for kind: String in Defs.BUILDS:
+			if models.has(kind):
+				models.mesh(kind, 0)
+		models.make("hq", 0, Color.WHITE).free()
 	for id: String in Defs.WEAPONS.keys() + Defs.GUNS.keys():
 		if Held.ready():
 			_mat("held_" + id)
-	_posts = MultiMesh.new()
-	_posts.transform_format = MultiMesh.TRANSFORM_3D
-	_posts.mesh = _card
-	var pn := MultiMeshInstance3D.new()
-	pn.multimesh = _posts
-	pn.material_override = _mat("build_fence")
-	pn.custom_aabb = AABB(Vector3(-40, -1, -40), Vector3(280, 20, 230))
-	_home.add_child(pn)
 	_ghost = _stand("build_farm", _home)
 	_ghost.visible = false
+	_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_scan_i = -1
+	_look = -1
+	_laid_at = Vector2.INF
 	_pads_key = 0
 	_still_key = 0
 	_focus = Vector2.INF
@@ -421,14 +507,16 @@ func clear() -> void:
 	if _root:
 		_root.queue_free()
 		_root = null
-	for d: Dictionary in [foes, fighters, builds, _mats, _crop_mm, _shots, _tractors, _graves, _risen]:
+	for d: Dictionary in [foes, fighters, builds, _mats, _crop_mm, _shots, _tractors, _graves, _risen, _nests, _caches]:
 		d.clear()
 	_local = {}
 	_state = {}
 	near_builds.clear()
-	_who.clear()
+	_around.clear()
+	_flashes.clear()
+	_ghost_model = null
 	_cued.clear()
-	_post_list.clear()
+	_post_sets.clear()
 	help.clear()
 	tells.clear()
 	freight.clear()
@@ -474,7 +562,7 @@ func _mat(id: String) -> ShaderMaterial:
 		elif id.begins_with("crop_"):
 			m.set_shader_parameter("sway", 0.05)
 		if id.begins_with("build_") and id != "build_fence" or id == "portal" or id.begins_with("gate_") or (id.begins_with("foe_") and id.get_slice("_", 1) in BULKY):
-			_who.append(m)
+			m.set_shader_parameter("tall", true)
 		_mats[id] = m
 	return _mats[id]
 
@@ -482,6 +570,7 @@ func _mat(id: String) -> ShaderMaterial:
 func _stand(id: String, parent: Node3D = null) -> MeshInstance3D:
 	var n := MeshInstance3D.new()
 	n.mesh = _card
+	n.extra_cull_margin = 14.0             # the land's height is added on the graphics card
 	(parent if parent else _root).add_child(n)
 	_dress(n, id)
 	return n
@@ -511,17 +600,45 @@ func _unhandled_input(event: InputEvent) -> void:
 			zoom_by(1)
 
 
+## Where the mouse meets the ground, which may lie up to a dozen metres above y = 0: walks along the ray until it is under the land, then halves the last step.
 func mouse_ground(screen: Vector2) -> Vector2:
 	var o := camera.project_ray_origin(screen)
 	var d := camera.project_ray_normal(screen)
 	if d.y > -0.01:
-		return _focus
-	var p := o + d * (-o.y / d.y)
-	return Vector2(p.x, p.z)
+		return _focus if _focus != Vector2.INF else me_at
+	var on := -o.y / d.y
+	if inside or terrain == null:
+		return Vector2(o.x + d.x * on, o.z + d.z * on)
+	var near := maxf(0.0, (terrain.highest - o.y) / d.y)
+	var was := near
+	var k := near
+	while k < on:
+		var gap := o.y + d.y * k - terrain.height_at(Vector2(o.x + d.x * k, o.z + d.z * k))
+		if gap <= 0.0:
+			break
+		was = k
+		k = minf(k + maxf(0.1, gap * 0.55), on)      # big steps high up, small ones close to the land, so no brow is jumped over
+	for i in 8:
+		var m := (was + k) * 0.5
+		if o.y + d.y * m <= terrain.height_at(Vector2(o.x + d.x * m, o.z + d.z * m)):
+			k = m
+		else:
+			was = m
+	return Vector2(o.x + d.x * k, o.z + d.z * k)
+
+
+## Metres the ground lies above y = 0 at a place on the map. Only for drawing: the rules are flat.
+func ground_y(at: Vector2) -> float:
+	return 0.0 if terrain == null or World.in_rift(at) else terrain.height_at(at)
+
+
+## The place on the ground at (x, z) in the 3D scene
+func on_ground(at: Vector2, height := 0.0) -> Vector3:
+	return Vector3(at.x, ground_y(at) + height, at.y)
 
 
 func world_to_screen(at: Vector2, height: float = 0.0) -> Vector2:
-	return camera.unproject_position(Vector3(at.x, height * _stretch, at.y))
+	return camera.unproject_position(Vector3(at.x, ground_y(at) + height * _stretch, at.y))
 
 
 func _move_camera(delta: float) -> void:
@@ -529,12 +646,17 @@ func _move_camera(delta: float) -> void:
 	var k := smoothstep(0.0, 1.0, build_k)
 	var want := me_at
 	var far: float = PLAY.dist
+	var close := 0.0
 	if _boss > 0.0 and foes.has(int(_state.get("boss", 0))):
 		var b: FoeView = foes[int(_state.boss)]
 		var d := b.at.distance_to(me_at)
-		if d < 26.0:                      # step back and keep both of you in the picture
-			want = me_at.lerp(b.at, 0.4) - Vector2(0, 3.4)
-			far += clampf(d, 6.0, 18.0) * 0.7
+		if d < 26.0:                      # low and as close as fits: from its head to your feet, clear of the bars above and below
+			var tilt := sin(deg_to_rad(_pitch))
+			var top := minf(b.at.y - b.top / tilt, me_at.y - 2.0 / tilt)
+			var low := maxf(b.at.y, me_at.y)
+			want = Vector2(lerpf(me_at.x, b.at.x, 0.4), (top + low) * 0.5 + 0.8)
+			far = clampf(((low - top) * tilt + 2.0) / (2.0 * tan(deg_to_rad(FOV * 0.5)) * 0.66), PLAY.dist - 2.0, 54.0)
+			close = 1.0 - smoothstep(16.0, 26.0, d)
 	elif foes.has(lock):                  # lean towards the locked target
 		var to: Vector2 = foes[lock].at - me_at
 		want += to.limit_length(12.0) * 0.28
@@ -542,9 +664,11 @@ func _move_camera(delta: float) -> void:
 	var m := get_viewport().get_mouse_position().clamp(Vector2.ZERO, vp)
 	var lean := (m / vp - Vector2(0.5, 0.5)) * 2.0
 	want += Vector2(lean.x * 2.4, lean.y * 2.0) * lerpf(1.0, 6.0, k)
-	_focus = want if _focus == Vector2.INF else _focus.lerp(want, 1.0 - exp(-delta * lerpf(14.0, 5.0, k)))
+	var cut := _focus == Vector2.INF
+	_focus = want if cut else _focus.lerp(want, 1.0 - exp(-delta * lerpf(14.0, 5.0, k)))
 	_dist = lerpf(_dist, lerpf(far, BUILD.dist, k) * zoom, 1.0 - exp(-delta * 6.0))
-	_pitch = lerpf(PLAY.pitch, BUILD.pitch, k)
+	_push = lerpf(_push, close, 1.0 - exp(-delta * 1.6))
+	_pitch = lerpf(PLAY.pitch - 4.0 * _push, BUILD.pitch, k)
 	var s := 1.0 / cos(deg_to_rad(_pitch))
 	if absf(s - _stretch) > 0.002:
 		_stretch = s
@@ -556,22 +680,65 @@ func _move_camera(delta: float) -> void:
 	var j := Vector3(_rng.randf_range(-q, q), _rng.randf_range(-q, q), 0)
 	camera.rotation_degrees = Vector3(-_pitch, 0, _rng.randf_range(-q, q) * 0.6)
 	var a := deg_to_rad(_pitch)
-	camera.position = Vector3(_focus.x, 0.9, _focus.y) + Vector3(0, sin(a), cos(a)) * _dist + j
+	var under := (ground_y(_focus) * 2.0 + ground_y(me_at) * 2.0 + ground_y(_focus + Vector2(0, -6)) + ground_y(_focus + Vector2(0, 5))) / 6.0
+	_foot = under if cut else lerpf(_foot, under, 1.0 - exp(-delta * 3.5))
+	camera.position = Vector3(_focus.x, _foot + 0.9, _focus.y) + Vector3(0, sin(a), cos(a)) * _dist + j
 	env.fog_depth_begin = _dist * 1.12
 	env.fog_depth_end = _dist * 2.1
-	var tl := mouse_ground(Vector2.ZERO)
-	var br := mouse_ground(vp)
-	var tr := mouse_ground(Vector2(vp.x, 0))
+	var tl := _on_plane(Vector2.ZERO, _foot - 3.0)
+	var tr := _on_plane(Vector2(vp.x, 0), _foot - 3.0)
+	var br := _on_plane(vp, _foot - 3.0)
 	_seen = Rect2(tl.x, tl.y, tr.x - tl.x, br.y - tl.y).grow(3.0)
+	ViewFx.gather_round(get_tree(), _focus)
+	if not inside:
+		terrain.focus(_seen, _focus, cut)
+	_moon.directional_shadow_max_distance = _dist * 1.75
 	var you := world_to_screen(me_at, 0.9) / vp
-	var who := Vector4(you.x, you.y, me_at.y, 0.0 if build_k > 0.3 else 0.11 * PLAY.dist / _dist)
-	for sm in _who:
-		sm.set_shader_parameter("who", who)
-	terrain.cliff.set_shader_parameter("who", who)
+	RenderingServer.global_shader_parameter_set("see_player", Vector4(you.x, you.y, me_at.y, 0.0 if build_k > 0.3 else 0.115 * PLAY.dist / _dist))
+	_look_through(vp)
+	if models and models.has_method("set_who"):
+		models.set_who(Vector4(you.x, you.y, me_at.y, 0.0 if build_k > 0.3 else 0.115 * PLAY.dist / _dist))
 	terrain.ground.set_shader_parameter("build_k", k)
 	terrain.ground.set_shader_parameter("anger", _anger)
 	_motes.set_shader_parameter("mid", Vector3(_focus.x, 0, _focus.y))
 	_motes.set_shader_parameter("anger", _anger)
+
+
+func _on_plane(screen: Vector2, y: float) -> Vector2:
+	var o := camera.project_ray_origin(screen)
+	var d := camera.project_ray_normal(screen)
+	var k := (y - o.y) / minf(d.y, -0.05)
+	return Vector2(o.x + d.x * k, o.z + d.z * k)
+
+
+## You and the creatures nearest to you are looked at through whatever stands or rises in front of them.
+func _look_through(vp: Vector2) -> void:
+	var list: Array[Vector4] = []
+	if build_k < 0.5:
+		list.append(_peek(me_at, 1.0, vp))
+		var near: Array[FoeView] = []
+		for v: FoeView in foes.values():
+			if v.gone <= 0.0 and v.kind not in BIG and v.at.distance_squared_to(me_at) < 196.0:
+				near.append(v)
+		if near.size() > 7:
+			near.sort_custom(func(p: FoeView, q: FoeView) -> bool: return p.at.distance_squared_to(me_at) < q.at.distance_squared_to(me_at))
+			near.resize(7)
+		for v in near:
+			list.append(_peek(v.at, v.top * 0.45, vp))
+	var n := list.size()
+	var r := 0.075 * float(PLAY.dist) / _dist
+	if n > 0:
+		list.resize(8)
+	for m in _see_through:
+		m.set_shader_parameter("peek_n", n)
+		if n > 0:
+			m.set_shader_parameter("peeks", list)
+			m.set_shader_parameter("peek_r", r)
+
+
+func _peek(at: Vector2, h: float, vp: Vector2) -> Vector4:
+	var p := world_to_screen(at, h) / vp
+	return Vector4(p.x, p.y, at.y, ground_y(at))
 
 
 func shake(n: float) -> void:
@@ -589,6 +756,9 @@ func show_state(state: Dictionary, delta: float) -> void:
 		return
 	var t0 := Time.get_ticks_usec()
 	_state = state
+	if _look != Settings.changes or _lines != get_window().size.y:
+		_lines = get_window().size.y
+		_dress_up()
 	var real := delta
 	_clock += delta
 	if _stop > 0.0:                       # hitstop: pictures freeze, the rules run on
@@ -604,8 +774,10 @@ func show_state(state: Dictionary, delta: float) -> void:
 	_wants.clear()
 	world.follow(state)
 	_tick -= real
-	if _tick <= 0.0 and not inside:
-		_tick = 0.2
+	if _near_due and not inside:
+		_near_due = false
+		_lay_near()
+	elif (_tick <= 0.0 or _scan_i >= 0) and not inside:
 		_scan_builds(state)
 	_draw_fighters(state, delta, real)
 	if World.in_rift(me_at) != inside:
@@ -614,7 +786,8 @@ func show_state(state: Dictionary, delta: float) -> void:
 		_lay_rift()
 	_move_camera(real)
 	if _pads_key == 0 and not inside:          # just arrived: the camera has only now got here
-		_scan_builds(state)
+		_scan_i = -1
+		_scan_builds(state, true)
 	if inside:
 		rift.step(state, delta)
 	else:
@@ -624,6 +797,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 		freight.step(state, delta, real)
 		terrain.step(real)
 		_draw_graves(state, real)
+		_draw_nests(state, delta)
 		_draw_ghost()
 		help.step(real)
 	_draw_foes(state, delta)
@@ -638,9 +812,9 @@ func show_state(state: Dictionary, delta: float) -> void:
 	frame_ms = (Time.get_ticks_usec() - t0) / 1000.0
 
 
-## Is this place on the side of the world you can see?
+## Is this place on the side of the world you can see, and near enough to matter?
 func here_too(p: Vector2) -> bool:
-	return World.in_rift(p) == inside
+	return World.in_rift(p) == inside and (inside or p.distance_squared_to(me_at) < FAR * FAR or _seen.has_point(p))
 
 
 static func rift_places() -> Dictionary:
@@ -652,13 +826,16 @@ func _change_place() -> void:
 	inside = World.in_rift(me_at)
 	_home.visible = not inside
 	rift.visible = inside
+	RenderingServer.global_shader_parameter_set("height_map", _flat if inside else terrain.height_tex)
 	near_builds.clear()
+	_flashes.clear()
 	fx.calm()
 	overlay.wipe()
 	fx.set_wires([])
 	_shots.clear()
 	tells.leave()
 	_flash_cut()
+	_scan_i = -1
 	for i in LAMPS:
 		_lamp_of[i] = {}
 		_lamps[i].light_energy = 0.0
@@ -714,11 +891,13 @@ func _mood(delta: float) -> void:
 		env.fog_light_color = m.fog
 		env.ambient_light_color = m.air
 		_moon.light_color = m.light
+		_moon.light_energy = 1.7
 	else:
+		_moon.light_energy = 4.6
 		env.background_color = Color("04050a")
 		env.fog_light_color = Color("0a1020").lerp(Color("1d0a26"), heat)
 		env.ambient_light_color = Color("6a7490").lerp(Color("7a559c"), heat * 0.7)
-		_moon.light_color = Color("aab8d8").lerp(Color("c08aff"), heat * 0.8)
+		_moon.light_color = Color("9db1e4").lerp(Color("c08aff"), heat * 0.8)
 		if _boss_kind() == "board":               # his office: gold on black
 			env.ambient_light_color = env.ambient_light_color.lerp(Color("8a7a5c"), _boss * 0.7)
 			env.fog_light_color = env.fog_light_color.lerp(Color("1c150a"), _boss)
@@ -1124,6 +1303,7 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, back: bool, foot:
 	var hand := foot + lean * Vector3(at.x * v.flip * sq.x, at.y * sq.y, 0)
 	v.hold.material_override = _mat("held_" + id)
 	v.hold.transform = Transform3D(basis, hand - basis * Vector3(float(item.x) - 0.5, 1.0 - float(item.y), 0) + Vector3(0, 0, -0.03 if behind else 0.03))
+	v.hold.set_instance_shader_parameter("i_foot", Vector2(foot.x - v.hold.position.x, foot.z - v.hold.position.z))
 	if v.fire != INF and (shooting or v.t > 0.1):
 		if v.gun != "":
 			_fired(v, v.fire, v.hold.transform * Vector3(0.5, 1.0 - float(item.y), 0) if shooting else foot + Vector3(cos(v.fire), 1.1, sin(v.fire)))
@@ -1158,7 +1338,7 @@ func _fired(v: FighterView, dir: float, from: Vector3) -> void:
 		fx.spark(Vector3(v.at.x, 1.15, v.at.y + 0.1), Vector3(-d.x * 1.6 + _rng.randf_range(-0.5, 0.5), 3.2, 0.6), 0.8, 0.11, Color(1.0, 0.78, 0.3), 0, 11.0)
 	else:
 		fx.cut(13, from, from + g * float(Defs.GUNS.rail.range), 0.5, 0.32, c)
-	_wants.append({"id": "m%d" % v.cid, "at": Vector2(from.x, from.z), "h": 1.4, "c": c, "e": 4.0 * big, "r": 8.0, "w": 8.0})
+	flash(Vector2(from.x, from.z), 1.4, c, 5.0 * big, 9.0, 0.14)
 	if v.cid == me:
 		shake({"pistol": 0.14, "shotgun": 0.42, "rail": 0.5, "cannon": 0.55}.get(v.gun, 0.2))
 	Audio.cue("gun_" + v.gun, v.at)
@@ -1205,10 +1385,11 @@ func _act_changed(v: FighterView, act: String) -> void:
 
 func _draw_foes(state: Dictionary, delta: float) -> void:
 	var all: Dictionary = state.get("foes", {})
+	var boss := int(state.get("boss", 0))
 	for fid: int in all:
 		var f: Dictionary = all[fid]
 		var v: FoeView = foes.get(fid)
-		if not here_too(Vector2(f.x, f.y)):
+		if not here_too(Vector2(f.x, f.y)) and (World.in_rift(Vector2(f.x, f.y)) != inside or fid != boss):
 			if v:
 				v.node.queue_free()
 				foes.erase(fid)
@@ -1438,7 +1619,7 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 	elif v.friend or v.from:
 		fx.decal(v.at, Vector2(1.2, 1.2) * (1.0 if v.kind != "enforcer" else 1.5), Color(_color(v.from if v.from else v.cid), 0.6 if v.friend else 0.9), 4, 0.0, 0.06)
 	else:
-		fx.decal(v.at + Vector2(0, 0.6), Vector2(3.2, 2.6), Color(0.55, 0.2, 1.0, 0.16 * glow), 1)
+		fx.decal(v.at + Vector2(0, 0.6), Vector2(3.2, 2.6), Color(0.55, 0.2, 1.0, 0.07 * glow), 1)
 
 
 func w_of(v: FoeView) -> float:            # half its width on the ground, roughly
@@ -1584,6 +1765,7 @@ func _foe_lands(v: FoeView, a: Dictionary) -> void:
 					fx.ring(s, a.r + 1.2, 0.4, c)
 					fx.dust(s, 8, 1.5)
 					fx.burst(s, 0.2, 10, 6.0, 0.7, 0.16, Color(0.35, 0.36, 0.45), 0, 16.0)
+				flash(a.at, 0.8, c, 4.0 if big else 2.5, a.r + 5.0, 0.22)
 				shake((0.85 if big else 0.55) * close)
 				Audio.cue("slam", v.at)
 		"ring":
@@ -1764,12 +1946,25 @@ func _color(cid: int) -> Color:
 	return Defs.COLORS[int(c.get("color", cid - 1)) % Defs.COLORS.size()]
 
 
-## Five times a second: what appeared, vanished or changed, and what the camera can see
-func _scan_builds(state: Dictionary) -> void:
+## What appeared, vanished or changed, and what the camera can see. Goes round all buildings about five times a second, a few of them a frame.
+func _scan_builds(state: Dictionary, at_once := false) -> void:
 	var all: Dictionary = state.get("builds", {})
-	var key := 0
-	near_builds.clear()
-	for bid: int in all:
+	if _scan_i < 0:
+		_scan_list = all.keys()
+		_scan_i = 0
+		_scan_pads = 0
+		_scan_near = 0
+		_scan_found = []
+		_scan_around = []
+	var around := _seen.grow(16.0)
+	var close := _seen.grow(4.0)
+	var stop := mini(_scan_i + SCAN, _scan_list.size()) if not at_once else _scan_list.size()
+	var stood := 0
+	while _scan_i < stop and (stood < 3 or at_once):
+		var bid: int = _scan_list[_scan_i]
+		_scan_i += 1
+		if not all.has(bid):
+			continue
 		var b: Dictionary = all[bid]
 		var v: BuildView = builds.get(bid)
 		if v == null:
@@ -1781,20 +1976,23 @@ func _scan_builds(state: Dictionary) -> void:
 			v.mid = Vector2(v.cell) * Defs.CELL + v.size * 0.5
 			v.front = v.cell.y * Defs.CELL + v.size.y
 			v.smoke = _rng.randf()
-			if b.kind != "field" and b.kind != "fence":
-				v.node = _stand("build_" + b.kind, _home)
-				v.node.position = Vector3(v.mid.x, 0, v.front - 0.12)
-				v.top = Art.info("build_" + b.kind).top
-			elif b.kind == "fence":
-				v.top = Art.info("build_fence").top
+			if b.kind == "fence":
+				v.top = _fence_top()
 				v.front = v.mid.y + 0.1
-			builds[bid] = v
-		if v.level != b.level or v.born == 0.0:
+			elif models and models.has(b.kind):
+				v.solid = true
+				v.top = (models.top(b.kind, b.level) + v.size.y * 0.5) / _stretch      # labels measure from its front edge
+			else:
+				v.top = Art.info("build_" + b.kind).top
 			v.level = b.level
-			v.born = 1.0
-			if v.node:
-				_dress(v.node, "build_" + b.kind)
-				v.node.scale *= 1.0 + 0.045 * v.level
+			v.cid = b.cid
+			builds[bid] = v
+		var near := around.has_point(v.mid)
+		if b.kind != "field" and b.kind != "fence" and (near != (v.node != null) or v.level != b.level or v.cid != b.cid):
+			v.level = b.level
+			v.cid = b.cid
+			_stand_build(v, near)
+			stood += 1
 		if b.hp < v.hp - 0.5 and v.hp > 1.0:
 			if v.prey:
 				tells.struck(v, v.hp - b.hp)
@@ -1818,20 +2016,37 @@ func _scan_builds(state: Dictionary) -> void:
 		v.grown = b.t
 		v.worked = b.n
 		v.ripe = b.kind == "field" and b.t >= 1.0
-		if v.kind == "fence" and v.busy and _power(v.cid):
-			key += 7919
-		key = (key * 31 + bid * 7 + v.cid * 3 + v.level + (1000003 if v.busy else 0)) & 0xffffffffff
-		if _seen.grow(4.0).has_point(v.mid) or _seen.grow(8.0).has_point(Vector2(v.mid.x, v.front)):
-			near_builds.append(v)
+		_scan_pads = (_scan_pads * 31 + bid * 7 + v.cid * 3) & 0xffffffffff
+		if near:
+			_scan_around.append(v)
+			_scan_near = (_scan_near * 31 + bid * 7 + v.level * 3 + (1000003 if v.busy else 0) + (7919 if v.kind == "fence" and v.busy and _power(v.cid) else 0)) & 0xffffffffff
+			if close.has_point(v.mid) or close.has_point(Vector2(v.mid.x, v.front - 4.0)):
+				_scan_found.append(v)
+	if _scan_i < _scan_list.size():
+		return
+	_scan_i = -1
+	_tick = 0.15
+	near_builds = _scan_found
+	_around = _scan_around
+	var key := _scan_pads + 1
 	for bid: int in builds.keys():
 		if not all.has(bid):
 			if builds[bid].node:
 				tells.collapse(builds[bid])
+				flash(builds[bid].mid, 3.0, Color(1.0, 0.5, 0.15), 9.0, 18.0, 0.8)
 			builds.erase(bid)
 			key += 1
+			_laid_at = Vector2.INF
 	if key != _pads_key:
 		_pads_key = key
 		_lay_pads()
+		_laid_at = Vector2.INF
+	if _laid_at == Vector2.INF or _scan_near != _near_key or _laid_at.distance_to(_focus) > 9.0 or _laid != terrain.glows or absf(_laid_wide - _seen.size.x) > 12.0:
+		_near_key = _scan_near
+		if at_once:
+			_lay_near()
+		else:
+			_near_due = true               # in the next frame, so the two never add up
 	terrain.set_claims(state.get("claims", {}), state.get("companies", {}))
 	_look_t -= 0.2
 	if _look_t <= 0.0:
@@ -1839,39 +2054,84 @@ func _scan_builds(state: Dictionary) -> void:
 		terrain.set_left(state.get("left", {}))
 
 
+## The plates and fields of the whole map: a small picture, made again only when a building comes, goes or changes
 func _lay_pads() -> void:
 	var cells := {}
-	var still := []
-	_lay_fences()
-	_spots.resize(1 + terrain.crystals.size())
-	for p: Vector2 in terrain.crystals:
-		still.append([p + Vector2(0, 0.8), Vector2(6.5, 5.5), Color(0.05, 0.75, 0.65, 0.38), 5.0, p.x])
-		still.append([p + Vector2(0, 3.0), Vector2(1.8, 4.0), Color(0.05, 0.9, 0.8, 0.3), 6.0, 0.0])
-	still.append([_gate_at + Vector2(0, 1.5), Vector2(20, 16), Color(VIOLET, 0.55), 5.0, 0.0])
-	still.append([_gate_at + Vector2(0, 4.6), Vector2(5, 9), Color(VIOLET, 0.6), 6.0, 0.0])
 	for v: BuildView in builds.values():
-		var c := _color(v.cid)
-		var alpha := 0.5 if v.kind == "field" else 1.0
+		var c := Color(_color(v.cid), 0.5 if v.kind == "field" else 1.0) if v.kind != "fence" else Color(0, 0, 0, 0)
 		for y in int(v.size.y / 2):
 			for x in int(v.size.x / 2):
-				cells[v.cell + Vector2i(x, y)] = Color(c, alpha) if v.kind != "fence" else Color(0, 0, 0, 0)
+				cells[v.cell + Vector2i(x, y)] = c
+	terrain.set_pads(cells)
+
+
+## A building's model, or its card when there is none, for as long as it is near the camera
+func _stand_build(v: BuildView, on: bool) -> void:
+	if v.node:
+		v.node.queue_free()
+		v.node = null
+	if not on:
+		return
+	v.marked = 0.0
+	if v.solid:
+		v.node = models.make(v.kind, v.level, _color(v.cid))
+		_home.add_child(v.node)
+		v.node.position = Vector3(v.mid.x, 0, v.mid.y)
+		v.top = (models.top(v.kind, v.level) + v.size.y * 0.5) / _stretch
+	else:
+		v.node = _stand("build_" + v.kind, _home)
+		v.node.position = Vector3(v.mid.x, 0, v.front - 0.12)
+		v.node.scale *= 1.0 + 0.045 * v.level
+
+
+func _fence_top() -> float:
+	return models.top("fence") / _stretch if models and models.has("fence") else Art.info("build_fence").top
+
+
+## Everything that lies still around the camera: shadows, pools of light, places for lamps, fences
+func _lay_near() -> void:
+	_laid_at = _focus
+	_laid = terrain.glows
+	_laid_wide = _seen.size.x
+	var around := _seen.grow(16.0)
+	var still := []
+	_lay_fences()
+	_spots.resize(2)
+	for p: Vector2 in terrain.crystals():
+		still.append([p + Vector2(0, 0.8), Vector2(6.5, 5.5), Color(0.05, 0.75, 0.65, 0.34), 5.0, p.x])
+		still.append([p + Vector2(0, 3.0), Vector2(1.8, 4.0), Color(0.05, 0.9, 0.8, 0.26), 6.0, 0.0])
+		_spots.append({"id": "c%d,%d" % [p.x, p.y], "at": p + Vector2(0, 1.0), "h": 1.6, "c": Color(0.1, 1.0, 0.85), "e": 1.8, "r": 8.5, "w": 0.8})
+	if around.has_point(_gate_at):
+		still.append([_gate_at + Vector2(0, 1.5), Vector2(20, 16), Color(VIOLET, 0.55), 5.0, 0.0])
+		still.append([_gate_at + Vector2(0, 4.6), Vector2(5, 9), Color(VIOLET, 0.6), 6.0, 0.0])
+	for v in _around:
+		if v.kind == "field":
+			continue
 		if v.kind == "fence":
 			still.append([v.mid + Vector2(0, 0.1), Vector2(1.2, 0.8), Color(0, 0, 0, 0.8), 0.0, 0.0])
 			if v.busy and _power(v.cid):
 				still.append([v.mid + Vector2(0, 0.3), Vector2(3.4, 2.6), Color(0.3, 0.75, 1.0, 0.2), 5.0, v.mid.x + v.mid.y])
 			continue
-		if v.kind == "field":
-			continue
+		var c := _color(v.cid)
 		var base := Vector2(v.mid.x, v.front)
-		still.append([base + Vector2(0, -v.size.y * 0.3), Vector2(v.size.x * 1.5, v.size.y * 1.5), Color(0, 0, 0, 0.85), 0.0, 0.0])
 		var lamp: Color = LAMP.get(v.kind, Color.WHITE)
 		var on := 1.0 if v.busy or v.kind in ["hq", "warehouse", "barracks", "armory", "exchange"] else 0.25
-		still.append([base + Vector2(0, 0.6), Vector2(v.size.x * 1.7, 5.0), Color(lamp, 0.42 * on), 5.0 if v.kind in ["refinery", "factory"] else 1.0, v.mid.x])
-		still.append([base + Vector2(-v.size.x * 0.22, 2.4), Vector2(1.0, 4.6), Color(lamp, 0.42 * on), 6.0, 0.0])
-		still.append([base + Vector2(v.size.x * 0.27, 2.0), Vector2(0.8, 3.8), Color(lamp.lerp(c, 0.5), 0.36 * on), 6.0, 0.0])
-		if on == 1.0:
-			_spots.append({"id": "b%d" % v.id, "at": base + Vector2(0, 1.4), "h": 3.2, "c": lamp, "e": 2.0, "r": 10.0, "w": 1.6 if v.kind != "hq" else 2.4})
-	terrain.set_pads(cells)
+		if v.solid:                            # sits in its own darkness
+			still.append([v.mid, v.size * 1.42, Color(0, 0, 0, 0.8), 0.0, 0.0])
+		else:
+			still.append([base + Vector2(0, -v.size.y * 0.3), Vector2(v.size.x * 1.5, v.size.y * 1.5), Color(0, 0, 0, 0.85), 0.0, 0.0])
+		still.append([base + Vector2(0, 0.6), Vector2(v.size.x * 1.7, 5.0), Color(lamp, 0.30 * on), 5.0 if v.kind in ["refinery", "factory"] else 1.0, v.mid.x])
+		still.append([base + Vector2(-v.size.x * 0.22, 2.4), Vector2(1.0, 4.6), Color(lamp, 0.34 * on), 6.0, 0.0])
+		still.append([base + Vector2(v.size.x * 0.27, 2.0), Vector2(0.8, 3.8), Color(lamp.lerp(c, 0.5), 0.30 * on), 6.0, 0.0])
+		if on < 1.0:
+			continue
+		var weight := 1.6 if v.kind != "hq" else 2.4
+		var own: Array = models.lamps(v.kind, v.level) if v.solid else []
+		if own.is_empty():
+			_spots.append({"id": "b%d" % v.id, "at": base + Vector2(0, 1.4), "h": 3.2, "c": lamp, "e": 2.4, "r": 11.0, "w": weight})
+		for i in mini(own.size(), 3):          # best first; the others only shine when there are lamps to spare
+			var l: Dictionary = own[i]
+			_spots.append({"id": "b%d_%d" % [v.id, i], "at": v.mid + Vector2(l.at.x, l.at.z), "h": l.at.y, "g": v.mid, "c": l.color, "e": l.energy, "r": l.range, "w": weight / (1.0 + i * 1.5)})
 	fx.set_still(still)
 
 
@@ -1881,29 +2141,50 @@ func _power(cid: int) -> bool:
 	return int(c.get("pow_made", 1)) >= int(c.get("pow_used", 0)) and int(c.get("pow_made", 1)) > 0
 
 
-## Every post in one draw and every wire in another. A post joins the next one to its right and the next one below.
+## Every post of a company in one draw and every wire in another. A post joins the next one to its right and the next one below.
 func _lay_fences() -> void:
 	var at := {}
-	for v: BuildView in builds.values():
+	for v in _around:
 		if v.kind == "fence":
 			at[v.cell] = v
-	_posts.instance_count = at.size()
-	if at.is_empty():
+	for set: Dictionary in _post_sets.values():
+		set.list = []
+	if at.is_empty() and _post_sets.is_empty():
 		fx.set_wires([])
 		return
+	var solid: bool = models != null and models.has("fence")
 	var info := Art.info("build_fence")
-	var i := 0
+	var high: Array = [1.55 / _stretch, 2.35 / _stretch] if solid else [info.top * 0.52, info.top * 0.78]
+	if solid and "WIRES" in models:
+		high = [models.WIRES[0] / _stretch, models.WIRES[1] / _stretch]
 	var wires := []
 	for c: Vector2i in at:
 		var v: BuildView = at[c]
-		_posts.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(info.w, info.h, 1)), Vector3(v.mid.x, -info.drop, v.front)))
-		i += 1
+		if not _post_sets.has(v.cid):
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = models.mesh("fence", 0) if solid else _card
+			var n := MultiMeshInstance3D.new()
+			n.multimesh = mm
+			ViewFx.wide(n)
+			if solid:
+				n.set_instance_shader_parameter("i_color", _color(v.cid))
+			else:
+				n.material_override = _mat("build_fence")
+			_home.add_child(n)
+			_post_sets[v.cid] = {"mm": mm, "list": []}
+		_post_sets[v.cid].list.append(Transform3D(Basis(), Vector3(v.mid.x, 0, v.mid.y)) if solid else Transform3D(Basis.from_scale(Vector3(info.w, info.h, 1)), Vector3(v.mid.x, -info.drop, v.front)))
 		for step: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
 			var n: BuildView = at.get(c + step)
 			if n and n.cid == v.cid:
 				var on := 1.0 if v.busy and n.busy and _power(v.cid) else 0.0
-				for h: float in [0.52, 0.78]:
-					wires.append([Vector3(v.mid.x, info.top * h, v.front + 0.03), Vector3(n.mid.x, info.top * h, n.front + 0.03), Color(0.35, 0.8, 1.0).lerp(_color(v.cid), 0.35), on, ViewTerrain.h(c.x, c.y, step.x) * 0.9 + h * 0.1])
+				for h: float in high:
+					wires.append([Vector3(v.mid.x, h, v.front + 0.03), Vector3(n.mid.x, h, n.front + 0.03), Color(0.35, 0.8, 1.0).lerp(_color(v.cid), 0.35), on, ViewTerrain.h(c.x, c.y, step.x) * 0.9 + h * 0.04])
+	for set: Dictionary in _post_sets.values():
+		var mm: MultiMesh = set.mm
+		mm.instance_count = set.list.size()
+		for i in set.list.size():
+			mm.set_instance_transform(i, set.list[i])
 	fx.set_wires(wires)
 
 
@@ -1923,14 +2204,25 @@ func _draw_builds(delta: float) -> void:
 		v.glow = lerpf(v.glow, want, 1.0 - exp(-delta * 5.0))
 		if hurt > 0.5 and _rng.randf() < 0.1:
 			v.glow *= 0.3                     # lights stutter when it's badly hit
-		v.node.set_instance_shader_parameter("i_fx", Vector4(v.flash * (0.6 if v.prey else 1.0), v.glow, 0.0, 0.18))
-		if v.prey != (v.marked > 0.0):
-			v.marked = 1.0 if v.prey else 0.0
-			v.node.set_instance_shader_parameter("i_edge", Color(1.0, 0.2, 0.16, 0.9 * v.marked))
+		var marks: bool = v.prey != (v.marked > 0.0)
+		v.marked = 1.0 if v.prey else 0.0
+		if v.solid:
+			models.set_state(v.node, v.busy, hurt, v.flash * (0.6 if v.prey else 1.0))
+			models.step(v.node, fx.now)
+			if marks:
+				models.set_edge(v.node, Color(1.0, 0.2, 0.16), 0.9 * v.marked)
+		else:
+			(v.node as MeshInstance3D).set_instance_shader_parameter("i_fx", Vector4(v.flash * (0.6 if v.prey else 1.0), v.glow, 0.0, 0.18))
+			if marks:
+				(v.node as MeshInstance3D).set_instance_shader_parameter("i_edge", Color(1.0, 0.2, 0.16, 0.9 * v.marked))
 		v.smoke -= delta
 		if v.smoke <= 0.0:
 			v.smoke = _rng.randf_range(0.25, 0.4)
-			if v.busy and STACK.has(v.kind):
+			if v.solid and v.busy:
+				var from: Array = models.smoke(v.kind, v.level)
+				if not from.is_empty():
+					_puff(v, from[_rng.randi() % from.size()])
+			elif v.busy and STACK.has(v.kind):
 				var s: Vector2 = STACK[v.kind]
 				var p := Vector3(v.mid.x + s.x, s.y, v.front)
 				if v.kind == "drill":
@@ -1944,6 +2236,101 @@ func _draw_builds(delta: float) -> void:
 				fx.spark(Vector3(x, v.top * 0.5, v.front + 0.05), Vector3(0.4, 1.7, 0), 2.2, 1.5, Color(0.03, 0.03, 0.04, 0.75), 1, -0.2)
 				if hurt > 0.55:
 					fx.spark(Vector3(x, v.top * 0.35, v.front + 0.1), Vector3(0, 1.8, 0), 0.7, 0.2, Color(1, 0.4, 0.08, 0.9), 0, -1.0)
+
+
+## One breath of smoke, steam, fire, sparks or grit out of a model
+func _puff(v: BuildView, s: Dictionary) -> void:
+	var p := Vector3(v.mid.x + s.at.x, s.at.y / _stretch, v.mid.y + s.at.z)
+	match String(s.kind):
+		"steam": fx.spark(p, Vector3(0.3, 1.1, 0), 1.9, 0.75, Color(0.34, 0.38, 0.45, 0.30), 1, -0.1)
+		"fire": fx.spark(p, Vector3(_rng.randf_range(-0.2, 0.2), 1.6, 0), 0.7, 0.2, Color(1, 0.45, 0.1, 0.9), 0, -1.0)
+		"sparks": fx.burst(Vector2(p.x, p.z), p.y, 3, 3.0, 0.5, 0.08, Color(1, 0.7, 0.3), 0, 9.0)
+		"dig": fx.burst(Vector2(p.x, p.z), p.y, 4, 3.5, 0.5, 0.1, Color(0.2, 1.0, 0.85), 0, 9.0)
+		_:
+			fx.spark(p, Vector3(0.5, 1.3, 0), 2.6, 1.0, Color(0.10, 0.11, 0.15, 0.5), 1, -0.15)
+			if v.kind in ["refinery", "factory"]:
+				fx.spark(p, Vector3(_rng.randf_range(-0.3, 0.8), 1.9, 0), 1.1, 0.09, Color(1, 0.5, 0.15), 0, -0.4)
+
+
+## Creature nests and lost crates of the hills
+func _draw_nests(state: Dictionary, delta: float) -> void:
+	var here := {}
+	var all: Dictionary = state.get("nests", {})
+	for id: Variant in all:
+		var n: Dictionary = all[id]
+		var at := Vector2(n.x, n.y)
+		if not _seen.grow(14.0).has_point(at):
+			continue
+		here[id] = true
+		var v: Dictionary = _nests.get(id, {})
+		if v.is_empty():
+			v = {"node": _stand("nest", _home), "hp": float(n.hp), "ghost": float(n.hp), "flash": 0.0, "alive": float(n.hp) > 0.0, "at": at, "top": Art.info("nest").top}
+			_nests[id] = v
+		var alive: bool = float(n.hp) > 0.0
+		if float(n.hp) < v.hp - 0.5:
+			v.flash = 0.6
+			fx.burst(at, 1.2, 7, 5.0, 0.5, 0.13, Color(0.75, 0.3, 1.0), 0, 10.0)
+		if v.alive and not alive:
+			fx.ring(at, 8.0, 0.7, VIOLET)
+			fx.burst(at, 1.2, 60, 9.0, 1.2, 0.2, Color(0.7, 0.3, 1.0), 0, 9.0)
+			fx.dust(at, 18, 2.8)
+			flash(at, 2.0, VIOLET, 9.0, 16.0, 0.8)
+			shake(0.7)
+		v.alive = alive
+		v.hp = float(n.hp)
+		v.full = maxf(float(n.get("max", 1.0)), 1.0)
+		v.ghost = maxf(v.hp, v.ghost - delta * v.full * 0.35)
+		v.flash = maxf(0.0, v.flash - delta * 6.0)
+		var tier := clampi(int(n.get("tier", 1)), 1, 3)
+		var beat := 0.5 + 0.5 * sin(fx.now * 2.4 + at.x)
+		var node: MeshInstance3D = v.node
+		_dress(node, "nest" if alive else "nest_dead")
+		var s := 0.85 + 0.15 * tier
+		node.scale *= Vector3(s * (1.0 + 0.012 * beat), s * (1.0 + 0.03 * beat if alive else 1.0), 1)
+		node.position = Vector3(at.x, 0, at.y + 0.6)
+		v.top = Art.info("nest").top * s
+		node.set_instance_shader_parameter("i_fx", Vector4(v.flash, 0.45 + 0.5 * beat if alive else 0.0, 0.0, 0.12))
+		node.set_instance_shader_parameter("i_edge", Color(1.0, 0.3, 0.45, 0.4 if alive else 0.0))
+		fx.decal(at + Vector2(0, 0.4), Vector2(6.5, 4.4) * s, Color(0, 0, 0, 0.85), 0)
+		if alive:
+			fx.decal(at + Vector2(0, 0.8), Vector2(8, 6) * s, Color(0.6, 0.15, 1.0, 0.12 + 0.06 * beat), 5, at.x)
+			_wants.append({"id": "n%s" % id, "at": at + Vector2(0, 1.6), "h": 1.8, "c": Color(0.72, 0.28, 1.0), "e": 0.9 + 0.8 * beat, "r": 9.0, "w": 2.0})
+			if _rng.randf() < delta * 5.0:
+				fx.spark(Vector3(at.x + _rng.randf_range(-1.4, 1.4), 0.6, at.y + 0.8), Vector3(0, 1.0, 0), 1.6, 0.1, Color(0.75, 0.35, 1.0), 0, -0.3)
+	for id: Variant in _nests.keys():
+		if not here.has(id):
+			_nests[id].node.queue_free()
+			_nests.erase(id)
+	here.clear()
+	all = state.get("caches", {})
+	for id: Variant in all:
+		var c: Dictionary = all[id]
+		var at := Vector2(c.x, c.y)
+		if not _seen.grow(6.0).has_point(at):
+			continue
+		here[id] = true
+		var open := bool(c.get("open", false))
+		var v: Dictionary = _caches.get(id, {})
+		if v.is_empty():
+			v = {"node": _stand("cache", _home), "open": open}
+			_caches[id] = v
+		if open and not v.open:
+			fx.burst(at, 0.8, 34, 6.0, 1.1, 0.14, GOLD, 0, 9.0)
+			fx.ring(at, 3.4, 0.5, GOLD)
+			flash(at, 1.4, GOLD, 7.0, 9.0, 0.7)
+		v.open = open
+		var node: MeshInstance3D = v.node
+		_dress(node, "cache_open" if open else "cache")
+		node.position = Vector3(at.x, 0, at.y)
+		node.set_instance_shader_parameter("i_edge", Color(GOLD, 0.0 if open else 0.45 + 0.3 * sin(fx.now * 3.0)))
+		node.set_instance_shader_parameter("i_fx", Vector4(0, 0.2 if open else 1.2, 0, 0.3))
+		fx.decal(at, Vector2(2.6, 1.6), Color(0, 0, 0, 0.8), 0)
+		if not open:
+			fx.decal(at + Vector2(0, 0.4), Vector2(4.4, 3.4), Color(GOLD, 0.35), 5, at.x)
+	for id: Variant in _caches.keys():
+		if not here.has(id):
+			_caches[id].node.queue_free()
+			_caches.erase(id)
 
 
 func _draw_crops(delta: float) -> void:
@@ -1983,7 +2370,8 @@ func _draw_crops(delta: float) -> void:
 			var n := MultiMeshInstance3D.new()
 			n.multimesh = mm
 			n.material_override = _mat(id)
-			n.custom_aabb = AABB(Vector3(-40, -1, -40), Vector3(280, 20, 230))
+			ViewFx.wide(n)
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if Settings.level() > 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_home.add_child(n)
 		var count: int = put[id].size() / 12
 		if mm.instance_count < count:
@@ -2051,8 +2439,17 @@ func _draw_tractors(state: Dictionary, delta: float) -> void:
 func set_ghost(kind: String, cell: Vector2i, ok: bool, why: String) -> void:
 	if not live:
 		return
-	if kind != ghost_kind and kind != "" and kind != "claim":
-		_dress(_ghost, "build_" + kind)
+	if kind != ghost_kind:
+		if _ghost_model:
+			_ghost_model.queue_free()
+			_ghost_model = null
+		if kind != "" and kind != "claim" and kind != "field":
+			if models and models.has(kind):
+				_ghost_model = models.make(kind, 0, _color(me))
+				(_ghost_model as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				_home.add_child(_ghost_model)
+			else:
+				_dress(_ghost, "build_" + kind)
 	ghost_kind = kind
 	if kind == "":
 		_ghost.visible = false
@@ -2071,7 +2468,9 @@ func set_ghost(kind: String, cell: Vector2i, ok: bool, why: String) -> void:
 		why = ""                             # the menus show the reason and the price
 	ghost_ok = ok
 	ghost_text = why
-	_ghost.visible = kind != "claim" and kind != "field"
+	if _ghost_model:
+		_ghost_model.position = Vector3(ghost_rect.get_center().x, 0, ghost_rect.get_center().y)
+	_ghost.visible = kind != "claim" and kind != "field" and _ghost_model == null
 	if _ghost.visible:
 		var mid := ghost_rect.get_center()
 		_ghost.position = Vector3(mid.x, 0, ghost_rect.end.y - 0.1)
@@ -2089,6 +2488,9 @@ func _draw_ghost() -> void:
 	fx.mark(ghost_rect.get_center(), maxf(ghost_rect.size.x, ghost_rect.size.y) * 0.5 + 0.5, 0.0, 0.1, {"shape": 9, "r": ghost_rect.size.x, "width": ghost_rect.size.y, "col": c, "red": not ghost_ok, "p": 1.0})
 	if ghost_kind in ["tower", "shield"]:   # how far it reaches
 		fx.mark(ghost_rect.get_center(), 14.5, 0.0, 0.08, {"shape": 12, "r": 14.0, "col": c})
+	if _ghost_model:
+		models.set_ghost(_ghost_model, c, 0.75 if not ghost_ok else 0.35)
+		return
 	_ghost.set_instance_shader_parameter("i_tint", Vector4(c.r, c.g, c.b, 0.75 if not ghost_ok else 0.35))
 	_ghost.set_instance_shader_parameter("i_edge", Color(c, 0.9))
 	_ghost.set_instance_shader_parameter("i_fx", Vector4(0, 0.8, 0.0, 0.8))
@@ -2097,12 +2499,40 @@ func _draw_ghost() -> void:
 # ---------------------------------------------------------------- lights
 
 func _light(delta: float) -> void:
-	_hand.position = Vector3(me_at.x, 3.4, me_at.y + 1.6)
+	_hand.position = on_ground(me_at + Vector2(0, 1.6), 3.4)
 	_hand.light_energy = lerpf(2.0, 0.5, build_k)
-	_look_lamps(delta)
+	var brief := 1 if _lamp_n < 8 else (2 if _lamp_n < 12 else 4)      # the last few lamps are kept for flashes
+	_flash_lamps(_lamp_n - brief, brief)
+	_look_lamps(delta, _lamp_n - brief)
 
 
-func _look_lamps(delta: float) -> void:
+## A light that is gone in a moment: a shot, a parry, an explosion
+func flash(at: Vector2, h: float, c: Color, e: float, r: float, life: float) -> void:
+	if _flashes.size() < 24:
+		_flashes.append({"at": at, "h": h, "c": c, "e": e, "r": r, "t": 0.0, "life": life})
+
+
+func _flash_lamps(from: int, n: int) -> void:
+	var dt := get_process_delta_time()
+	for i in range(_flashes.size() - 1, -1, -1):
+		_flashes[i].t += dt
+		if _flashes[i].t >= _flashes[i].life:
+			_flashes.remove_at(i)
+	if _flashes.size() > n:
+		_flashes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.e * (1.0 - a.t / a.life) > b.e * (1.0 - b.t / b.life))
+	for i in n:
+		var l := _lamps[from + i]
+		l.visible = i < _flashes.size()
+		if l.visible:
+			var f := _flashes[i]
+			var k: float = 1.0 - f.t / f.life
+			l.position = on_ground(f.at, f.h)
+			l.light_color = f.c
+			l.omni_range = f.r
+			l.light_energy = f.e * k * k
+
+
+func _look_lamps(delta: float, most: int) -> void:
 	# the best few candidates near the camera get the real lights
 	var best: Array[Dictionary] = []
 	for list: Array[Dictionary] in [_wants, _spots]:
@@ -2113,13 +2543,13 @@ func _look_lamps(delta: float) -> void:
 			s.score = s.w / (4.0 + at.distance_to(_focus))
 			best.append(s)
 	best.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.score > b.score)
-	if best.size() > LAMPS:
-		best.resize(LAMPS)
+	if best.size() > most:
+		best.resize(most)
 	var by := {}
 	for s in best:
 		by[s.id] = s
 	var free: Array[int] = []
-	for i in LAMPS:
+	for i in most:
 		var id: String = _lamp_of[i].get("id", "")
 		if id != "" and by.has(id):
 			_lamp_of[i] = by[id]
@@ -2130,18 +2560,19 @@ func _look_lamps(delta: float) -> void:
 				free.append(i)
 				_lamp_of[i] = {}
 			_lamps[i].visible = _lamps[i].light_energy > 0.05
+	free.reverse()                         # the first lamps can throw shadows: the most important place gets the first free one
 	for id: String in by:
 		if free.is_empty():
 			break
 		_lamp_of[free.pop_back()] = by[id]
-	for i in LAMPS:
+	for i in most:
 		var s := _lamp_of[i]
 		if s.is_empty() or not s.has("score"):
 			continue
 		var l := _lamps[i]
 		var at: Vector2 = s.at
 		l.visible = true
-		l.position = Vector3(at.x, s.h, at.y)
+		l.position = Vector3(at.x, ground_y(s.get("g", at)) + float(s.h), at.y)
 		l.light_color = s.c
 		l.omni_range = s.r
 		l.light_energy = move_toward(l.light_energy, s.e, delta * 9.0)
@@ -2167,8 +2598,8 @@ func play_event(e: Dictionary) -> void:
 	if not live:
 		return
 	var at := _at(e)
-	if not here_too(at) and e.get("kind", "") not in ["boss", "warp", "takeover", "won"]:
-		return                                 # it happened on the other side of the portal
+	if not here_too(at) and e.get("kind", "") not in ["boss", "warp", "takeover", "won", "raid", "chapter", "item"]:
+		return                                 # it happened on the other side of the portal, or far away
 	var near := clampf(1.0 - at.distance_to(me_at) / 24.0, 0, 1)
 	tells.event(e, at, near)
 	match e.get("kind", ""):
@@ -2194,10 +2625,12 @@ func play_event(e: Dictionary) -> void:
 			fx.dust(at, int(6 + r * 3), 1.0 + r * 0.5)
 			shake(minf(1.1, 0.25 + r * 0.17) * near)
 			hitstop(0.04 * near)
+			flash(at, 1.6, Color(1.0, 0.55, 0.2), 7.0 + r, r * 2.4 + 5.0, 0.45)
 		"zap":
 			fx.burst(at, 0.9, 12, 5.0, 0.35, 0.11, Color(0.6, 0.92, 1.0), 2)
 			fx.spark(Vector3(at.x, 1.0, at.y + 0.3), Vector3.ZERO, 0.18, 2.4, Color(0.6, 0.9, 1.0), 3)
 			fx.decal(at, Vector2(5, 4), Color(0.4, 0.8, 1.0, 0.9), 1)
+			flash(at, 1.2, Color(0.5, 0.85, 1.0), 4.0, 8.0, 0.16)
 			var b: BuildView = builds.get(e.get("bid", 0))
 			var to := _at({"fid": e.get("fid", -1), "at": null}) if foes.has(e.get("fid", -1)) else at
 			if b and b.mid.distance_to(to) < 6.0:
@@ -2218,6 +2651,28 @@ func play_event(e: Dictionary) -> void:
 			elif e.get("cid", 0) == me:
 				fx.dust(at, 16, 2.6)
 				fx.ring(at, 5.0, 0.6, Color(1, 0.45, 0.3))
+		"nest":
+			match e.get("what", ""):
+				"send":                            # something crawls out
+					fx.ring(at, 3.0, 0.5, VIOLET)
+					fx.burst(at, 0.8, 16, 4.0, 0.8, 0.13, Color(0.7, 0.3, 1.0), 0, 6.0)
+					fx.dust(at, 6, 1.4)
+					flash(at, 1.4, VIOLET, 4.0, 9.0, 0.5)
+				"hit":
+					if Settings.v("numbers"):
+						overlay.number(at, 2.6, str(maxi(1, roundi(e.get("n", 0)))), FEEL.get(e.get("how", "melee"), FEEL.melee)[1], int(FEEL.get(e.get("how", "melee"), FEEL.melee)[0]), 0.7)
+					if e.get("cid", 0) == me:
+						hitstop(FEEL.get(e.get("how", "melee"), FEEL.melee)[2])
+				"dead":                            # the burst itself comes from _draw_nests, which sees the health go
+					if int(e.get("dealt", {}).get(me, 0)) > 0 or e.get("cid", 0) == me:
+						fx.burst(at, 0.8, 40, 7.0, 1.2, 0.2, GOLD, 5, 11.0)
+						overlay.number(at, 3.0, "NEST DESTROYED", GOLD, 28, 2.0)
+				"back":
+					fx.dust(at, 16, 2.4)
+					fx.ring(at, 5.0, 0.7, VIOLET)
+		"cache":
+			if e.get("what", "") == "open" and e.get("cid", 0) == me:
+				tells.throw_loot(at, e.get("goods", {}), [e.item] if e.get("item") is Dictionary and not e.item.is_empty() else [], 0.2)
 		"level":
 			_level_up(e)
 		"ult":
@@ -2241,6 +2696,7 @@ func play_event(e: Dictionary) -> void:
 			fx.burst(at, 1.0, 40, 9.0, 1.1, 0.2, Color(1, 0.5, 0.15), 0)
 			fx.burst(at, 1.0, 14, 7.0, 0.7, 0.18, Color(1, 0.85, 0.5), 2)
 			fx.dust(at, 18, 3.2, Color(0.05, 0.05, 0.07, 0.8))
+			flash(at, 2.4, Color(1.0, 0.55, 0.2), 10.0, 18.0, 0.7)
 			shake(0.8 * near)
 		"foe_hit":
 			_foe_hit(e, at)
@@ -2252,6 +2708,7 @@ func play_event(e: Dictionary) -> void:
 			fx.ring(at, 3.5 if not gone or not gone.elite else 6.0, 0.4, ash)
 			fx.burst(at, 0.9, 26 if not gone or not gone.elite else 50, 6.0, 0.9, 0.13, ash, 0, 8.0)
 			shake(0.25 * near)
+			flash(at, 1.2, ash, 3.0, 7.0, 0.35)
 		"stagger":
 			if foes.has(e.get("fid", -1)):
 				var v: FoeView = foes[e.fid]
@@ -2268,8 +2725,13 @@ func play_event(e: Dictionary) -> void:
 			var pts: Array = e.pts
 			for i in pts.size() - 1:
 				fx.bolt(pts[i], pts[i + 1], Color(0.75, 0.55, 1.0))
+			flash(at, 1.4, Color(0.75, 0.55, 1.0), 6.0, 11.0, 0.25)
 			shake(0.3 * near)
 		"tower":
+			for v: BuildView in near_builds:
+				if v.kind == "tower" and v.node and v.solid and v.mid.distance_to(e.from) < 2.0:
+					models.aim(v.node, (at - v.mid).angle())
+			flash(e.from, 4.0, Color(0.25, 1.0, 0.85), 4.0, 9.0, 0.16)
 			fx.bolt(e.from, at, Color(0.25, 1.0, 0.85))
 			fx.burst(e.from, 4.2, 5, 2.0, 0.2, 0.3, Color(0.4, 1, 0.9), 3, 0.0)
 		"boss":
@@ -2352,6 +2814,7 @@ func _clash(at: Vector2) -> void:
 	if fx.now - _last_clash < 0.12:
 		return
 	_last_clash = fx.now
+	flash(at, 1.4, Color(0.85, 1.0, 0.95), 7.0, 11.0, 0.28)
 	hitstop(0.085)
 	shake(0.5)
 	fx.spark(Vector3(at.x, 1.2, at.y + 0.4), Vector3.ZERO, 0.32, 5.5, Color(0.75, 1.0, 0.97), 3)
@@ -2416,6 +2879,7 @@ func _level_up(e: Dictionary) -> void:
 	fx.ring(v.at, 3.0, 0.45, Color.WHITE)
 	fx.burst(v.at, 0.2, 34, 3.5, 1.4, 0.12, GOLD, 0, -3.0)
 	fx.cut(13, Vector3(v.at.x, 0.0, v.at.y + 0.1), Vector3(v.at.x, 9.0, v.at.y + 0.1), 1.6, 0.8, GOLD)
+	flash(v.at, 2.0, GOLD, 6.0, 12.0, 0.9)
 	if v.cid == me:
 		overlay.number(v.at, 2.6, "LEVEL %d" % int(e.get("level", 1)), GOLD, 30, 1.8)
 
@@ -2455,6 +2919,7 @@ func _ult_event(e: Dictionary, at: Vector2) -> void:
 			var side := top * 0.22 + 1.0
 			fx.line(11, Vector3(at.x + was * side, 0.9, at.y + 0.3), Vector3(at.x + v.foe_side * side, 0.9, at.y + 0.3), 1.3, Color(c, 0.6))
 			_ult_cut(weapon, mid, top, c, 1.0 if grade == 1 else 1.4, int(e.get("n", 0)))
+			flash(at, top * 0.6, c, 5.0, 9.0, 0.15)
 			if mine:
 				hitstop(0.02 if grade == 1 else 0.035)
 				shake(0.2 if grade == 1 else 0.34)
@@ -2471,6 +2936,7 @@ func _ult_event(e: Dictionary, at: Vector2) -> void:
 			fx.burst(at, top * 0.5, 26, 15.0, 0.5, 0.17, Color(1, 0.95, 0.85), 2)
 			fx.spark(mid, Vector3.ZERO, 0.45, 9.0 + top, Color(1, 0.97, 0.9), 3)
 			fx.dust(at, 16, 2.6)
+			flash(at, 2.0, c, 12.0, 18.0, 0.6)
 			if mine:
 				_white = 0.75 if all else 0.45
 				hitstop(0.22 if all else 0.15)
@@ -2515,11 +2981,13 @@ func _cast(spell: String, at: Vector2, dir: float, to: Vector2) -> void:
 		"frost":
 			fx.ring(at, 5.0, 0.45, Color(0.45, 0.85, 1.0))
 			fx.burst(at, 0.6, 34, 8.0, 0.7, 0.14, Color(0.65, 0.92, 1.0), 0, 6.0)
+			flash(at, 1.4, Color(0.45, 0.8, 1.0), 6.0, 12.0, 0.5)
 			shake(0.25)
 		"chain":
 			fx.burst(at, 1.2, 12, 5.0, 0.3, 0.12, Color(0.75, 0.55, 1.0), 2)
 		"heal":
 			fx.ring(at, 3.2, 0.5, Color(0.2, 1.0, 0.55))
+			flash(at, 1.4, Color(0.25, 1.0, 0.5), 4.0, 9.0, 0.6)
 		"lance":
 			fx.burst(at, 1.1, 12, 7.0, 0.4, 0.13, Color(0.6, 0.9, 1.0), 0, 4.0, Vector2.from_angle(dir))
 			shake(0.15)

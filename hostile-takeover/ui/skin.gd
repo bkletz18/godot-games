@@ -14,6 +14,9 @@ const VIOLET := Color("bd86ff")
 const AMBER := Color("ffb938")
 const RED := Color("ff5d73")
 const DEAD := Color("7f889b")        # text on something you can't use now
+## The map: ground and signs. What each ore looks like on it, close to the ore itself but bright enough to find.
+const MAP := {"void": Color("08090d"), "land": Color("34322b"), "soil": Color("472f1c"), "rock": Color("596070"), "water": Color("1d4a63"), "fog": Color("11141c"), "mist": Color("1f2130")}
+const ORE := {"iron_ore": Color("bd6237"), "coal": Color("0c0e13"), "crystal": Color("2fb4c0"), "oil": Color("7a4fb0")}
 const SIZE := 14                       # normal text
 
 static var _fonts := {}
@@ -69,6 +72,26 @@ static func plate(c: CanvasItem, r: Rect2, bg: Color, line := Color.TRANSPARENT,
 	if line.a > 0.0:
 		p.append(p[0])
 		c.draw_polyline(p, line, w, true)
+
+
+## Round corners, for the small map only.
+static func rounded(c: CanvasItem, r: Rect2, bg: Color, line: Color, n := 12, w := 2) -> void:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.draw_center = bg.a > 0.0
+	s.border_color = line
+	s.set_border_width_all(w)
+	s.set_corner_radius_all(n)
+	c.draw_style_box(s, r)
+
+
+## Words that have to be read on top of a picture.
+static func on_map(c: CanvasItem, at: Vector2, s: String, col := TEXT, px := 14, f := "b", mid := true) -> void:
+	var fo := font(f)
+	if mid:
+		at.x -= fo.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x * 0.5
+	c.draw_string_outline(fo, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 6, Color(BG, col.a * 0.85))
+	c.draw_string(fo, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
 
 
 static func theme() -> Theme:

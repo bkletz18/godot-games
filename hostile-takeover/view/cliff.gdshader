@@ -1,32 +1,33 @@
 shader_type spatial;
-render_mode world_vertex_coords, shadows_disabled, cull_disabled;
-uniform sampler2D rock_tex : source_color, filter_nearest_mipmap, repeat_enable;
+// Boulders and rock faces: the mesh holds metres above the ground, the land's height is added here.
+render_mode world_vertex_coords, cull_disabled;
+#include "height.gdshaderinc"
+#include "peek.gdshaderinc"
+uniform sampler2D rock_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform float tile = 8.0;
 uniform float anger = 0.0;
-uniform vec4 who = vec4(0.0, 0.0, 0.0, -1.0);
 varying vec3 wp;
 varying vec3 wn;
 
-void vertex() { wp = VERTEX; wn = NORMAL; }
-
-float bayer(vec2 p) {
-	ivec2 q = ivec2(mod(p, 4.0));
-	int i = q.x + q.y * 4;
-	float m[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
-	return (m[i] + 0.5) / 16.0;
+void vertex() {
+	VERTEX.y += land_h(VERTEX.xz);
+	wp = VERTEX;
+	wn = NORMAL;
 }
 
 void fragment() {
-	if (who.w > 0.0 && wp.z > who.z + 0.3) {
-		float k = smoothstep(who.w, who.w * 0.5, length((SCREEN_UV - who.xy) * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0)));
-		if (k * 0.8 > bayer(FRAGCOORD.xy)) discard;
-	}
-	vec2 uv = wn.y > 0.55 ? wp.xz : (abs(wn.x) > abs(wn.z) ? wp.zy : wp.xy);
-	uv = (floor(uv * 64.0) + 0.5) / 64.0;
+	if (!IN_SHADOW_PASS && hides_player(SCREEN_UV, VIEWPORT_SIZE, FRAGCOORD.xy, wp.z - 0.05)) discard;
+	if (peek_n > 0 && !IN_SHADOW_PASS && peeked(wp, 0.35, SCREEN_UV, VIEWPORT_SIZE, FRAGCOORD.xy)) discard;
+	vec3 w = pow(abs(wn), vec3(6.0));
+	w /= w.x + w.y + w.z;
+	vec2 uv = w.y > max(w.x, w.z) ? wp.xz : (w.x > w.z ? wp.zy : wp.xy);
 	vec3 c = texture(rock_tex, uv / tile * 1.3).rgb;
-	ALBEDO = c * mix(0.5, 2.0, clamp(wn.y, 0.0, 1.0)) * COLOR.r * vec3(0.92, 0.98, 1.12);
-	EMISSION = vec3(0.30, 0.42, 0.7) * COLOR.b * 0.05;
-	ROUGHNESS = 0.38;
-	SPECULAR = 0.5;
-	NORMAL = normalize((VIEW_MATRIX * vec4(wn + (c - 0.3) * 0.5, 0.0)).xyz);
+	float top = clamp(wn.y, 0.0, 1.0);
+	float band = 0.82 + 0.18 * smoothstep(-0.2, 0.3, sin(wp.y * 5.5 + sin(wp.x * 0.7 + wp.z * 0.5) * 1.6));      // layers in the stone
+	ALBEDO = c * mix(0.85 * band, 1.7, smoothstep(0.3, 0.9, top)) * COLOR.r * vec3(0.94, 0.98, 1.08);
+	EMISSION = vec3(0.30, 0.42, 0.7) * COLOR.b * 0.035;
+	EMISSION += ALBEDO * vec3(0.55, 0.66, 0.95) * (0.16 + 0.10 * wn.y);      // night sky: a face no light reaches is dark, never black
+	ROUGHNESS = 0.5;
+	SPECULAR = 0.45;
+	NORMAL = normalize((VIEW_MATRIX * vec4(wn + (c - 0.3) * 0.6, 0.0)).xyz);
 }

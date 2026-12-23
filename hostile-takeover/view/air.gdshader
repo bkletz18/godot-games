@@ -2,6 +2,7 @@ shader_type spatial;
 // Glowing things that hang in the air, one draw for all: beams, bubbles, flashes, bullets, cuts and the wires between fence posts.
 // custom: kind, p, seed, extra. Kinds under 10 stand upright like sprites, the rest are lines from one end of the card to the other.
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, skip_vertex_transform, fog_disabled;
+#include "height.gdshaderinc"
 uniform float stretch = 1.555;
 varying flat vec4 cu;
 varying flat vec4 co;
@@ -17,13 +18,13 @@ void vertex() {
 	vec3 vp;
 	if (cu.x < 9.5) {
 		vec3 at = o + x * q.x - y * q.y;
-		at.y *= stretch;
+		at.y = at.y * stretch + land_h(o.xz);
 		vp = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
 	} else {
 		vec3 a = o - x * 0.5;
 		vec3 b = o + x * 0.5;
-		a.y *= stretch;
-		b.y *= stretch;
+		a.y = a.y * stretch + land_h(a.xz);
+		b.y = b.y * stretch + land_h(b.xz);
 		vec3 va = (VIEW_MATRIX * vec4(a, 1.0)).xyz;
 		vec3 vb = (VIEW_MATRIX * vec4(b, 1.0)).xyz;
 		vec2 dir = vb.xy - va.xy;
@@ -46,8 +47,8 @@ void fragment() {
 	float a = 0.0;
 	if (kind == 0) {                       // beam
 		float up = 1.0 - UV.y;
-		float k = pow(max(0.0, 1.0 - abs(q.x)), 1.6) * pow(1.0 - up, 1.3);
-		k += smoothstep(0.16, 0.0, abs(q.x)) * pow(1.0 - up, 2.0) * 0.9;
+		float k = pow(max(0.0, 1.0 - abs(q.x)), 1.6) * pow(clamp(1.0 - up, 0.0, 1.0), 1.3);
+		k += smoothstep(0.16, 0.0, abs(q.x)) * pow(clamp(1.0 - up, 0.0, 1.0), 2.0) * 0.9;
 		k *= 0.8 + 0.2 * step(0.5, fract(up * 9.0 - TIME * 0.8 + cu.z));
 		rgb = co.rgb * k;
 	} else if (kind == 1) {                // bubble
@@ -79,7 +80,7 @@ void fragment() {
 		a = core * mix(0.9, 0.35, p);
 	} else if (kind == 11) {               // bullet with its trail, head at the far end
 		float w = mix(0.25, 1.0, UV.x);
-		float k = smoothstep(w, 0.0, abs(q.y)) * pow(UV.x, 2.2) * smoothstep(1.0, 0.94, UV.x);
+		float k = smoothstep(w, 0.0, abs(q.y)) * pow(max(UV.x, 0.0), 2.2) * smoothstep(1.0, 0.94, UV.x);
 		rgb = mix(co.rgb, vec3(1.0), smoothstep(0.7, 1.0, UV.x) * 0.8) * k * 1.8;
 	} else if (kind == 12) {               // a cut that opens and closes
 		float w = sin(UV.x * PI) * (1.0 - p);

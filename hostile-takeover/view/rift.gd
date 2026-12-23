@@ -70,7 +70,7 @@ func build(v: Node3D, noise: ImageTexture) -> void:
 		if id.begins_with("~"):
 			m.set_shader_parameter("bob", 0.35)
 		view._mats["r:" + id] = m
-		view._who.append(m)
+		m.set_shader_parameter("tall", true)
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = view._card
@@ -79,7 +79,7 @@ func build(v: Node3D, noise: ImageTexture) -> void:
 		var n := MultiMeshInstance3D.new()
 		n.multimesh = mm
 		n.material_override = m
-		n.custom_aabb = AABB(Vector3(0, -12, 110), Vector3(200, 40, 150))
+		ViewFx.wide(n)
 		add_child(n)
 		_groups[id] = [mm, Art.info(id.trim_prefix("~")), m]
 	var at := places()

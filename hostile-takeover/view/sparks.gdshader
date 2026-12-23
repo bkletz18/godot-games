@@ -1,6 +1,7 @@
 shader_type spatial;
 // Every spark, puff and ember in one draw. The instance transform holds start, speed and life; this works out the rest, so flying costs no script time.
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, skip_vertex_transform, fog_disabled;
+#include "height.gdshaderinc"
 uniform float now = 0.0;
 uniform float stretch = 1.555;
 varying vec4 c;
@@ -19,7 +20,7 @@ void vertex() {
 	vec3 at = pos + vel * (1.0 - exp(-dr * age)) / dr - vec3(0.0, 0.5 * o.x * age * age, 0.0);
 	vec3 v = vel * exp(-dr * age) - vec3(0.0, o.x * age, 0.0);
 	if (o.x > 0.0) at.y = max(at.y, 0.05);
-	at.y *= stretch;
+	at.y = at.y * stretch + land_h(pos.xz);
 	v.y *= stretch;
 	kind = o.z;
 	left = 1.0 - k;

@@ -34,7 +34,7 @@ func build() -> void:
 	_node = MultiMeshInstance3D.new()
 	_node.multimesh = _mm
 	_node.material_override = _view._mat("crate")
-	_node.custom_aabb = AABB(Vector3(-40, -1, -40), Vector3(280, 20, 230))
+	ViewFx.wide(_node)
 	_view._home.add_child(_node)
 	for side: String in ["side", "front", "back"]:
 		_view._mat("truck_" + side)

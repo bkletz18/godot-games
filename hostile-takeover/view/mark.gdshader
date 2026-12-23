@@ -1,6 +1,8 @@
 shader_type spatial;
 // Ground warnings, slashes and rings, one card each. Local metres: x runs along the attack.
-render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+// A mark on the ground follows the land at every point; one that hangs in the air (y above 0.5) stays flat, as high above the ground as its middle.
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, world_vertex_coords;
+#include "height.gdshaderinc"
 uniform int shape = 0;       // 0 circle 1 arc 2 line 3 ring | 4 zone 5 shockwave 6 slash 7 guard arc 9 rectangle
                              // 10 thrust 11 lock ring 12 range circle 13 void well 14 landing target 15 held in place 16 cracked ground
 uniform float size = 1.0;    // metres from the middle of the card to its edge
@@ -14,6 +16,12 @@ uniform vec3 col : source_color = vec3(1.0, 0.45, 0.08);
 uniform bool red = false;
 uniform bool travel = false; // shape 2: the hit runs along the line. shape 6: the cut goes the other way
 uniform int style = 0;       // slash: 0 plain 1 thin double 2 broad 3 saw teeth 4 burning edge
+
+void vertex() {
+	vec3 o = MODEL_MATRIX[3].xyz;
+	VERTEX.y += land_h(o.y > 0.5 ? o.xz : VERTEX.xz);
+	VERTEX += normalize(CAMERA_POSITION_WORLD - VERTEX) * 0.3;      // pulled towards the camera, so no bump swallows a warning
+}
 
 void fragment() {
 	vec2 l = (UV - 0.5) * 2.0 * size;
@@ -142,7 +150,7 @@ void fragment() {
 		float in_d = min(e.x, e.y);
 		float on = step(0.0, in_d);
 		float hatch = red ? step(0.5, fract((l.x + l.y) * 0.6)) : 0.4;
-		float k = on * (0.10 + 0.16 * hatch) + on * step(in_d, 0.14) * 0.9;
+		float k = on * (0.04 + 0.08 * hatch) + on * step(in_d, 0.14) * 0.9;
 		rgb = col * k;
 		a = k * 0.5;
 	}

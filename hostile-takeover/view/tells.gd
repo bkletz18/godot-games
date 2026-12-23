@@ -361,8 +361,11 @@ func struck(v: Object, lost: float) -> void:
 
 ## Takes over a building's picture when it is gone and lets it fall
 func collapse(v: Object) -> void:
-	v.node.set_instance_shader_parameter("i_edge", Color(1.0, 0.42, 0.1, 1.0))
-	_ruins.append({"node": v.node, "t": 0.0, "mid": v.mid, "front": v.front, "size": v.size, "side": 1.0 if _rng.randf() < 0.5 else -1.0, "scale": v.node.scale})
+	if v.solid:
+		_view.models.set_edge(v.node, Color(1.0, 0.42, 0.1), 0.8)
+	else:
+		v.node.set_instance_shader_parameter("i_edge", Color(1.0, 0.42, 0.1, 1.0))
+	_ruins.append({"solid": v.solid, "node": v.node, "t": 0.0, "mid": v.mid, "front": v.front, "size": v.size, "side": 1.0 if _rng.randf() < 0.5 else -1.0, "scale": v.node.scale})
 
 
 # ---------------------------------------------------------------- loot
@@ -524,14 +527,17 @@ func step(_state: Dictionary, delta: float, real: float) -> void:
 		var r := _ruins[i]
 		r.t += real
 		var k: float = r.t / 1.1
-		var n: MeshInstance3D = r.node
+		var n: Node3D = r.node
 		if k >= 1.0:
 			n.queue_free()
 			_ruins.remove_at(i)
 			continue
 		n.transform.basis = Basis(Vector3.BACK, r.side * 0.22 * k * k) * Basis.from_scale(r.scale)
-		n.position.y = -k * k * 2.2
-		n.set_instance_shader_parameter("i_fx", Vector4(maxf(0.0, 0.7 - k * 5.0), 1.4, clampf(k * 1.05, 0.02, 1.0), 0.2))
+		n.position.y = -k * k * (2.2 if not r.solid else 6.5)
+		if r.solid:
+			_view.models.set_state(n, false, minf(1.0, 0.5 + k), maxf(0.0, 0.7 - k * 5.0))
+		else:
+			(n as MeshInstance3D).set_instance_shader_parameter("i_fx", Vector4(maxf(0.0, 0.7 - k * 5.0), 1.4, clampf(k * 1.05, 0.02, 1.0), 0.2))
 		if _rng.randf() < real * 40.0:
 			fx.dust(Vector2(r.mid.x + _rng.randf_range(-0.5, 0.5) * r.size.x, r.front), 1, 2.2, Color(0.10, 0.10, 0.12, 0.6))
 	for i in range(_raids.size() - 1, -1, -1):

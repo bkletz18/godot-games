@@ -180,7 +180,7 @@ func best_depth() -> int:
 ## Why this company can't go in right now, or "".
 func rift_why() -> String:
 	if not at_portal():
-		return "Walk to the portal in the middle of the map first"
+		return "Walk to the portal in the middle of the Lowlands first"
 	var s := String(ask("rift", "can_enter", [ui.state, ui.cid], "?"))
 	if s != "?":
 		return s
@@ -205,6 +205,74 @@ func chest() -> Variant:
 ## Why this company can't go one deeper, or "".
 func deeper_why() -> String:
 	return "Beat the Repo Man to go below depth 3. That starts chapter 2" if chapter() < 2 and depth() >= int(num("rift", "DEEP_FREE", 3)) else ""
+
+
+# ---- the big map ----
+
+## [{"id","title","rect": in plots,"open","about"}]. Without any the whole land is one open place.
+func regions() -> Array:
+	return _defs.get("REGIONS", [])
+
+
+func region_at(at: Vector2) -> Dictionary:
+	var c := Vector2i((at / Defs.CELL / Defs.CLAIM).floor())
+	for r: Dictionary in regions():
+		if (r["rect"] as Rect2i).has_point(c):
+			return r
+	return {}
+
+
+func region(id: String) -> Dictionary:
+	for r: Dictionary in regions():
+		if r["id"] == id:
+			return r
+	return {}
+
+
+## One byte a plot, 1 = seen. Empty when these rules keep no fog: everything is known then.
+func seen_plots() -> PackedByteArray:
+	var s: Variant = ui.state.get("seen", {}).get(ui.cid)
+	return s if s is PackedByteArray and s.size() == Defs.CLAIMS.x * Defs.CLAIMS.y else PackedByteArray()
+
+
+func seen(at: Vector2) -> bool:
+	var s := seen_plots()
+	var c := Vector2i((at / Defs.CELL / Defs.CLAIM).floor())
+	return s.is_empty() or c.x >= 0 and c.y >= 0 and c.x < Defs.CLAIMS.x and c.y < Defs.CLAIMS.y and s[c.y * Defs.CLAIMS.x + c.x] != 0
+
+
+## How long a run of so many metres takes, in words.
+static func walk(far: float) -> String:
+	var s := far / (Fighter.SPEED * Fighter.RUN)
+	return "%d s" % maxi(1, roundi(s)) if s < 90.0 else "%d min" % roundi(s / 60.0)
+
+
+## Nests that stand and that you know of.
+func nests() -> Array:
+	return ui.state.get("nests", {}).values().filter(func(n: Dictionary) -> bool: return float(n.get("hp", 1.0)) > 0.0 and seen(spot(n)))
+
+
+static func spot(d: Dictionary) -> Vector2:
+	return Vector2(float(d.get("x", 0.0)), float(d.get("y", 0.0)))
+
+
+## The middle of a company's headquarters in metres, or null.
+func office(c: int) -> Variant:
+	for b: Dictionary in ui.state.get("builds", {}).values():
+		if b["kind"] == "hq" and int(b["cid"]) == c:
+			return (Vector2(b["x"], b["y"]) + Vector2(1.5, 1.5)) * Defs.CELL
+	return null
+
+
+## Everyone else who plays, wherever they are on the land: [{"cid","at","dir","down"}]
+func friends() -> Array:
+	var out := []
+	var all: Dictionary = ui.state.get("fighters", {})
+	for c: int in all:
+		var f: Dictionary = all[c]
+		if c != ui.cid and f.has("x") and ui.state["companies"].has(c) and not World.in_rift(spot(f)):
+			out.append({"cid": c, "at": spot(f), "dir": float(f.get("dir", 0.0)), "down": bool(f.get("down", false))})
+	return out
 
 
 # ---- items ----

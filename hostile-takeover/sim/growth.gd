@@ -16,7 +16,7 @@ const GRAVE_NEAR := 2.0
 static func fields() -> Dictionary:
 	return {"gun": "", "spells": SPELLS_FIRST.duplicate(), "known_spells": SPELLS_FIRST.duplicate(), "hone": {}, "skills": {}, "points": 0, "xp": 0.0, "level": 1, "bosses": 0,
 		"sell_rate": 1.0, "overdrive": false,
-		"feud": {}, "grudge": {}, "items": [], "item": 0, "gun_item": 0, "chapter": 1, "beaten": [], "jobs": 0, "depth": 0, "rift_trips": 0, "trucks": 2, "truck_level": 0, "raid_rest": 0.0, "boost": {}, "mail": []}
+		"feud": {}, "grudge": {}, "items": [], "item": 0, "gun_item": 0, "chapter": 1, "beaten": [], "jobs": 0, "depth": 0, "rift_trips": 0, "trucks": 2, "truck_level": 0, "raid_rest": 0.0, "boost": {}, "mail": [], "outpost": ""}
 
 
 static func book(sim: Sim, cid: int) -> Dictionary:

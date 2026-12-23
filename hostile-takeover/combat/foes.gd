@@ -66,6 +66,7 @@ var hostile := []
 var friendly := []
 var _strikes := {}
 var casts := {}
+var _blow := {}                       # cid -> [act, its time, cuts of it that nests have felt]
 
 
 func _init(sim: Object) -> void:
@@ -80,7 +81,13 @@ func _init(sim: Object) -> void:
 	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	_grid.update()
 	_trucks = sim.has_method("hurt_truck")
-	_read_rocks(Rect2i(Vector2i.ZERO, Defs.MAP))
+	if _world is World:
+		_rock.fill(ROCK)              # closed country is solid, so only the open part has to be looked at
+		_grid.fill_solid_region(_grid.region)
+		_read_rocks(Defs.RIFT)
+		_read_rocks(World.open_land())
+	else:
+		_read_rocks(_grid.region)
 
 
 func _read_rocks(part: Rect2i) -> void:
@@ -328,6 +335,7 @@ func step(dt: float) -> void:
 		if not st.foes.has(fid):
 			_ai.erase(fid)
 	Arsenal.step_ults(self, dt)
+	_nests(dt)
 	Arsenal.step_shots(self, dt)
 	Arsenal.step_zones(self, dt)
 
@@ -357,6 +365,97 @@ func _watch(dt: float) -> void:
 			_tell("echoing", e.at, e.cid)
 			for fid: int in near(e.at, 1.4):
 				damage(fid, e.n, e.cid, 4.0, "melee")
+
+
+# ---- nests ----
+
+## What fighters do to creature nests. Nests stand still and never strike, so the host works it out from the swings, shots and zones it sees anyway.
+func _nests(dt: float) -> void:
+	var all: Dictionary = st.get("nests", {})
+	if all.is_empty() or st.fighters.is_empty():
+		return
+	for cid: int in st.fighters:
+		_nest_blow(cid, st.fighters[cid], all)
+	for s: Dictionary in st.shots:
+		if s.cid == 0 or s.fid != 0 and not s.get("back", false):
+			continue
+		var info: Dictionary = shot_info.get(s.id, {})
+		var from := Vector2(s.x, s.y)
+		var to := from + Arsenal.way_of(s) * float(s.get("spd", Attacks.SHOTS[s.kind].spd)) * minf(dt, maxf(0.0, s.left))
+		for id: int in all:
+			var at := Vector2(all[id].x, all[id].y)
+			var by := Geometry2D.get_closest_point_to_segment(at, from, to)
+			if all[id].hp <= 0.0 or info.is_empty() or info.hit.has("nest%d" % id) or by.distance_to(at) > SimNests.SIZE + Attacks.SHOTS[s.kind].rad:
+				continue
+			info.hit["nest%d" % id] = true
+			var how: String = info.get("how", "spell")
+			_hurt_nest(id, info.get("dmg", Attacks.SHOTS[s.kind].dmg * info.get("power", 1.0)), s.cid, how)
+			if info.get("blast", 0.0) > 0.0 or info.hit.size() > info.get("pierce", Attacks.SHOTS[s.kind].get("pierce", 0)):
+				s.x = by.x                # it ends here, and a shell goes off
+				s.y = by.y
+				s.left = 0.0
+				break
+	for z: Dictionary in st.zones:
+		var n := 0.0
+		match z.kind:
+			"spikes": n = 26.0 if z.wait > 0.0 and z.wait <= dt else 0.0
+			"void": n = 7.0 if z.tick <= dt else 0.0
+			"meteor": n = 125.0 if z.left <= dt else 0.0
+		if n > 0.0 and int(z.get("cid", 0)) != 0:
+			for id: int in _nests_near(Vector2(z.x, z.y), z.r):
+				var key := "spikes%d/%d" % [z.get("n", 0), id]
+				if z.kind != "spikes" or _now_and_then(key, 1.5):
+					_hurt_nest(id, n * z.get("power", 1.0), z.cid, "spell")
+
+
+## Each cut of a fighter's swing that reaches a nest counts once.
+func _nest_blow(cid: int, p: Dictionary, all: Dictionary) -> void:
+	var act: String = p.get("act", "")
+	if not Fighter.SWINGS.has(act) or p.get("down", false):
+		_blow.erase(cid)
+		return
+	var time: float = p.get("act_t", 0.0)
+	var was: Array = _blow.get(cid, ["", 0.0, 0])
+	if was[0] != act or time < was[1]:
+		was = [act, time, 0]
+	was[1] = time
+	_blow[cid] = was
+	var weapon := owned(cid, "weapon", p.get("weapon", "pipe"))
+	var s := Fighter.swing_of(act, weapon)
+	if time < s.w:
+		return
+	var due := mini(s.hits, 1 + int((time - s.w) / s.gap)) if s.hits > 1 else 1
+	var cuts: int = due - was[2]
+	was[2] = due
+	if cuts <= 0:
+		return
+	var at := Vector2(p.x, p.y)
+	for id: int in all:
+		if all[id].hp > 0.0 and Fighter.reaches(s, at, p.get("dir", 0.0), Vector2(all[id].x, all[id].y), SimNests.SIZE):
+			_hurt_nest(id, cuts * s.dmg * Defs.WEAPONS.get(weapon, Defs.WEAPONS.pipe).dmg * (1.0 + Arsenal.stat(self, cid, "melee")) * Arsenal.hone(self, cid, weapon), cid, "heavy" if Fighter.is_heavy(act) else "melee")
+
+
+## The spells that hit at once.
+func _nest_spell(cid: int, spell: String, at: Vector2, dir: float) -> void:
+	var power := (1.25 if company(cid).get("ceo", "") == "mage" else 1.0) * (1.0 + Arsenal.stat(self, cid, "spell"))
+	match spell:
+		"frost":
+			for id: int in _nests_near(at, 5.0):
+				_hurt_nest(id, 8.0 * power, cid, "spell")
+		"chain":
+			for id: int in _nests_near(at + Vector2.from_angle(dir) * 3.0, 8.0):
+				_hurt_nest(id, 30.0 * power, cid, "spell")
+
+
+func _nests_near(at: Vector2, r: float) -> Array:
+	var all: Dictionary = st.get("nests", {})
+	return all.keys().filter(func(id: int) -> bool: return all[id].hp > 0.0 and at.distance_to(Vector2(all[id].x, all[id].y)) <= r + SimNests.SIZE)
+
+
+func _hurt_nest(id: int, n: float, cid: int, how: String) -> void:
+	var sim: Object = _sim.get_ref()
+	if sim != null and sim.has_method("hurt_nest"):
+		sim.hurt_nest(id, n, cid, how)
 
 
 # ---- one creature ----
@@ -1326,7 +1425,10 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 						st.shots.remove_at(i)
 						return
 		"cast":
+			var last: float = casts.get(cid, -9.0)
 			Arsenal.cast(self, cid, me, at, e)
+			if casts.get(cid, -9.0) != last:
+				_nest_spell(cid, e.get("spell", ""), near_me(at, e, 3.0), e.get("dir", me.get("dir", 0.0)))
 		"shoot":
 			Arsenal.shoot(self, cid, me, at, e)
 		"reload":

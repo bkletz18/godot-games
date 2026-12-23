@@ -5,6 +5,7 @@ extends Node3D
 const SPARKS := 900
 const AIR := 128
 const DECALS := 200
+static var _around := Vector2i(-999, -999)
 const FLOATS := 20                    # per decal: 12 transform, 4 colour, 4 custom
 
 var now := 0.0                        # stops during hitstop
@@ -19,7 +20,7 @@ var _moving := MultiMesh.new()
 var _buf := PackedFloat32Array()
 var _n := 0
 var _rng := RandomNumberGenerator.new()
-var _mark_mesh := PlaneMesh.new()
+var _mark_mesh: Array[PlaneMesh] = []
 var _air := MultiMesh.new()            # glows, bullets, cuts and beams of this frame
 var _wires := MultiMesh.new()          # fence wires, which stay
 var _air_buf := PackedFloat32Array()
@@ -41,6 +42,8 @@ func _init() -> void:
 	_add(_mm, _spark_mat)
 	var flat := PlaneMesh.new()
 	flat.size = Vector2.ONE
+	flat.subdivide_width = 5            # enough corners to follow the land
+	flat.subdivide_depth = 5
 	for m: MultiMesh in [_still, _moving]:
 		m.transform_format = MultiMesh.TRANSFORM_3D
 		m.use_colors = true
@@ -52,7 +55,12 @@ func _init() -> void:
 		_add(m, mat)
 	_moving.instance_count = DECALS
 	_moving.visible_instance_count = 0
-	_mark_mesh.size = Vector2.ONE * 2
+	for n: int in [5, 13, 31]:             # small, middle and wide marks: about a corner a metre
+		var p := PlaneMesh.new()
+		p.size = Vector2.ONE * 2
+		p.subdivide_width = n
+		p.subdivide_depth = n
+		_mark_mesh.append(p)
 	for m: MultiMesh in [_wires, _air]:
 		m.transform_format = MultiMesh.TRANSFORM_3D
 		m.use_colors = true
@@ -71,8 +79,29 @@ func _add(m: MultiMesh, mat: Material) -> void:
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = m
 	n.material_override = mat
-	n.custom_aabb = AABB(Vector3(-60, -5, -60), Vector3(320, 60, 270))
+	wide(n)
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
+
+
+## One draw for things all around the camera (its corners move on the graphics card): never culled. The box follows the camera instead of
+## covering the whole map, because the moon's shadow picture has to reach through all of it.
+static func wide(n: GeometryInstance3D) -> void:
+	n.add_to_group(&"wide")
+	n.custom_aabb = _box()
+
+
+static func _box() -> AABB:
+	return AABB(Vector3(_around.x * 32.0 - 110.0, -4.0, _around.y * 32.0 - 110.0), Vector3(220, 34, 220))
+
+
+static func gather_round(tree: SceneTree, mid: Vector2) -> void:
+	var at := Vector2i((mid / 32.0).round())
+	if at != _around:
+		_around = at
+		var box := _box()
+		for n: GeometryInstance3D in tree.get_nodes_in_group(&"wide"):
+			n.custom_aabb = box
 
 
 func set_stretch(s: float) -> void:
@@ -169,7 +198,8 @@ func begin() -> void:
 func mark(at: Vector2, radius: float, dir: float, y: float, set: Dictionary) -> void:
 	if _used == _marks.size():
 		var m := MeshInstance3D.new()
-		m.mesh = _mark_mesh
+		m.custom_aabb = AABB(Vector3(-1, -20, -1), Vector3(2, 60, 2))
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var mat := ShaderMaterial.new()
 		mat.shader = preload("mark.gdshader")
 		m.material_override = mat
@@ -178,6 +208,7 @@ func mark(at: Vector2, radius: float, dir: float, y: float, set: Dictionary) -> 
 	var node := _marks[_used]
 	_used += 1
 	node.visible = true
+	node.mesh = _mark_mesh[0 if radius < 3.0 else (1 if radius < 9.0 else 2)]
 	node.transform = Transform3D(Basis(Vector3.UP, -dir) * Basis.from_scale(Vector3(radius, 1, radius)), Vector3(at.x, y, at.y))
 	var mm: ShaderMaterial = node.material_override
 	mm.render_priority = 3 if y > 0.5 else 1

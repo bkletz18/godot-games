@@ -45,6 +45,17 @@ func cost(kind: String) -> int:
 	return int(_checks.call("build_cost", ui.state, ui.cid, kind)) if _can("build_cost") else int(Defs.BUILDS[kind]["cost"])
 
 
+## The picture of the world while a game runs, or null. It knows how high the ground is.
+static func view() -> Node:
+	var v: Variant = (load("res://view/world_view.gd") as GDScript).get("now")
+	return v if is_instance_valid(v) and v is Node else null
+
+
+static func ground_y(at: Vector2) -> float:
+	var v := view()
+	return v.call("ground_y", at) if v != null and v.has_method("ground_y") else 0.0
+
+
 ## The cell a building's top left corner would go to if you clicked now.
 func corner(kind: String) -> Vector2i:
 	var cam := ui.get_viewport().get_camera_3d()
@@ -57,6 +68,9 @@ func corner(kind: String) -> Vector2i:
 		return Vector2i(-1, -1)
 	var at := from + dir * (-from.y / dir.y)
 	var p := Vector2(at.x, at.z) / Defs.CELL
+	var v := view()
+	if v != null and v.has_method("mouse_ground"):      # the ground has hills: only the view can say what the mouse is on
+		p = (v.call("mouse_ground", m) as Vector2) / Defs.CELL
 	if kind == "claim":
 		return Vector2i((p / Defs.CLAIM).floor())
 	return Vector2i((p - Vector2(Defs.BUILDS[kind]["size"] - Vector2i.ONE) / 2.0).floor())
@@ -73,7 +87,7 @@ func spot(kind: String, at: Vector2i) -> Dictionary:
 		var why := Checks.can_claim(ui.state, w, ui.cid, at.x, at.y)
 		var price := Checks.claim_cost(ui.state, w, ui.cid, at.x, at.y)
 		var p := plot("%d,%d" % [at.x, at.y]) if Checks.claim_ok(at.x, at.y) and at != Defs.PORTAL_CLAIM else {"has": ""}
-		_spot = {"ok": why == "", "why": why, "line": "%s. Has %s" % [Defs.fmt(price), p["has"]] if price >= 0 else "", "good": 0.4 if p["has"] == "no deposits" else 1.0}
+		_spot = {"ok": why == "", "why": why, "line": "%s%s. Has %s" % ["" if touches(at) else "An outpost for ", Defs.fmt(price), p["has"]] if price >= 0 else "", "good": 0.4 if p["has"] == "no deposits" else 1.0}
 	elif _can("spot_info"):
 		_spot = _checks.call("spot_info", ui.state, w, ui.cid, kind, at.x, at.y)
 	else:
@@ -121,7 +135,7 @@ func my_land() -> Dictionary:
 		var p := c.split(",")
 		for y in range(int(p[1]) * Defs.CLAIM, (int(p[1]) + 1) * Defs.CLAIM):
 			for x in range(int(p[0]) * Defs.CLAIM, (int(p[0]) + 1) * Defs.CLAIM):
-				if occ[y * Defs.MAP.x + x] != 0 or w.blocked(x, y):
+				if occ[y * Defs.MAP.x + x] != 0 or w.blocked(x, y) or w.steep(x, y):
 					continue
 				var g := w.deposit(x, y)
 				if g != "" and Checks.ore_left(ui.state, w, x, y) > 0:
@@ -232,17 +246,88 @@ func plot(key: String) -> Dictionary:
 	return {"owner": int(ui.state["claims"].get(key, 0)), "value": Checks.claim_value(w, int(p[0]), int(p[1])), "has": ", ".join(has) if not has.is_empty() else "no deposits"}
 
 
-## Cheapest and dearest plot this company could buy now, or [] when none touches its land.
+## Your plots.
+func my_plots() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for c: String in ui.state["claims"]:
+		if int(ui.state["claims"][c]) == ui.cid:
+			var p := c.split(",")
+			out.append(Vector2i(int(p[0]), int(p[1])))
+	return out
+
+
+func touches(c: Vector2i) -> bool:
+	return Checks.SIDES.any(func(d: Vector2i) -> bool: return int(ui.state["claims"].get("%d,%d" % [c.x + d.x, c.y + d.y], 0)) == ui.cid)
+
+
+var _prices_key := -1
+var _prices: Array = []
+
+
+## Cheapest and dearest plot this company could buy now, or [] when none touches its land. Only looks at the plots next door,
+## and only when somebody bought or lost one.
 func plot_prices() -> Array:
+	var key := hash([ui.state["claims"], ui.cid, ui.state["seed"], ui.me().get("skills", {})])
+	if key == _prices_key:
+		return _prices
+	_prices_key = key
 	var lo := 0
 	var hi := 0
-	for x in Defs.CLAIMS.x:
-		for y in Defs.CLAIMS.y:
-			var c := Checks.claim_cost(ui.state, sim().world, ui.cid, x, y)
-			if c >= 0:
-				lo = c if lo == 0 else mini(lo, c)
-				hi = maxi(hi, c)
-	return [lo, hi] if hi > 0 else []
+	var looked := {}
+	for own in my_plots():
+		for d in Checks.SIDES:
+			var c := own + d
+			if looked.has(c):
+				continue
+			looked[c] = true
+			var n := Checks.claim_cost(ui.state, sim().world, ui.cid, c.x, c.y)
+			if n >= 0:
+				lo = n if lo == 0 else mini(lo, n)
+				hi = maxi(hi, n)
+	_prices = [lo, hi] if hi > 0 else []
+	return _prices
+
+
+var _out_key := -1
+var _out := {}
+
+
+## The one plot that may stand away from your land: {"at": the claim or null,"have","need": plots,"times": the usual price,"from": the cheapest you have seen, 0 = none for sale to you yet}.
+## {} when these rules have none.
+func outpost() -> Dictionary:
+	var need := int(num("checks", "OUTPOST_FROM", 0))
+	if need == 0:
+		return {}
+	var key := hash([ui.state["claims"], ui.cid, ui.state["seed"], ui.facts.seen_plots(), ui.facts.nests().size()])
+	if key == _out_key:
+		return _out
+	_out_key = key
+	var mine := String(ui.me().get("outpost", ""))
+	var have := my_plots().size()
+	_out = {"at": null, "have": have, "need": need, "times": float(num("checks", "OUTPOST_COST", 1.0)), "from": 0}
+	if mine != "" and int(ui.state["claims"].get(mine, 0)) == ui.cid:
+		_out["at"] = Vector2i(int(mine.get_slice(",", 0)), int(mine.get_slice(",", 1)))
+	elif have >= need:
+		for r: Dictionary in ui.facts.regions():
+			if not r["open"] or r["id"] == num("checks", "HOME", "farm"):
+				continue
+			var q: Rect2i = r["rect"]
+			for y in range(q.position.y, q.end.y):
+				for x in range(q.position.x, q.end.x):
+					if ui.facts.seen((Vector2(x, y) + Vector2(0.5, 0.5)) * Defs.CLAIM * Defs.CELL) and not touches(Vector2i(x, y)):
+						var n := Checks.claim_cost(ui.state, sim().world, ui.cid, x, y)
+						if n > 0 and (_out["from"] == 0 or n < int(_out["from"])):
+							_out["from"] = n
+	return _out
+
+
+## What a free plot means for you: {"ok": you could buy it, "text"}
+func land_offer(c: Vector2i) -> Dictionary:
+	var price := Checks.claim_cost(ui.state, sim().world, ui.cid, c.x, c.y)
+	if price < 0:
+		return {"ok": false, "text": Checks.claim_free(ui.state, ui.cid, c.x, c.y)}
+	var miss := Checks.afford(ui.state, ui.cid, price)
+	return {"ok": miss == "", "text": "%s to buy%s%s" % [Defs.fmt(price), "" if touches(c) else " as an outpost", "" if miss == "" else ". " + miss]}
 
 
 # ---- shares ----

@@ -26,7 +26,7 @@ const WHERE := {
 	"shield": "In the middle of your buildings. It covers 14 m around it.",
 	"reactor": "Any free ground on your land. It burns crystal from your storage.",
 	"exchange": "Any free ground on your land. One per company.",
-	"claim": "Click a plot that touches land you own."}
+	"claim": "Click a plot that touches your land. One in the hills may stand alone: your outpost."}
 
 var look := "drill"      # the building the bottom part explains
 var _tiles := {}
@@ -62,7 +62,7 @@ func _group() -> Array:
 
 func sig() -> String:
 	var m := ui.me()
-	return "%s|%s|%s|%d|%s|%s|%s" % [tab, ui.picked, ui.crop, m["machine"], m["robots"], ui.goals.want().get("pick", ""), ui.rules.has_ore()] + str(ui.rules.has_farm()) + str(ui.facts.chapter())
+	return "%s|%s|%s|%d|%s|%s|%s" % [tab, ui.picked, ui.crop, m["machine"], m["robots"], ui.goals.want().get("pick", ""), ui.rules.has_ore()] + str(ui.rules.has_farm()) + str(ui.facts.chapter()) + (str(ui.rules.outpost()) if tab == "land" else "")
 
 
 func build() -> void:
@@ -103,6 +103,8 @@ func build() -> void:
 		grid.add_child(t)
 	if tab == "mine":
 		body.add_child(UiSkin.row([grid, _ore_note()], 12))
+	elif tab == "land":
+		body.add_child(UiSkin.row([grid, _my_plots()], 12))
 	else:
 		while grid.get_child_count() < 3:
 			grid.add_child(UiSkin.grow(""))
@@ -157,7 +159,7 @@ func _explain() -> void:
 
 func _needs(id: String) -> String:
 	if id == "claim":
-		return "Needs to touch land you own"
+		return "Has to touch your land, but for one outpost"
 	if id == "fence":
 		return "Every 4 pieces use 1 power"
 	var pw := int(Defs.BUILDS[id]["power"])
@@ -234,12 +236,44 @@ func _mine() -> void:
 		body.get_child(-1).custom_minimum_size.y = 30
 
 
+## Beside the plot to buy: how many you have, and where to look for the next.
+func _my_plots() -> Control:
+	var n := UiSkin.lab("", UiSkin.TEXT, 15, true)
+	live(func() -> void:
+		var have: int = ui.rules.my_land()["plots"]
+		n.text = "You own %d plot%s" % [have, "" if have == 1 else "s"])
+	var v := UiSkin.col([n, UiSkin.para("The map shows what a plot holds, once you have been near it."),
+		UiW.Btn.new("Open the map  (%s)" % UiSkin.key("map"), func() -> void: ui.open_map()).big(0, 38, 14)], 6)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return v
+
+
 func _land() -> void:
-	var n := UiSkin.lab("", UiSkin.TEXT, 14, true)
-	live(func() -> void: n.text = str(ui.rules.my_land()["plots"]))
-	body.add_child(UiSkin.head("Your land"))
-	body.add_child(UiSkin.row([UiSkin.grow("Plots", UiSkin.DIM), n]))
+	_outpost()
 	body.add_child(note("info", "To knock a building down or upgrade it, click it."))
+
+
+## The one plot that may stand alone: what it is for, when you may have it and what it costs.
+func _outpost() -> void:
+	var o := ui.rules.outpost()
+	if o.is_empty():
+		return
+	body.add_child(UiSkin.head("Outpost"))
+	if o["at"] is Vector2i:
+		body.add_child(note("ok", "Your outpost stands. Plots that touch it are yours to buy at the usual price. A warehouse there takes in what you dig, and trucks can use it.", UiSkin.TEAL))
+		body.add_child(UiW.Btn.new("Mark it on the map", func() -> void:
+			ui.set_mark((Vector2(o["at"]) + Vector2(0.5, 0.5)) * Defs.CLAIM * Defs.CELL, "Your outpost")
+			ui.open_map()).big(0, 38, 14))
+		return
+	body.add_child(UiSkin.para("One plot in the hills that touches none of your land. From there you buy the plots around it as usual. Build a warehouse on it, so goods don't have to travel home."))
+	var gate := UiSkin.lab("", UiSkin.TEXT, 14, true)
+	gate.text = "%d of %d" % [mini(o["have"], o["need"]), o["need"]]
+	gate.add_theme_color_override("font_color", UiSkin.TEAL if o["have"] >= o["need"] else UiSkin.AMBER)
+	body.add_child(UiSkin.row([UiSkin.grow("Plots you need first", UiSkin.DIM), gate]))
+	body.add_child(UiSkin.row([UiSkin.grow("Price", UiSkin.DIM), UiSkin.lab("From %s" % Defs.fmt(o["from"]) if o["from"] > 0 else "%.1f times the usual price" % o["times"], UiSkin.TEXT, 14, true)]))
+	if o["have"] >= o["need"]:
+		body.add_child(note("land", "You may claim one now. Walk there, choose Buy land and click the plot.", UiSkin.TEAL))
+	body.add_child(note("nest", "Plots beside a creature nest are not for sale until the nest is gone.", UiSkin.RED))
 
 
 func _farm() -> void:
