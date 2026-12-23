@@ -6,6 +6,8 @@ const SPELLS_FIRST := ["bolt", "frost", "chain", "heal"]
 const KILLS := {"crawler": 9, "spitter": 14, "brute": 34, "bulwark": 38, "stalker": 24, "needler": 24, "warden": 420, "foreman": 850}
 const FIRSTS := {"field": 5, "farm": 15, "drill": 15, "generator": 10, "kitchen": 25, "refinery": 45, "factory": 90, "tower": 15, "barracks": 20, "warehouse": 15, "fence": 10,
 	"armory": 60, "shield": 160, "reactor": 220, "exchange": 320}
+## Your backers pay for each kind of building the first time, which carries a new company through its opening
+const BACKING := {"farm": 150, "field": 100, "drill": 250, "generator": 150, "kitchen": 400, "tower": 250, "refinery": 500, "factory": 800, "warehouse": 100, "barracks": 150}
 const MILE := 10000.0                 # worth between milestones
 const GRAVE_NEAR := 2.0
 
@@ -43,6 +45,8 @@ static func first(sim: Sim, cid: int, what: String) -> void:
 	if FIRSTS.has(what) and what not in b.firsts:
 		b.firsts.append(what)
 		add_xp(sim, cid, FIRSTS[what], "First " + Defs.BUILDS[what].title.to_lower())
+		if BACKING.has(what) and not sim.state.companies[cid].ai:
+			sim.pay(cid, BACKING[what], "Backers: first " + Defs.BUILDS[what].title.to_lower(), false)
 
 
 static func milestones(sim: Sim, cid: int) -> void:

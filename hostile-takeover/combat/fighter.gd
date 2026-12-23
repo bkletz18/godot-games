@@ -8,6 +8,7 @@ const HP := 100.0
 const STAMINA := 100.0
 const MANA := 100.0
 const FLASKS := 3
+const CHARGE := 0.28                  # hold a click this long and it becomes the heavy attack
 const BUFFER := 0.15
 const PARRY := 0.16                   # a guard raised this long before the hit still parries
 const PARRY_MIN := 0.03
@@ -117,6 +118,7 @@ var _buf_left := 0.0
 var _press := 99.0                    # seconds since the last guard press
 var _spam := 0
 var _held := false
+var _charge := -1.0                   # seconds the button has stayed down since the click that began this swing, -1 = let go
 var _stun := 0.0
 var _roll := Vector2.RIGHT
 var _struck := {}
@@ -343,8 +345,14 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 	match act:
 		"swing1", "swing2", "swing3":
 			var s := _swing()
-			if _held and act_t >= s.w * 0.9 and _struck.is_empty() and act_t < s.w + dt and not _done:
-				# the button is still down as the swing would start, so it becomes a heavy
+			if not input.get("attack", false) or input.get("attack_hit", false) and _charge > 0.0:
+				_charge = -1.0        # let go, or a new click: this one stays a normal attack
+			elif _charge >= 0.0:
+				_charge += dt
+			if _charge >= 0.0 and _charge < CHARGE and act_t >= s.w * 0.9 and not _done:
+				act_t = s.w * (0.9 + 0.05 * _charge / CHARGE)      # blade raised, until we know which it is
+			elif _charge >= CHARGE and _struck.is_empty() and not _done:
+				_charge = -1.0
 				var t := act_t
 				stamina = maxf(0.0, stamina - (SWINGS[HEAVY_ACT[Defs.WEAPONS[weapon].heavy]].sta - s.sta) / Defs.WEAPONS[weapon].speed)
 				_go(HEAVY_ACT[Defs.WEAPONS[weapon].heavy])
@@ -410,6 +418,7 @@ func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 				combo = next
 				_struck = {}
 				_go("swing%d" % next)
+				_charge = 0.0 if _held else -1.0
 				ev.append({"kind": "fx", "what": "swing", "at": pos})
 				return
 		"flask":

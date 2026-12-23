@@ -184,6 +184,7 @@ var ghost_kind := ""
 var ghost_rect := Rect2()
 var ghost_ok := true
 var ghost_text := ""
+var here := Vector2i(-1, -1)                      # the plot the guide wants you to buy
 var allow_zoom := true
 var lock := 0                          # fid of the locked target
 var cue: Dictionary = {}               # what is about to hit me: Fighter.incoming()

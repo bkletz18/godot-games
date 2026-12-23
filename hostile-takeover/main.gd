@@ -470,6 +470,9 @@ func _process(delta: float) -> void:
 		view.set_mode("play")
 		view.set_ghost("", Vector2i.ZERO, true, "")
 	var help: String = _building if ui.is_building() else ""
+	if help == "claim":                   # looking for land: show what the plots next door hold
+		help = "drill" if ui.goals.now().get("place", "").contains("ore") or ui.goals.now().get("place", "").contains("coal") else "farm" if ui.goals.now().get("place", "").contains("soil") else "drill"
+	view.here = ui.goals.plot()
 	if help != _help:
 		_help = help
 		view.set_help(help)

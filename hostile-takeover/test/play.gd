@@ -37,6 +37,21 @@ func _ready():
 		for k in S.state.companies.values(): print(k.name, " cash ", int(k.cash), " worth ", int(k.worth), " price ", k.price)
 		await wait(.5); await shot("later")
 		S.save(); print("save ", FileAccess.file_exists(Session.SAVE)); main._on_menu("menu", {}); await wait(.3); main._on_menu("continue", {}); await wait(1); print("continued ", S.role, " builds ", S.state.builds.size()); await shot("continued")
+	elif tag == "guide":
+		main._on_menu("solo", {"name": "Bletz", "ceo": "engineer", "rivals": 2}); await wait(1.5); await shot("g0"); print(main.ui.goals.how(), main.ui.goals.now())
+		for n in 14:
+			var g = main.ui.goals.now(); if g.is_empty(): break
+			var id = String(g.get("pick", ""))
+			if id == "claim":
+				main.ui.open("build"); main.ui.pick_build("claim"); await wait(1.6); await shot("g%d" % (n + 1)); S.command("claim", {"cx": g.plot.x, "cy": g.plot.y}); main.ui.stop_building()
+			elif id != "" and main.ui.goals.short() <= 0.0:
+				main.ui.open("build"); main.ui.pick_build(id); await wait(1.6); await shot("g%d" % (n + 1))
+				var top = {}
+				for h in Checks.help_cells(S.state, main.world, S.my_cid, id):
+					if not h.has("land") and (top.is_empty() or h.good > top.good): top = h
+				S.command("build", {"kind": id, "x": top.x, "y": top.y}); main.ui.stop_building()
+			else: await wait(1.0); await shot("g%d" % (n + 1))
+			await wait(1.4); print(n + 1, " ", id, " -> ", main.ui.goals.how(), " cash ", int(S.state.companies[S.my_cid].cash))
 	elif tag == "tour":
 		main._on_menu("solo", {"name": "Bletz", "ceo": "engineer", "rivals": 2}); await wait(1.5)
 		var c = S.state.companies[S.my_cid]; c.cash = 200000.0; c.points = 14; c.bosses = 1; c.relics = 3

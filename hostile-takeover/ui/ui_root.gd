@@ -266,7 +266,7 @@ func mouse_over_ui() -> bool:
 	if _nav.get_global_rect().has_point(m) or _hud.over(m):
 		return true
 	for p in _stack:
-		if p.get_global_rect().has_point(m):
+		if p.visible and p.get_global_rect().has_point(m):
 			return true
 	return false
 
@@ -334,6 +334,7 @@ func pick_build(kind: String) -> void:
 		crop_picked.emit("")
 	picked = "" if kind == picked else kind
 	build_picked.emit(picked)
+	_tuck()
 	_dirty = true
 
 
@@ -343,7 +344,17 @@ func pick_crop(good: String) -> void:
 		build_picked.emit("")
 	crop = "" if good == crop else good
 	crop_picked.emit(crop)
+	_tuck()
 	_dirty = true
+
+
+## The Build menu steps aside while you place something, so it never covers the land. It comes back when you stop.
+func _tuck() -> void:
+	var p: UiPanel = _panels["build"]
+	if p in _stack:
+		p.visible = not holding()
+		if p.visible:
+			p.redo()
 
 
 func stop_building() -> void:
@@ -356,7 +367,9 @@ func stop_building() -> void:
 
 func toggle(id: String) -> void:
 	var p: UiPanel = _panels[id]
-	if p.visible:
+	if id == "build" and holding() and p in _stack:
+		stop_building()
+	elif p.visible:
 		close_panel(p)
 	else:
 		open_panel(p)
@@ -409,7 +422,7 @@ func _changed() -> void:
 ## Right edge of the space no panel covers.
 func free_right() -> float:
 	for p in _stack:
-		if p != _panels["target"]:
+		if p != _panels["target"] and p.visible:
 			return size.x - p.custom_minimum_size.x - 16.0
 	return size.x
 

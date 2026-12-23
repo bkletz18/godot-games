@@ -9,7 +9,7 @@ const CLAIMS := Vector2i(12, 9)
 const HQ_CLAIMS: Array[Vector2i] = [Vector2i(1, 1), Vector2i(10, 7), Vector2i(10, 1), Vector2i(1, 7), Vector2i(5, 1), Vector2i(6, 7), Vector2i(1, 4), Vector2i(10, 4)]
 const PORTAL_CLAIM := Vector2i(5, 4)  # nobody can buy it. The Warden wakes here
 const COLORS: Array[Color] = [Color("35d0ba"), Color("ff7a45"), Color("b06bff"), Color("ffd23f"), Color("ff4f79"), Color("5aa9ff"), Color("9be564"), Color("f2f2f2")]
-const START_CASH := 1500
+const START_CASH := 2400
 const GOAL := 250000                  # worth that wins a new game
 
 ## base = normal price. tier: 0 raw, 1 processed, 2 advanced
@@ -57,7 +57,7 @@ const BUILDS := {
 const DEPOSITS: Array[String] = ["iron_ore", "coal", "crystal", "oil"]
 ## How a field is worked, bought once per company. Better machines make the robots that drive them faster.
 const MACHINES := [
-	{"title": "By hand", "cost": 0, "speed": 0.35}, {"title": "Tractor", "cost": 800, "speed": 1.0}, {"title": "Combine", "cost": 2600, "speed": 2.2}]
+	{"title": "By hand", "cost": 0, "speed": 0.6}, {"title": "Tractor", "cost": 800, "speed": 1.0}, {"title": "Combine", "cost": 2600, "speed": 2.2}]
 const ROBOTS_COST := 3000             # robots drive the best machine you own, so you don't have to
 const CEOS := {
 	"banker": {"title": "The Banker", "about": "Loans cost 30% less interest, and you start with $500 more"},

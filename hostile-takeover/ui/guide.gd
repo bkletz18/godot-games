@@ -1,0 +1,162 @@
+class_name Guide
+extends RefCounted
+## Works out the one thing a new company should do next, from its real land, cash and power, so a step is never impossible.
+## Only needs a state and the world, so test/guide.gd can play by it.
+
+const STEPS: Array[String] = ["farm", "fields", "drill", "kitchen", "tower", "tractor", "skill", "refinery", "weapon", "boss"]
+
+
+## Everything the steps ask about, gathered once.
+static func look(state: Dictionary, world: World, cid: int) -> Dictionary:
+	var n := {}
+	var digs := {}
+	for b: Dictionary in state.builds.values():
+		if int(b.cid) == cid:
+			n[b.kind] = int(n.get(b.kind, 0)) + 1
+			if b.kind == "drill":
+				digs[b.make] = true
+	return {"n": n, "digs": digs, "state": state, "world": world, "cid": cid, "c": state.companies[cid]}
+
+
+static func done(k: Dictionary, id: String) -> bool:
+	var c: Dictionary = k.c
+	match id:
+		"farm": return k.n.has("farm")
+		"fields": return int(k.n.get("field", 0)) >= 4 or (int(k.n.get("field", 0)) >= 2 and not _spot(k, "field", true))      # enough for now
+		"drill": return k.n.has("drill")
+		"kitchen": return k.n.has("kitchen") or k.n.has("refinery")
+		"tower": return k.n.has("tower") or k.n.has("barracks") or int(k.n.get("fence", 0)) >= 4
+		"tractor": return int(c.machine) > 0
+		"skill": return not c.skills.is_empty() or int(c.points) == 0
+		"refinery": return k.n.has("refinery")
+		"weapon": return c.weapon != "pipe" or "sabre" in c.owned_gear
+		"boss": return int(c.bosses) > 0 or int(c.relics) > 0
+	return true
+
+
+## {"id","text","nav","tab","pick","name","place","cost"}: what to do for this step right now. It may be something it needs first.
+static func todo(k: Dictionary, id: String) -> Dictionary:
+	match id:
+		"farm":
+			if _spot(k, "field"):
+				return _build(k, id, "Start with a farm", "farm", "farm", "Click a green spot, next to brown soil")
+			return _land(k, id, "farm", "Your land has no fertile soil")
+		"fields":
+			var left := 4 - int(k.n.get("field", 0))
+			if not _spot(k, "field", true):
+				if _spot(k, "field"):
+					return _build(k, id, "Your fields have run out of room", "farm", "farm", "Click a green spot, next to brown soil")
+				return _land(k, id, "farm", "You need more soil")
+			return _build(k, id, "Plant %d field%s. Wheat sells by itself" % [left, "" if left == 1 else "s"], "farm", "field", "Click brown soil that touches your farm")
+		"drill": return _dig(k, id, "", "Dig up something to sell")
+		"kitchen": return _build(k, id, "Turn wheat into bread. It sells for three times as much", "make", "kitchen", "Click any green spot")
+		"tower": return _build(k, id, "Creatures will come. Protect your buildings", "defend", "tower", "Click a spot close to your farm and drill")
+		"tractor": return {"id": id, "text": "A tractor works fields much faster", "nav": "build", "tab": "farm", "name": "the tractor", "in": "Scroll down and buy the Tractor", "cost": Defs.MACHINES[1].cost}
+		"skill": return {"id": id, "text": "You have a skill point", "nav": "skills", "in": "Pick a skill, then press Learn. Stamina is a good first one", "cost": 0}
+		"refinery":
+			for g: String in ["iron_ore", "coal"]:
+				if not k.digs.has(g):
+					return _dig(k, id, g, "Steel needs iron ore and coal")
+			return _build(k, id, "Turn iron ore and coal into steel", "make", "refinery", "Click any green spot")
+		"weapon":
+			var steel := int(k.c.stock.get("steel", 0))
+			var need: int = Defs.WEAPONS.sabre.needs.steel
+			if steel < need:
+				return {"id": id, "text": "Your refinery is making steel", "nav": "", "in": "You have %d of the %d steel a sabre takes. Nothing to press, just wait" % [steel, need], "cost": 0}
+			return {"id": id, "text": "Arm yourself", "nav": "gear", "in": "Pick the Steel sabre, then press Make", "cost": Defs.WEAPONS.sabre.cost}
+		"boss": return {"id": id, "text": "Ready for a real fight?", "nav": "", "in": "", "cost": SimAnger.WAKE_COST}
+	return {}
+
+
+static func _build(k: Dictionary, id: String, text: String, tab: String, kind: String, place: String) -> Dictionary:
+	# a machine without power just crawls, so power comes first
+	var draw := -int(Defs.BUILDS[kind].power)
+	if draw > 0 and int(k.c.pow_used) + draw > int(k.c.pow_made):
+		text = "The next building needs more power"
+		tab = "power"
+		kind = "generator"
+		place = "Click any green spot"
+	if kind != "field" and not _spot(k, kind):
+		return _land(k, id, "", "You have run out of room")
+	return {"id": id, "text": text, "nav": "build", "tab": tab, "pick": kind, "name": String(Defs.BUILDS[kind].title), "place": place, "cost": Checks.build_cost(k.state, k.cid, kind)}
+
+
+static func _dig(k: Dictionary, id: String, ore: String, text: String) -> Dictionary:
+	for h: Dictionary in Checks.help_cells(k.state, k.world, k.cid, "drill"):
+		if not h.has("land") and (ore == "" or under(k, h.x, h.y) == ore):
+			return _build(k, id, text, "mine", "drill", "Click the pulsing %s on your land" % ("deposit" if ore == "" else String(Defs.GOODS[ore].title).to_lower()))
+	return _land(k, id, ore if ore != "" else "drill", "Your land has no %s" % ("ore" if ore == "" else String(Defs.GOODS[ore].title).to_lower()))
+
+
+## The ore a drill would dig there.
+static func under(k: Dictionary, x: int, y: int) -> String:
+	var n := {}
+	for j in 2:
+		for i in 2:
+			if Checks.ore_left(k.state, k.world, x + i, y + j) > 0:
+				var g: String = k.world.deposit(x + i, y + j)
+				n[g] = int(n.get(g, 0)) + 1
+	var best := ""
+	for g: String in n:
+		if best == "" or n[g] > n[best]:
+			best = g
+	return best
+
+
+## what: "drill" any ore, an ore's name, "farm" soil, "" any land. Knows which plot is the best buy.
+static func _land(k: Dictionary, id: String, what: String, text: String) -> Dictionary:
+	var best := Vector2i(-1, -1)
+	var top := -1.0
+	var price := 0
+	for cy in Defs.CLAIMS.y:
+		for cx in Defs.CLAIMS.x:
+			var cost := Checks.claim_cost(k.state, k.world, k.cid, cx, cy)
+			if cost < 0:
+				continue
+			var s: Dictionary = k.world.survey(cx, cy)
+			var v: float = 64.0 - s.blocked
+			if what == "farm":
+				v = minf(s.soil, 40.0)
+			elif what == "drill":
+				v = 0.0
+				for g: String in ["iron_ore", "coal"]:      # the two that steel takes, so the first drill is still right later
+					v += minf(s[g], 900.0)
+			elif what != "":
+				v = minf(s[what], 900.0) if s[what] >= 60 else 0.0
+			if v > 0.0:
+				v /= cost
+			if v > top and v > 0.0:
+				top = v
+				best = Vector2i(cx, cy)
+				price = cost
+	if best.x < 0:                         # nothing beside you has it: take the cheapest plot and look again from there
+		if what != "":
+			return _land(k, id, "", text)
+		return {"id": id, "text": text, "nav": "", "in": "No plot beside yours is free. Knock something down to make room", "cost": 0}
+	var has: String = {"farm": "fertile soil", "drill": "ore", "": "room to build"}.get(what, "") if not Defs.GOODS.has(what) else String(Defs.GOODS[what].title).to_lower()
+	return {"id": id, "text": text, "nav": "build", "tab": "land", "pick": "claim", "name": "Buy land", "place": "Click the plot marked HERE. It has %s" % has, "cost": price, "plot": best}
+
+
+## joined: it has to touch a farm that stands already
+static func _spot(k: Dictionary, kind: String, joined := false) -> bool:
+	if kind == "field" and not joined:
+		# soil for at least two fields, whether or not a farm is there yet
+		var free := 0
+		var occ := Checks.occupied(k.state)
+		for key: String in k.state.claims:
+			if int(k.state.claims[key]) != k.cid:
+				continue
+			var p := key.split(",")
+			for y in range(0, Defs.CLAIM, 2):
+				for x in range(0, Defs.CLAIM, 2):
+					var at := Vector2i(int(p[0]) * Defs.CLAIM + x, int(p[1]) * Defs.CLAIM + y)
+					var ok := true
+					for j in 2:
+						for i in 2:
+							ok = ok and occ[(at.y + j) * Defs.MAP.x + at.x + i] == 0 and not k.world.blocked(at.x + i, at.y + j) and k.world.soil(at.x + i, at.y + j) >= 0.25
+					free += 1 if ok else 0
+		return free >= 3
+	for h: Dictionary in Checks.help_cells(k.state, k.world, k.cid, kind):
+		if not h.has("land"):
+			return true
+	return false

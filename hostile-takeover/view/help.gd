@@ -51,6 +51,9 @@ func step(_delta: float) -> void:
 		return
 	for p in plots:
 		_view.fx.mark(p.at, 8.6, 0.0, 0.07, {"shape": 9, "r": 15.4, "width": 15.4, "col": Color(1.0, 0.82, 0.35), "fade": (0.35 + 0.45 * p.good) * (0.8 + 0.2 * sin(_view.fx.now * 3.0))})
+	if _view.here.x >= 0:
+		var mid: Vector2 = (Vector2(_view.here) + Vector2(0.5, 0.5)) * Defs.CLAIM * Defs.CELL
+		_view.fx.mark(mid, 9.0, 0.0, 0.08, {"shape": 9, "r": 15.8, "width": 15.8, "col": Color(0.3, 1.0, 0.8), "fade": 0.75 + 0.25 * sin(_view.fx.now * 5.0)})
 	for r in reach:
 		_view.fx.mark(r.at, r.r + 0.5, 0.0, 0.07, {"shape": 12, "r": r.r, "col": Color(0.4, 0.75, 1.0), "fade": 0.75})
 
@@ -200,6 +203,11 @@ func paint(o: Control) -> void:
 		if screen.has_point(p) and e.text != "":
 			o._text(p, e.text, 15, Color(1.0, 0.86, 0.45))
 			o._text(p + Vector2(0, 18), "Buy this land first", 12, Color(0.85, 0.85, 0.9, 0.85))
+	if _view.here.x >= 0:
+		var p: Vector2 = _view.world_to_screen((Vector2(_view.here) + Vector2(0.5, 0.5)) * Defs.CLAIM * Defs.CELL, 0.0) - Vector2(0, 44.0 + 5.0 * sin(_view.fx.now * 5.0))
+		if screen.has_point(p):
+			o._text(p, "HERE", 26, Color(0.4, 1.0, 0.85))
+			o.draw_colored_polygon(PackedVector2Array([p + Vector2(-9, 8), p + Vector2(9, 8), p + Vector2(0, 20)]), Color(0.4, 1.0, 0.85))
 
 
 func _line(o: Control, pts: PackedVector2Array, c: Color, w: float) -> void:

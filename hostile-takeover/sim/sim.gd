@@ -7,7 +7,7 @@ extends RefCounted
 const SLOTS := 6                      # buildings take turns: each one is worked out every 6th step
 const YIELD := {"wheat": 4, "tomato": 3, "emberroot": 2}
 const WORK := 4.0                     # seconds a tractor needs for one ripe field
-const HAND := 0.3                     # how fast staff work the fields when the CEO isn't there
+const HAND := 0.4                     # how fast staff work the fields when the CEO isn't there
 const NEAR := 20.0
 const DIG := 6.5                      # seconds per unit for a drill standing fully on ore
 const PACE := {"kitchen": 0.4, "refinery": 1.6, "factory": 1.7}   # recipes run at this speed before upgrades and power

@@ -227,11 +227,11 @@ func _grown() -> void:
 	c.cash = 1e5
 	ok(Checks.build_cost(sim.state, a, "drill") == roundi(Defs.BUILDS.drill.cost * 0.88), "build cost")
 	var cash: float = c.cash
-	ok(_put(sim, a, "generator") != 0 and is_equal_approx(cash - c.cash, Checks.build_cost(sim.state, a, "generator")), "charged what was shown")
+	ok(_put(sim, a, "generator") != 0 and is_equal_approx(cash - c.cash, Checks.build_cost(sim.state, a, "generator") - SimGrowth.BACKING.generator), "charged what was shown")
 	c.cash = Checks.build_cost(sim.state, a, "refinery") - 1.0
 	ok(_put(sim, a, "refinery") == 0, "one dollar short")
 	c.cash += 1.0
-	ok(_put(sim, a, "refinery") != 0 and c.cash < 1.0, "exactly enough")
+	ok(_put(sim, a, "refinery") != 0 and c.cash < SimGrowth.BACKING.refinery + 1.0, "exactly enough")
 	c.cash = 1e5
 	ok(is_equal_approx(sim.fx(a, "drill"), 1.16 * minf(1.0, c.pow_made / maxf(1.0, c.pow_used))), "output skill")
 	var other := Sim.new(12)
