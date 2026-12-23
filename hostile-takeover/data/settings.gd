@@ -5,9 +5,9 @@ extends RefCounted
 
 const PATH := "user://settings.cfg"
 const DEFAULTS := {"volume": 0.8, "music": 0.7, "sounds": 1.0, "shake": 1.0, "hitstop": true, "numbers": true, "ui_scale": 1.0, "fullscreen": false,
-	"parry_ring": true, "parry_words": true, "place_help": true}
+	"parry_ring": true, "parry_words": true, "place_help": true, "fights": "normal"}
 const KEYS: Array[String] = ["move_up", "move_down", "move_left", "move_right", "attack", "guard", "roll", "shoot", "reload", "ultimate", "lock", "flask", "spell_1", "spell_2", "spell_3", "spell_4",
-	"use", "build", "market", "bank", "stocks", "company", "gear", "skills", "chapter", "mail", "mute", "fullscreen"]
+	"use", "hunt", "build", "market", "bank", "stocks", "company", "gear", "skills", "chapter", "mail", "mute", "fullscreen"]
 static var _all := {}
 static var _keys := {}               # action -> ["key", physical keycode] or ["mouse", button]
 

@@ -55,6 +55,30 @@ func _text(p: Vector2, s: String, size: int, c: Color, f: Font = font) -> void:
 	draw_string(f, p - Vector2(w * 0.5, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
 
 
+const CROP_COL := {"wheat": Color(1.0, 0.84, 0.3), "tomato": Color(1.0, 0.33, 0.27), "emberroot": Color(0.74, 0.45, 1.0)}
+
+## What grows here: an outline in the crop's color, its picture, and how far along it is.
+func _field(b: WorldView.BuildView) -> void:
+	var near := clampf((8.0 - b.mid.distance_to(view.me_at)) / 2.0, 0.0, 1.0)
+	var k := maxf(view.build_k, near * 0.85)
+	if k < 0.05:
+		return
+	var c: Color = CROP_COL.get(b.crop, Color.WHITE)
+	if view.build_k > 0.05:
+		var pts := PackedVector2Array()
+		for o: Vector2 in [Vector2(-1.9, -1.9), Vector2(1.9, -1.9), Vector2(1.9, 1.9), Vector2(-1.9, 1.9), Vector2(-1.9, -1.9)]:
+			pts.append(view.world_to_screen(b.mid + o, 0.05))
+		draw_colored_polygon(pts.slice(0, 4), Color(c, 0.16 * view.build_k))
+		draw_polyline(pts, Color(c, 0.9 * view.build_k), 2.0)
+	var p := view.world_to_screen(b.mid, 0.9)
+	var grown := clampf(b.grown, 0.0, 1.0)
+	draw_circle(p, 17, Color(0.02, 0.02, 0.04, 0.85 * k))
+	draw_arc(p, 17, -PI / 2, -PI / 2 + TAU * maxf(grown, 0.001), 28, Color(c, k), 3.0)
+	var t := UiSkin.tex("icon_" + b.crop)
+	if t:
+		draw_texture_rect(t, Rect2(p - Vector2(12, 12), Vector2(24, 24)), false, Color(1, 1, 1, k))
+
+
 func _bar(p: Vector2, w: float, hh: float, k: float, c: Color, ghost: float = 0.0) -> void:
 	draw_rect(Rect2(p - Vector2(w * 0.5 + 1, 1), Vector2(w + 2, hh + 2)), Color(0.01, 0.01, 0.03, 0.85))
 	if ghost > k:
@@ -68,6 +92,8 @@ func _draw() -> void:
 	var screen := get_viewport_rect().grow(80)
 	for b: WorldView.BuildView in view.near_builds:
 		if b.kind == "field":
+			if b.mine and b.crop != "":
+				_field(b)
 			if b.short != "" and view.build_k > 0.5:
 				var pf := view.world_to_screen(b.mid, 0.6)
 				_text(pf, b.short, 12, Color(1, 0.76, 0.3))

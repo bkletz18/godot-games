@@ -26,6 +26,8 @@ func _init() -> void:
 			if g.cost > c.cash: continue
 			var r := ""
 			match String(g.get("pick", g.id)):
+				"hunt":                       # stands in for a player who needs a while for three crawlers
+					c["hunts"] = 1; sim.pay(a, 120.0, "Pack beaten", true, at); pause = 40.0
 				"claim": r = sim.command(a, "claim", {"cx": g.plot.x, "cy": g.plot.y})
 				"tractor": r = sim.command(a, "machine", {})
 				"skill": r = sim.command(a, "learn", {"id": "stamina"})
@@ -45,7 +47,7 @@ func _init() -> void:
 				continue
 			var w: float = sim.state.t - since
 			if w > long: long = w; long_on = str(g.get("pick", g.id))
-			since = sim.state.t; log.append("%s %d:%02d" % [g.get("pick", g.id), int(since) / 60, int(since) % 60]); pause = 10.0 if g.get("pick", "") != "field" else 4.0
+			since = sim.state.t; log.append("%s %d:%02d" % [g.get("pick", g.id), int(since) / 60, int(since) % 60]); pause = 40.0 if g.id == "hunt" else (10.0 if g.get("pick", "") != "field" else 4.0)
 		worst = maxf(worst, long)
 		print("seed %d  %s\n      longest wait %d s (%s), worth %s, end %d:%02d profit %d%s" % [s, ", ".join(log), long, long_on, worth, int(sim.state.t) / 60, int(sim.state.t) % 60, c.profit, "" if bad.is_empty() else "  REFUSED " + str(bad.slice(0, 3))])
 	print("worst wait ", int(worst), " s")

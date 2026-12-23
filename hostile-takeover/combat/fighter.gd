@@ -3,13 +3,17 @@ extends RefCounted
 ## One player's body: runs on that player's own machine, judges its own hits, parries and rolls.
 
 const RADIUS := 0.35
-const SPEED := 5.0
+const SPEED := 5.6
 const HP := 100.0
 const STAMINA := 100.0
 const MANA := 100.0
 const FLASKS := 3
 const CHARGE := 0.28                  # hold a click this long and it becomes the heavy attack
 const BUFFER := 0.15
+## How hard fights are, chosen on each player's own machine. "boss" is the health of bosses and counts on the host's
+const EASE := {"easy": {"hurt": 0.5, "parry": 1.75, "flasks": 5, "boss": 0.55}, "normal": {"hurt": 0.8, "parry": 1.3, "flasks": 4, "boss": 0.85}, "hard": {"hurt": 1.0, "parry": 1.0, "flasks": 3, "boss": 1.0}}
+const RUN := 1.65                     # with nothing hostile near, walking turns into a run by itself
+const RUN_CLEAR := 13.0
 const PARRY := 0.16                   # a guard raised this long before the hit still parries
 const PARRY_MIN := 0.03
 const SPAM := 0.4                     # guard presses closer together than this halve the window
@@ -73,6 +77,7 @@ var max_hp := HP
 var stamina := STAMINA
 var mana := MANA
 var flasks := FLASKS
+var easing: Dictionary = EASE.hard
 var act := "idle"
 var act_t := 0.0
 var combo := 0                        # last swing of the running combo, 0..3
@@ -132,6 +137,8 @@ var _combo_left := 0.0
 var _wait := 0.0
 var _buf := ""
 var _buf_left := 0.0
+var _run := 0.0                       # 0 walking .. 1 running
+var _next_blow := 0.0                 # seconds until the next swing may start, when the last one was cut short
 var _press := 99.0                    # seconds since the last guard press
 var _spam := 0
 var _held := false
@@ -234,7 +241,7 @@ func refill(delta: float) -> void:
 	heal(REST_HEAL * delta)
 	mana = minf(max_mana, mana + REST_HEAL * delta)
 	if _rest >= REST_FLASKS:
-		flasks = FLASKS
+		flasks = easing.flasks
 		insured = true
 
 
@@ -281,6 +288,14 @@ func _settle() -> void:
 	_go("idle")
 
 
+func set_ease(id: String) -> void:
+	var to: Dictionary = EASE.get(id, EASE.normal)
+	if is_same(to, easing):
+		return
+	flasks = clampi(flasks + int(to.flasks) - int(easing.flasks), 0, to.flasks)
+	easing = to
+
+
 func heal(n: float) -> void:
 	if not down:
 		hp = minf(max_hp, hp + n)
@@ -292,7 +307,7 @@ func parry_window() -> float:
 
 
 func _window(spam: int) -> float:
-	return maxf(PARRY_MIN, PARRY * pow(0.5, spam))
+	return maxf(PARRY_MIN, PARRY * easing.parry * pow(0.5, spam))
 
 
 func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zones: Array = [], shots: Array = []) -> Array:
@@ -310,6 +325,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_since_press += dt
 	_since_hit += dt
 	_gun_wait -= dt
+	_next_blow -= dt
 	_riposte -= dt
 	_parried += dt
 	_dodged -= dt
@@ -477,14 +493,16 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 				stamina = maxf(0.0, stamina - (SWINGS[HEAVY_ACT[Defs.WEAPONS[weapon].heavy]].sta - s.sta) / Defs.WEAPONS[weapon].speed)
 				_go(HEAVY_ACT[Defs.WEAPONS[weapon].heavy])
 				act_t = t
-			elif act_t >= s.end:
-				_combo_left = 0.4
+			elif act_t >= s.end or (act_t >= s.w + s.a + 0.06 and _breaks_off(input)):
+				_next_blow = s.end - act_t      # moving off early is for feet, not for faster swings
+				_combo_left = 0.4 + maxf(0.0, _next_blow)
 				_go("idle")
 		"heavy", "thrust", "flurry", "slam", "spin", "saw":
 			var s := _swing()
 			if act == "saw" and _hit_i >= 2 and act_t < s.w + s.a and (not _held or stamina <= 0.0):
 				act_t = s.w + s.a     # let go, or out of breath: wind down
-			if act_t >= s.end:
+			if act_t >= s.end or (act_t >= s.w + s.a + 0.14 and _buf_left > 0.0 and _buf == "roll"):
+				_next_blow = s.end - act_t
 				combo = 0
 				_go("idle")
 		"shoot":
@@ -519,8 +537,18 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 				_go("idle")
 
 
+## After a swing has landed you can already roll, guard or walk away.
+func _breaks_off(input: Dictionary) -> bool:
+	if _buf_left > 0.0:
+		return _buf == "roll" or _buf == "guard"
+	return input.get("move", Vector2.ZERO).length() > 0.3
+
+
 func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 	var want := _buf if _buf_left > 0.0 else ""
+	if want == "attack" and _next_blow > 0.0:
+		_buf_left = maxf(_buf_left, _next_blow + 0.05)      # it comes as soon as the last one would have ended
+		want = ""
 	match want:
 		"roll":
 			_buf = ""
@@ -583,7 +611,7 @@ func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 	if input.get("guard", false) and stamina > 0.0:
 		if act != "guard":
 			_go("guard")
-			guard_t = maxf(guard_t, PARRY + 0.01)
+			guard_t = maxf(guard_t, PARRY * easing.parry + 0.01)
 		return
 	var a := "walk" if move.length() > 0.1 else "idle"
 	if act != a:
@@ -625,7 +653,7 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 	var v := Vector2.ZERO
 	var speed: float = SPEED * (1.0 + _stats.speed) * (0.65 if _chill > 0.0 else 1.0)
 	match act:
-		"idle", "walk": v = move * speed
+		"idle", "walk": v = move * speed * lerpf(1.0, RUN, _run)
 		"guard", "parry": v = move * speed * 0.45
 		"flask", "cast": v = move * speed * (1.0 if act == "flask" and traits.has("catered") else 0.35)
 		"hurt":
@@ -649,6 +677,7 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 				var to := Vector2(f.x, f.y) - pos
 				if to.length() > Attacks.radius_of(f) + 1.4:
 					v = to.normalized() * 20.0
+	_run = move_toward(_run, 1.0 if act == "walk" and move.length() > 0.5 and _calm(foes) else 0.0, dt * (3.0 if act == "walk" else 8.0))
 	_shove = Vector2.ZERO
 	if act != "roll":
 		# bodies are solid, unless you roll past them
@@ -676,6 +705,13 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 		if d.y != 0.0 and not blocked.call(y + Vector2(0, signf(d.y) * RADIUS)) and not blocked.call(y):
 			pos = y
 	pos = pos.clamp(Vector2.ONE * 0.5, Vector2(Defs.MAP) * Defs.CELL - Vector2.ONE * 0.5)
+
+
+func _calm(foes: Dictionary) -> bool:
+	for f: Dictionary in foes.values():
+		if f.act != "dead" and not Attacks.on_side(f, cid) and pos.distance_squared_to(Vector2(f.x, f.y)) < RUN_CLEAR * RUN_CLEAR:
+			return false
+	return true
 
 
 func _strike(foes: Dictionary, ev: Array) -> void:
@@ -1136,6 +1172,7 @@ func _timing(ev: Array) -> void:
 
 
 func _harm(n: float, by: int, extra: Dictionary, ev: Array) -> float:
+	n *= easing.hurt
 	if shield > 0.0 and n > 0.0:
 		var soak := minf(shield, n)
 		shield -= soak
@@ -1300,7 +1337,7 @@ func _cue_shot(f: Dictionary, now: float) -> Dictionary:
 		if not c.is_empty() and c.left <= k.left:
 			c.erase("far")
 			c.left += _real(maxf(0.0, atk.windup + next * every - now), f)
-			c.left = maxf(c.left, PARRY + 0.02)
+			c.left = maxf(c.left, PARRY * easing.parry + 0.02)
 			c.merge({"shot": 0, "windup": atk.windup, "red": false, "at": here})
 			best = _sooner(best, c)
 	return best

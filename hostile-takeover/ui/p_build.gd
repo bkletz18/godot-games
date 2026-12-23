@@ -3,7 +3,7 @@ extends UiPanel
 ## Build: pick a group, pick a building, click the ground. The bottom always explains the one you point at.
 
 const GROUPS := [
-	["farm", "Farm", "Sell the crops as they are, or turn them into food.", ["farm", "field"]],
+	["farm", "Farm", "", ["farm"]],
 	["mine", "Mine", "Drills dig up ore. Sell it, or make steel and fuel from it.", ["drill"]],
 	["make", "Make", "Plants turn cheap goods into expensive ones.", ["kitchen", "refinery", "factory"]],
 	["defend", "Defend", "Creatures attack your buildings when the land is angry.", ["tower", "fence", "barracks", "armory", "shield"]],
@@ -11,8 +11,8 @@ const GROUPS := [
 	["land", "Land", "You can only build on land you own.", ["claim"]]]
 ## Where each one goes. Also shown while you place it.
 const WHERE := {
-	"farm": "Put it beside fertile soil. Its fields have to touch it.",
-	"field": "Fertile soil only, touching your farm or another field.",
+	"farm": "Put it beside fertile soil. Its fields go within 3 squares of it.",
+	"field": "Fertile soil only, within 3 squares of your farm or another field.",
 	"drill": "Ore lies under the pulsing ground. Cover as much of it as you can: a full drill digs fastest.",
 	"generator": "Any free ground on your land. Keep it behind your towers.",
 	"kitchen": "Any free ground on your land. It needs wheat or tomatoes in storage.",
@@ -62,7 +62,7 @@ func _group() -> Array:
 
 func sig() -> String:
 	var m := ui.me()
-	return "%s|%s|%s|%d|%s|%s|%s" % [tab, ui.picked, ui.crop, m["machine"], m["robots"], ui.goals.want().get("pick", ""), ui.rules.has_ore()] + str(ui.facts.chapter())
+	return "%s|%s|%s|%d|%s|%s|%s" % [tab, ui.picked, ui.crop, m["machine"], m["robots"], ui.goals.want().get("pick", ""), ui.rules.has_ore()] + str(ui.rules.has_farm()) + str(ui.facts.chapter())
 
 
 func build() -> void:
@@ -76,7 +76,10 @@ func build() -> void:
 		look = ui.picked
 	elif not g[3].has(look):
 		look = g[3][0]
-	body.add_child(UiSkin.para(g[2]))
+	if g[2] != "":
+		body.add_child(UiSkin.para(g[2]))
+	if g[0] == "farm" and ui.rules.has_farm():
+		_seeds()                          # the farm stands, so seeds are what you came for
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 8)
@@ -240,15 +243,27 @@ func _land() -> void:
 
 
 func _farm() -> void:
-	body.add_child(UiSkin.head("What to grow"))
+	if not ui.rules.has_farm():
+		_seeds()
+	_machines()
+
+
+func _seeds() -> void:
+	body.add_child(UiSkin.head("Plant a crop, %s a field" % Defs.fmt(_price("field"))))
+	body.add_child(UiSkin.para("Pick a seed, then click or drag over brown soil. Over an old field, it changes the crop."))
 	var r := UiSkin.row([], 8)
 	for g: String in Defs.CROPS:
-		var t := UiW.Tile.new("crop_%s_2" % g, UiSkin.good(g), "", func() -> void: ui.pick_crop(g), Vector2(100, 94))
+		var t := UiW.Tile.new("crop_%s_2" % g, UiSkin.good(g), "", func() -> void: _sow(g), Vector2(100, 112))
 		t.on = ui.crop == g
-		t.tooltip_text = "Click, then drag over your fields to plant it"
-		live(func() -> void: t.put("%s, %d s" % [UiSkin.price(ui.state["market"][g]["price"]), roundi(Defs.CROPS[g])], UiSkin.DIM))
+		t.hint = g == "wheat" and ui.goals.want().get("pick", "") == "field"
+		t.over.connect(func(yes: bool) -> void: look = "field" if yes or ui.crop != "" else "farm"; _refresh())
+		t.tooltip_text = "%d a harvest, %d seconds to grow" % [_yield(g), roundi(Defs.CROPS[g])]
+		live(func() -> void: t.put("%s a minute" % Defs.fmt(_yield(g) * float(ui.state["market"][g]["price"]) * 60.0 / Defs.CROPS[g]), UiSkin.TEAL))
 		r.add_child(t)
 	body.add_child(r)
+
+
+func _machines() -> void:
 	var m := ui.me()
 	var lv := int(m["machine"])
 	var now: Dictionary = Defs.MACHINES[lv]
@@ -260,6 +275,21 @@ func _farm() -> void:
 		body.add_child(note("ok", "Robots work every field for you", UiSkin.TEAL))
 	else:
 		_buy("Robots", "They work every field, so you don't have to", Defs.ROBOTS_COST, "robots")
+
+
+func _yield(g: String) -> int:
+	return int(UiRules.num("sim", "YIELD", {}).get(g, 4))
+
+
+func _sow(g: String) -> void:
+	if ui.crop == g:
+		ui.pick_crop(g)
+		return
+	if not ui.rules.has_farm():
+		ui.show_reply("Build a farm first. Fields go near it")
+		return
+	look = "field"
+	ui.pick_crop(g)
 
 
 func _buy(name_: String, about: String, cost: int, what: String) -> void:

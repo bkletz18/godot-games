@@ -54,8 +54,7 @@ func _ready() -> void:
 		_crop = ""
 		view.set_mode("build" if kind != "" else "play"))
 	ui.crop_picked.connect(func(good: String) -> void:
-		_crop = good
-		_building = "")
+		_crop = good)
 	ui.panel_changed.connect(func(open: bool) -> void: _panel_open = open)
 	session.started.connect(_on_started)
 	session.events.connect(_on_events)
@@ -109,6 +108,9 @@ func _on_started(cid: int, seed_number: int) -> void:
 		c.stock["ammo"] = 200
 		_gear = ""
 		fighter.pos = _portal() + Vector2(0, 14)
+		fighter.set_ease(Settings.v("fights"))
+		if session.sim != null:
+			session.sim.boss_hp = Fighter.EASE.get(Settings.v("fights"), Fighter.EASE.normal).boss
 		session.command("wake", {"practice": true, "boss": _practice_boss})
 
 
@@ -209,6 +211,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_click()
 	elif event.is_action_pressed(&"use"):
 		_open_nearest()
+	elif event.is_action_pressed(&"hunt"):
+		if not _practice:
+			session.command("hunt", {})
 	elif event.is_action_pressed(&"lock"):
 		_lock = 0 if _lock != 0 else _pick_lock()
 	elif _lock != 0 and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -290,6 +295,8 @@ func _click() -> void:
 		session.command("claim", {"cx": c.x, "cy": c.y})
 	elif _building == "fence":
 		_fence_from = Vector2i(-1, -1)       # _draw_fence takes it from here
+	elif _building == "field":
+		_plant(true)
 	elif _building != "":
 		var at := _corner(_building)
 		session.command("build", {"kind": _building, "x": at.x, "y": at.y})
@@ -349,6 +356,9 @@ func _physics_process(delta: float) -> void:
 	if _gear != _gear_key(c):
 		_gear = _gear_key(c)
 		fighter.set_gear(c)
+	fighter.set_ease(Settings.v("fights"))
+	if session.sim != null:
+		session.sim.boss_hp = Fighter.EASE.get(Settings.v("fights"), Fighter.EASE.normal).boss
 	var on_stage: bool = not fighter.stage.is_empty()
 	if _lock != 0 and not _can_lock(_lock, 24.0):
 		var was: Dictionary = state.foes.get(_lock, {})
@@ -406,19 +416,37 @@ func _physics_process(delta: float) -> void:
 	_draw_fence()
 
 
+func _my_field(cell: Vector2i) -> int:
+	for bid: int in session.state.builds:
+		var b: Dictionary = session.state.builds[bid]
+		if b.kind == "field" and int(b.cid) == session.my_cid and Rect2i(b.x, b.y, 2, 2).has_point(cell):
+			return bid
+	return 0
+
+
+## Seeds in hand: an old field under the mouse changes its crop, free soil becomes a new field. say = tell why not.
+func _plant(say: bool) -> void:
+	_painted = _mouse_cell()
+	var bid := _my_field(_painted)
+	if bid != 0:
+		var b: Dictionary = session.state.builds[bid]
+		if (b.next if b.next != "" else b.make) != _crop:
+			session.command("make", {"bid": bid, "good": _crop})
+			audio.play("build")
+		return
+	var at := _corner("field")
+	if say or Checks.can_build(session.state, world, session.my_cid, "field", at.x, at.y) == "":
+		session.command("build", {"kind": "field", "x": at.x, "y": at.y, "good": _crop})
+
+
 func _paint() -> void:
-	## Drag with the crop brush to change what fields grow.
+	## Hold and drag with seeds in hand to plant a whole row.
 	if _crop == "" or not Input.is_action_pressed(&"attack") or ui.mouse_over_ui():
 		_painted = Vector2i(-1, -1)
 		return
 	var cell := _mouse_cell()
-	if cell == _painted:
-		return
-	_painted = cell
-	for bid: int in session.state.builds:
-		var b: Dictionary = session.state.builds[bid]
-		if b.kind == "field" and int(b.cid) == session.my_cid and Rect2i(b.x, b.y, 2, 2).has_point(cell) and b.make != _crop:
-			session.command("make", {"bid": bid, "good": _crop})
+	if cell != _painted:
+		_plant(false)
 
 
 func _draw_fence() -> void:
@@ -472,7 +500,7 @@ func _process(delta: float) -> void:
 		elif _building != "":
 			var at := _corner(_building)
 			var why := Checks.can_build(state, world, session.my_cid, _building, at.x, at.y)
-			view.set_ghost(_building, at, why == "", why)
+			view.set_ghost(_building if _building != "field" or _my_field(_mouse_cell()) == 0 else "", at, why == "", why)
 		else:
 			view.set_ghost("", Vector2i.ZERO, true, "")
 	else:

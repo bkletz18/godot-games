@@ -156,6 +156,9 @@ func on_event(e: Dictionary, my_cid: int = 0) -> void:
 						var n := clampi(int(e.get("n", 1)) - 1, 0, 14)
 						play("ult_beat", at, pow(2.0, ([0, 2, 3, 5, 7, 8, 10][n % 7] + 12 * (n / 7)) / 12.0))
 				"finish": play("finisher", at)
+		"hunt":
+			if e.get("cid", 0) == my_cid:
+				play("coins" if e.get("what", "") == "clear" else "alarm")
 		"level":
 			if e.get("cid", 0) == my_cid:
 				play("level")

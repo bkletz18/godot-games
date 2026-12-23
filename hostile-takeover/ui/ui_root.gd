@@ -16,7 +16,8 @@ var state := {}
 var net := {}
 var target := 0
 var picked := ""       # what the build tray has in hand
-var crop := ""
+var crop := ""                         # the seed in hand. While it is set, picked is "field"
+var _seed := "wheat"
 var bill := 0.0
 var bill_at := -99.0
 var practice := false
@@ -245,6 +246,9 @@ func show_event(e: Dictionary) -> void:
 				show_reply("You got your %s back" % Defs.fmt(float(e.get("n", 0))), true)
 			elif mine and e.get("what", "") == "lost":
 				show_reply("The %s you dropped is gone for good" % Defs.fmt(float(e.get("n", 0))))
+		"hunt":
+			if mine and e.get("what", "") == "start":
+				show_reply("A pack worth %s is near. Follow the marker" % Defs.fmt(float(e.get("n", 0))), true)
 		"raid":
 			_raid(e)
 		"rift":
@@ -401,6 +405,9 @@ func in_hospital() -> bool:
 
 
 func pick_build(kind: String) -> void:
+	if kind == "field":                   # a field is planted by its seed
+		pick_crop(crop if crop != "" else _seed)
+		return
 	if crop != "":
 		crop = ""
 		crop_picked.emit("")
@@ -411,10 +418,11 @@ func pick_build(kind: String) -> void:
 
 
 func pick_crop(good: String) -> void:
-	if picked != "":
-		picked = ""
-		build_picked.emit("")
 	crop = "" if good == crop else good
+	if crop != "":
+		_seed = crop
+	picked = "" if crop == "" else "field"
+	build_picked.emit(picked)
 	crop_picked.emit(crop)
 	_tuck()
 	_dirty = true
@@ -430,10 +438,10 @@ func _tuck() -> void:
 
 
 func stop_building() -> void:
-	if picked != "":
-		pick_build(picked)
 	if crop != "":
 		pick_crop(crop)
+	elif picked != "":
+		pick_build(picked)
 	_tip = ""
 
 

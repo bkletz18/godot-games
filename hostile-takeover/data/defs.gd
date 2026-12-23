@@ -44,7 +44,7 @@ const RECIPES := {
 ## size in cells. power: made (+) or used (-). anger: added per minute. on: "soil", "deposit" or "" for any dry ground
 const BUILDS := {
 	"hq": {"title": "Headquarters", "size": Vector2i(3, 3), "cost": 0, "hp": 1200, "power": 6, "anger": 0.0, "on": "", "about": "Store goods, change gear and recover here"},
-	"farm": {"title": "Farm", "size": Vector2i(2, 2), "cost": 400, "hp": 300, "power": -1, "anger": 0.1, "on": "", "about": "Fields must touch this farm, or another field joined to it"},
+	"farm": {"title": "Farm", "size": Vector2i(2, 2), "cost": 400, "hp": 300, "power": -1, "anger": 0.1, "on": "", "about": "Plant its fields on brown soil, within 3 squares of it"},
 	"field": {"title": "Field", "size": Vector2i(2, 2), "cost": 75, "hp": 80, "power": 0, "anger": 0.05, "on": "soil", "about": "Grows whatever you paint on it. Fertile soil only"},
 	"drill": {"title": "Drill", "size": Vector2i(2, 2), "cost": 400, "hp": 260, "power": -2, "anger": 0.6, "on": "deposit", "about": "Digs up the deposit it stands on until it runs out"},
 	"generator": {"title": "Generator", "size": Vector2i(2, 2), "cost": 300, "hp": 260, "power": 10, "anger": 0.4, "on": "", "about": "Makes power. Without enough, everything slows down"},

@@ -1,0 +1,146 @@
+class_name SimHunt
+extends RefCounted
+## Packs of wild creatures near each player's base. They leave buildings alone and pay cash, so a fight is always a way to earn.
+## state.hunt: {cid: {"x","y","left","all","pay" (what the whole pack is worth),"ends"}}. hid.hunt: {cid: {"fids","next","called"}}
+
+const FIRST := 35.0                   # seconds into the game
+const EVERY := 50.0                   # after a pack is beaten the next one turns up by itself
+const CALL := 15.0                    # or this soon, when the player calls
+const STAYS := 240.0
+const PAY := [2.5, 4.5, 8.0, 13.0]    # times the usual bounty, by chapter
+const BONUS := 0.6                    # of the pack's bounties again, for beating all of it
+const PACKS := [
+	[{"crawler": 3}, {"crawler": 2, "spitter": 1}, {"crawler": 4}],
+	[{"crawler": 3, "stalker": 1}, {"spitter": 2, "crawler": 3}, {"brute": 1, "crawler": 2}],
+	[{"brute": 1, "needler": 1, "stalker": 1}, {"bulwark": 1, "stalker": 2}, {"brute": 2, "spitter": 2}],
+	[{"bulwark": 1, "needler": 2, "stalker": 1}, {"brute": 2, "stalker": 2}, {"bulwark": 2, "needler": 2}]]
+
+
+static func step(sim: Sim) -> void:
+	var s := sim.state
+	if sim.foes == null or sim.hid.get("practice", false):
+		return
+	for cid: int in s.companies:
+		if s.companies[cid].ai:
+			continue
+		var h: Dictionary = sim.hid.get_or_add("hunt", {}).get_or_add(cid, {"fids": [], "next": s.t + FIRST, "called": -99.0})
+		if s.hunt.has(cid):
+			_watch(sim, cid, h)
+		elif s.t >= h.next and can_call(s, cid) == "":
+			_send(sim, cid, h, sim.hq_pos(cid), 20.0, 34.0)
+
+
+## "" = a pack could come now
+static func can_call(state: Dictionary, cid: int) -> String:
+	if state.hunt.has(cid):
+		return "Beat the pack you have first. Follow the marker"
+	if SimRift.inside(state, cid):
+		return "Not in here"
+	if state.get("boss", 0) != 0:
+		return "Not while a boss is awake"
+	if state.foes.size() > 50:
+		return "There are plenty of creatures about already"
+	return ""
+
+
+static func call_pack(sim: Sim, cid: int) -> String:
+	if sim.foes == null:
+		return "Nothing answers"
+	var no := can_call(sim.state, cid)
+	if no != "":
+		return no
+	var h: Dictionary = sim.hid.get_or_add("hunt", {}).get_or_add(cid, {"fids": [], "next": 0.0, "called": -99.0})
+	var wait: float = h.called + CALL - sim.state.t
+	if wait > 0.0:
+		return "The next pack is %d seconds away" % ceili(wait)
+	var p: Dictionary = sim.state.fighters.get(cid, {})
+	var from: Vector2 = Vector2(p.x, p.y) if p.has("x") else sim.hq_pos(cid)
+	return "" if _send(sim, cid, h, from, 11.0, 17.0) else "No room for a pack here. Try more open ground"
+
+
+static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float, far: float) -> bool:
+	var s := sim.state
+	var tier := SimStory.chapter(s, cid) - 1
+	var packs: Array = PACKS[tier]
+	var pack: Dictionary = packs[0] if h.get("sent", 0) == 0 else packs[int(sim.rnd(0, packs.size())) % packs.size()]      # the first one is always an easy one
+	var at := Vector2.INF
+	for i in 40:
+		var p := from + Vector2.from_angle(sim.rnd(0, TAU)) * sim.rnd(near, far)
+		if _fine(sim, p):
+			at = p
+			break
+	if at == Vector2.INF:
+		h.next = s.t + 20.0
+		return false
+	var fids := []
+	var pay := 0.0
+	for kind: String in pack:
+		for i: int in pack[kind]:
+			var fid: int = sim.foes.spawn(kind, SimAnger._free(sim, at + Vector2.from_angle(sim.rnd(0, TAU)) * sim.rnd(0.5, 2.5)), 0)
+			if fid != 0:
+				fids.append(fid)
+				pay += SimAnger.BOUNTY.get(kind, 10) * PAY[tier]
+	if fids.is_empty():
+		return false
+	h.fids = fids
+	h.pay = pay
+	h.tier = tier
+	h.sent = h.get("sent", 0) + 1
+	s.hunt[cid] = {"x": at.x, "y": at.y, "left": fids.size(), "all": fids.size(), "pay": roundi(pay * (1.0 + BONUS)), "ends": s.t + STAYS}
+	sim.emit_event({"kind": "hunt", "what": "start", "cid": cid, "n": s.hunt[cid].pay, "at": at})
+	return true
+
+
+## Open ground, away from every building, the portal and the edge of the land
+static func _fine(sim: Sim, p: Vector2) -> bool:
+	var c := Vector2i((p / Defs.CELL).floor())
+	if not Rect2i(Vector2i(3, 3), Defs.LAND - Vector2i(6, 6)).has_point(c) or p.distance_to(SimRift.gate()) < 24.0:
+		return false
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			if sim.world.blocked(c.x + x, c.y + y):
+				return false
+	for b: Dictionary in sim.state.builds.values():
+		if Sim.build_pos(b).distance_to(p) < 9.0:
+			return false
+	return true
+
+
+static func _watch(sim: Sim, cid: int, h: Dictionary) -> void:
+	var s := sim.state
+	var w: Dictionary = s.hunt[cid]
+	var left := 0
+	var mid := Vector2.ZERO
+	for fid: int in h.fids:
+		var f: Dictionary = s.foes.get(fid, {})
+		if not f.is_empty() and f.act != "dead":
+			left += 1
+			mid += Vector2(f.x, f.y)
+	w.left = left
+	if left > 0:
+		mid /= left
+		w.x = mid.x
+		w.y = mid.y
+		var p: Dictionary = s.fighters.get(cid, {})
+		if s.t < w.ends or (p.has("x") and Vector2(p.x, p.y).distance_to(mid) < 22.0):
+			return
+		for fid: int in h.fids:           # nobody came: they wander off
+			s.foes.erase(fid)
+		h.next = s.t + 20.0
+	else:
+		var n := roundi(h.pay * BONUS)
+		sim.pay(cid, n, "Pack beaten", true, Vector2(w.x, w.y))
+		s.companies[cid]["hunts"] = int(s.companies[cid].get("hunts", 0)) + 1
+		sim.emit_event({"kind": "hunt", "what": "clear", "cid": cid, "n": n + roundi(h.pay), "at": Vector2(w.x, w.y)})
+		h.next = s.t + EVERY
+	h.called = s.t
+	h.fids = []
+	s.hunt.erase(cid)
+
+
+## What a creature is worth on top of its usual bounty, shared by who hurt it
+static func paid(sim: Sim, fid: int) -> float:
+	for h: Dictionary in sim.hid.get("hunt", {}).values():
+		if fid in h.fids:
+			return PAY[h.get("tier", 0)]
+	return 1.0

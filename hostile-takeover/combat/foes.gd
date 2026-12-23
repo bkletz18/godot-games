@@ -54,6 +54,10 @@ var _built := []
 var _built_n := -1
 var _built_at := 0.0
 var _by_cid := {}                     # cid -> [bid]
+var boss_hp: float:                   # the host's difficulty
+	get:
+		var s: Object = _sim.get_ref()
+		return s.boss_hp if s != null and "boss_hp" in s else 1.0
 var _tokens := {}                     # target key -> attackers
 var _pos := PackedVector2Array()
 var _tick := 0
@@ -194,6 +198,8 @@ func wake_boss(kind := "warden") -> int:
 	if not Attacks.FOES.get(kind, {}).get("boss", false):
 		kind = "warden"
 	var fid := spawn(kind, at, 0)
+	st.foes[fid].max *= boss_hp
+	st.foes[fid].hp = st.foes[fid].max
 	st.boss = fid
 	st.boss_kind = kind
 	_act(st.foes[fid], "roar")
@@ -727,7 +733,7 @@ func _boss_sense(fid: int, f: Dictionary, a: Dictionary, dt: float) -> void:
 		if not p.get("down", false) and Vector2(p.x, p.y).distance_to(f.home) < ARENA:
 			a.met[cid] = true
 			# counted from max, so loading a save mid-fight doesn't add the same people twice
-			var want: float = Attacks.FOES[f.kind].hp * (1.0 + 0.7 * (a.met.size() - 1))
+			var want: float = Attacks.FOES[f.kind].hp * boss_hp * (1.0 + 0.7 * (a.met.size() - 1))
 			if want > f.max:
 				f.hp *= want / f.max
 				f.max = want

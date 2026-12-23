@@ -13,6 +13,7 @@ class FakeSim:
 	extends RefCounted
 	var state := {"t": 0.0, "seed": 5, "foes": {}, "shots": [], "zones": [], "fighters": {}, "builds": {}, "companies": {}, "boss": 0}
 	var world: RefCounted = FakeWorld.new()
+	var boss_hp := 1.0
 	var foes: Foes
 	var log := {}
 	func emit_event(e: Dictionary) -> void:
@@ -180,8 +181,17 @@ class Bot:
 
 var bad := 0
 
+var ease_id := "hard"                 # Fighter.EASE to test with
+
+
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
+	if args.size() == 2 and args[0] == "ease":      # -- ease=normal style check: only the boss tables
+		ease_id = args[1]
+		new_boss("repo", 12, false)
+		new_boss("board", 8, false)
+		quit()
+		return
 	var what: String = args[0] if args.size() > 0 else "all"
 	if what in ["all", "units"]:
 		units()
@@ -239,10 +249,12 @@ func fight(bots: Array, seed: int, weapon := "pipe", limit := 480.0, armor := "s
 		var gear := {"weapon": weapon, "armor": armor, "ceo": ""}
 		gear.merge(more, true)
 		b.f = Fighter.new(n, gear)
+		b.f.set_ease(ease_id)
 		b.f.pos = Vector2(88, 72) + Vector2.from_angle(n * 1.4) * 10.0
 		b.rng.seed = seed * 31 + n
 		sim.state.fighters[n] = b.f.to_net()
 		sim.state.companies[n] = gear
+	sim.boss_hp = Fighter.EASE[ease_id].boss
 	var boss := sim.foes.wake_boss(more.get("boss", "warden"))
 	var t := 0.0
 	var free := func(_p: Vector2) -> bool: return false
@@ -1427,7 +1439,7 @@ func new_boss(boss: String, most: int, guns_only: bool) -> void:
 		print(line)
 	if not both.is_empty():
 		# over the two main weapons together
-		var want: Array = [0.8, 1.0, 0.35, 0.75] if boss == "repo" else [0.25, 0.6, 0.0, 0.2]
+		var want: Array = [0.8, 1.0, 0.35, 0.75] if boss == "repo" else [0.25, 0.75, 0.0, 0.3]
 		ok(both.skilled >= want[0] and both.skilled <= want[1], "%s: skilled wins %.0f%%" % [boss, both.skilled * 100])
 		ok(both.average >= want[2] and both.average <= want[3], "%s: average wins %.0f%%" % [boss, both.average * 100])
 	for gun: String in (["pistol"] if boss == "repo" else Gear.GUNS.keys()):
@@ -1699,6 +1711,7 @@ func scrap(kind: String, who: String, n: int, more := {}, company_ := {}) -> Dic
 		var b := bot("mash") if who == "masher" else bot("good", PLAYERS[who][0], PLAYERS[who][1])
 		b.rng.seed = s
 		b.f = Fighter.new(1, c)
+		b.f.set_ease(ease_id)
 		b.f.pos = Vector2(88, 72)
 		sim.state.fighters[1] = b.f.to_net()
 		sim.foes.spawn(kind, Vector2(95, 72), 0, more)

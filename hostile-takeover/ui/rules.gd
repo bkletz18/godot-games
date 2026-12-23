@@ -90,6 +90,21 @@ func spot(kind: String, at: Vector2i) -> Dictionary:
 	return _spot
 
 
+func has_farm() -> bool:
+	for b: Dictionary in ui.state["builds"].values():
+		if b["kind"] == "farm" and int(b["cid"]) == ui.cid:
+			return true
+	return false
+
+
+## The crop on your own field under the mouse, "" if there is none.
+func crop_here(cell: Vector2i) -> String:
+	for b: Dictionary in ui.state["builds"].values():
+		if b["kind"] == "field" and int(b["cid"]) == ui.cid and Rect2i(int(b["x"]), int(b["y"]), 2, 2).has_point(cell):
+			return b["next"] if b["next"] != "" else b["make"]
+	return ""
+
+
 ## The ground you own: {good: free deposit cells}, "soil": fertile cells left, "plots": how many.
 func my_land() -> Dictionary:
 	var key: int = hash([ui.state["builds"].size(), ui.state["claims"].size(), ui.cid, ui.state["seed"]])

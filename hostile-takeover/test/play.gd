@@ -56,6 +56,41 @@ func _ready():
 		main._on_menu("menu", {}); await wait(.4)
 		for b in ["board"]:
 			main._on_menu("practice", {"name": "Bletz", "ceo": "engineer", "boss": b}); await wait(4.0); await shot("b_" + b); print(b, " ", S.state.boss_kind, " hp ", main.fighter.hp); main._on_menu("menu", {}); await wait(.4)
+	elif tag == "v4":
+		Settings.put("fights", "normal"); main._on_menu("solo", {"name": "Bletz", "ceo": "engineer", "rivals": 2}); await wait(1.5)
+		var c = S.state.companies[S.my_cid]; c.cash = 6000.0
+		main.ui.open("build"); main.ui._panels["build"].tab = "farm"; main.ui._panels["build"].redo(); await wait(.6); await shot("d0")
+		var top := {}
+		for h in Checks.help_cells(S.state, main.world, S.my_cid, "farm"):
+			if not h.has("land") and (top.is_empty() or h.good > top.good): top = h
+		print("farm '", S.sim.command(S.my_cid, "build", {"kind": "farm", "x": top.x, "y": top.y}), "'"); main.fighter.pos = Vector2(top.x + 1, top.y + 3.5) * Defs.CELL; await wait(1.0)
+		for crop in ["wheat", "tomato", "emberroot"]:
+			main.ui.pick_crop(crop); print(crop, " holding ", main.ui.picked, "/", main.ui.crop, " main ", main._building, "/", main._crop); await wait(.7)
+			for i in 2:
+				var cells = Checks.help_cells(S.state, main.world, S.my_cid, "field").filter(func(h): return not h.has("land"))
+				if cells.is_empty(): print("no soil"); break
+				var at = Vector2(cells[0].x + 1, cells[0].y + 1) * Defs.CELL
+				for k in 20: main.get_viewport().warp_mouse(main.view.world_to_screen(at)); await get_tree().process_frame
+				main._plant(true); await wait(.2)
+			await wait(.8); await shot("d_" + crop); main.ui.pick_crop(crop); print("after ", main.ui.picked, "/", main.ui.crop, " main ", main._building, "/", main._crop)
+		var kinds = S.state.builds.values().filter(func(b): return b.kind == "field" and b.cid == S.my_cid).map(func(b): return b.make); print("fields ", kinds)
+		main.ui.pick_crop("tomato"); await wait(.8)
+		var f0 = S.state.builds.values().filter(func(b): return b.kind == "field" and b.cid == S.my_cid)[0]
+		for k in 20: main.get_viewport().warp_mouse(main.view.world_to_screen(Vector2(f0.x + 1, f0.y + 1) * Defs.CELL)); await get_tree().process_frame
+		await wait(.3); await shot("d_change"); main._plant(true); await wait(.2); print("changed to ", f0.make, " next ", f0.next); main.ui.stop_building(); main.ui.close_panel(main.ui._panels["build"]); await wait(1.5); await shot("d_fields")
+		print("hunt now ", S.state.hunt, " call '", S.sim.command(S.my_cid, "hunt", {}), "'"); await wait(1.0)
+		if S.state.hunt.is_empty(): await wait(20.0)
+		var w = S.state.hunt[S.my_cid]; await shot("e0"); main.fighter.pos = Vector2(w.x, w.y) + Vector2(0, 7); await wait(1.2); await shot("e1")
+		var had = c.cash
+		for fid in S.state.foes.keys(): S.sim.foes.hurt(fid, 999.0, S.my_cid)
+		await wait(.5); await shot("e2"); print("pack paid ", int(c.cash - had), " hunts ", c.get("hunts"), " state ", S.state.hunt)
+		main.fighter.pos = main._home(); await wait(1.0)
+		var p0 = main.fighter.pos; Input.action_press("move_right"); await wait(1.0); print("ran ", p0.distance_to(main.fighter.pos), " m in 1 s, run ", main.fighter._run); Input.action_release("move_right")
+		main.ui._settings.open("play"); await wait(.5); await shot("e3"); main.ui._settings.close(); main._on_menu("menu", {}); await wait(.4)
+		for id in ["easy", "normal", "hard"]:
+			Settings.put("fights", id); main._on_menu("practice", {"name": "Bletz", "ceo": "engineer", "boss": "repo"}); await wait(2.5)
+			var b = S.state.foes[S.state.boss]; print(id, " boss hp ", b.max, " flasks ", main.fighter.flasks, " window ", main.fighter.parry_window()); main._on_menu("menu", {}); await wait(.4)
+		Settings.put("fights", "normal")
 	elif tag == "boss4":
 		main._on_menu("practice", {"name": "Bletz", "ceo": "engineer", "boss": "board"})
 		for i in 8: await wait(1.6); main.fighter.hp = 100.0; await shot("c%d" % i)

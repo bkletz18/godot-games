@@ -136,3 +136,9 @@ Keep: combat hard and Souls-like, parry windows and boss timings unchanged; the 
 Art names: foe_repo_*, foe_board_* (idle walk windup strike slam stagger), foe_thug_*, foe_enforcer_* (idle walk windup strike hurt stagger), truck_front, truck_side, truck_back, icon_essence, icon_voidglass, icon_heartstone, icon_relicware, icon_tonic, trait_<id> (fallback: draw a rune), rift_ground, rift_rock_0..2, rift_crystal, chest_0, chest_1, face_board, face_assistant, face_bank, face_land, face_rival_0..3. They will come later: stand-ins must look acceptable.
 The view shows the Rift as its own place: different light, sky-void beyond the edge, nothing of the home map in sight; the camera cuts with a flash on "warp".
 Events: {"kind":"rift","what":"open"|"wave"|"clear"|"deeper"|"closed"|"loot","cid","at","items","goods"} {"kind":"raid","what":"warn"|"start"|"over","from","on","at"} {"kind":"item","cid","item"} {"kind":"chapter","cid","chapter"} {"kind":"mail","cid","id"} {"kind":"truck","what":"lost"|"crate","cid","at"} {"kind":"warp","cid","at"}
+
+# VERSION 3.1 (wins where it differs from the above)
+- Hunting: `sim/hunt.gd`, `state.hunt {cid: {x, y, left, all, pay, ends}}`, command `hunt {}`, event `{"kind": "hunt", "what": "start"|"clear", cid, n, at}`. Company gains `hunts`.
+- Difficulty: `Settings.fights` easy | normal | hard, `Fighter.EASE`. Damage taken, parry window and flasks are each player's own. Boss health is the host's (`Sim.boss_hp`). Hard = the version 3 numbers.
+- Movement: SPEED 5.6, a run (x1.65) when nothing hostile is within 13 m, swings can be left early by moving, rolling or guarding, but the next swing still waits (`_next_blow`).
+- Fields: within `Checks.FARM_REACH` free squares of a farm or a joined field. `build` takes `good` for a field. In the UI a seed in hand means `ui.picked == "field"` and `ui.crop` is the seed.

@@ -868,7 +868,7 @@ func _feuds() -> void:
 		_run(sim, 0.4)
 		secs += 0.4
 	ok(secs > 4.0 and secs < 45.0 and not sim.state.builds.has(target), "a %s falls to a pipe in %.0f s" % [b.kind, secs])
-	ok(int(c.stock.get("wheat", 0)) > 0, "and gives up some stock (%s)" % [c.stock])
+	ok(c.stock.values().any(func(n) -> bool: return int(n) > 0), "and gives up some stock (%s)" % [c.stock])
 	var hq := sim.hq_bid(r)
 	hp = sim.state.builds[hq].hp
 	sim.hurt_rival(a, hq, 50.0)

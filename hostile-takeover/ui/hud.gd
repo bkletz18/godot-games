@@ -621,9 +621,7 @@ func _screen(at: Vector2, me: Vector2) -> Array:
 	var area := Rect2(Vector2(70, BAR + 70), size - Vector2(140, BAR + 250))
 	if cam != null and not cam.is_position_behind(Vector3(at.x, 0, at.y)):
 		var p := cam.unproject_position(Vector3(at.x, 0.8, at.y))
-		if area.has_point(p):
-			return [p, true]
-		return [p, false]
+		return [p, area.has_point(p) and not (_goal_x.visible and p.x < 440.0 and p.y < _goals_end + 90.0)]      # not behind the guide
 	return [size * 0.5 + (at - me).normalized() * 4000.0, false]
 
 
@@ -635,6 +633,11 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 	if not g.is_empty():
 		var at := Vector2(float(g["x"]), float(g["y"]))
 		_pointer(c, at, me, "grave", UiSkin.money(float(g.get("cash", 0.0))), "%d m" % roundi(at.distance_to(me)), UiSkin.AMBER)
+	var pack: Dictionary = ui.state.get("hunt", {}).get(ui.cid, {})
+	if not pack.is_empty():
+		var spot := Vector2(float(pack["x"]), float(pack["y"]))
+		if spot.distance_to(me) > 7.0:
+			_pointer(c, spot, me, "melee", "Pack, %s" % UiSkin.money(float(pack["pay"])), "%d left, %d m" % [int(pack["left"]), roundi(spot.distance_to(me))], UiSkin.AMBER)
 	var wave := ui.rules.wave()
 	if not wave.is_empty() and wave["mine"] and wave["at"] != null:
 		_pointer(c, wave["at"], me, "warn", "Attack", "from here", UiSkin.RED)
@@ -789,11 +792,12 @@ func _draw_place(c: Control) -> void:
 	var line := ""
 	var mark := "ok"
 	var col := UiSkin.TEAL
-	if ui.crop != "":
+	var old := ui.rules.crop_here(ui.rules.corner("fence")) if ui.crop != "" and not ui.mouse_over_ui() else ""
+	if old != "":
 		title = "Plant %s" % UiSkin.good(ui.crop).to_lower()
 		pic = "crop_%s_2" % ui.crop
-		line = "Drag over your fields"
-		hint = "The new crop goes in after the next harvest."
+		line = "Already %s" % UiSkin.good(old).to_lower() if old == ui.crop else "Change %s to %s" % [UiSkin.good(old).to_lower(), UiSkin.good(ui.crop).to_lower()]
+		hint = "Costs nothing. Growing starts over."
 	else:
 		title = "New plot" if kind == "claim" else String(Defs.BUILDS[kind]["title"])
 		pic = "" if kind == "claim" else UiBuild.pic(kind)
@@ -821,6 +825,10 @@ func _draw_place(c: Control) -> void:
 				if good < 0.45:
 					mark = "warn"
 					col = UiSkin.AMBER
+		if ui.crop != "":
+			title = "Plant %s" % UiSkin.good(ui.crop).to_lower()
+			pic = "crop_%s_2" % ui.crop
+			hint = "Hold and drag to plant a whole row."
 		if kind != "claim":
 			price = Defs.fmt(ui.rules.cost(kind))
 	if ui.tip()[0] != "":

@@ -13,10 +13,10 @@ var _main: VBoxContainer
 
 const NAMES := {"move_up": "Walk up", "move_down": "Walk down", "move_left": "Walk left", "move_right": "Walk right", "attack": "Attack, and place", "guard": "Guard and parry", "roll": "Roll",
 	"shoot": "Shoot", "reload": "Reload", "ultimate": "Ultimate", "lock": "Lock on a target", "flask": "Drink a flask", "spell_1": "Spell 1", "spell_2": "Spell 2", "spell_3": "Spell 3", "spell_4": "Spell 4",
-	"chapter": "Chapter and goals", "mail": "Mail", "use": "Use, open the portal", "build": "Build", "market": "Market", "bank": "Bank", "stocks": "Stocks", "company": "Company", "gear": "Gear", "skills": "Skills", "mute": "Sound on or off", "fullscreen": "Full screen"}
+	"chapter": "Chapter and goals", "mail": "Mail", "use": "Use, open the portal", "hunt": "Call a pack to hunt", "build": "Build", "market": "Market", "bank": "Bank", "stocks": "Stocks", "company": "Company", "gear": "Gear", "skills": "Skills", "mute": "Sound on or off", "fullscreen": "Full screen"}
 const GROUPS := [["Fight", ["attack", "guard", "roll", "shoot", "reload", "ultimate", "lock", "flask", "spell_1", "spell_2", "spell_3", "spell_4"]],
 	["Move", ["move_up", "move_down", "move_left", "move_right"]],
-	["Menus", ["use", "build", "market", "bank", "stocks", "company", "gear", "skills", "chapter", "mail"]], ["Other", ["mute", "fullscreen"]]]
+	["Menus", ["use", "hunt", "build", "market", "bank", "stocks", "company", "gear", "skills", "chapter", "mail"]], ["Other", ["mute", "fullscreen"]]]
 
 
 func _init(ui_: UiRoot) -> void:
@@ -140,6 +140,12 @@ func _play() -> void:
 			ui.apply_scale()
 			_fill.call_deferred(), "on" if is_equal_approx(k, float(Settings.v("ui_scale"))) else ""))
 	_line("Menu size", "", sizes)
+	var fights := UiSkin.row([], 4)
+	for id: String in ["easy", "normal", "hard"]:
+		fights.add_child(UiW.Btn.new(id.capitalize(), func() -> void:
+			Settings.put("fights", id)
+			_fill.call_deferred(), "on" if Settings.v("fights") == id else ""))
+	_line("Fights", {"easy": "Half damage, long parries, bosses with half health, 5 flasks", "normal": "Less damage, longer parries, weaker bosses, 4 flasks", "hard": "The original numbers. No mercy, 3 flasks"}.get(Settings.v("fights"), ""), fights)
 	_switch("fullscreen", "Full screen", "")
 	_switch("place_help", "Show where to build", "Marks the good spots on the ground while you place something")
 	_switch("parry_ring", "Parry ring", "A ring closes on you. Guard when it meets the edge")

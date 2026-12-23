@@ -162,7 +162,7 @@ static func saw(sim: Sim, e: Dictionary) -> void:
 				SimGrowth.add_xp(sim, cid, SimGrowth.KILLS.get(e.foe, 8) * 0.5 * dealt[cid] / sum, e.foe.capitalize())
 			elif sum > 0.0 and sim.state.companies.has(cid):
 				SimGrowth.add_xp(sim, cid, SimGrowth.KILLS.get(e.foe, 8) * dealt[cid] / sum, e.foe.capitalize())
-				sim.pay(cid, BOUNTY[e.foe] * dealt[cid] / sum, "Bounty", true, e.at)
+				sim.pay(cid, BOUNTY[e.foe] * SimHunt.paid(sim, e.get("fid", 0)) * dealt[cid] / sum, "Bounty", true, e.at)
 				if dealt[cid] >= sum * 0.5 and "tame" in sim.state.companies[cid].research and sim.rnd() < 0.2 and _pets(sim, cid) < 4:
 					sim.hid.get_or_add("tamed", []).append({"kind": e.foe, "at": e.at, "cid": cid})
 

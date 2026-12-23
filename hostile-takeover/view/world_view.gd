@@ -542,7 +542,7 @@ func _move_camera(delta: float) -> void:
 	var m := get_viewport().get_mouse_position().clamp(Vector2.ZERO, vp)
 	var lean := (m / vp - Vector2(0.5, 0.5)) * 2.0
 	want += Vector2(lean.x * 2.4, lean.y * 2.0) * lerpf(1.0, 6.0, k)
-	_focus = want if _focus == Vector2.INF else _focus.lerp(want, 1.0 - exp(-delta * lerpf(7.0, 3.5, k)))
+	_focus = want if _focus == Vector2.INF else _focus.lerp(want, 1.0 - exp(-delta * lerpf(14.0, 5.0, k)))
 	_dist = lerpf(_dist, lerpf(far, BUILD.dist, k) * zoom, 1.0 - exp(-delta * 6.0))
 	_pitch = lerpf(PLAY.pitch, BUILD.pitch, k)
 	var s := 1.0 / cos(deg_to_rad(_pitch))
@@ -2210,6 +2210,14 @@ func play_event(e: Dictionary) -> void:
 					overlay.number(at, 1.6, "+" + Defs.fmt(e.get("n", 0)), GOLD, 26, 1.6)
 			elif e.get("what", "") == "dropped":
 				fx.burst(at, 0.6, 14, 4.0, 0.9, 0.12, GOLD, 0, 10.0)
+		"hunt":
+			if e.get("cid", 0) == me and e.get("what", "") == "clear":
+				fx.burst(at, 0.5, 34, 6.0, 1.0, 0.14, GOLD, 0, 9.0)
+				fx.ring(at, 4.0, 0.5, GOLD)
+				overlay.number(at, 1.8, "PACK BEATEN  +" + Defs.fmt(e.get("n", 0)), GOLD, 26, 1.8)
+			elif e.get("cid", 0) == me:
+				fx.dust(at, 16, 2.6)
+				fx.ring(at, 5.0, 0.6, Color(1, 0.45, 0.3))
 		"level":
 			_level_up(e)
 		"ult":

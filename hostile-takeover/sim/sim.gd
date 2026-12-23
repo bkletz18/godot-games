@@ -32,6 +32,7 @@ const BIG := 1000000000
 var state := {}
 var hid := {}
 var world: World
+var boss_hp := 1.0                    # health of bosses, from the host's difficulty setting
 var foes: RefCounted                  # keeps only a weak link back, so nothing leaks
 
 var _events: Array = []
@@ -61,7 +62,7 @@ func _init(world_seed: int = 1) -> void:
 	state = {"t": 0.0, "seed": world_seed, "anger": 0.0, "goal": Defs.GOAL, "companies": {}, "claims": {}, "left": {}, "builds": {},
 		"market": {}, "news": [], "contracts": [], "vote": {}, "auctions": [], "foes": {}, "shots": [], "zones": [], "fighters": {},
 		"boss": 0, "boss_kind": "warden", "wake_at": 0.0, "graves": {}, "policy": {}, "wave": {},
-		"rift": {}, "trucks": {}, "crates": [], "raids": [], "win": "board"}
+		"rift": {}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "board"}
 	hid = {"next": 1, "rng": 0, "paid": {}, "led": {}, "fair": {}, "mood": {}, "brain": {}, "won": false,
 		"shocks": [], "news_at": 100.0, "deal_at": 45.0, "vote_at": 0.0, "wave_at": 170.0, "calm": 0.0, "wake_at": 0.0,
 		"boss_dmg": {}, "auct": {}, "gifts": {}, "heat": {}, "avg": {}, "down": {}, "tick": 0}
@@ -440,7 +441,9 @@ func _make(cid: int, bid: int, good: String) -> String:
 		"field":
 			if not Defs.CROPS.has(good):
 				return "That isn't a crop"
-			if b.t < 0.15:
+			if b.t < 0.15 or (b.t < 1.0 and not state.companies[cid].ai):      # you see the new crop at once
+				if b.make != good:
+					b.t = 0.0
 				b.make = good
 				b.next = ""
 			else:
@@ -535,6 +538,7 @@ func domed(b: Dictionary) -> bool:
 ## Which fields can still reach a farm through their neighbours.
 func _join_fields(cid: int) -> void:
 	var todo: Array = []
+	var fields: Array = []
 	for bid: int in state.builds:
 		var b: Dictionary = state.builds[bid]
 		if b.cid != cid:
@@ -544,14 +548,13 @@ func _join_fields(cid: int) -> void:
 			todo.append(bid)
 		elif b.kind == "field":
 			b.farm = false
+			fields.append(bid)
 	while not todo.is_empty():
 		var b: Dictionary = state.builds[todo.pop_back()]
-		for p in Checks.rim(b.x, b.y, Defs.BUILDS[b.kind].size):
-			var o_id := build_at(p.x, p.y)
-			if o_id == 0:
-				continue
+		var near := Rect2i(Vector2i(b.x, b.y), Defs.BUILDS[b.kind].size).grow(Checks.FARM_REACH)
+		for o_id: int in fields:
 			var o: Dictionary = state.builds[o_id]
-			if o.cid == cid and o.kind == "field" and not o.farm:
+			if not o.farm and near.intersects(Rect2i(o.x, o.y, 2, 2)):
 				o.farm = true
 				o.hub = b.hub
 				todo.append(o_id)
@@ -630,6 +633,7 @@ func step(dt: float) -> void:
 		SimCouncil.step(self, 30.0 * dt)
 	if _tick % 30 == 22:
 		SimAnger.step(self, 30.0 * dt)
+		SimHunt.step(self)
 	SimRival.step(self)
 	need_foes()
 	for cid in state.fighters.keys():
@@ -1035,7 +1039,14 @@ func command(cid: int, what: String, args: Dictionary) -> String:
 		"build":
 			if word(args, "kind") == "fence" and args.get("cells") is Array:
 				return _fence(cid, args.cells)
-			return _build(cid, word(args, "kind"), num(args, "x"), num(args, "y"))
+			var said := _build(cid, word(args, "kind"), num(args, "x"), num(args, "y"))
+			if said == "" and word(args, "kind") == "field" and Defs.CROPS.has(word(args, "good")):
+				var made := build_at(num(args, "x"), num(args, "y"))      # planted with the crop you were holding
+				if made != 0:
+					state.builds[made].make = word(args, "good")
+			return said
+		"hunt":
+			return SimHunt.call_pack(self, cid)
 		"demolish", "upgrade", "make", "toggle":
 			var bid := num(args, "bid")
 			if not state.builds.has(bid):
@@ -1198,6 +1209,8 @@ func from_save(d: Dictionary) -> bool:
 	state = s
 	hid = h
 	state.fighters = {}
+	state.hunt = {}                       # a new pack turns up soon enough
+	hid.erase("hunt")
 	world = World.new(state.seed)
 	_fx = {}
 	_events = []
@@ -1220,7 +1233,7 @@ func from_save(d: Dictionary) -> bool:
 
 ## Fills in whatever a save from an older version doesn't have.
 func _catch_up() -> void:
-	var fresh := {"boss_kind": "warden", "wake_at": float(hid.get("wake_at", 0.0)), "graves": {}, "policy": {}, "wave": {}, "goal": 100000, "rift": {}, "trucks": {}, "crates": [], "raids": [], "win": "worth"}
+	var fresh := {"boss_kind": "warden", "wake_at": float(hid.get("wake_at", 0.0)), "graves": {}, "policy": {}, "wave": {}, "goal": 100000, "rift": {}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "worth"}
 	state.merge(fresh)
 	for b: Dictionary in state.builds.values():
 		if b.kind in SimTrucks.PRODUCERS and not b.has("load"):

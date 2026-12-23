@@ -82,6 +82,9 @@ static func afford(state: Dictionary, cid: int, cost: float) -> String:
 
 
 ## Everything about a building spot except the money.
+const FARM_REACH := 3                 # free squares there may be between a field and its farm, or the next field
+
+
 static func spot(state: Dictionary, world: World, cid: int, kind: String, x: int, y: int, occ: PackedInt32Array, land: PackedInt32Array) -> String:
 	var def: Dictionary = Defs.BUILDS[kind]
 	var size: Vector2i = def.size
@@ -112,12 +115,18 @@ static func spot(state: Dictionary, world: World, cid: int, kind: String, x: int
 	if def.on == "deposit" and not ore:
 		return "Drills go on a deposit"
 	if kind == "field":
-		for p in rim(x, y, size):
-			if World.inside(p.x, p.y) and occ[p.y * w + p.x] != 0:
-				var b: Dictionary = state.builds[occ[p.y * w + p.x]]
+		var r := Rect2i(x, y, size.x, size.y).grow(FARM_REACH).intersection(Rect2i(Vector2i.ZERO, Defs.MAP))
+		var last := 0
+		for j in range(r.position.y, r.end.y):
+			for i in range(r.position.x, r.end.x):
+				var o := occ[j * w + i]
+				if o == 0 or o == last:
+					continue
+				last = o
+				var b: Dictionary = state.builds[o]
 				if b.cid == cid and (b.kind == "farm" or (b.kind == "field" and b.farm)):
 					return ""
-		return "Fields must touch a farm or another of its fields"
+		return "Too far from your farm. Plant within %d squares of it, or of another field" % FARM_REACH
 	return ""
 
 

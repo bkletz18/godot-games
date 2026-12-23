@@ -3,7 +3,7 @@ extends RefCounted
 ## Works out the one thing a new company should do next, from its real land, cash and power, so a step is never impossible.
 ## Only needs a state and the world, so test/guide.gd can play by it.
 
-const STEPS: Array[String] = ["farm", "fields", "drill", "kitchen", "tower", "tractor", "skill", "refinery", "weapon", "boss"]
+const STEPS: Array[String] = ["farm", "fields", "hunt", "drill", "kitchen", "tower", "tractor", "skill", "refinery", "weapon", "boss"]
 
 
 ## Everything the steps ask about, gathered once.
@@ -23,6 +23,7 @@ static func done(k: Dictionary, id: String) -> bool:
 	match id:
 		"farm": return k.n.has("farm")
 		"fields": return int(k.n.get("field", 0)) >= 4 or (int(k.n.get("field", 0)) >= 2 and not _spot(k, "field", true))      # enough for now
+		"hunt": return int(c.get("hunts", 0)) > 0 or k.n.has("kitchen") or k.n.has("refinery")
 		"drill": return k.n.has("drill")
 		"kitchen": return k.n.has("kitchen") or k.n.has("refinery")
 		"tower": return k.n.has("tower") or k.n.has("barracks") or int(k.n.get("fence", 0)) >= 4
@@ -47,7 +48,10 @@ static func todo(k: Dictionary, id: String) -> Dictionary:
 				if _spot(k, "field"):
 					return _build(k, id, "Your fields have run out of room", "farm", "farm", "Click a green spot, next to brown soil")
 				return _land(k, id, "farm", "You need more soil")
-			return _build(k, id, "Plant %d field%s. Wheat sells by itself" % [left, "" if left == 1 else "s"], "farm", "field", "Click brown soil that touches your farm")
+			return _build(k, id, "Plant %d field%s. Wheat sells by itself" % [left, "" if left == 1 else "s"], "farm", "field", "Pick the wheat seed, then click or drag over brown soil near your farm")
+		"hunt":
+			var on: bool = k.state.get("hunt", {}).has(k.cid)
+			return {"id": id, "text": "Quick cash: beat a pack of creatures", "nav": "", "in": "Follow the gold marker. Left click hits, right click guards" if on else "Press %s to call one near you" % UiSkin.cap("hunt"), "cost": 0}
 		"drill": return _dig(k, id, "", "Dig up something to sell")
 		"kitchen": return _build(k, id, "Turn wheat into bread. It sells for three times as much", "make", "kitchen", "Click any green spot")
 		"tower": return _build(k, id, "Creatures will come. Protect your buildings", "defend", "tower", "Click a spot close to your farm and drill")
@@ -108,7 +112,7 @@ static func _build(k: Dictionary, id: String, text: String, tab: String, kind: S
 		place = "Click any green spot"
 	if kind != "field" and not _spot(k, kind):
 		return _land(k, id, "", "You have run out of room")
-	return {"id": id, "text": text, "nav": "build", "tab": tab, "pick": kind, "name": String(Defs.BUILDS[kind].title), "place": place, "cost": Checks.build_cost(k.state, k.cid, kind)}
+	return {"id": id, "text": text, "nav": "build", "tab": tab, "pick": kind, "name": "Wheat" if kind == "field" else String(Defs.BUILDS[kind].title), "place": place, "cost": Checks.build_cost(k.state, k.cid, kind)}
 
 
 static func _dig(k: Dictionary, id: String, ore: String, text: String) -> Dictionary:
@@ -177,14 +181,18 @@ static func _spot(k: Dictionary, kind: String, joined := false) -> bool:
 			if int(k.state.claims[key]) != k.cid:
 				continue
 			var p := key.split(",")
-			for y in range(0, Defs.CLAIM, 2):
-				for x in range(0, Defs.CLAIM, 2):
+			var used := {}                    # packed as they come, wherever they fit
+			for y in Defs.CLAIM - 1:
+				for x in Defs.CLAIM - 1:
 					var at := Vector2i(int(p[0]) * Defs.CLAIM + x, int(p[1]) * Defs.CLAIM + y)
 					var ok := true
 					for j in 2:
 						for i in 2:
-							ok = ok and occ[(at.y + j) * Defs.MAP.x + at.x + i] == 0 and not k.world.blocked(at.x + i, at.y + j) and k.world.soil(at.x + i, at.y + j) >= 0.25
-					free += 1 if ok else 0
+							ok = ok and not used.has(at + Vector2i(i, j)) and occ[(at.y + j) * Defs.MAP.x + at.x + i] == 0 and not k.world.blocked(at.x + i, at.y + j) and k.world.soil(at.x + i, at.y + j) >= 0.25
+					if ok:
+						free += 1
+						for i in 4:
+							used[at + Vector2i(i % 2, i / 2)] = true
 		return free >= 3
 	for h: Dictionary in Checks.help_cells(k.state, k.world, k.cid, kind):
 		if not h.has("land"):

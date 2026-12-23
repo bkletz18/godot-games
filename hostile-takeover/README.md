@@ -27,6 +27,8 @@ forward UDP port 24650 on the router. The code contains the host's internet addr
 | 1 to 4 | The four spells you have ready |
 | Q | Drink a flask |
 
+**H** calls a pack of creatures to beat for cash. Settings has Easy, Normal and Hard fights.
+
 A gold ring closes in on you before a hit: **guard as it touches you.** A broken red ring means you can't parry: **roll.**
 Fall in battle and you drop cash where you died. Walk back to pick it up.
 
