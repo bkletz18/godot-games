@@ -34,7 +34,7 @@ const Held := preload("held.gd")
 const Help := preload("help.gd")
 const Tells := preload("tells.gd")
 const Freight := preload("freight.gd")
-const HEAVY: Array[String] = ["heavy", "thrust", "flurry", "slam", "spin", "saw"]
+const HEAVY: Array[String] = ["heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush"]
 const BIG: Array[String] = ["warden", "foreman", "repo", "board"]
 const BULKY: Array[String] = ["brute", "bulwark", "warden", "foreman", "repo", "board"]
 const PEOPLE: Array[String] = ["thug", "enforcer"]      # hired by a rival: "from" sent them, "cid" is who they are after
@@ -1013,7 +1013,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 			if fmod(v.steps, 1.0) < fmod(v.steps - moved * 1.15, 1.0):
 				fx.dust(v.at, 1, 0.35)
 				Audio.cue("step", v.at)
-		"swing1", "swing2", "swing3", "heavy", "thrust", "flurry", "slam", "spin", "saw":
+		"swing1", "swing2", "swing3", "rush", "counter", "heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush":
 			pose = _swing_pose(v, act, delta)
 			var s := _swing(act, v.weapon)
 			if v.t < s.w:
@@ -1163,7 +1163,7 @@ func _swing_pose(v: FighterView, act: String, delta: float) -> String:
 		if act in ["thrust", "saw"]:
 			v.arm = v.dir
 			return "guard"
-		return "heavy" if act in ["heavy", "slam"] else "windup"
+		return "heavy" if act in ["heavy", "slam", "crush"] else "windup"
 	var past := v.t - w
 	var look := Vector2.from_angle(v.dir)
 	var hits := int(s.get("hits", 3 if act == "flurry" else 1))
@@ -1186,7 +1186,7 @@ func _swing_pose(v: FighterView, act: String, delta: float) -> String:
 				fx.dust(v.at - look * 0.4, 4)
 				_swung(v, act)
 			return "swing" if past < a + 0.22 else "walk"
-		"slam":
+		"slam", "crush":
 			var k := clampf(past / 0.07, 0, 1)
 			v.turn = deg_to_rad(lerpf(-140.0, 52.0, k))
 			if not v.slashed:
@@ -1228,9 +1228,13 @@ func _swing_pose(v: FighterView, act: String, delta: float) -> String:
 			return "swing"
 	if not v.slashed:
 		v.slashed = true
-		v.side = -1.0 if act == "swing2" else 1.0
+		v.side = -1.0 if act in ["swing2", "rise"] else 1.0
+		if act == "rise":
+			fx.burst(v.at + look * 1.3, 0.3, 18, 8.0, 0.9, 0.13, _trail_color(v), 0, 9.0)
+		elif act == "counter":
+			fx.ring(v.at + look * 1.2, 1.8, 0.22, GOLD)
 		_slash(v, s, act, a + 0.05)
-		if act != "swing1" and act != "swing2":
+		if act not in ["swing1", "swing2", "rush"]:
 			fx.dust(v.at + look, 4)
 			if v.cid == me:
 				shake(0.3 if heavy else 0.16)
@@ -1358,6 +1362,11 @@ func _held_foe(at: Vector2, fid: int = 0) -> FoeView:
 func _act_changed(v: FighterView, act: String) -> void:
 	v.slashed = false
 	v.cuts = 0
+	if act in Fighter.MOVES:
+		if v.cid == me:
+			overlay.number(v.at, 2.5, Fighter.MOVES[act].to_upper(), GOLD if act in ["counter", "crush"] else Color(0.6, 0.95, 1.0), 20 if act != "crush" else 26, 0.7)
+		if act == "rush":
+			fx.dust(v.at, 7, 1.2)
 	if act in HEAVY:
 		Audio.cue("charge", v.at)
 	match act:

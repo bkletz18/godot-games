@@ -27,6 +27,10 @@ static func draw(c: CanvasItem, id: String, r: Rect2, col: Color) -> void:
 			else:
 				ln.call([3, 9, 8, 5, 14, 4.5, 20, 8, 21.5, 12], 1.5)
 				ln.call([13, 6, 5, 20], 1.6)
+		"assets":
+			for x: float in [4.0, 13.0]:
+				for y: float in [4.0, 13.0]:
+					ln.call([x, y, x + 7, y, x + 7, y + 7, x, y + 7, x, y], 1.6)
 		"market":
 			ln.call([8, 20, 8, 5, 4, 9])
 			ln.call([8, 5, 12, 9])

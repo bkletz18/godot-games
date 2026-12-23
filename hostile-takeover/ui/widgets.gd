@@ -338,7 +338,7 @@ class Nav extends Button:
 		set_meta("label", label)
 		focus_mode = Control.FOCUS_NONE
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		custom_minimum_size = Vector2(64, 56)
+		custom_minimum_size = Vector2(58, 56)
 		for k: String in ["normal", "hover", "pressed", "focus"]:
 			add_theme_stylebox_override(k, StyleBoxEmpty.new())
 		pressed.connect(cb)
@@ -346,7 +346,7 @@ class Nav extends Button:
 	func _set_small(v: bool) -> void:
 		if v != small:
 			small = v
-			custom_minimum_size = Vector2(40, 44) if v else Vector2(64, 56)
+			custom_minimum_size = Vector2(40, 44) if v else Vector2(58, 56)
 			queue_redraw()
 
 	func _process(_dt: float) -> void:
@@ -367,7 +367,7 @@ class Nav extends Button:
 			draw_string(UiSkin.font("b"), Vector2(0, 38), k, HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, UiSkin.DIM)
 		else:
 			UiGlyph.draw(self, id, Rect2(size.x * 0.5 - (11 if k.length() < 2 else -2), 8, 22, 22), c)
-			draw_string(UiSkin.font(), Vector2(0, 47), get_meta("label"), HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, UiSkin.TEXT if lit or hint else Color("b7c0d2"))
+			draw_string(UiSkin.font(), Vector2(0, 47), get_meta("label"), HORIZONTAL_ALIGNMENT_CENTER, size.x, 12, UiSkin.TEXT if lit or hint else Color("b7c0d2"))
 			draw_string(UiSkin.font("b"), Vector2(6, 17), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiSkin.DIM)
 		if badge > 0:
 			var at := Vector2(size.x - 9, 9)

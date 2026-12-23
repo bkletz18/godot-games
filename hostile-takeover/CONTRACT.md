@@ -171,3 +171,10 @@ All carry "at": Vector2 in metres. "id" is the key in state.nests / state.caches
 - `{"kind": "cache", "what": "open", "id", "cid", "at", "cash": n, "goods": {good: n}, "item": item or {}}`.
 - state.nests[id].hp == 0 means destroyed (draw a burnt-out stump, or nothing), "again" is the time it returns. state.caches[id].open == true: draw it empty or not at all. Art names "nest" and "cache". A nest is about 1.3 m in radius, nothing walks into it on purpose, but it does not block walking.
 - For drawing and menus: World.steep(x, y) = a ramp (open to walk on, nothing can be built there), World.open_land() -> Rect2i of cells that holds every open region, Defs.region_at(cell), Defs.region_of(claim), Checks.is_outpost(state, cid, cx, cy), Checks.claim_free gives the reason, company.outpost = "cx,cy" or "", Sim.save_ok(saved.sim) -> "" or the sentence why a save can't be played.
+
+# DIRECTION (what every new idea is checked against)
+Greed: a company strips a living land and the land fights back. Take more, get richer, and it gets worse. Each region: arrive, set up, get greedy, its boss wakes, win and it is yours. Adventure and quests carry the player from one place to the next. Combat has combos and good animation. All industries stay.
+
+# VERSION 4.1
+- Combos: acts rush, counter, rise, crush in Fighter.SWINGS (`Fighter.MOVES` names them), `chain` in the fighter's net data. test/combos.gd
+- ui/p_assets.gd, action "assets" (U): every building, its level, state, switch and upgrade.

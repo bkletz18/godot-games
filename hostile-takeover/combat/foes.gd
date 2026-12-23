@@ -621,7 +621,7 @@ func _hops(f: Dictionary, a: Dictionary, d: Dictionary, here: Vector2) -> bool:
 	var p: Dictionary = st.fighters.get(a.id, {})
 	if t - a.hop_at < d.hop or p.is_empty() or here.distance_to(a.at) > 3.4 or f.slow > 0.0:
 		return false
-	if not (String(p.get("act", "")).begins_with("swing") or Fighter.is_heavy(p.get("act", ""))) or p.get("act_t", 9.0) > 0.12:
+	if not Fighter.SWINGS.has(p.get("act", "")) or p.get("act_t", 9.0) > 0.12:
 		return false
 	a.hop_at = t
 	if rng.randf() > 0.6:
@@ -1338,7 +1338,10 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			var w: Dictionary = Defs.WEAPONS.get(owned(cid, "weapon", me.get("weapon", "pipe")), Defs.WEAPONS.pipe)
 			var weapon := owned(cid, "weapon", me.get("weapon", "pipe"))
 			var heavy: bool = e.get("heavy", false)
+			var act := String(e.get("act", ""))
 			var blow := Fighter.swing_of(Fighter.HEAVY_ACT[w.heavy] if heavy else "swing3", weapon)
+			if act in Fighter.MOVES and Fighter.is_heavy(act) == heavy:
+				blow = Fighter.swing_of(act, weapon)
 			if at.distance_to(Vector2(f.x, f.y)) > maxf(w.reach, blow.reach) + Attacks.radius_of(f) + LATE:
 				return
 			# what they claim is cut down to what this weapon could do in that time

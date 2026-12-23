@@ -58,7 +58,7 @@ var _tip_ok := true
 const TOP := 56.0          # panels start here
 const LOW := 72.0          # and end this far above the bottom
 const MORE := [["chapter", KEY_J], ["mail", KEY_P]]      # menus without a button in the row, and the key each has unless the project gives it one
-const NAV := [["build", "Build"], ["market", "Market"], ["bank", "Bank"], ["stocks", "Stocks"], ["company", "Company"], ["gear", "Gear"], ["skills", "Skills"]]
+const NAV := [["build", "Build"], ["market", "Market"], ["bank", "Bank"], ["stocks", "Stocks"], ["assets", "Assets"], ["company", "Company"], ["gear", "Gear"], ["skills", "Skills"]]
 
 
 func _ready() -> void:
@@ -82,12 +82,12 @@ func _ready() -> void:
 	_notes = UiNotes.new(self)
 	add_child(_notes)
 	for p: Array in [["build", UiBuild.new(self, 412)], ["market", UiMarket.new(self, 480)], ["bank", UiBank.new(self, 480)],
-			["stocks", UiStocks.new(self, 480)], ["company", UiCompany.new(self, 480)], ["gear", UiGear.new(self, 480)], ["skills", UiSkills.new(self, 480)], ["target", UiTarget.new(self, 340)],
+			["stocks", UiStocks.new(self, 480)], ["assets", UiAssets.new(self, 480)], ["company", UiCompany.new(self, 480)], ["gear", UiGear.new(self, 480)], ["skills", UiSkills.new(self, 480)], ["target", UiTarget.new(self, 340)],
 			["chapter", UiChapter.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)]]:
 		var n: UiPanel = p[1]
 		_panels[p[0]] = n
 		add_child(n)
-	_nav = UiSkin.row([], 5)
+	_nav = UiSkin.row([], 3)
 	add_child(_nav)
 	_nav.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_nav.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -136,7 +136,7 @@ func _layout() -> void:
 
 ## The chapter, mail and map keys, for as long as the project itself has none for them.
 static func ensure_keys() -> void:
-	for m: Array in MORE + [["map", KEY_X]]:
+	for m: Array in MORE + [["map", KEY_X], ["assets", KEY_U]]:
 		if not InputMap.has_action(m[0]):
 			InputMap.add_action(m[0])
 			var e := InputEventKey.new()

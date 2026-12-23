@@ -57,7 +57,17 @@ const SWINGS := {
 	"flurry": {"w": 0.5, "a": 0.34, "end": 1.1, "dmg": 0.95, "posture": 1.2, "sta": 30.0, "half": 0.9, "step": 1.2, "hits": 3, "gap": 0.13},
 	"slam": {"w": 0.64, "a": 0.1, "end": 1.1, "dmg": 2.3, "posture": 3.4, "sta": 30.0, "half": 0.8, "step": 0.8, "ahead": 1.6, "r": 2.0},
 	"spin": {"w": 0.6, "a": 0.22, "end": 1.12, "dmg": 2.1, "posture": 2.8, "sta": 30.0, "half": 9.0, "step": 0.3},
+	"rush": {"w": 0.12, "a": 0.12, "end": 0.48, "dmg": 1.25, "posture": 1.3, "sta": 15.0, "half": 0.75, "step": 2.2, "extra": 0.4},
+	"counter": {"w": 0.1, "a": 0.1, "end": 0.46, "dmg": 1.45, "posture": 2.2, "sta": 6.0, "half": 0.9, "step": 1.2, "extra": 0.3},
+	"rise": {"w": 0.42, "a": 0.12, "end": 0.84, "dmg": 2.0, "posture": 3.2, "sta": 26.0, "half": 1.3, "step": 1.0},
+	"crush": {"w": 0.52, "a": 0.12, "end": 1.05, "dmg": 2.7, "posture": 3.8, "sta": 34.0, "half": 1.0, "step": 1.2, "ahead": 1.4, "r": 2.4},
 	"saw": {"w": 0.5, "a": 6.0, "end": 6.4, "dmg": 0.45, "posture": 0.5, "sta": 18.0, "half": 0.8, "step": 0.8, "hits": 36, "gap": 0.17}}
+## Combos: rush = attack out of a roll or a run. counter = attack right after a parry.
+## Holding the click turns the first blow into the weapon's own heavy, the second into rise, the third into crush.
+const CHAIN_TIME := 3.0               # seconds until a chain of hits is forgotten
+const COUNTER_TIME := 0.9
+const RUSH_TIME := 0.3
+const MOVES := {"rush": "Rush", "counter": "Counter", "rise": "Uppercut", "crush": "Finisher"}
 const HEAVY_ACT := {"swing": "heavy", "thrust": "thrust", "flurry": "flurry", "slam": "slam", "spin": "spin", "saw": "saw"}
 const SAW_STA := 5.0                  # each cut after the first three
 ## Where a weapon's own combo differs from the plain one
@@ -137,6 +147,9 @@ var _combo_left := 0.0
 var _wait := 0.0
 var _buf := ""
 var _buf_left := 0.0
+var chain := 0                        # hits landed in a row without being hurt
+var _chain_left := 0.0
+var _rolled := 99.0                   # seconds since the last roll ended
 var _run := 0.0                       # 0 walking .. 1 running
 var _next_blow := 0.0                 # seconds until the next swing may start, when the last one was cut short
 var _press := 99.0                    # seconds since the last guard press
@@ -205,7 +218,7 @@ static func mag_of(id: String, with: Dictionary) -> int:
 
 
 static func is_heavy(a: String) -> bool:
-	return a in ["heavy", "thrust", "flurry", "slam", "spin", "saw"]
+	return a in ["heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush"]
 
 
 ## A swing's real seconds and size with this weapon: {"w","a","end","half","reach"} plus dmg, posture, sta, step, hits, gap, and ahead + r for a circle.
@@ -227,7 +240,7 @@ static func swing_of(a: String, with: String) -> Dictionary:
 
 
 func to_net() -> Dictionary:
-	return {"x": pos.x, "y": pos.y, "dir": dir, "hp": hp, "max": max_hp, "sta": stamina, "mana": mana, "flasks": flasks, "act": act, "act_t": act_t, "combo": combo,
+	return {"x": pos.x, "y": pos.y, "dir": dir, "hp": hp, "max": max_hp, "sta": stamina, "mana": mana, "flasks": flasks, "act": act, "act_t": act_t, "combo": combo, "chain": chain,
 		"down": down, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
 		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0)}
 
@@ -329,6 +342,10 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_riposte -= dt
 	_parried += dt
 	_dodged -= dt
+	_rolled += dt
+	_chain_left -= dt
+	if _chain_left <= 0.0:
+		chain = 0
 	_chill -= dt
 	_claw_left -= dt
 	if _claw_left <= 0.0:
@@ -479,7 +496,7 @@ func _queue(what: String) -> void:
 
 func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 	match act:
-		"swing1", "swing2", "swing3":
+		"swing1", "swing2", "swing3", "rush", "counter":
 			var s := _swing()
 			if not input.get("attack", false) or input.get("attack_hit", false) and _charge > 0.0:
 				_charge = -1.0        # let go, or a new click: this one stays a normal attack
@@ -490,14 +507,15 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 			elif _charge >= CHARGE and _struck.is_empty() and not _done:
 				_charge = -1.0
 				var t := act_t
-				stamina = maxf(0.0, stamina - (SWINGS[HEAVY_ACT[Defs.WEAPONS[weapon].heavy]].sta - s.sta) / Defs.WEAPONS[weapon].speed)
-				_go(HEAVY_ACT[Defs.WEAPONS[weapon].heavy])
+				var big: String = {2: "rise", 3: "crush"}.get(combo, HEAVY_ACT[Defs.WEAPONS[weapon].heavy])
+				stamina = maxf(0.0, stamina - (SWINGS[big].sta - s.sta) / Defs.WEAPONS[weapon].speed)
+				_go(big)
 				act_t = t
 			elif act_t >= s.end or (act_t >= s.w + s.a + 0.06 and _breaks_off(input)):
 				_next_blow = s.end - act_t      # moving off early is for feet, not for faster swings
 				_combo_left = 0.4 + maxf(0.0, _next_blow)
 				_go("idle")
-		"heavy", "thrust", "flurry", "slam", "spin", "saw":
+		"heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush":
 			var s := _swing()
 			if act == "saw" and _hit_i >= 2 and act_t < s.w + s.a and (not _held or stamina <= 0.0):
 				act_t = s.w + s.a     # let go, or out of breath: wind down
@@ -512,6 +530,7 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 			_perform(dt, input, ev)
 		"roll":
 			if act_t >= ROLL:
+				_rolled = 0.0
 				_go("idle")
 		"flask":
 			if act_t >= FLASK_AT and not _done:
@@ -562,11 +581,21 @@ func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 		"attack":
 			_buf = ""
 			var next := combo % 3 + 1 if _combo_left > 0.0 else 1
-			if _pay(swing_of("swing%d" % next, weapon).sta / Defs.WEAPONS[weapon].speed, ev):
+			var blow := "swing%d" % next
+			if _parried < COUNTER_TIME:
+				blow = "counter"
+			elif _rolled < RUSH_TIME or _run > 0.8:
+				blow = "rush"
+			if blow in MOVES:
+				next = 1              # it opens a new combo
+			if _pay(swing_of(blow, weapon).sta / Defs.WEAPONS[weapon].speed, ev):
 				reload_left = 0.0
 				combo = next
 				_struck = {}
-				_go("swing%d" % next)
+				_go(blow)
+				_rolled = 99.0
+				if blow == "counter":
+					_parried = COUNTER_TIME      # one for each parry
 				_charge = 0.0 if _held else -1.0
 				ev.append({"kind": "fx", "what": "swing", "at": pos})
 				return
@@ -664,7 +693,7 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 					_yank = Vector2.INF
 		"roll": v = _roll * 10.0 * (1.0 - 0.6 * act_t / ROLL)
 		"shoot": v = move * speed * 0.5
-		"swing1", "swing2", "swing3", "heavy", "thrust", "flurry", "slam", "spin", "saw":
+		"swing1", "swing2", "swing3", "rush", "counter", "heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush":
 			var s := _swing()
 			if act_t < s.w:
 				v = Vector2.from_angle(dir) * s.step / s.w
@@ -766,10 +795,12 @@ func _cut(s: Dictionary, foes: Dictionary, ev: Array) -> void:
 		if _stats.leech > 0.0:
 			heal(n * _stats.leech)
 		mana = minf(max_mana, mana + (10.0 if heavy else 5.0) / (1.0 if s.hits == 1 else 3.0))
-		_fill(FILL.hit * s.dmg)
+		_fill(FILL.hit * s.dmg * (1.0 + 0.08 * mini(chain, 12)))      # a long chain fills the ultimate faster
 		ev.append({"kind": "strike", "fid": fid, "dmg": n, "posture": w.posture * s.posture, "heavy": heavy, "act": act})
 	if power > 0.0:
 		stacks += 1
+		chain += 1
+		_chain_left = CHAIN_TIME
 		if s.hits == 1 or _hit_i >= s.hits - 1 or act == "saw":
 			_dodged = 0.0             # spent, once the whole blow has landed
 			_fed = false
@@ -1182,6 +1213,8 @@ func _harm(n: float, by: int, extra: Dictionary, ev: Array) -> float:
 		n *= 1.0 + Gear.TUNE.debt_hurt
 	if n > 0.0:
 		stacks = 0
+		if act != "guard":            # a block keeps the chain
+			chain = 0
 		if traits.has("clawback"):
 			_claw = _claw + minf(n, hp) * Gear.TUNE.claw
 			_claw_left = Gear.TUNE.claw_time

@@ -368,6 +368,10 @@ func _bar(c: Control, r: Rect2, v: float, col: Color, ghost := -1.0) -> void:
 	c.draw_rect(r.grow(1), Color("3a4357"), false, 1.0)
 
 
+var _chain := 0
+var _chain_at := -9.0
+
+
 func _draw_fight() -> void:
 	var c := _fight
 	var n := ui.net
@@ -376,6 +380,7 @@ func _draw_fight() -> void:
 	if not n.is_empty():
 		_draw_body(c, n)
 		_draw_spells(c, n)
+		_draw_chain(c, int(n.get("chain", 0)))
 		if _now() - _banner_at > 3.4 and not ui.in_hospital():
 			_draw_pointers(c, n)
 	_draw_middle(c)
@@ -595,7 +600,7 @@ func _draw_spells(c: Control, n: Dictionary) -> void:
 		cx = 8.0 + w * 0.5
 		y -= 122.0
 	else:
-		cx = minf(cx, size.x - 8.0 - 7 * 69.0 - 10.0 - w * 0.5)
+		cx = minf(cx, size.x - 8.0 - 8 * 61.0 - 10.0 - w * 0.5)
 	var ids: Array = n.get("spells", ui.me().get("spells", Gear.SPELLS.keys().slice(0, 4)))
 	var cheap := 1.0 + Gear.stat(ui.me().get("skills", {}), "spell_cost")
 	for i in 4:
@@ -621,6 +626,21 @@ func _draw_spells(c: Control, n: Dictionary) -> void:
 		UiSkin.plate(c, r, Color(1, 1, 1, flash * 0.35), Color("6f7bff").lerp(Color.WHITE, flash) if ok else Color("2b3242"), 8, 2.0 if ok else 1.0)
 		UiW.Key.paint(c, Vector2(x - 3, y - 9), UiSkin.cap("spell_%d" % (i + 1)), 12, UiSkin.TEXT if ok else UiSkin.DIM)
 	_draw_ult(c, Vector2(cx, y + px * 0.5 - 2.0), 33.0 if small else 36.0, ult)
+
+
+## Hits in a row without being hurt. It jumps a little with every one.
+func _draw_chain(c: Control, n: int) -> void:
+	if n != _chain:
+		if n > _chain:
+			_chain_at = _now()
+		_chain = n
+	if n < 3:
+		return
+	var pop := clampf(1.0 - (_now() - _chain_at) * 5.0, 0.0, 1.0)
+	var col := UiSkin.TEXT.lerp(UiSkin.AMBER, clampf((n - 3) / 9.0, 0.0, 1.0))
+	var at := Vector2(size.x * 0.5 + 150.0, size.y * 0.5 - 40.0)
+	_t(c, at, str(n), col, 34 + int(pop * 12.0), "t")
+	_t(c, at + Vector2(0, 20), "hits in a row", UiSkin.DIM, 13)
 
 
 func _draw_ult(c: Control, at: Vector2, rad: float, ult: float) -> void:

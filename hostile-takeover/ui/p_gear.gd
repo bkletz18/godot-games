@@ -71,6 +71,20 @@ func build() -> void:
 		_ammo()
 	_detail(pick[tab])
 
+	if tab == "melee":
+		_combos()
+
+
+## How to press every combo, in the words of your own keys.
+func _combos() -> void:
+	var hit := UiSkin.key("attack")
+	body.add_child(UiSkin.head("Combos, with any weapon"))
+	for m: Array in [["Combo", "%s, three times" % hit, "The third blow is the hard one"], ["Heavy", "Hold %s" % hit, "Your weapon's own big attack"],
+			["Uppercut", "Click, then hold", "Shakes them hard, good for a stagger"], ["Finisher", "Click, click, then hold", "Hits everything in front of you"],
+			["Rush", "%s right after a roll, or while running" % hit, "Closes the distance"], ["Counter", "%s right after a parry" % hit, "Fast, and costs almost no stamina"]]:
+		body.add_child(UiW.Line.new([UiSkin.num(m[0], 74, UiSkin.TEAL, true), UiTarget._pair(m[1], m[2])], Callable(), 12, 3))
+	body.add_child(UiSkin.para("Landing hits without being hurt builds a chain. A long chain fills your ultimate faster."))
+
 
 func _line(id: String) -> void:
 	var d: Dictionary = _table()[id]
