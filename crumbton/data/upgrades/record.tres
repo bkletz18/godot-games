@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/upgrade_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"record"
+title = "Record player"
+group = "home"
+costs = Array[int]([480])
+descriptions = Array[String](["Good mood: 6% chance a customer pays double"])
+upkeep = Array[int]([])
+first_level_is_wage = false
+effects = Dictionary[String, float]({"tips": 0.06})
+home_level = 2

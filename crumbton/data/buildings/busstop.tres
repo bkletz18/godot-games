@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/building_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"busstop"
+title = "Bus stop"
+description = "Take one more order at a time"
+category = "shops"
+cost = 420
+cost_growth = 2.0
+unlock_level = 5
+most = 2
+footprint = Vector2(60, 18)
+people = 0
+charm = 1
+effects = Dictionary[String, float]({"orders": 1.0})
+flat = false
+looks = 1
+sprite = ""

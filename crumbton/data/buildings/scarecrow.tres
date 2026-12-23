@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/building_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"scarecrow"
+title = "Scarecrow"
+description = "Crops grow 3% faster"
+category = "nature"
+cost = 80
+cost_growth = 1.5
+unlock_level = 2
+most = 3
+footprint = Vector2(14, 8)
+people = 0
+charm = 1
+effects = Dictionary[String, float]({"grow": 0.03})
+flat = false
+looks = 1
+sprite = ""

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/upgrade_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"oven"
+title = "Bigger oven"
+group = "bakery"
+costs = Array[int]([80, 420])
+descriptions = Array[String](["Bake 8 at a time instead of 4", "Bake 12 at a time"])
+upkeep = Array[int]([])
+first_level_is_wage = false
+effects = Dictionary[String, float]({})
+home_level = 0

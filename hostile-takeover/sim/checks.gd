@@ -1,0 +1,426 @@
+class_name Checks
+extends RefCounted
+## What is allowed on the land. Needs only a state (or a guest's copy) and the World, and the host's Sim uses the same code.
+## occ (cell -> building id) and land (claim -> company) are lookup tables the Sim already has; leave them out elsewhere.
+
+const SIDES: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+
+
+## "" = fine, otherwise the reason to show.
+static func can_build(state: Dictionary, world: World, cid: int, kind: String, x: int, y: int) -> String:
+	if not state.companies.has(cid):
+		return "No such company"
+	if not Defs.BUILDS.has(kind) or kind == "hq":
+		return "You can't build that"
+	var no := spot(state, world, cid, kind, x, y, occupied(state), owners(state))
+	return no if no != "" else afford(state, cid, build_cost(state, cid, kind))
+
+
+static func can_claim(state: Dictionary, world: World, cid: int, cx: int, cy: int) -> String:
+	if not state.companies.has(cid):
+		return "No such company"
+	var no := claim_free(state, cid, cx, cy)
+	return no if no != "" else afford(state, cid, claim_cost(state, world, cid, cx, cy))
+
+
+## -1 = it can't be bought by this company. Cash doesn't matter here.
+static func claim_cost(state: Dictionary, world: World, cid: int, cx: int, cy: int) -> int:
+	if claim_free(state, cid, cx, cy) != "":
+		return -1
+	var own: int = state.claims.values().count(cid)
+	return roundi(claim_value(world, cx, cy) * pow(1.25, maxi(0, own - 1)) / 10.0) * 10
+
+
+## What the land itself is worth, before the "you already own a lot" surcharge.
+static func claim_value(world: World, cx: int, cy: int) -> int:
+	var at := Vector2i(cx, cy)
+	if not claim_ok(cx, cy):
+		return 0
+	if not world.values.has(at):
+		var s := world.survey(cx, cy)
+		var ore := 0.0
+		for g in Defs.DEPOSITS:
+			ore += s[g] * SimMarket.base(g)
+		world.values[at] = roundi((220.0 + s.soil * 5.0 + ore * 0.012 - s.blocked * 4.0) / 10.0) * 10
+	return world.values[at]
+
+
+static func claim_ok(cx: int, cy: int) -> bool:
+	return cx >= 0 and cy >= 0 and cx < Defs.CLAIMS.x and cy < Defs.CLAIMS.y
+
+
+static func claim_free(state: Dictionary, cid: int, cx: int, cy: int) -> String:
+	if not claim_ok(cx, cy):
+		return "That's off the map"
+	if Vector2i(cx, cy) == Defs.PORTAL_CLAIM:
+		return "Nobody can own the portal"
+	var who: int = state.claims.get("%d,%d" % [cx, cy], 0)
+	if who == cid:
+		return "You already own this"
+	if who != 0:
+		return "%s owns this" % state.companies[who].name
+	for d in SIDES:
+		if state.claims.get("%d,%d" % [cx + d.x, cy + d.y], 0) == cid:
+			return ""
+	return "It has to touch land you own"
+
+
+## What this company pays for a building, after its procurement skill.
+static func build_cost(state: Dictionary, cid: int, kind: String) -> int:
+	return roundi(Defs.BUILDS[kind].cost * (1.0 + skill(state, cid, "build_cost")))
+
+
+## What a company's skills add up to for one thing (see Gear.SKILLS). 0 when it has none.
+static func skill(state: Dictionary, cid: int, what: String) -> float:
+	var c = state.companies.get(cid)
+	return Gear.stat(c.get("skills", {}), what) if c != null else 0.0
+
+
+static func afford(state: Dictionary, cid: int, cost: float) -> String:
+	var need: float = cost - state.companies[cid].cash
+	return "You need %s more" % Defs.fmt(ceilf(need)) if need > 0.0 else ""
+
+
+## Everything about a building spot except the money.
+static func spot(state: Dictionary, world: World, cid: int, kind: String, x: int, y: int, occ: PackedInt32Array, land: PackedInt32Array) -> String:
+	var def: Dictionary = Defs.BUILDS[kind]
+	var size: Vector2i = def.size
+	var w := Defs.MAP.x
+	if x < 0 or y < 0 or x + size.x > w or y + size.y > Defs.MAP.y:
+		return "That's off the map"
+	if kind == "exchange" and SimGrowth.has_build(state, cid, kind):
+		return "One trading tower is all a company may have"
+	var ore := false
+	for j in range(y, y + size.y):
+		for i in range(x, x + size.x):
+			if land[(j / Defs.CLAIM) * Defs.CLAIMS.x + i / Defs.CLAIM] != cid:
+				return "You don't own this land"
+			if occ[j * w + i] != 0:
+				return "Something already stands here"
+			if world.blocked(i, j):
+				return "Rock or water is in the way"
+			if kind != "field" and i % Defs.CLAIM >= 2 and i % Defs.CLAIM <= 4 and j % Defs.CLAIM >= 5 and j % Defs.CLAIM <= 6:
+				var home := occ[(j / Defs.CLAIM * Defs.CLAIM + 3) * w + i / Defs.CLAIM * Defs.CLAIM + 3]
+				if home != 0 and state.builds[home].kind == "hq":
+					return "Keep the door of your headquarters clear"
+			if def.on == "soil" and world.soil(i, j) < 0.25:
+				return "Fields need fertile soil"
+			if def.on == "deposit" and ore_left(state, world, i, j) > 0:
+				ore = true
+	if def.on == "deposit" and not ore:
+		return "Drills go on a deposit"
+	if kind == "field":
+		for p in rim(x, y, size):
+			if World.inside(p.x, p.y) and occ[p.y * w + p.x] != 0:
+				var b: Dictionary = state.builds[occ[p.y * w + p.x]]
+				if b.cid == cid and (b.kind == "farm" or (b.kind == "field" and b.farm)):
+					return ""
+		return "Fields must touch a farm or another of its fields"
+	return ""
+
+
+static func ore_left(state: Dictionary, world: World, x: int, y: int) -> int:
+	var n := world.rich(x, y)
+	return n if n == 0 or state.left.is_empty() else state.left.get("%d,%d" % [x, y], n)
+
+
+## The cells around a building, without the corners.
+static func rim(x: int, y: int, size: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for i in size.x:
+		out.append(Vector2i(x + i, y - 1))
+		out.append(Vector2i(x + i, y + size.y))
+	for j in size.y:
+		out.append(Vector2i(x - 1, y + j))
+		out.append(Vector2i(x + size.x, y + j))
+	return out
+
+
+static func occupied(state: Dictionary) -> PackedInt32Array:
+	var occ := PackedInt32Array()
+	occ.resize(Defs.MAP.x * Defs.MAP.y)
+	for bid: int in state.builds:
+		var b: Dictionary = state.builds[bid]
+		var size: Vector2i = Defs.BUILDS[b.kind].size
+		for j in size.y:
+			for i in size.x:
+				occ[(b.y + j) * Defs.MAP.x + b.x + i] = bid
+	return occ
+
+
+static func owners(state: Dictionary) -> PackedInt32Array:
+	var land := PackedInt32Array()
+	land.resize(Defs.CLAIMS.x * Defs.CLAIMS.y)
+	for key: String in state.claims:
+		var p := key.split(",")
+		land[int(p[1]) * Defs.CLAIMS.x + int(p[0])] = state.claims[key]
+	return land
+
+
+# ---------------------------------------------------------------- what a spot is worth. All of it works on a guest's copy.
+
+## The going price of a good for this company, after its own bonuses.
+static func price(state: Dictionary, cid: int, good: String) -> float:
+	return state.market[good].price * SimMarket.sell_rate(state, cid)
+
+
+## Does this company make the good, or have a pile of it?
+static func has_input(state: Dictionary, cid: int, good: String, n := 1) -> bool:
+	if int(state.companies[cid].stock.get(good, 0)) >= n * 5:
+		return true
+	for b: Dictionary in state.builds.values():
+		if b.cid == cid and b.make == good and b.on:
+			return true
+	return false
+
+
+## Money from one batch at today's prices. Ingredients you make cost what they would have sold for, the rest what the market asks.
+static func batch(state: Dictionary, cid: int, good: String) -> float:
+	var rec: Dictionary = Defs.RECIPES[good]
+	var sum: float = rec.n * price(state, cid, good)
+	for g: String in rec["in"]:
+		sum -= rec["in"][g] * (price(state, cid, g) if has_input(state, cid, g, rec["in"][g]) else state.market[g].price * SimMarket.SPREAD)
+	return sum
+
+
+## What a new plant starts on: the best earner, preferring ones whose ingredients the company has.
+static func first_recipe(state: Dictionary, cid: int, kind: String) -> String:
+	var best := ""
+	var top := -INF
+	for good: String in Defs.RECIPES:
+		if Defs.RECIPES[good].at != kind or good == "ammo":       # ammo is for your own guns: its price drops fast
+			continue
+		var s: float = batch(state, cid, good) / Defs.RECIPES[good].time
+		var miss := 0
+		for g: String in Defs.RECIPES[good]["in"]:
+			miss += 0 if has_input(state, cid, g, Defs.RECIPES[good]["in"][g]) else 1
+		s = s / (1.0 + miss) if s > 0.0 else s * (1.0 + miss)
+		if s > top:
+			top = s
+			best = good
+	return best
+
+
+## Everything the two functions below need to know about a company, worked out once.
+static func _facts(state: Dictionary, world: World, cid: int, kind: String) -> Dictionary:
+	var c: Dictionary = state.companies[cid]
+	var needs := maxi(0, -int(Defs.BUILDS[kind].power))
+	if kind == "fence":
+		var n := 0
+		for b: Dictionary in state.builds.values():
+			n += 1 if b.cid == cid and b.kind == "fence" and b.on else 0
+		needs = 1 if n % 4 == 0 else 0
+	var f := {"state": state, "world": world, "cid": cid, "occ": occupied(state), "land": owners(state), "more": needs,
+		"power": minf(1.0, c.pow_made / maxf(1.0, c.pow_used + needs)), "fx": Sim.speeds(state, cid, needs), "at": [], "towers": [], "domes": [], "harvests": 0.0, "make": ""}
+	for b: Dictionary in state.builds.values():
+		if b.cid != cid or b.kind == "fence":
+			continue
+		match b.kind:
+			"tower":
+				f.towers.append([Sim.build_pos(b), SimAnger.RANGE + 2.0 * b.level])
+			"shield":
+				f.domes.append(Sim.build_pos(b))
+			"field":
+				f.harvests += 60.0 * f.fx.field * Sim.soil_speed(Sim.soil_under(world, b.x, b.y)) * (1.0 + Sim.LEVEL_SPEED * b.level) / Defs.CROPS[b.make] if b.farm else 0.0
+		f.at.append([Sim.build_pos(b), Sim.invested(b) + (4000.0 if b.kind == "hq" else 0.0)])
+	if kind in ["kitchen", "refinery", "factory"]:
+		f.make = first_recipe(state, cid, kind)
+	return f
+
+
+## The ore a drill here would dig: {"ore","cells","left","rate" units a minute,"cash" a minute}. {} without ore.
+static func _drill(f: Dictionary, x: int, y: int) -> Dictionary:
+	var sums := {}
+	var cells := {}
+	for i in 4:
+		var g: String = f.world.deposit(x + i % 2, y + i / 2)
+		var n := ore_left(f.state, f.world, x + i % 2, y + i / 2) if g != "" else 0
+		if n > 0:
+			sums[g] = sums.get(g, 0) + n
+			cells[g] = cells.get(g, 0) + 1
+	var best := ""
+	for g: String in sums:
+		if best == "" or sums[g] > sums[best]:
+			best = g
+	if best == "":
+		return {}
+	var rate: float = 60.0 * f.fx.drill * Sim.dig_speed(best, cells[best])
+	return {"ore": best, "cells": cells[best], "left": sums[best], "rate": rate, "cash": rate * price(f.state, f.cid, best)}
+
+
+static func _field(f: Dictionary, x: int, y: int) -> Dictionary:
+	var crop := "wheat"
+	for p in rim(x, y, Vector2i(2, 2)):
+		var b = f.state.builds.get(f.occ[p.y * Defs.MAP.x + p.x]) if World.inside(p.x, p.y) else null
+		if b != null and b.cid == f.cid and b.kind == "field":
+			crop = b.next if b.next != "" else b.make
+	var soil: float = Sim.soil_under(f.world, x, y)
+	var runs: float = 60.0 * f.fx.field * Sim.soil_speed(soil) / Defs.CROPS[crop]
+	var hands: float = 60.0 / Sim.WORK * f.fx.work
+	var share := clampf((hands - f.harvests) / runs, 0.0, 1.0) if runs > 0.0 else 1.0
+	return {"crop": crop, "soil": soil, "share": share, "cash": runs * share * Sim.YIELD[crop] * price(f.state, f.cid, crop)}
+
+
+## Fertile, free, own cells close enough for a farm's fields.
+static func _ground(f: Dictionary, x: int, y: int) -> int:
+	var n := 0
+	for j in range(maxi(0, y - 4), mini(Defs.MAP.y, y + 6)):
+		for i in range(maxi(0, x - 4), mini(Defs.MAP.x, x + 6)):
+			if (i < x or j < y or i > x + 1 or j > y + 1) and f.world.soil(i, j) >= 0.25 and f.occ[j * Defs.MAP.x + i] == 0 and f.land[(j / Defs.CLAIM) * Defs.CLAIMS.x + i / Defs.CLAIM] == f.cid:
+				n += 1
+	return n
+
+
+## Buildings within r metres that nothing in "had" covers yet, and what they cost.
+static func _covers(f: Dictionary, at: Vector2, r: float, had: Array) -> Array:
+	var n := 0
+	var value := 0.0
+	for b: Array in f.at:
+		if at.distance_to(b[0]) > r:
+			continue
+		var safe := false
+		for h in had:
+			if h is Array and h[0].distance_to(b[0]) <= h[1] or h is Vector2 and h.distance_to(b[0]) <= r:
+				safe = true
+				break
+		n += 0 if safe else 1
+		value += 0.0 if safe else b[1]
+	return [n, value]
+
+
+## 0..1 for one allowed spot.
+static func _good(f: Dictionary, kind: String, x: int, y: int) -> float:
+	var size: Vector2i = Defs.BUILDS[kind].size
+	var at := (Vector2(x, y) + Vector2(size) * 0.5) * Defs.CELL
+	match kind:
+		"drill":
+			var d := _drill(f, x, y)
+			if d.is_empty():
+				return 0.0
+			return clampf(d.cash / maxf(0.1, f.power) / 130.0, 0.05, 1.0) * clampf(d.left / 200.0, 0.2, 1.0)
+		"field":
+			return clampf(inverse_lerp(0.25, 0.95, Sim.soil_under(f.world, x, y)), 0.05, 1.0)
+		"farm":
+			return clampf(_ground(f, x, y) / 32.0, 0.0, 1.0)
+		"tower":
+			return clampf(_covers(f, at, SimAnger.RANGE, f.towers)[0] / 8.0, 0.0, 1.0)
+		"shield":
+			return clampf(_covers(f, at, Sim.DOME, f.domes)[1] / 12000.0, 0.0, 1.0)
+		"fence":
+			# a line belongs a few metres out, on the side the creatures come from
+			var near := INF
+			var from := Vector2.ZERO
+			for b: Array in f.at:
+				if at.distance_to(b[0]) < near:
+					near = at.distance_to(b[0])
+					from = b[0]
+			var portal := (Vector2(Defs.PORTAL_CLAIM) + Vector2.ONE * 0.5) * Defs.CLAIM * Defs.CELL
+			return clampf((0.5 + 0.5 * (at - from).normalized().dot((portal - from).normalized())) * (1.0 - absf(near - 7.0) / 9.0), 0.0, 1.0)
+	# everything else: don't waste good ground, and stay close to the rest
+	var s := 0.75
+	for j in range(y, y + size.y):
+		for i in range(x, x + size.x):
+			s -= 0.12 if f.world.soil(i, j) >= 0.25 or ore_left(f.state, f.world, i, j) > 0 else 0.0
+	for p in rim(x, y, size):
+		if f.world.blocked(p.x, p.y) or f.occ[p.y * Defs.MAP.x + p.x] != 0:
+			s += 0.04
+	return clampf(s, 0.05, 1.0)
+
+
+static func _and(names: Array) -> String:
+	return names[0] if names.size() == 1 else ", ".join(names.slice(0, -1)) + " and " + names[-1]
+
+
+## What would happen here: {"ok","why" it isn't allowed,"line" to show,"good" 0..1}. The money is today's prices after ingredients, at the speed your power allows.
+static func spot_info(state: Dictionary, world: World, cid: int, kind: String, x: int, y: int) -> Dictionary:
+	if not state.companies.has(cid) or not Defs.BUILDS.has(kind) or kind == "hq":
+		return {"ok": false, "why": "You can't build that", "line": "", "good": 0.0}
+	var f := _facts(state, world, cid, kind)
+	var no := spot(state, world, cid, kind, x, y, f.occ, f.land)
+	if no != "":
+		return {"ok": false, "why": no, "line": "", "good": 0.0}
+	var c: Dictionary = state.companies[cid]
+	var def: Dictionary = Defs.BUILDS[kind]
+	var at := (Vector2(x, y) + Vector2(def.size) * 0.5) * Defs.CELL
+	var line := ""
+	match kind:
+		"drill":
+			var d := _drill(f, x, y)
+			line = "Digs %s, %d%% of full speed, about %s a minute. %s units left" % [Defs.GOODS[d.ore].title.to_lower(), roundi((0.4 + 0.15 * d.cells) * 100.0), Defs.fmt(d.cash), Defs.fmt(d.left).substr(1)]
+		"field":
+			var d := _field(f, x, y)
+			line = "Grows %s in %s soil, about %s a minute" % [Defs.GOODS[d.crop].title.to_lower(), "rich" if d.soil > 0.75 else ("good" if d.soil > 0.55 else "poor"), Defs.fmt(d.cash)]
+			if d.share < 0.95:
+				line += ". Your %s can't keep up with more fields" % ("staff" if c.machine == 0 else Defs.MACHINES[c.machine].title.to_lower())
+			elif not c.robots:
+				line += " while you stay near"
+		"farm":
+			var n := _ground(f, x, y) / 4
+			line = "Room for about %d fields around it" % n if n > 0 else "No fertile soil of yours close by"
+		"kitchen", "refinery", "factory":
+			var rec: Dictionary = Defs.RECIPES[f.make]
+			var cash: float = 60.0 / rec.time * f.fx[kind] * batch(state, cid, f.make)
+			var have := []
+			var miss := []
+			for g: String in rec["in"]:
+				(have if has_input(state, cid, g, rec["in"][g]) else miss).append(Defs.GOODS[g].title.to_lower())
+			line = "Makes %s, " % Defs.GOODS[f.make].title.to_lower() + ("about %s a minute after ingredients" % Defs.fmt(cash) if cash > 0.0 else "at a loss with today's prices")
+			line += ". You have the ingredients" if miss.is_empty() else ". You have no %s: make it or buy it" % _and(miss).replace(" and ", " or ")
+		"generator", "reactor":
+			var spare: int = c.pow_made - c.pow_used
+			line = "Adds %d power. You %s now" % [def.power, "have %d to spare" % spare if spare >= 0 else "are %d short" % -spare]
+			if kind == "reactor":
+				line += ". You have %d crystal, and it burns 10 a minute" % int(c.stock.get("crystal", 0))
+		"tower":
+			var n: int = _covers(f, at, SimAnger.RANGE, [])[0]
+			var fresh: int = _covers(f, at, SimAnger.RANGE, f.towers)[0]
+			line = "Covers %d building%s, %d of them not covered yet" % [n, "" if n == 1 else "s", fresh]
+		"shield":
+			line = "Protects %d buildings" % _covers(f, at, Sim.DOME, [])[0]
+		"fence":
+			line = "Shocks whatever touches it while you have power"
+		_:
+			line = def.about
+	if f.more > 0 and f.power < 0.995:
+		line += ". Not enough power: everything would run at %d%%" % roundi(f.power * 100.0)
+	no = afford(state, cid, build_cost(state, cid, kind))
+	return {"ok": no == "", "why": no, "line": line, "good": _good(f, kind, x, y)}
+
+
+## Every allowed top-left corner on this company's land with how good it is, and for drills, farms and fields the free plots next door that are worth claiming.
+static func help_cells(state: Dictionary, world: World, cid: int, kind: String) -> Array:
+	var out := []
+	if not state.companies.has(cid) or not Defs.BUILDS.has(kind) or kind == "hq":
+		return out
+	var f := _facts(state, world, cid, kind)
+	var edge := {}
+	for i in f.land.size():
+		if f.land[i] != cid:
+			continue
+		var claim := Vector2i(i % Defs.CLAIMS.x, i / Defs.CLAIMS.x)
+		for d in SIDES:
+			edge[claim + d] = true
+		for y in range(claim.y * Defs.CLAIM, (claim.y + 1) * Defs.CLAIM):
+			for x in range(claim.x * Defs.CLAIM, (claim.x + 1) * Defs.CLAIM):
+				if f.occ[y * Defs.MAP.x + x] == 0 and not world.blocked(x, y) and spot(state, world, cid, kind, x, y, f.occ, f.land) == "":
+					out.append({"x": x, "y": y, "good": _good(f, kind, x, y)})
+	if not kind in ["drill", "farm", "field"]:
+		return out
+	for p: Vector2i in edge:
+		var cost := claim_cost(state, world, cid, p.x, p.y)
+		if cost < 0:
+			continue
+		var s := world.survey(p.x, p.y)
+		if kind == "drill":
+			var best := ""
+			var value := 0.0
+			for g in Defs.DEPOSITS:
+				var v: float = minf(s[g], 1200.0) * Sim.ORE_SPEED[g] * price(state, cid, g)
+				if s[g] >= 250 and v > value:
+					value = v
+					best = g
+			if best != "":
+				out.append({"land": true, "cx": p.x, "cy": p.y, "good": clampf(value / 14000.0, 0.1, 1.0), "text": "%s, %s units. %s" % [Defs.GOODS[best].title, Defs.fmt(s[best]).substr(1), Defs.fmt(cost)]})
+		elif s.soil >= 14:
+			out.append({"land": true, "cx": p.x, "cy": p.y, "good": clampf(s.soil / 44.0, 0.1, 1.0), "text": "Fertile soil for %d fields. %s" % [s.soil / 5, Defs.fmt(cost)]})
+	return out

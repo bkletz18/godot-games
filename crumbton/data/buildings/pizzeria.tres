@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/building_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"pizzeria"
+title = "Pizzeria"
+description = "Bakes pizza by itself. Needs 2 wheat and 2 tomatoes for each one"
+category = "shops"
+cost = 900
+cost_growth = 2.0
+unlock_level = 4
+most = 3
+footprint = Vector2(92, 34)
+people = 0
+charm = 5
+effects = Dictionary[String, float]({})
+flat = false
+looks = 1
+sprite = ""

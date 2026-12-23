@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="PerkData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/perk_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"strong_back"
+title = "Strong back"
+description = "One more backpack slot"
+effects = Dictionary[String, float]({"slots": 1.0})
+max_picks = 3

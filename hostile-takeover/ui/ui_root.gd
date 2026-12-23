@@ -1,0 +1,522 @@
+class_name UiRoot
+extends Control
+## The only entry point to the menus. Reads state, sends commands, draws nothing of the world.
+
+signal build_picked(kind: String)   # a Defs.BUILDS key, "claim", or "" to stop
+signal crop_picked(good: String)    # paint this crop, "" to stop
+signal panel_changed(open: bool)
+signal menu_choice(what: String, info: Dictionary)
+
+## send.call(what, args). The answer comes back through show_reply().
+var send: Callable
+const SAVE := "user://hostile-takeover.json"
+
+var cid := 0
+var state := {}
+var net := {}
+var target := 0
+var picked := ""       # what the build tray has in hand
+var crop := ""
+var bill := 0.0
+var bill_at := -99.0
+var practice := false
+var ledger: Array = []  # [time, what for, amount] of recent cash changes
+var rules: UiRules
+var goals: UiGoals
+
+var _panels := {}
+var _stack: Array[UiPanel] = []
+var _hud: UiHud
+var _stage: UiStage
+var _nav: HBoxContainer
+var _nav_btns := {}
+var _title: UiTitle
+var _menu: Control
+var _settings: UiSettings
+var _toast: VBoxContainer
+var _wait := 0.0
+var _dirty := true
+var _tip := ""
+var _tip_ok := true
+
+const TOP := 56.0          # panels start here
+const LOW := 72.0          # and end this far above the bottom
+const NAV := [["build", "Build"], ["market", "Market"], ["bank", "Bank"], ["stocks", "Stocks"], ["company", "Company"], ["gear", "Gear"], ["skills", "Skills"]]
+
+
+func _ready() -> void:
+	theme = UiSkin.theme()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	apply_scale()
+	UiW.Btn.complain = show_reply
+	rules = UiRules.new(self)
+	goals = UiGoals.new(self)
+	_hud = UiHud.new(self)
+	add_child(_hud)
+	_stage = UiStage.new()
+	add_child(_stage)
+	for p: Array in [["build", UiBuild.new(self, 412)], ["market", UiMarket.new(self, 480)], ["bank", UiBank.new(self, 480)],
+			["stocks", UiStocks.new(self, 480)], ["company", UiCompany.new(self, 480)], ["gear", UiGear.new(self, 480)], ["skills", UiSkills.new(self, 480)], ["target", UiTarget.new(self, 340)]]:
+		var n: UiPanel = p[1]
+		_panels[p[0]] = n
+		add_child(n)
+	_nav = UiSkin.row([], 5)
+	add_child(_nav)
+	_nav.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_nav.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_place(_nav, 1, 1, 1, 1, -8, -8, -8, -8)
+	for n: Array in NAV:
+		var id: String = n[0]
+		var b := UiW.Nav.new(id, n[1], func() -> void: toggle(id))
+		_nav_btns[id] = b
+		_nav.add_child(b)
+	_toast = UiSkin.col([], 6)
+	add_child(_toast)
+	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_toast.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_title = UiTitle.new(self)
+	add_child(_title)
+	move_child(_toast, -1)
+	_menu = _make_menu()
+	add_child(_menu)
+	_settings = UiSettings.new(self)
+	add_child(_settings)
+	resized.connect(_layout)
+	_layout()
+	_show_game(false)
+
+
+## Everything that depends on how much room there is. Big menus on a small screen get the compact buttons.
+func _layout() -> void:
+	for id: String in _panels:
+		var n: UiPanel = _panels[id]
+		if id == "target":
+			_place(n, 0, 0, 0, 0, 8, TOP, 348, TOP)
+			continue
+		if id == "skills":
+			n.custom_minimum_size.x = size.x - 16.0 if size.x < 1160.0 else minf(size.x - 356.0, 1040.0)      # leaves your health in view when there is room
+		_place(n, 1, 0, 1, 1, -8 - n.custom_minimum_size.x, TOP, -8, -LOW)
+	for b: UiW.Nav in _nav_btns.values():
+		b.small = size.x < 1160.0
+	_place(_toast, 0.5, 1, 0.5, 1, 0, -210, 0, -210)
+	_dirty = true
+
+
+## Menu size from the settings. The whole 2D layer grows, so text stays sharp and mouse positions stay right.
+func apply_scale() -> void:
+	var k := clampf(float(Settings.v("ui_scale")), 0.8, 1.5)
+	if not is_equal_approx(get_window().content_scale_factor, k):
+		get_window().content_scale_factor = k
+
+
+static func _place(c: Control, al: float, at: float, ar: float, ab: float, l: float, t: float, r: float, b: float) -> void:
+	c.anchor_left = al
+	c.anchor_top = at
+	c.anchor_right = ar
+	c.anchor_bottom = ab
+	c.offset_left = l
+	c.offset_top = t
+	c.offset_right = r
+	c.offset_bottom = b
+
+
+# ---- what the lead calls ----
+
+func setup(my_cid: int) -> void:
+	cid = my_cid
+	state = {}
+	net = {}
+	target = 0
+	picked = ""
+	crop = ""
+	ledger.clear()
+	goals.reset()
+	while not _stack.is_empty():
+		close_panel(_stack[-1])
+	_title.visible = false
+	_menu.visible = false
+	_settings.visible = false
+	_hud.fresh()
+	_show_game(true)
+	_dirty = true
+
+
+## Back to the title screen, with the reason if there is one.
+func show_menu(why := "") -> void:
+	while not _stack.is_empty():
+		close_panel(_stack[-1])
+	stop_building()
+	_menu.visible = false
+	_settings.visible = false
+	_stage.put({}, Vector2.ZERO, 0.0)
+	_show_game(false)
+	_title.visible = true
+	_title.refresh()
+	_title.say(why)
+
+
+func show_state(s: Dictionary) -> void:
+	state = s
+
+
+func show_fighter(n: Dictionary) -> void:
+	net = n
+
+
+func show_event(e: Dictionary) -> void:
+	var mine := int(e.get("cid", 0)) == cid
+	match String(e.get("kind", "")):
+		"cash":
+			if mine:
+				var why := String(e.get("why", ""))
+				ledger.append([float(state.get("t", 0.0)), why, float(e.get("n", 0))])
+				if ledger.size() > 400:
+					ledger.pop_front()
+				if why.contains("Hospital"):
+					bill = absf(float(e.get("n", 0)))
+					bill_at = Time.get_ticks_msec() / 1000.0
+		"won":
+			_hud.banner("MARKET DOMINATED" if mine else "%s WINS" % UiSkin.co_name(state, int(e.get("cid", 0))).to_upper(), UiSkin.TEAL if mine else UiSkin.RED)
+		"boss":
+			var what := String(e.get("what", ""))
+			var who := UiRules.foe(String(e.get("boss", state.get("boss_kind", "warden")))).to_upper()
+			_hud.banner({"wake": who + " WAKES", "phase": who + " IS FURIOUS", "dead": who.trim_prefix("THE ") + " LIQUIDATED"}.get(what, ""), UiSkin.AMBER if what == "dead" else UiSkin.VIOLET)
+		"takeover":
+			if int(e.get("of", 0)) == cid:
+				_hud.banner("YOU HAVE BEEN ACQUIRED", UiSkin.RED)
+			elif int(e.get("by", 0)) == cid:
+				_hud.banner("HOSTILE TAKEOVER COMPLETE", UiSkin.TEAL)
+		"level":
+			if mine:
+				_hud.banner("LEVEL %d" % int(e.get("level", 1)), UiSkin.TEAL, "One skill point. Press %s to spend it" % UiSkin.key("skills"))
+		"grave":
+			if mine and e.get("what", "") == "taken":
+				show_reply("You got your %s back" % Defs.fmt(float(e.get("n", 0))), true)
+			elif mine and e.get("what", "") == "lost":
+				show_reply("The %s you dropped is gone for good" % Defs.fmt(float(e.get("n", 0))))
+	_hud.event(e)
+	goals.event(e)
+
+
+## Called every frame with Fighter.stage while an ultimate runs, and {} otherwise. center and radius in screen units.
+func show_stage(stage: Dictionary, center: Vector2, radius: float) -> void:
+	_stage.put(stage, center, radius)
+	var clear := _hud.visible and stage.is_empty()
+	if _nav.visible != clear:
+		_nav.visible = clear
+		_toast.visible = clear          # notes would cover the circles
+		_hud.slow()
+
+
+## True while the circles are up: a click there belongs to the ultimate.
+func on_stage() -> bool:
+	return _stage.busy()
+
+
+## Shows a short reason or note. "" does nothing.
+func show_reply(text: String, good := false) -> void:
+	if text == "":
+		return
+	var line := UiSkin.TEAL if good else UiSkin.AMBER
+	for k in _toast.get_children():
+		if k.get_meta("t", "") == text:
+			_toast.remove_child(k)
+			k.queue_free()
+	while _toast.get_child_count() >= 3:
+		var old := _toast.get_child(0)
+		_toast.remove_child(old)
+		old.queue_free()
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	p.add_theme_stylebox_override("panel", UiSkin.box(UiSkin.PANEL, line, 14, 8))
+	p.add_child(UiSkin.row([UiW.Glyph.new("ok" if good else "warn", 18, line), UiSkin.lab(text, UiSkin.TEXT, 15, true)], 8))
+	p.set_meta("t", text)
+	_toast.add_child(p)
+	var tw := p.create_tween()
+	tw.tween_interval(2.6)
+	tw.tween_property(p, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(p.queue_free)
+
+
+## Text beside the mouse while placing something: the price, or why it can't go there. "" hides it.
+func set_cursor_tip(text: String, ok := true) -> void:
+	_tip = text
+	_tip_ok = ok
+
+
+func set_target(bid: int) -> void:
+	if bid != 0 and not state.get("builds", {}).has(bid):
+		bid = 0
+	target = bid
+	var p: UiPanel = _panels["target"]
+	if bid == 0:
+		close_panel(p)
+	else:
+		open_panel(p)
+
+
+func mouse_over_ui() -> bool:
+	if _title.visible or _menu.visible or _settings.visible:
+		return true
+	if not _hud.visible:
+		return false
+	var m := get_global_mouse_position()
+	if _nav.get_global_rect().has_point(m) or _hud.over(m):
+		return true
+	for p in _stack:
+		if p.get_global_rect().has_point(m):
+			return true
+	return false
+
+
+## The build tray or crop brush is open, so left click belongs to building.
+func is_building() -> bool:
+	return holding() or (_panels.has("build") and _panels["build"].visible)
+
+
+func holding() -> bool:
+	return picked != "" or crop != ""
+
+
+func panel_open() -> bool:
+	return not _stack.is_empty() or _menu.visible or _settings.visible
+
+
+## Right click, and Esc: puts down what you are placing, else closes the top menu. True when it did something.
+func right_click() -> bool:
+	if _settings.visible:
+		_settings.close()
+		return true
+	if _title.visible:
+		return _title.back()
+	if not _hud.visible:
+		return false
+	if _menu.visible:
+		_menu.visible = false
+		_changed()
+		return true
+	if holding():
+		stop_building()
+		return true
+	if not _stack.is_empty():
+		close_panel(_stack[-1])
+		return true
+	return false
+
+
+func open_settings(tab := "") -> void:
+	_settings.open(tab)
+
+
+# ---- used by the panels ----
+
+func me() -> Dictionary:
+	return state.get("companies", {}).get(cid, {})
+
+
+func cmd(what: String, args := {}) -> void:
+	goals.sent(what, args)
+	if send.is_valid():
+		send.call(what, args)
+	_wait = minf(_wait, 0.05)
+
+
+func in_hospital() -> bool:
+	var d: Variant = net.get("down", false)
+	return d if d is bool else float(d) > 0.0
+
+
+func pick_build(kind: String) -> void:
+	if crop != "":
+		crop = ""
+		crop_picked.emit("")
+	picked = "" if kind == picked else kind
+	build_picked.emit(picked)
+	_dirty = true
+
+
+func pick_crop(good: String) -> void:
+	if picked != "":
+		picked = ""
+		build_picked.emit("")
+	crop = "" if good == crop else good
+	crop_picked.emit(crop)
+	_dirty = true
+
+
+func stop_building() -> void:
+	if picked != "":
+		pick_build(picked)
+	if crop != "":
+		pick_crop(crop)
+	_tip = ""
+
+
+func toggle(id: String) -> void:
+	var p: UiPanel = _panels[id]
+	if p.visible:
+		close_panel(p)
+	else:
+		open_panel(p)
+
+
+## Opens a panel by name: build market bank stocks company gear skills.
+func open(id: String, tab := "") -> void:
+	open_panel(_panels[id])
+	if tab != "":
+		_panels[id].tab = tab
+		_panels[id].redo()
+
+
+func open_panel(p: UiPanel) -> void:
+	if p != _panels["target"]:
+		for o: UiPanel in _stack.duplicate():
+			if o != p and o != _panels["target"]:
+				_drop(o)
+	_stack.erase(p)
+	_stack.append(p)
+	p.visible = true
+	p.opened()
+	p.redo()
+	_changed()
+
+
+func close_panel(p: UiPanel) -> void:
+	if p.visible:
+		_drop(p)
+		_changed()
+
+
+func _drop(p: UiPanel) -> void:
+	_stack.erase(p)
+	p.visible = false
+	if p == _panels["target"]:
+		target = 0
+	if p == _panels["build"]:
+		stop_building()
+
+
+func _changed() -> void:
+	for id: String in _nav_btns:
+		_nav_btns[id].on = _panels[id].visible
+		_nav_btns[id].queue_redraw()
+	_dirty = true
+	panel_changed.emit(not _stack.is_empty())
+
+
+## Right edge of the space no panel covers.
+func free_right() -> float:
+	for p in _stack:
+		if p != _panels["target"]:
+			return size.x - p.custom_minimum_size.x - 16.0
+	return size.x
+
+
+func left_taken() -> bool:
+	return _panels["target"].visible or _panels["skills"].visible
+
+
+func tip() -> Array:
+	return [_tip, _tip_ok] if holding() else ["", true]
+
+
+# ---- running ----
+
+func _process(dt: float) -> void:
+	if not _hud.visible or me().is_empty():
+		return
+	_wait -= dt
+	if _wait <= 0.0 or _dirty:
+		_wait = 0.2
+		_dirty = false
+		if target != 0 and not state["builds"].has(target):
+			set_target(0)
+		goals.tick()
+		for p in _stack:
+			p.tick()
+		_badges()
+		_hud.slow()
+		var right := free_right()
+		_toast.offset_left = (right - size.x) * 0.5 if right > 420.0 else 0.0
+		_toast.offset_right = _toast.offset_left
+	_hud.fast()
+
+
+## A number on a menu button means something waits for you there.
+func _badges() -> void:
+	var m := me()
+	var vote: Dictionary = state.get("vote", {})
+	var n := {"skills": int(m.get("points", 0)), "bank": rules.offers().size(), "company": 1 if not vote.is_empty() and not vote.get("yes", {}).has(cid) else 0}
+	var want := goals.want()
+	for id: String in _nav_btns:
+		var b: UiW.Nav = _nav_btns[id]
+		var hint: bool = want.get("nav", "") == id and not _panels[id].visible
+		b.visible = not practice or id in ["gear", "skills"]
+		if b.badge != int(n.get(id, 0)) or b.hint != hint:
+			b.badge = int(n.get(id, 0))
+			b.hint = hint
+			b.queue_redraw()
+
+
+## Right click over a menu never reaches the game, so it is caught here. Over the world, main.gd asks right_click() first.
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT and not _settings.asking() and mouse_over_ui():
+		right_click()
+		get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not e.is_pressed() or e.is_echo():
+		return
+	if e.is_action("close"):
+		if not right_click() and _hud.visible and not _title.visible:
+			_menu.visible = true
+			_changed()
+		accept_event()
+		return
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and right_click():
+		accept_event()
+		return
+	if _title.visible or not _hud.visible or _menu.visible or _settings.visible:
+		return
+	for id: String in _nav_btns:
+		if e.is_action(id) and _nav_btns[id].visible:
+			toggle(id)
+			accept_event()
+			return
+
+
+func _show_game(on: bool) -> void:
+	_hud.visible = on
+	_nav.visible = on
+	_toast.visible = true
+
+
+func open_menu() -> void:
+	_menu.visible = true
+	_changed()
+
+
+## Esc with nothing open. Three choices, and a reminder that the world goes on.
+func _make_menu() -> Control:
+	var back := UiW.Shade.new()
+	back.visible = false
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	p.custom_minimum_size.x = 340
+	var t := UiSkin.lab("Menu", UiSkin.TEXT, 28)
+	t.add_theme_font_override("font", UiSkin.font("t"))
+	p.add_child(UiSkin.col([t, UiSkin.para("The market keeps running, and so do your rivals.", UiSkin.DIM, 15), UiTitle.gap(4),
+		UiW.Btn.new("Back to work", func() -> void: right_click(), "go").big(0, 46),
+		UiW.Btn.new("Settings", func() -> void: open_settings("play")).big(0, 46),
+		UiW.Btn.new("Keys", func() -> void: open_settings("keys")).big(0, 46),
+		UiW.Btn.new("Leave the game", func() -> void: _title.choose("menu"), "bad").big(0, 46)], 10))
+	back.add_child(p)
+	return back
+
+
+## A callback left in a static variable outlives the script it belongs to and crashes the game on quitting.
+func _exit_tree() -> void:
+	UiW.Btn.complain = Callable()

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/building_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"jamworks"
+title = "Jam kitchen"
+description = "Cooks jam by itself. Needs 3 strawberries for each jar"
+category = "shops"
+cost = 550
+cost_growth = 2.0
+unlock_level = 3
+most = 3
+footprint = Vector2(82, 34)
+people = 0
+charm = 5
+effects = Dictionary[String, float]({})
+flat = false
+looks = 1
+sprite = ""

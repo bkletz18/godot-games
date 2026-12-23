@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/item_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"mitts"
+title = "Oven mitts"
+description = "Two more items in every batch"
+slot = "tool"
+price = 150
+unlock_level = 3
+effects = Dictionary[String, float]({"batch": 2.0})

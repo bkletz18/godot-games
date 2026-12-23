@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/upgrade_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"tractor"
+title = "Farm machines"
+group = "farm"
+costs = Array[int]([850, 3800])
+descriptions = Array[String](["A tractor to drive. It harvests and replants everything it passes", "A combine harvester, almost twice as wide"])
+upkeep = Array[int]([])
+first_level_is_wage = false
+effects = Dictionary[String, float]({})
+home_level = 0

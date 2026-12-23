@@ -1,0 +1,158 @@
+shader_type spatial;
+render_mode world_vertex_coords, shadows_disabled;
+
+uniform sampler2D rock_tex : source_color, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D soil_tex : source_color, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D cells : filter_linear, repeat_disable;       // r soil, g water, b rock
+uniform sampler2D pads : source_color, filter_nearest, repeat_disable;       // company colour, a: 0 bare, 0.5 field, 1 paved
+uniform sampler2D claims : source_color, filter_nearest, repeat_disable;     // company colour, a = owned
+uniform sampler2D help : filter_nearest, repeat_disable;        // r how good a spot is, g ore that wants a drill, b fertile soil in question
+uniform float help_k = 0.0;
+uniform vec2 map_cells = vec2(96.0, 72.0);
+uniform float tile = 8.0;
+uniform float build_k = 0.0;
+uniform float anger = 0.0;                                      // 0..1
+varying vec3 wp;
+
+void vertex() { wp = VERTEX; }
+
+vec4 owner(ivec2 c) {
+	ivec2 n = textureSize(claims, 0);
+	if (c.x < 0 || c.y < 0 || c.x >= n.x || c.y >= n.y) return vec4(0.0);
+	return texelFetch(claims, c, 0);
+}
+
+float edge(vec4 me, ivec2 other, float d) {
+	return distance(me, owner(other)) > 0.05 ? d : 99.0;
+}
+
+vec4 pad_at(ivec2 c) {
+	if (c.x < 0 || c.y < 0 || c.x >= 96 || c.y >= 72) return vec4(0.0);
+	return texelFetch(pads, c, 0);
+}
+
+void fragment() {
+	vec2 p = (floor(wp.xz * 64.0) + 0.5) / 64.0;
+	vec2 big_p = (floor(wp.xz * 32.0) + 0.5) / 32.0;
+	vec2 cell = p * 0.5;
+	vec4 n1 = texture(noise_tex, big_p * 0.035);
+	vec4 n2 = texture(noise_tex, big_p * 0.009 + 0.37);
+	vec4 d = texture(cells, (cell + (n1.rg - 0.5) * 1.3) / map_cells);
+	float inside = step(0.0, min(min(p.x, p.y), min(map_cells.x * 2.0 - p.x, map_cells.y * 2.0 - p.y)));
+
+	vec3 rock = texture(rock_tex, p / tile).rgb;
+	vec3 other = texture(rock_tex, vec2(p.y, -p.x) / (tile * 1.31) + 0.3).rgb;
+	vec3 col = mix(rock, other, smoothstep(0.44, 0.54, n2.b));
+	float height = dot(col, vec3(0.6, 0.8, 0.6));
+	col *= mix(0.42, 1.05, smoothstep(0.25, 0.75, n2.r)) * vec3(0.98, 1.0, 1.08);
+	float rough = 0.62;
+	// water lies in the low cracks and in wide shallow pools
+	float pool = smoothstep(0.50, 0.60, n1.b * 0.5 + n2.g * 0.62 - height * 0.35);
+	float wet = max(pool, 0.35 * smoothstep(0.35, 0.1, height));
+	vec3 em = vec3(0.0);
+
+	float vein = 1.0 - smoothstep(0.004, 0.018, abs(n1.g - 0.5));
+	vein *= smoothstep(0.55, 0.75, n2.b + anger * 0.22) * step(0.06, height);
+	float beat = 0.6 + 0.4 * sin(TIME * (1.2 + anger * 2.0) + n2.r * 20.0);
+	em += vein * mix(vec3(0.03, 0.42, 0.4), vec3(0.5, 0.1, 0.85), clamp(anger * 1.3 + n2.r * 0.6 - 0.2, 0.0, 1.0)) * (0.25 + anger * 0.55) * beat;
+
+	float soil = smoothstep(0.22, 0.3, d.r);
+	float lip = smoothstep(0.14, 0.22, d.r) - soil;
+	vec3 s = texture(soil_tex, p / tile).rgb;
+	float ember = smoothstep(0.35, 0.7, s.r - s.b) * smoothstep(0.55, 0.85, s.r);
+	col = mix(col * (1.0 - lip * 0.6), s * 0.55 * mix(0.6, 1.1, n1.r), soil);
+	em += soil * ember * vec3(0.9, 0.28, 0.04) * 0.7;
+	wet *= 1.0 - soil;
+
+	// what companies laid down: steel plates and ploughed rows
+	ivec2 pc = ivec2(floor(cell));
+	vec4 pd = pad_at(pc);
+	float trim = 0.0;
+	if (pd.a > 0.25) {
+		vec2 f2 = fract(cell) * 2.0;
+		float e = 99.0;
+		if (distance(pad_at(pc - ivec2(1, 0)), pd) > 0.05) e = min(e, f2.x);
+		if (distance(pad_at(pc + ivec2(1, 0)), pd) > 0.05) e = min(e, 2.0 - f2.x);
+		if (distance(pad_at(pc - ivec2(0, 1)), pd) > 0.05) e = min(e, f2.y);
+		if (distance(pad_at(pc + ivec2(0, 1)), pd) > 0.05) e = min(e, 2.0 - f2.y);
+		if (pd.a > 0.75) {
+			vec2 t = abs(fract(p) - 0.5);
+			float seam = step(0.47, max(t.x, t.y));
+			float rivet = step(0.40, t.x) * step(0.40, t.y) * step(max(t.x, t.y), 0.45);
+			float n = fract(sin(dot(floor(p), vec2(12.99, 78.23))) * 43758.5);
+			col = vec3(0.060, 0.068, 0.085) * (0.7 + 0.6 * n) * mix(0.75, 1.15, n1.r) * (1.0 - seam * 0.6) + rivet * 0.05;
+			rough = 0.34 + 0.25 * n1.g;
+			wet = max(smoothstep(0.52, 0.6, n1.b), 0.25);
+			trim = step(0.08, e) * step(e, 0.2) * step(0.35, fract((p.x + p.y) * 0.75));
+		} else {
+			float row = fract(p.y);
+			float ridge = smoothstep(0.05, 0.4, row) * smoothstep(1.0, 0.65, row);
+			col = s * mix(0.12, 0.6, ridge);
+			em += ember * ridge * vec3(0.9, 0.3, 0.04) * 0.6;
+			rough = 0.85;
+			wet = 0.0;
+			trim = step(0.04, e) * step(e, 0.1) * 0.6;
+		}
+	}
+	col *= 1.0 - wet * 0.62;
+	rough = mix(rough, 0.3, wet);
+	col *= 1.0 - d.b * 0.45;
+
+	float water = smoothstep(0.42, 0.5, d.g);
+	float shore = smoothstep(0.3, 0.44, d.g) - water;
+	float wave = texture(noise_tex, big_p * 0.05 + vec2(TIME * 0.012, TIME * 0.02)).r + texture(noise_tex, big_p * 0.09 - vec2(TIME * 0.02, 0.0)).g;
+	col = mix(col, vec3(0.004, 0.012, 0.022), water);
+	col *= 1.0 - shore * 0.6;
+	rough = mix(rough, 0.22, water);
+	em += water * (smoothstep(0.022, 0.0, abs(wave - 1.0)) * vec3(0.02, 0.22, 0.26) + (1.0 - smoothstep(0.5, 0.58, d.g)) * vec3(0.01, 0.2, 0.2) * (0.7 + 0.3 * sin(TIME + p.x)));
+
+	vec2 cl = cell / 8.0;
+	ivec2 ci = ivec2(floor(cl));
+	vec2 f = fract(cl) * 16.0;
+	vec4 me = owner(ci);
+	float e8 = min(min(edge(me, ci - ivec2(1, 0), f.x), edge(me, ci + ivec2(1, 0), 16.0 - f.x)), min(edge(me, ci - ivec2(0, 1), f.y), edge(me, ci + ivec2(0, 1), 16.0 - f.y)));
+	float dash = step(0.3, fract((p.x + p.y) * 0.4));
+	float line = step(e8, 0.13) * dash + exp(-e8 * 1.8) * 0.16;
+	em += me.a * me.rgb * (line * mix(0.75, 1.3, build_k) + build_k * 0.035) * (1.0 - water * 0.6);
+	em += pd.rgb * trim * 0.45;
+
+	if (build_k > 0.01) {
+		vec2 g = 0.5 - abs(fract(cell) - 0.5);
+		float grid = step(min(g.x, g.y), 0.02);
+		vec2 g8 = min(f, 16.0 - f);
+		float big = step(min(g8.x, g8.y), 0.09);
+		vec4 raw = texelFetch(cells, clamp(pc, ivec2(0), ivec2(95, 71)), 0);
+		float hatch = step(0.55, fract((p.x + p.y) * 0.9));
+		vec3 b = vec3(0.30, 0.45, 0.65) * (grid * 0.22 + big * 0.5);
+		b += step(0.25, raw.r) * vec3(1.0, 0.42, 0.08) * (0.05 + 0.12 * hatch);
+		b += step(0.5, raw.g) * vec3(0.05, 0.25, 0.5) * 0.3 * hatch;
+		if (help_k > 0.01) {
+			vec4 hp = texelFetch(help, clamp(pc, ivec2(0), ivec2(95, 71)), 0);
+			vec2 fc = fract(cell);
+			if (hp.r > 0.02) {                    // good spots: brighter, denser stripes, and a plus on the best
+				float k = hp.r;
+				float stripe = step(1.0 - mix(0.16, 0.62, k), fract((p.x - p.y) * 1.25));
+				vec2 c0 = abs(fc - 0.5);
+				float plus = step(0.72, k) * max(step(c0.x, 0.035) * step(c0.y, 0.17), step(c0.y, 0.035) * step(c0.x, 0.17));
+				vec3 hc = mix(vec3(0.10, 0.34, 0.42), vec3(0.22, 1.0, 0.55), smoothstep(0.1, 0.9, k));
+				b = b * 0.4 + hc * ((0.05 + 0.30 * stripe) * mix(0.4, 1.0, k) + plus * 0.9);
+			}
+			if (hp.g > 0.02) {                    // the ore itself breathes
+				float beat = 0.55 + 0.45 * sin(TIME * 4.0 + (p.x + p.y) * 0.35);
+				float ring = step(0.40, max(abs(fc.x - 0.5), abs(fc.y - 0.5)));
+				b += vec3(1.0, 0.78, 0.25) * hp.g * beat * (0.14 + 0.35 * ring);
+			}
+		}
+		em += b * build_k * inside;
+		col *= 1.0 + build_k * 0.6;
+	}
+	col *= mix(0.25, 1.0, inside);
+	ALBEDO = col;
+	EMISSION = em;
+	ROUGHNESS = rough;
+	SPECULAR = mix(0.3, 0.75, max(wet, water));
+	float bump = mix(1.1, 0.5, wet);
+	vec3 nn = normalize(vec3((n1.r - 0.5) * bump + (height - 0.3) * (1.0 - wet) * 0.6 + (wave - 1.0) * water * 0.5, 1.0, (n1.b - 0.5) * bump));
+	NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
+}

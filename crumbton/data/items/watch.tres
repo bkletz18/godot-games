@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/item_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"watch"
+title = "Good watch"
+description = "Days last 20% longer"
+slot = "charm"
+price = 220
+unlock_level = 4
+effects = Dictionary[String, float]({"day": 0.2})

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="GoodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/good_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"wheat"
+title = "Wheat"
+base_price = 4.0
+unlock_level = 1
+color = Color(0.93, 0.74, 0.29, 1)
+grow_time = 45.0
+ingredients = Dictionary[String, int]({})

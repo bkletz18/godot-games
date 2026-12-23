@@ -1,0 +1,2351 @@
+class_name WorldView
+extends Node3D
+## Draws the whole world: a real 3D scene seen from a tilted camera, with pixel sprites standing in it like cards.
+## It only reads the state. Metres on the map (x, y) are Vector3(x, 0, y) here, and the camera never turns, so up on screen is always -y.
+##
+## setup(world, my_cid) / clear()      start and end of a game
+## set_local_fighter(net)              your own fighter, straight from this machine
+## show_state(state, delta)            every frame
+## play_event(event)                   contract events and fighter fx
+## mouse_ground(screen) / world_to_screen(at, height)
+## set_mode("play" | "build"), set_ghost(kind, cell, ok, why), zoom_by(steps), allow_zoom
+## set_help(kind)                      good spots for a building while placing it, "" = off
+## lock = fid, cue = Fighter.incoming()   set both every frame
+## Sounds go out through Audio.cue(), which does nothing when there is no Audio node.
+
+const FOV := 26.0
+const PLAY := {"pitch": 50.0, "dist": 36.0}
+const BUILD := {"pitch": 58.0, "dist": 74.0}
+const LAMPS := 7                      # real lights besides the one that follows you
+const ORANGE := Color(1.0, 0.42, 0.06)
+const DANGER := Color(1.0, 0.03, 0.08)
+const TEAL := Color("2ff3d6")
+const VIOLET := Color("9a4dff")
+const LAMP := {"hq": Color(1.0, 0.83, 0.58), "farm": Color(0.25, 1.0, 0.8), "drill": Color(0.2, 1.0, 0.88), "generator": Color(1.0, 0.62, 0.25), "kitchen": Color(0.85, 0.92, 1.0),
+	"refinery": Color(1.0, 0.5, 0.16), "factory": Color(1.0, 0.66, 0.3), "tower": Color(0.2, 1.0, 0.88), "barracks": Color(0.8, 0.9, 1.0), "warehouse": Color(0.8, 0.9, 1.0),
+	"armory": Color(1.0, 0.55, 0.22), "shield": Color(0.35, 0.65, 1.0), "reactor": Color(0.2, 1.0, 0.9), "exchange": Color(0.75, 0.5, 1.0)}
+## Where smoke or sparks leave a building, in metres from its middle and up
+const STACK := {"generator": Vector2(0.3, 4.3), "refinery": Vector2(1.2, 6.6), "factory": Vector2(-1.6, 5.4), "kitchen": Vector2(0.9, 5.2), "drill": Vector2(0.9, 0.5), "farm": Vector2(0.4, 4.8), "armory": Vector2(1.2, 4.4), "reactor": Vector2(0.0, 6.0)}
+const Held := preload("held.gd")
+const Help := preload("help.gd")
+const HEAVY: Array[String] = ["heavy", "thrust", "flurry", "slam", "spin", "saw"]
+const BIG: Array[String] = ["warden", "foreman"]
+const BULKY: Array[String] = ["brute", "bulwark", "warden", "foreman"]
+const GOLD := Color(1.0, 0.82, 0.30)
+const SOLID := 1.15                    # how high above the ground a slash hangs
+const SEEN_FLAT := 0.766               # how much of a ground direction's depth the play camera shows
+const CUE_AT := 0.35                   # the parry signal always comes this long before the hit
+const GUN_KICK := {"pistol": 0.35, "shotgun": 0.75, "rail": 0.6, "cannon": 0.9}
+## How each weapon's cut looks: the shape of its trail (mark.gdshader style), its colour and how much of the company colour is in it
+const TRAIL := {
+	"pipe": {"style": 0, "c": Color("b9c8e0"), "mix": 0.25}, "sabre": {"style": 0, "c": Color("7ff4e6"), "mix": 0.45}, "daggers": {"style": 1, "c": Color("d6e6ff"), "mix": 0.2},
+	"spear": {"style": 1, "c": Color("fff0c0"), "mix": 0.15}, "hammer": {"style": 2, "c": Color("ff9a3c"), "mix": 0.0}, "ripper": {"style": 3, "c": Color("ff5a2b"), "mix": 0.0},
+	"edge": {"style": 4, "c": Color("c07bff"), "mix": 0.0}, "glaive": {"style": 3, "c": Color("ff4468"), "mix": 0.1}}
+## What a hit feels like by "how": number size and colour, seconds of hitstop, shake
+const FEEL := {
+	"melee": [20, Color(1, 0.97, 0.92), 0.028, 0.0], "heavy": [28, Color(1, 0.9, 0.7), 0.06, 0.3], "gun": [18, Color(1.0, 0.85, 0.45), 0.012, 0.0], "spell": [22, Color(0.72, 0.82, 1.0), 0.02, 0.1],
+	"ult": [26, Color(1.0, 0.72, 0.95), 0.0, 0.0], "tower": [14, Color(0.45, 0.95, 0.85), 0.0, 0.0], "fence": [14, Color(0.5, 0.85, 1.0), 0.0, 0.0], "bleed": [13, Color(0.95, 0.25, 0.28), 0.0, 0.0]}
+
+
+class Mover:
+	## Smooths positions that arrive 15 to 30 times a second.
+	var at := Vector2.INF
+	var _a := Vector2.ZERO
+	var _b := Vector2.INF
+	var _t := 0.0
+	var _gap := 0.04
+	var _wait := 0.0
+
+	func feed(p: Vector2, delta: float) -> void:
+		_wait += delta
+		_t += delta
+		if p != _b:
+			if at == Vector2.INF or at.distance_to(p) > 7.0:
+				at = p
+			_a = at
+			_b = p
+			_gap = clampf(lerpf(_gap, _wait, 0.3), 0.012, 0.1)
+			_wait = 0.0
+			_t = delta
+		at = _a.lerp(_b, minf(_t / _gap, 1.0))
+
+
+class FoeView:
+	var node: MeshInstance3D
+	var move := Mover.new()
+	var kind := ""
+	var at := Vector2.ZERO
+	var dir := 0.0
+	var act := ""
+	var t := 0.0                       # seconds into the act, kept running between updates
+	var seen_t := -1.0
+	var hp := 0.0
+	var full := 1.0
+	var ghost := 0.0                   # health bar's slow trail
+	var posture := 0.0
+	var cid := 0
+	var top := 1.0
+	var pose := ""
+	var flash := 0.0
+	var seq := -1
+	var warned := false
+	var struck := false
+	var flip := 1.0
+	var steps := 0.0
+	var slow := 0.0
+	var phase := 1
+	var seen := 0.0                    # how long the lock marker has been on it
+	var gone := 0.0                    # dissolving after it left the state
+
+
+class FighterView:
+	var node: MeshInstance3D
+	var move := Mover.new()
+	var cid := 0
+	var at := Vector2.ZERO
+	var dir := 0.0
+	var act := ""
+	var t := 0.0
+	var seen_t := -1.0
+	var hp := 1.0
+	var full := 1.0
+	var down := false
+	var weapon := "pipe"
+	var title := ""
+	var color := Color.WHITE
+	var look := 0
+	var tint := 0.0
+	var pose := ""
+	var flash := 0.0
+	var red := 0.0
+	var flip := 1.0
+	var steps := 0.0
+	var trail := 0.0
+	var slashed := false
+	var cuts := 0
+	var side := 1.0
+	var hold: MeshInstance3D           # what the hand holds
+	var gun := ""
+	var grip := 0.0                    # its angle in the hand, radians, as if facing right
+	var arm := INF                     # map direction it points along during a cut or a shot, INF = as the pose says
+	var turn := INF                    # an angle the act wants in the hand instead
+	var kick := 0.0
+	var charge := 0.0                  # how far a heavy blow has been drawn, shows on the weapon
+	var fire := INF                    # a shot to show as soon as the gun is up: its direction
+	var beat := 9.0                    # seconds since the last beat of an ultimate
+	var ending := 9.0
+	var foe_side := 1.0
+
+
+class BuildView:
+	var node: MeshInstance3D
+	var id := 0
+	var kind := ""
+	var cid := 0
+	var cell := Vector2i.ZERO
+	var mid := Vector2.ZERO
+	var front := 0.0
+	var size := Vector2.ZERO
+	var top := 2.0
+	var hp := 1.0
+	var full := 1.0
+	var level := 0
+	var busy := false
+	var short := ""
+	var mine := false
+	var smoke := 0.0
+	var flash := 0.0
+	var glow := 1.0
+	var born := 0.0
+	var crop := ""
+	var grown := 0.0
+	var worked := 0.0
+	var ripe := false
+
+
+signal signalled(fid: int, left: float, red: bool)      # the parry sound just went off (for tests)
+
+var live := false
+var me := 0
+var me_at := Vector2.ZERO
+var world: Object
+var camera := Camera3D.new()
+var env := Environment.new()
+var fx: ViewFx
+var overlay: ViewOverlay
+var terrain: ViewTerrain
+var foes: Dictionary = {}              # fid -> FoeView
+var fighters: Dictionary = {}          # cid -> FighterView
+var builds: Dictionary = {}            # bid -> BuildView
+var near_builds: Array[BuildView] = []
+var build_k := 0.0                     # 0 play .. 1 build camera
+var zoom := 1.0
+var ghost_kind := ""
+var ghost_rect := Rect2()
+var ghost_ok := true
+var ghost_text := ""
+var allow_zoom := true
+var lock := 0                          # fid of the locked target
+var cue: Dictionary = {}               # what is about to hit me: Fighter.incoming()
+var help: Help
+var ring := {}                         # the parry ring this frame, for the overlay: {"left","red","sure","way","fade"}
+var frame_ms := 0.0                    # script time of the last show_state
+
+var _mode := "play"
+var _root: Node3D
+var _mats: Dictionary = {}             # art name -> ShaderMaterial
+var _sprite: Shader = preload("sprite.gdshader")
+var _grade := ShaderMaterial.new()
+var _motes := ShaderMaterial.new()
+var _moon := DirectionalLight3D.new()
+var _hand := OmniLight3D.new()         # follows you
+var _lamps: Array[OmniLight3D] = []
+var _lamp_of: Array[Dictionary] = []
+var _wants: Array[Dictionary] = []     # places that would like a real light this moment
+var _spots: Array[Dictionary] = []     # the ones that don't move
+var _local: Dictionary = {}
+var _state: Dictionary = {}
+var _focus := Vector2.ZERO
+var _dist := 33.0
+var _pitch := 50.0
+var _stretch := 1.555
+var _shake := 0.0
+var _stop := 0.0                       # hitstop left
+var _hurt := 0.0
+var _down := 0.0
+var _boss := 0.0
+var _anger := 0.0
+var _tick := 0.0
+var _look_t := 0.0
+var _pads_key := 0
+var _still_key := 0
+var _crop_mm: Dictionary = {}          # crop art -> MultiMesh
+var _crop_t := 0.0
+var _shots: Dictionary = {}            # id -> Mover
+var _tractors: Dictionary = {}         # cid -> {"node","at","flip"}
+var _ghost: MeshInstance3D
+var _seen := Rect2()
+var _last_clash := -9.0
+var _rng := RandomNumberGenerator.new()
+var _checks: Script
+var _rules: Script = Fighter
+var _who: Array[ShaderMaterial] = []   # tall things that turn see-through in front of you
+var _posts := MultiMesh.new()
+var _post_list: Array[BuildView] = []
+var _graves: Dictionary = {}
+var _risen: Dictionary = {}            # spikes already shown
+var _cued: Array[Array] = []            # hits that have had their signal: [fid, when they land]
+var _cue_left := 9.0
+var _clock := 0.0                      # real seconds: unlike fx.now it doesn't stop in a hitstop
+var _cue_key := ""
+var _rolled := ""
+var _ult := 0.0
+var _white := 0.0
+var _duel := Vector2(0.5, 0.5)
+var _lock_was := 0
+var _portal_at := (Vector2(Defs.PORTAL_CLAIM) + Vector2(0.5, 0.5)) * Defs.CLAIM * Defs.CELL
+var _gate_at := _portal_at + Vector2(0, -14)      # the portal stands at the back of the arena, out of the fight
+var _card := QuadMesh.new()
+
+
+func _ready() -> void:
+	for c: Dictionary in ProjectSettings.get_global_class_list():
+		if c["class"] == "Checks":
+			_checks = load(c.path)
+	camera.fov = FOV
+	camera.near = 1.0
+	camera.far = 260.0
+	add_child(camera)
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("04050a")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("6a7490")
+	env.ambient_light_energy = 1.25
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = Color("0a1020")
+	env.fog_sky_affect = 0.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	env.glow_hdr_threshold = 0.85
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.15
+	env.tonemap_white = 1.6
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.0
+	env.adjustment_saturation = 1.08
+	camera.environment = env
+	_moon.light_color = Color("aab8d8")
+	_moon.light_energy = 0.55
+	_moon.light_specular = 0.0
+	_moon.rotation_degrees = Vector3(-52, 168, 0)     # from behind the scene, so wet ground shines towards you
+	add_child(_moon)
+	_hand.light_color = Color("cfe0ff")
+	_hand.light_energy = 2.0
+	_hand.omni_range = 13.0
+	_hand.omni_attenuation = 1.1
+	_hand.light_specular = 0.25
+	add_child(_hand)
+	for i in LAMPS:
+		var l := OmniLight3D.new()
+		l.omni_attenuation = 1.2
+		l.light_energy = 0.0
+		l.visible = false
+		add_child(l)
+		_lamps.append(l)
+		_lamp_of.append({})
+	help = Help.new(self)
+	_card.size = Vector2.ONE
+	_card.center_offset = Vector3(0, 0.5, 0)
+	_card.custom_aabb = AABB(Vector3(-0.6, -0.1, -0.6), Vector3(1.2, 2.6, 1.2))
+	fx = ViewFx.new()
+	add_child(fx)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = QuadMesh.new()
+	mm.instance_count = 170
+	for i in 170:
+		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(randf(), randf(), randf())))
+	var mn := MultiMeshInstance3D.new()
+	mn.multimesh = mm
+	_motes.shader = preload("motes.gdshader")
+	mn.material_override = _motes
+	mn.custom_aabb = AABB(Vector3(-60, -5, -60), Vector3(320, 60, 270))
+	add_child(mn)
+	var under := CanvasLayer.new()
+	under.layer = -10
+	add_child(under)
+	var grade := ColorRect.new()
+	_grade.shader = preload("grade.gdshader")
+	grade.material = _grade
+	grade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	grade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	under.add_child(grade)
+	overlay = ViewOverlay.new()
+	overlay.view = self
+	under.add_child(overlay)
+	_show_all(false)
+
+
+func _show_all(on: bool) -> void:
+	live = on
+	visible = on
+	(overlay.get_parent() as CanvasLayer).visible = on
+
+
+func setup(w: Object, my_cid: int) -> void:
+	clear()
+	world = w
+	me = my_cid
+	_root = Node3D.new()
+	add_child(_root)
+	terrain = ViewTerrain.new()
+	_root.add_child(terrain)
+	terrain.build(world, _sprite, _mats)
+	for id: String in _mats:
+		if id.begins_with("tree_"):
+			_mats[id].set_shader_parameter("sway", 0.03)
+		if id.begins_with("tree") or id.begins_with("rock"):
+			_who.append(_mats[id])
+	var p := _stand("portal")
+	p.position = Vector3(_gate_at.x, 0, _gate_at.y)
+	_spots = [{"id": "portal", "at": _gate_at + Vector2(0, 2.2), "h": 3.5, "c": VIOLET, "e": 3.2, "r": 15.0, "w": 3.0},
+		{"id": "arena", "at": _portal_at + Vector2(0, 3), "h": 7.0, "c": Color("9fb4e8"), "e": 2.6, "r": 19.0, "w": 2.5}]
+	for i in terrain.crystals.size():
+		_spots.append({"id": "c%d" % i, "at": terrain.crystals[i] + Vector2(0, 1.0), "h": 1.6, "c": Color(0.1, 1.0, 0.85), "e": 1.5, "r": 7.5, "w": 0.8})
+	for kind: String in ["crawler", "spitter", "brute", "guard", "bulwark", "stalker", "needler", "warden", "foreman"]:      # load every pose now, not in the middle of a fight
+		for pose: String in ["idle", "walk", "windup", "strike", "stagger", "hurt", "slam"]:
+			if pose not in ["hurt", "slam"] or (pose == "slam") == (kind in BIG):
+				_mat("foe_%s_%s" % [kind, pose])
+	for look in 4:
+		for side: String in ["front", "back"]:
+			for pose: String in ["idle", "walk", "windup", "swing", "heavy", "guard", "roll", "down"]:
+				_mat("ceo_%d_%s_%s" % [look, side, pose])
+	for id: String in Defs.WEAPONS.keys() + Defs.GUNS.keys():
+		if Held.ready():
+			_mat("held_" + id)
+	_posts = MultiMesh.new()
+	_posts.transform_format = MultiMesh.TRANSFORM_3D
+	_posts.mesh = _card
+	var pn := MultiMeshInstance3D.new()
+	pn.multimesh = _posts
+	pn.material_override = _mat("build_fence")
+	pn.custom_aabb = AABB(Vector3(-40, -1, -40), Vector3(280, 20, 230))
+	_root.add_child(pn)
+	_ghost = _stand("build_farm")
+	_ghost.visible = false
+	_pads_key = 0
+	_still_key = 0
+	_focus = Vector2.INF
+	_show_all(true)
+
+
+## Back to nothing, ready for another setup
+func clear() -> void:
+	if _root:
+		_root.queue_free()
+		_root = null
+	for d: Dictionary in [foes, fighters, builds, _mats, _crop_mm, _shots, _tractors, _graves, _risen]:
+		d.clear()
+	_local = {}
+	_state = {}
+	near_builds.clear()
+	_who.clear()
+	_cued.clear()
+	_post_list.clear()
+	help.clear()
+	lock = 0
+	cue = {}
+	ring = {}
+	_ult = 0.0
+	_white = 0.0
+	_spots.clear()
+	_wants.clear()
+	ghost_kind = ""
+	_stop = 0.0
+	_shake = 0.0
+	_hurt = 0.0
+	_down = 0.0
+	_boss = 0.0
+	build_k = 0.0
+	for i in LAMPS:
+		_lamp_of[i] = {}
+		_lamps[i].visible = false
+	fx.wipe()
+	overlay.wipe()
+	_show_all(false)
+
+
+# ---------------------------------------------------------------- sprites
+
+func _mat(id: String) -> ShaderMaterial:
+	if not _mats.has(id):
+		var m := ShaderMaterial.new()
+		m.shader = _sprite
+		m.set_shader_parameter("tex", Art.tex(id))
+		m.set_shader_parameter("stretch", _stretch)
+		if id.begins_with("ceo_"):
+			m.set_shader_parameter("lift", 0.75)
+		elif id.begins_with("foe_"):
+			m.set_shader_parameter("lift", 0.5)
+		elif id.begins_with("held_"):
+			m.set_shader_parameter("lift", 0.35)
+		elif id.begins_with("crop_"):
+			m.set_shader_parameter("sway", 0.05)
+		if id.begins_with("build_") and id != "build_fence" or id == "portal" or (id.begins_with("foe_") and id.get_slice("_", 1) in BULKY):
+			_who.append(m)
+		_mats[id] = m
+	return _mats[id]
+
+
+func _stand(id: String) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = _card
+	_root.add_child(n)
+	_dress(n, id)
+	return n
+
+
+func _dress(n: MeshInstance3D, id: String) -> void:
+	n.material_override = _mat(id)
+	var i := Art.info(id)
+	n.scale = Vector3(i.w, i.h, 1)
+
+
+# ---------------------------------------------------------------- camera
+
+func set_mode(mode: String) -> void:
+	_mode = mode
+
+
+func zoom_by(steps: float) -> void:
+	zoom = clampf(zoom * pow(1.1, steps), 0.7, 1.5)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if live and allow_zoom and event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom_by(-1)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom_by(1)
+
+
+func mouse_ground(screen: Vector2) -> Vector2:
+	var o := camera.project_ray_origin(screen)
+	var d := camera.project_ray_normal(screen)
+	if d.y > -0.01:
+		return _focus
+	var p := o + d * (-o.y / d.y)
+	return Vector2(p.x, p.z)
+
+
+func world_to_screen(at: Vector2, height: float = 0.0) -> Vector2:
+	return camera.unproject_position(Vector3(at.x, height * _stretch, at.y))
+
+
+func _move_camera(delta: float) -> void:
+	build_k = move_toward(build_k, 1.0 if _mode == "build" else 0.0, delta * 3.2)
+	var k := smoothstep(0.0, 1.0, build_k)
+	var want := me_at
+	var far: float = PLAY.dist
+	if _boss > 0.0 and foes.has(int(_state.get("boss", 0))):
+		var b: FoeView = foes[int(_state.boss)]
+		var d := b.at.distance_to(me_at)
+		if d < 26.0:                      # step back and keep both of you in the picture
+			want = me_at.lerp(b.at, 0.4) - Vector2(0, 3.4)
+			far += clampf(d, 6.0, 18.0) * 0.7
+	elif foes.has(lock):                  # lean towards the locked target
+		var to: Vector2 = foes[lock].at - me_at
+		want += to.limit_length(12.0) * 0.28
+	var vp := get_viewport().get_visible_rect().size
+	var m := get_viewport().get_mouse_position().clamp(Vector2.ZERO, vp)
+	var lean := (m / vp - Vector2(0.5, 0.5)) * 2.0
+	want += Vector2(lean.x * 2.4, lean.y * 2.0) * lerpf(1.0, 6.0, k)
+	_focus = want if _focus == Vector2.INF else _focus.lerp(want, 1.0 - exp(-delta * lerpf(7.0, 3.5, k)))
+	_dist = lerpf(_dist, lerpf(far, BUILD.dist, k) * zoom, 1.0 - exp(-delta * 6.0))
+	_pitch = lerpf(PLAY.pitch, BUILD.pitch, k)
+	var s := 1.0 / cos(deg_to_rad(_pitch))
+	if absf(s - _stretch) > 0.002:
+		_stretch = s
+		for id: String in _mats:
+			_mats[id].set_shader_parameter("stretch", s)
+		fx.set_stretch(s)
+	_shake = maxf(0.0, _shake - delta * 1.9)
+	var q := _shake * _shake * 0.55 * float(Settings.v("shake"))
+	var j := Vector3(_rng.randf_range(-q, q), _rng.randf_range(-q, q), 0)
+	camera.rotation_degrees = Vector3(-_pitch, 0, _rng.randf_range(-q, q) * 0.6)
+	var a := deg_to_rad(_pitch)
+	camera.position = Vector3(_focus.x, 0.9, _focus.y) + Vector3(0, sin(a), cos(a)) * _dist + j
+	env.fog_depth_begin = _dist * 1.12
+	env.fog_depth_end = _dist * 2.1
+	var tl := mouse_ground(Vector2.ZERO)
+	var br := mouse_ground(vp)
+	var tr := mouse_ground(Vector2(vp.x, 0))
+	_seen = Rect2(tl.x, tl.y, tr.x - tl.x, br.y - tl.y).grow(3.0)
+	var you := world_to_screen(me_at, 0.9) / vp
+	var who := Vector4(you.x, you.y, me_at.y, 0.0 if build_k > 0.3 else 0.11 * PLAY.dist / _dist)
+	for sm in _who:
+		sm.set_shader_parameter("who", who)
+	terrain.cliff.set_shader_parameter("who", who)
+	terrain.ground.set_shader_parameter("build_k", k)
+	terrain.ground.set_shader_parameter("anger", _anger)
+	_motes.set_shader_parameter("mid", Vector3(_focus.x, 0, _focus.y))
+	_motes.set_shader_parameter("anger", _anger)
+
+
+func shake(n: float) -> void:
+	_shake = minf(1.25, maxf(_shake, n))
+
+
+# ---------------------------------------------------------------- the frame
+
+func set_local_fighter(net: Dictionary) -> void:
+	_local = net
+
+
+func show_state(state: Dictionary, delta: float) -> void:
+	if not live or state.is_empty():
+		return
+	var t0 := Time.get_ticks_usec()
+	_state = state
+	var real := delta
+	_clock += delta
+	if _stop > 0.0:                       # hitstop: pictures freeze, the rules run on
+		_stop -= delta
+		delta = 0.0
+	_anger = lerpf(_anger, clampf(float(state.get("anger", 0)) / 100.0, 0, 1), 1.0 - exp(-real * 2.0))
+	_boss = move_toward(_boss, 1.0 if int(state.get("boss", 0)) != 0 else 0.0, real * 0.7)
+	if lock != _lock_was:
+		_lock_was = lock
+		if lock != 0:
+			Audio.cue("lock")
+	fx.begin()
+	_wants.clear()
+	_tick -= real
+	if _tick <= 0.0:
+		_tick = 0.2
+		_scan_builds(state)
+	_draw_fighters(state, delta, real)
+	_move_camera(real)
+	_draw_builds(delta)
+	_draw_crops(real)
+	_draw_foes(state, delta)
+	_draw_shots(state, real)
+	_draw_zones(state)
+	_draw_graves(state, real)
+	_draw_cues(real)
+	_draw_tractors(state, delta)
+	_draw_ghost()
+	help.step(real)
+	_light(real)
+	fx.finish(delta)
+	_mood(real)
+	overlay.step(real)
+	frame_ms = (Time.get_ticks_usec() - t0) / 1000.0
+
+
+func _mood(delta: float) -> void:
+	_hurt = maxf(0.0, _hurt - delta * 2.2)
+	var v: FighterView = fighters.get(me)
+	var is_down := v != null and v.down
+	_down = move_toward(_down, 1.0 if is_down else 0.0, delta * 1.6)
+	_grade.set_shader_parameter("hurt", _hurt)
+	_grade.set_shader_parameter("low", clampf(1.0 - v.hp / maxf(v.full, 1) / 0.3, 0, 1) if v and not v.down else 0.0)
+	_grade.set_shader_parameter("boss", _boss)
+	_grade.set_shader_parameter("down", _down)
+	var duel := v != null and v.act == "ult"
+	_ult = move_toward(_ult, 1.0 if duel else 0.0, delta * (4.0 if duel else 2.2))
+	_white = maxf(0.0, _white - delta * 3.6)
+	if duel:
+		var h := _held_foe(v.at)
+		var p: Vector2 = world_to_screen(h.at if h else v.at, h.top * 0.45 if h else 1.0) / get_viewport().get_visible_rect().size
+		_duel = p if _ult < 0.05 else _duel.lerp(p, 1.0 - exp(-delta * 10.0))
+	_grade.set_shader_parameter("ult", smoothstep(0.0, 1.0, _ult))
+	_grade.set_shader_parameter("duel", _duel)
+	_grade.set_shader_parameter("white", _white)
+	if v:
+		_grade.set_shader_parameter("tone", v.color)
+	env.adjustment_saturation = lerpf(1.08, 0.0, _down)
+	env.adjustment_brightness = lerpf(1.0, 0.85, _down)
+	var heat := maxf(_anger * 0.6, _boss)
+	env.fog_light_color = Color("0a1020").lerp(Color("1d0a26"), heat)
+	env.ambient_light_color = Color("6a7490").lerp(Color("7a559c"), heat * 0.7)
+	_moon.light_color = Color("aab8d8").lerp(Color("c08aff"), heat * 0.8)
+	Audio.ear = me_at
+
+
+# ---------------------------------------------------------------- fighters
+
+func _draw_fighters(state: Dictionary, delta: float, real: float) -> void:
+	var all: Dictionary = state.get("fighters", {})
+	for cid: int in all:
+		if cid != me or _local.is_empty():
+			_fighter(state, cid, all[cid], delta, real, false)
+	if not _local.is_empty():
+		_fighter(state, me, _local, delta, real, true)
+	for cid: int in fighters.keys():
+		if not all.has(cid) and (cid != me or _local.is_empty()):
+			fighters[cid].node.queue_free()
+			if fighters[cid].hold:
+				fighters[cid].hold.queue_free()
+			fighters.erase(cid)
+
+
+func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: float, own: bool) -> void:
+	if not net.has("x"):
+		return
+	var v: FighterView = fighters.get(cid)
+	if v == null:
+		v = FighterView.new()
+		v.cid = cid
+		v.node = _stand("ceo_0_front_idle")
+		var c: Dictionary = state.get("companies", {}).get(cid, {})
+		var n := int(c.get("color", cid - 1)) % Defs.COLORS.size()
+		v.color = Defs.COLORS[n]
+		v.look = n % 4
+		v.tint = 0.0 if n < 4 else 0.3
+		v.title = c.get("name", "")
+		v.hp = net.hp
+		fighters[cid] = v
+	var p := Vector2(net.x, net.y)
+	var was := v.at
+	if own:
+		v.at = p if v.at.distance_to(p) > 5.0 else v.at.lerp(p, 1.0 - exp(-real * 55.0))
+	elif delta > 0.0:
+		v.move.feed(p, delta)
+		v.at = v.move.at
+	if cid == me:
+		me_at = v.at
+	var act: String = net.act
+	if act != v.act or float(net.act_t) + 0.05 < v.seen_t:
+		_act_changed(v, act)
+	v.act = act
+	if net.act_t != v.seen_t:
+		v.seen_t = net.act_t
+		v.t = net.act_t
+	else:
+		v.t = minf(v.t + delta, v.seen_t + 0.2)
+	if net.hp < v.hp - 0.5:
+		v.red = 1.0
+		if cid == me:
+			_hurt = clampf((v.hp - net.hp) / 28.0, 0.35, 1.0)
+	v.hp = net.hp
+	v.full = net.max
+	v.down = net.down
+	if v.weapon != net.get("weapon", "pipe") or v.gun != net.get("gun", ""):
+		if v.seen_t >= 0.0 and v.grip != 0.0:         # a new one in the hand: show it off
+			fx.ring(v.at, 1.8, 0.35, v.color)
+			fx.burst(v.at, 1.0, 10, 2.5, 0.6, 0.09, v.color.lightened(0.4), 0, -1.5)
+			Audio.cue("equip", v.at)
+		v.weapon = net.get("weapon", "pipe")
+		v.gun = net.get("gun", "")
+	v.kick = move_toward(v.kick, 0.0, delta * 4.5)
+	v.beat += delta
+	v.ending += delta
+	v.arm = INF
+	v.turn = INF
+	v.charge = 0.0
+	v.dir = net.dir if own else lerp_angle(v.dir, net.dir, 1.0 - exp(-real * 25.0))
+	v.flash = maxf(0.0, v.flash - delta * 7.0)
+	v.red = maxf(0.0, v.red - delta * 3.5)
+	var moved := v.at.distance_to(was)
+	var look := Vector2.from_angle(v.dir)
+	if absf(look.x) > 0.12:
+		v.flip = signf(look.x)
+	var back := look.y < -0.5
+	var pose := "idle"
+	var lift := 0.0
+	var tilt := 0.0
+	var sq := Vector2.ONE
+	var push := Vector2.ZERO
+	match act:
+		"walk":
+			v.steps += moved * 1.15
+			pose = "walk" if fmod(v.steps, 2.0) < 1.0 else "idle"
+			lift = absf(sin(v.steps * PI)) * 0.07
+			tilt = 0.04 * v.flip
+			if fmod(v.steps, 1.0) < fmod(v.steps - moved * 1.15, 1.0):
+				fx.dust(v.at, 1, 0.35)
+				Audio.cue("step", v.at)
+		"swing1", "swing2", "swing3", "heavy", "thrust", "flurry", "slam", "spin", "saw":
+			pose = _swing_pose(v, act, delta)
+			var s := _swing(act, v.weapon)
+			if v.t < s.w:
+				push = -look * (0.3 if act == "thrust" else 0.12) * v.t / s.w
+			elif act == "thrust":
+				push = look * 0.75 * maxf(0.0, 1.0 - (v.t - s.w) * 3.0)
+			elif act == "saw":
+				push = look * 0.25 + Vector2(sin(v.t * 70.0), 0) * 0.03
+			elif act == "spin":
+				lift = 0.12
+			else:
+				push = look * 0.28 * maxf(0.0, 1.0 - (v.t - s.w) * 5.0)
+			if v.arm != INF and act == "spin":
+				look = Vector2.from_angle(v.arm)
+				v.flip = signf(look.x) if absf(look.x) > 0.05 else v.flip
+				back = look.y < -0.5
+		"shoot":
+			pose = "swing"
+			v.arm = v.dir
+			push = -look * 0.22 * v.kick
+			tilt = -0.10 * v.flip * v.kick
+		"ult":
+			var h := _held_foe(v.at, int(net.get("ult_on", 0)))
+			back = false
+			if h:
+				var beside := h.at + Vector2(v.foe_side * (h.top * 0.22 + 1.0), 0.3)
+				push = beside - v.at
+				v.flip = -v.foe_side
+			pose = "windup"
+			if v.ending < 0.75:                  # the last blow comes from above
+				var k := clampf(v.ending / 0.16, 0, 1)
+				pose = "heavy" if k < 1.0 else "swing"
+				lift = (1.0 - k) * 1.6
+				v.turn = deg_to_rad(lerpf(-120.0, 40.0, k))
+			elif v.beat < 0.2:
+				pose = "swing"
+				push -= Vector2(v.foe_side, 0) * 0.35 * maxf(0.0, 1.0 - v.beat * 8.0)
+				v.turn = deg_to_rad(lerpf(-100.0, 60.0, clampf(v.beat / 0.09, 0, 1)) * v.side)
+			else:
+				sq = Vector2(1.0 + 0.015 * sin(v.t * 9.0), 1.0 - 0.015 * sin(v.t * 9.0))
+			v.trail -= delta
+			if v.trail <= 0.0:
+				v.trail = 0.05
+				fx.spark(Vector3(v.at.x + push.x + _rng.randf_range(-0.4, 0.4), 0.1, v.at.y + push.y), Vector3(0, 2.6, 0), 0.6, 0.1, _trail_color(v), 0, -1.0)
+		"guard", "parry":
+			pose = "guard"
+			if act == "guard":
+				var fresh := clampf(1.0 - v.t / 0.16, 0, 1)      # bright while it still parries
+				fx.mark(v.at, 1.6, v.dir, 1.1, {"shape": 7, "r": 0.95, "half_a": 1.15, "p": fresh, "col": v.color.lerp(TEAL, 0.5), "fade": 0.55 + 0.45 * fresh})
+			else:
+				push = -look * 0.15 * maxf(0.0, 1.0 - v.t * 6.0)
+		"roll":
+			pose = "roll"
+			var k := clampf(v.t / Fighter.ROLL, 0, 1)
+			lift = sin(k * PI) * 0.28
+			sq = Vector2(1.06, 0.94)
+			tilt = 0.25 * v.flip * sin(k * PI)
+			v.trail -= delta
+			if v.trail <= 0.0 and v.t < Fighter.ROLL_SAFE:
+				v.trail = 0.04
+				fx.spark(Vector3(v.at.x, 0.7, v.at.y), Vector3.ZERO, 0.22, 1.5, Color(v.color, 0.22), 1)
+			elif v.trail <= 0.0:
+				v.trail = 0.07
+				fx.dust(v.at, 1, 0.6)
+		"flask":
+			tilt = -0.12 * v.flip
+			if _rng.randf() < delta * 22.0:
+				fx.spark(Vector3(v.at.x + _rng.randf_range(-0.4, 0.4), 0.3, v.at.y + 0.1), Vector3(0, 1.8, 0), 0.7, 0.09, Color(0.4, 1.0, 0.6), 0)
+			fx.decal(v.at, Vector2.ONE * 3.0, Color(0.2, 1.0, 0.45, 0.4), 1)
+		"cast":
+			pose = "swing" if v.t > Fighter.CAST_AT else "guard"
+			fx.decal(v.at + look * 0.6, Vector2.ONE * 4.0, Color(v.color, 0.6), 1)
+		"hurt":
+			pose = "windup"
+			tilt = -0.28 * v.flip * maxf(0.0, 1.0 - v.t * 2.0)
+			push = -look * 0.25 * maxf(0.0, 1.0 - v.t * 4.0)
+		"broken":
+			pose = "roll"
+			push = Vector2(sin(v.t * 40.0) * 0.04, 0)
+			if fmod(v.t, 0.3) < delta:
+				fx.burst(v.at, 1.9, 3, 1.5, 0.4, 0.12, Color(1, 0.8, 0.3), 3, 0.0)
+		"down":
+			pose = "down"
+	if v.down:
+		pose = "down"
+	v.pose = "ceo_%d_%s_%s" % [v.look, "back" if back else "front", pose]
+	_dress(v.node, v.pose)
+	v.node.scale *= Vector3(sq.x, sq.y, 1)
+	var q := v.at + push
+	v.node.transform.basis = Basis(Vector3.BACK, -tilt) * Basis.from_scale(v.node.scale)
+	v.node.position = Vector3(q.x, lift, q.y + 0.02)
+	v.node.set_instance_shader_parameter("i_flip", v.flip)
+	v.node.set_instance_shader_parameter("i_fx", Vector4(v.flash, 1.1, 0.0, 0.3))
+	_draw_held(v, net, pose, back, Vector3(q.x, lift, q.y + 0.02), tilt, sq, delta)
+	if float(net.get("shield", 0.0)) > 0.0:                    # the ward
+		var left := clampf(float(net.shield) / 40.0, 0, 1)
+		fx.glow(1, Vector3(q.x, 1.3, q.y + 0.5), 2.7, 2.6, Color(0.45, 0.72, 1.0, 0.65 + 0.35 * left), left)
+	if float(net.get("ult", 0.0)) >= 100.0 and not v.down and act != "ult":
+		fx.mark(v.at, 1.5, 0.0, 0.07, {"shape": 11, "r": 1.05, "col": Color(1.0, 0.55, 0.95), "fade": 0.7 + 0.3 * sin(fx.now * 5.0)})
+		if _rng.randf() < delta * 14.0:
+			fx.spark(Vector3(v.at.x + _rng.randf_range(-0.5, 0.5), 0.1, v.at.y + _rng.randf_range(-0.3, 0.3)), Vector3(0, 1.7, 0), 0.8, 0.09, Color(1.0, 0.6, 0.95), 0, -0.5)
+	v.node.set_instance_shader_parameter("i_tint", Vector4(1, 0.12, 0.1, v.red * 0.7) if v.red > 0.02 else Vector4(v.color.r, v.color.g, v.color.b, v.tint))
+	fx.decal(q, Vector2(1.7, 1.0) if not v.down else Vector2(2.4, 1.1), Color(0, 0, 0, 0.75), 0)
+	if not v.down:
+		fx.decal(v.at if act != "ult" else q, Vector2(1.25, 1.25), Color(v.color, 0.55 if cid == me else 0.8), 4, 0.0, 0.06)
+	fx.decal(v.at + Vector2(0.0, 1.5), Vector2(1.0, 2.8), Color(v.color, 0.16), 6)
+	if cid != me:
+		_wants.append({"id": "f%d" % cid, "at": v.at, "h": 1.8, "c": v.color.lerp(Color.WHITE, 0.5), "e": 0.9, "r": 6.0, "w": 0.7})
+
+
+## Real seconds and size of a blow. Fighter knows best; the old table is only there for older rules.
+func _swing(act: String, weapon: String) -> Dictionary:
+	if _has(_rules, "swing_of"):
+		return _rules.call("swing_of", act, weapon)
+	var d: Dictionary = Defs.WEAPONS.get(weapon, Defs.WEAPONS.pipe)
+	var s: Dictionary = Fighter.SWINGS.get(act, Fighter.SWINGS.heavy)
+	return {"w": s.w / d.speed, "a": s.a / d.speed, "end": s.end / d.speed, "half": s.half * d.get("half", 1.0), "reach": d.reach}
+
+
+var _asked := {}
+func _has(script: Script, method: String) -> bool:
+	if script == null:
+		return false
+	var key := script.resource_path + method
+	if not _asked.has(key):
+		_asked[key] = script.get_script_method_list().any(func(m: Dictionary) -> bool: return m.name == method)
+	return _asked[key]
+
+
+func _trail_color(v: FighterView) -> Color:
+	var t: Dictionary = TRAIL.get(v.weapon, TRAIL.pipe)
+	return (t.c as Color).lerp(v.color, t.mix)
+
+
+## The pose for this moment of a blow. Also sets where the weapon points and plays the cut once it lands.
+func _swing_pose(v: FighterView, act: String, delta: float) -> String:
+	var s := _swing(act, v.weapon)
+	var w: float = s.w
+	var a: float = s.a
+	var heavy := act in HEAVY
+	if v.t < w:
+		if heavy:                             # it gathers light until it falls
+			var k := clampf(v.t / w, 0, 1)
+			v.flash = maxf(v.flash, k * 0.05)
+			v.charge = k
+			fx.decal(v.at, Vector2.ONE * (1.5 + v.t * 3.0), Color(_trail_color(v), 0.5 * k), 1)
+		if act in ["thrust", "saw"]:
+			v.arm = v.dir
+			return "guard"
+		return "heavy" if act in ["heavy", "slam"] else "windup"
+	var past := v.t - w
+	var look := Vector2.from_angle(v.dir)
+	var hits := int(s.get("hits", 3 if act == "flurry" else 1))
+	if hits > 1 and act != "saw":             # several cuts, one after another
+		var gap := maxf(s.get("gap", a / hits), 0.04)
+		var n := mini(hits - 1, int(past / gap))
+		if v.cuts <= n:
+			v.cuts = n + 1
+			v.side = 1.0 if n % 2 == 0 else -1.0
+			_slash(v, s, act, minf(gap, 0.1))
+		var k := clampf((past - n * gap) / minf(gap, 0.1), 0, 1)
+		v.arm = v.dir + v.side * lerpf(-s.half, s.half, k)
+		return "swing" if past < a + 0.16 else "walk"
+	match act:
+		"thrust":
+			v.arm = v.dir
+			if not v.slashed:
+				v.slashed = true
+				fx.play(v.at + look * 0.3, s.reach + 0.6, v.dir, SOLID, 0.2, {"shape": 10, "r": s.reach + 0.3, "width": 0.95, "col": _trail_color(v)}, 0.04)
+				fx.dust(v.at - look * 0.4, 4)
+				_swung(v, act)
+			return "swing" if past < a + 0.22 else "walk"
+		"slam":
+			var k := clampf(past / 0.07, 0, 1)
+			v.turn = deg_to_rad(lerpf(-140.0, 52.0, k))
+			if not v.slashed:
+				v.slashed = true
+				var spot: Vector2 = v.at + look * float(s.get("ahead", 1.6))
+				var c := _trail_color(v)
+				var r: float = s.get("r", 2.0)
+				fx.ring(spot, r + 0.6, 0.35, c)
+				fx.play(spot, r + 0.3, _rng.randf() * TAU, 0.06, 1.1, {"shape": 16, "r": r, "col": c})
+				fx.dust(spot, 12, 1.6)
+				fx.burst(spot, 0.2, 16, 7.0, 0.7, 0.15, Color(0.4, 0.4, 0.48), 0, 16.0)
+				Audio.cue("slam", v.at)
+				if v.cid == me:
+					shake(0.5)
+			return "swing" if past < a + 0.3 else "walk"
+		"spin":
+			var k := clampf(past / maxf(a, 0.05), 0, 1)
+			if not v.slashed:
+				v.slashed = true
+				v.side = 1.0
+				fx.play(v.at, s.reach + 0.4, v.dir, SOLID, maxf(a, 0.05), {"shape": 6, "r": s.reach + 0.1, "half_a": PI, "col": _trail_color(v), "style": 3}, 0.16)
+				fx.dust(v.at, 10, 1.3)
+				_swung(v, act)
+			if k < 1.0:
+				v.arm = v.dir - PI + TAU * k
+			return "swing" if past < a + 0.12 else "walk"
+		"saw":
+			v.arm = v.dir + sin(v.t * 47.0) * 0.07
+			var cut := int(past / maxf(s.get("gap", 0.17), 0.05))
+			v.trail -= delta
+			if v.trail <= 0.0:
+				v.trail = 0.05
+				var tip: Vector2 = v.at + look * (s.reach * 0.8)
+				fx.burst(tip, 1.0, 3, 7.0, 0.3, 0.1, Color(1.0, 0.7, 0.3), 2, 12.0, look.orthogonal() * (1.0 if _rng.randf() < 0.5 else -1.0))
+			if v.cuts <= cut:
+				v.cuts = cut + 1
+				Audio.cue("saw", v.at)
+				fx.play(v.at + look * 0.2, s.reach + 0.3, v.dir, SOLID, 0.1, {"shape": 6, "r": s.reach + 0.1, "half_a": s.half * 0.8, "col": _trail_color(v), "style": 3, "travel": cut % 2 == 1}, 0.05)
+			return "swing"
+	if not v.slashed:
+		v.slashed = true
+		v.side = -1.0 if act == "swing2" else 1.0
+		_slash(v, s, act, a + 0.05)
+		if act != "swing1" and act != "swing2":
+			fx.dust(v.at + look, 4)
+			if v.cid == me:
+				shake(0.3 if heavy else 0.16)
+	var k := clampf(past / (a + 0.05), 0, 1)
+	k = 1.0 - (1.0 - k) * (1.0 - k)
+	v.arm = v.dir + v.side * lerpf(-s.half, s.half * 0.9, k)
+	if past < a + 0.16:
+		return "swing"
+	v.arm = INF
+	return "walk"
+
+
+func _slash(v: FighterView, s: Dictionary, act: String, life: float) -> void:
+	var t: Dictionary = TRAIL.get(v.weapon, TRAIL.pipe)
+	fx.play(v.at + Vector2.from_angle(v.dir) * 0.15, s.reach + 0.3, v.dir, SOLID, life, {"shape": 6, "r": s.reach + 0.1, "half_a": s.half, "col": _trail_color(v), "style": t.style, "travel": v.side < 0.0},
+		0.22 if act == "heavy" else 0.1)
+	_swung(v, act)
+
+
+func _swung(v: FighterView, act: String) -> void:
+	Audio.cue("thrust" if act in ["thrust", "flurry"] or v.weapon in ["daggers", "spear"] else ("heavy" if act in HEAVY or v.weapon == "hammer" else "swing"), v.at)
+
+
+## The weapon is its own card. It hangs on the hand's place in the current picture and gets the same flip, tilt, squash and lift,
+## so the two can't drift apart. In a cut it points along the ground arc the cut really covers.
+func _draw_held(v: FighterView, net: Dictionary, pose: String, back: bool, foot: Vector3, tilt: float, sq: Vector2, delta: float) -> void:
+	if not Held.ready():
+		return
+	if v.hold == null:
+		v.hold = _stand("held_pipe")
+	var id := v.weapon
+	var reload := float(net.get("reload", 0.0))
+	var shooting: bool = v.act == "shoot" and v.gun != ""
+	var gun := shooting or (reload > 0.0 and v.gun != "" and v.act in ["idle", "walk"])
+	if gun:
+		id = v.gun
+	v.hold.visible = v.act != "flask"
+	var h := Held.hand("back" if back else "front", pose)
+	var item := Held.item(id)
+	var art := Art.info("held_" + id)
+	var size: Vector2 = Vector2(item.m, item.m * art.h / art.w)
+	var body := Art.info(v.pose)
+	var per: float = body.h / (body.tex as Texture2D).get_height()
+	var at := Vector2(float(h.get("x", 0)) * per, float(h.get("y", 60)) * per)
+	var want := deg_to_rad(float(h.get("a", 0)))
+	var long := 1.0
+	var behind: bool = h.get("behind", false)
+	if v.arm != INF:
+		var g := Vector2.from_angle(v.arm)
+		var on := Vector2(g.x * v.flip, g.y * SEEN_FLAT)
+		want = on.angle()
+		long = lerpf(1.0, on.length(), 0.7)
+		behind = g.y < -0.25
+	elif v.turn != INF:
+		want = v.turn
+	elif gun:                              # reloading: muzzle up, rocking with each round
+		want = -1.0 + 0.12 * sin(reload * 28.0)
+	elif pose in ["idle", "walk"]:
+		if id in Held.POLES:
+			want = deg_to_rad(-78.0)
+		else:                              # never through the ground
+			var room := (at.y - 0.04) / maxf(0.1, size.x * (1.0 - item.x))
+			if sin(want) > room:
+				want = asin(clampf(room, -1, 1)) if cos(want) >= 0.0 else PI - asin(clampf(room, -1, 1))
+	want -= v.kick * float(GUN_KICK.get(v.gun, 0.5)) if shooting else 0.0
+	v.grip = want if v.arm != INF or v.turn != INF or v.t < 0.02 and v.act in ["roll", "down"] else lerp_angle(v.grip, want, 1.0 - exp(-delta * 24.0))
+	var side_up := 1.0 if cos(v.grip) >= 0.0 else -1.0      # guards and heads stay the right way up when it points backwards
+	var lean := Basis(Vector3.BACK, -tilt)
+	var basis := lean * Basis.from_scale(Vector3(v.flip * sq.x, sq.y, 1)) * Basis(Vector3.BACK, -v.grip) * Basis.from_scale(Vector3(size.x * long, size.y * side_up, 1))
+	var hand := foot + lean * Vector3(at.x * v.flip * sq.x, at.y * sq.y, 0)
+	v.hold.material_override = _mat("held_" + id)
+	v.hold.transform = Transform3D(basis, hand - basis * Vector3(float(item.x) - 0.5, 1.0 - float(item.y), 0) + Vector3(0, 0, -0.03 if behind else 0.03))
+	if v.fire != INF and (shooting or v.t > 0.1):
+		if v.gun != "":
+			_fired(v, v.fire, v.hold.transform * Vector3(0.5, 1.0 - float(item.y), 0) if shooting else foot + Vector3(cos(v.fire), 1.1, sin(v.fire)))
+		v.fire = INF
+	var hone := int(_state.get("companies", {}).get(v.cid, {}).get("hone", {}).get(id, 0))
+	var shine := clampf((hone - 2) / 3.0, 0, 1)
+	var c := _trail_color(v) if not gun else v.color
+	v.hold.set_instance_shader_parameter("i_fx", Vector4(v.flash + v.charge * v.charge * 0.35, 0.8 + 0.4 * shine + v.charge, 0.0, 0.3))
+	v.hold.set_instance_shader_parameter("i_edge", Color(c, maxf(shine * (0.45 + 0.15 * sin(fx.now * 3.0)), v.charge)))
+	if shine > 0.0 and _rng.randf() < delta * 5.0 * shine:
+		var p := v.hold.transform * Vector3(_rng.randf_range(-0.2, 0.5), 0.5, 0)
+		fx.spark(p, Vector3(0, 0.6, 0), 0.6, 0.07, c, 0, -0.5)
+
+
+## The flash, the case and the recoil. from = the end of the barrel
+func _fired(v: FighterView, dir: float, from: Vector3) -> void:
+	v.kick = 1.0
+	var d := Vector2.from_angle(dir)
+	var g := Vector3(d.x, 0, d.y)
+	from.z += 0.1
+	var big: float = {"pistol": 0.8, "shotgun": 1.5, "rail": 1.3, "cannon": 1.8}.get(v.gun, 1.0)
+	var c: Color = {"rail": Color(0.35, 1.0, 0.95), "cannon": Color(0.75, 0.4, 1.0)}.get(v.gun, Color(1.0, 0.72, 0.28))
+	fx.cut(12, from - g * 0.1, from + g * big * 1.1, 0.5 * big, 0.1, c)
+	fx.spark(from, Vector3.ZERO, 0.09, 2.0 * big, c, 3)
+	fx.burst(Vector2(from.x, from.z), from.y, int(6 * big), 9.0, 0.22, 0.09, c, 2, 5.0, d)
+	fx.spark(from, g * 1.4 + Vector3(0, 0.5, 0), 0.7, 0.55 * big, Color(0.35, 0.36, 0.42, 0.35), 1, -0.3, 2.0)
+	if v.gun != "rail":                       # the empty case
+		fx.spark(Vector3(v.at.x, 1.15, v.at.y + 0.1), Vector3(-d.x * 1.6 + _rng.randf_range(-0.5, 0.5), 3.2, 0.6), 0.8, 0.11, Color(1.0, 0.78, 0.3), 0, 11.0)
+	else:
+		fx.cut(13, from, from + g * float(Defs.GUNS.rail.range), 0.5, 0.32, c)
+	_wants.append({"id": "m%d" % v.cid, "at": Vector2(from.x, from.z), "h": 1.4, "c": c, "e": 4.0 * big, "r": 8.0, "w": 8.0})
+	if v.cid == me:
+		shake({"pistol": 0.14, "shotgun": 0.42, "rail": 0.5, "cannon": 0.55}.get(v.gun, 0.2))
+	Audio.cue("gun_" + v.gun, v.at)
+
+
+## The creature an ultimate holds in place, closest to a point
+func _held_foe(at: Vector2, fid: int = 0) -> FoeView:
+	if foes.has(fid):
+		return foes[fid]
+	var best: FoeView = null
+	for f: FoeView in foes.values():
+		if f.act == "held" and (best == null or f.at.distance_to(at) < best.at.distance_to(at)):
+			best = f
+	return best
+
+
+func _act_changed(v: FighterView, act: String) -> void:
+	v.slashed = false
+	v.cuts = 0
+	if act in HEAVY:
+		Audio.cue("charge", v.at)
+	match act:
+		"ult":
+			v.beat = 9.0
+			v.ending = 9.0
+			var h := _held_foe(v.at)
+			if h:
+				v.foe_side = -1.0 if v.at.x < h.at.x else 1.0
+		"roll":
+			fx.dust(v.at, 6)
+			Audio.cue("roll", v.at)
+		"parry":
+			v.flash = 0.7
+		"flask":
+			Audio.cue("flask", v.at)
+		"broken":
+			fx.burst(v.at, 1.2, 16, 5.0, 0.6, 0.12, Color(0.6, 0.9, 1.0), 2)
+		"down":
+			fx.burst(v.at, 0.8, 24, 4.0, 1.2, 0.1, v.color, 0, 2.0)
+			fx.ring(v.at, 5.0, 0.7, Color(1, 0.1, 0.15))
+
+
+# ---------------------------------------------------------------- foes
+
+func _draw_foes(state: Dictionary, delta: float) -> void:
+	var all: Dictionary = state.get("foes", {})
+	for fid: int in all:
+		var f: Dictionary = all[fid]
+		var v: FoeView = foes.get(fid)
+		if v == null:
+			v = FoeView.new()
+			v.kind = f.kind
+			v.node = _stand("foe_%s_idle" % f.kind)
+			v.top = Art.info("foe_%s_idle" % f.kind).top
+			v.hp = f.hp
+			v.ghost = f.hp
+			v.phase = f.phase
+			foes[fid] = v
+			if f.act == "spawn" and f.kind != "guard":
+				var p := Vector2(f.x, f.y)
+				fx.ring(p, 2.5, 0.5, VIOLET)
+				fx.burst(p, 0.2, 14, 3.5, 0.9, 0.1, Color(0.7, 0.3, 1.0), 0, 3.0)
+				Audio.cue("spawn", p)
+		if v.gone <= 0.0:
+			_foe(fid, v, f, delta)
+	for fid: int in foes.keys():
+		if not all.has(fid) or foes[fid].gone > 0.0:
+			var v: FoeView = foes[fid]
+			v.act = "dead"
+			v.gone += delta
+			v.node.set_instance_shader_parameter("i_fx", Vector4(0, 1.4, clampf(v.gone / (2.6 if v.kind in BIG else 0.55), 0.02, 1), 0.5))
+			if _rng.randf() < delta * (60.0 if v.kind in BIG else 18.0):
+				fx.spark(Vector3(v.at.x + _rng.randf_range(-0.4, 0.4) * v.top * 0.6, _rng.randf() * v.top, v.at.y + 0.1), Vector3(_rng.randf_range(-0.6, 0.6), 1.6, 0), 1.0, 0.11, Color(0.7, 0.3, 1.0), 0, -0.6)
+			if v.gone > (2.6 if v.kind in BIG else 0.55):
+				v.node.queue_free()
+				foes.erase(fid)
+
+
+func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
+	var was := v.at
+	if delta > 0.0:
+		v.move.feed(Vector2(f.x, f.y), delta)
+		v.at = v.move.at
+	v.dir = lerp_angle(v.dir, f.dir, 1.0 - exp(-delta * 20.0))
+	v.slow = f.get("slow", 0.0)
+	v.cid = f.cid
+	v.hp = f.hp
+	v.full = f.max
+	v.ghost = maxf(v.hp, v.ghost - delta * v.full * 0.35) if v.ghost > v.hp else v.hp
+	v.posture = f.posture
+	v.phase = f.phase
+	v.flash = maxf(0.0, v.flash - delta * 8.0)
+	if f.act != v.act:
+		if f.act == "held":
+			fx.ring(v.at, v.top + 2.0, 0.5, Color(1.0, 0.6, 0.95))
+		elif f.act == "roar":
+			Audio.cue("roar", v.at)
+			fx.ring(v.at, 14.0, 1.1, VIOLET)
+			shake(0.9)
+		elif f.act == "stagger":
+			fx.ring(v.at, 3.5, 0.4, Color(1, 0.85, 0.3))
+		v.act = f.act
+		v.seen_t = -1.0
+	if f.act_t != v.seen_t:
+		v.seen_t = f.act_t
+		v.t = f.act_t
+	else:
+		v.t = minf(v.t + delta * (0.6 if v.slow > 0.0 else 1.0), v.seen_t + 0.2)
+	var look := Vector2.from_angle(v.dir)
+	if absf(look.x) > 0.15:
+		v.flip = signf(look.x)
+	var pose := "idle"
+	var big := v.kind in BIG
+	var push := Vector2.ZERO
+	var lift := 0.0
+	var hot := VIOLET if v.kind != "foreman" else Color(1.0, 0.5, 0.12)
+	var edge := Color(1.0, 0.25, 0.42, 0.5) if v.cid == 0 else Color(_color(v.cid), 0.4)     # an outline keeps dark creatures off the dark ground
+	var tilt := 0.0
+	var sq := Vector2.ONE
+	var flash := v.flash
+	var glow := 1.0
+	var melt := 0.0
+	var tint := Vector4(1, 1, 1, 0)
+	var act := v.act
+	if act not in ["walk", "attack", "stagger", "flinch", "roar", "spawn", "dead", "held"] and delta > 0.0 and v.at.distance_to(was) / delta > 0.7:
+		act = "walk"                              # circling, dashing, backing off: whatever it's called, it has legs
+	match act:
+		"walk":
+			var stride := 0.45 if big else (0.8 if v.kind in BULKY else 1.5)
+			var before := v.steps
+			v.steps += v.at.distance_to(was) * stride
+			pose = "walk" if fmod(v.steps, 2.0) < 1.0 else "idle"
+			lift = absf(sin(v.steps * PI)) * (0.16 if big else 0.08)
+			tilt = sin(v.steps * PI) * 0.03
+			if big and floorf(before) != floorf(v.steps):
+				shake(0.22)
+				fx.dust(v.at, 6, 1.6)
+				Audio.cue("stomp", v.at)
+		"attack":
+			if not f.atk.is_empty():
+				var a: Dictionary = f.atk
+				if a.seq != v.seq:
+					v.seq = a.seq
+					v.warned = false
+					v.struck = false
+				var wind: float = a.windup
+				var k := clampf(v.t / wind, 0, 1)
+				var over: bool = v.t >= wind
+				var slam: bool = a.name in ["overhead", "quake", "rocks", "summon"] or a.shape in ["circle", "ring"] or a.get("slam", false)
+				if not over:
+					pose = "slam" if big and slam else "windup"
+					var late := clampf(1.0 - (wind - v.t) / 0.14, 0, 1)
+					push = -look * 0.22 * k * (2.0 if big else 1.0) + look * 0.3 * late
+					push.x += sin(v.t * 70.0) * 0.045 * k * (2.0 if big else 1.0)
+					sq = Vector2(1.0 - 0.04 * k, 1.0 + 0.05 * k)
+					flash = maxf(flash, (0.2 if big else 0.3) * smoothstep(0.35, 1.0, late))
+					glow = 1.0 + 1.6 * k
+					if a.red:
+						tint = Vector4(1, 0.12, 0.12, 0.15 + 0.55 * k)
+					edge = Color(1.0, 0.1, 0.12, 0.6 + 0.6 * k) if a.red else Color(1.0, 0.75, 0.3, 0.4 + 0.5 * k)
+				elif v.t < wind + a.active + a.recover * 0.35:
+					pose = "strike"
+					push = look * 0.35 * maxf(0.0, 1.0 - (v.t - wind) * 4.0)
+					if not v.struck:
+						v.struck = true
+						_foe_lands(v, a)
+				else:
+					sq.y = 0.97                             # spent: your turn
+				if not v.warned and _lands_in(v, fid, a) <= CUE_AT:
+					v.warned = true
+					_glint(v, f, a, look, fid)
+				if v.t < wind + a.active + 0.1:
+					_warn(a, v.t, v.cid)
+		"held":                                     # an ultimate has it by the throat
+			pose = "stagger"
+			lift = 0.18 + 0.05 * sin(v.t * 7.0)
+			push.x = sin(v.t * 53.0) * 0.03
+			sq = Vector2(0.98, 1.02)
+			edge = Color(1.0, 0.6, 0.95, 0.9)
+			fx.mark(v.at, v.top * 0.5 + 1.2, 0.0, 0.08, {"shape": 15, "r": v.top * 0.42 + 0.9, "col": Color(1.0, 0.45, 0.9)})
+			for i in 2:
+				var a := v.t * 2.2 + i * PI
+				var rr := v.top * 0.32 + 0.4
+				fx.line(12, Vector3(v.at.x + cos(a) * rr, 0.05, v.at.y + 0.2), Vector3(v.at.x - cos(a) * rr, v.top * 0.95, v.at.y + 0.2), 0.16, Color(1.0, 0.5, 0.95, 0.8), 0.3)
+		"stagger":
+			pose = "stagger"
+			tilt = sin(v.t * 5.0) * 0.035
+			glow = 0.35
+			edge = Color(GOLD, 0.75)
+		"flinch":
+			pose = "hurt"
+			push = -look * 0.25 * maxf(0.0, 1.0 - v.t * 4.0)
+		"roar":
+			pose = "slam" if big else "windup"
+			push.x = sin(v.t * 60.0) * 0.07
+			glow = 2.2
+			if _rng.randf() < delta * 40.0:
+				fx.burst(v.at, 0.2, 1, 9.0, 0.8, 0.16, hot, 0, 6.0)
+			if v.t < 1.2:
+				shake(0.4)
+		"spawn":
+			melt = clampf(1.0 - v.t / 0.6, 0, 1)
+			lift = -0.25 * melt
+		"dead":
+			pose = "stagger"
+			melt = clampf(v.t / 1.0, 0, 1)
+			glow = 1.5
+	if Art.info("foe_%s_idle" % v.kind).real and pose in ["hurt", "slam"] and not Art.is_real("foe_%s_%s" % [v.kind, pose]):
+		pose = "stagger" if pose == "hurt" else "windup"
+	elif pose == "hurt" and not Art.is_real("foe_%s_hurt" % v.kind):
+		pose = "stagger"
+	elif pose == "slam" and not Art.is_real("foe_%s_slam" % v.kind):
+		pose = "windup"
+	_dress(v.node, "foe_%s_%s" % [v.kind, pose])
+	v.node.scale *= Vector3(sq.x, sq.y, 1)
+	var q := v.at + push
+	v.node.transform.basis = Basis(Vector3.BACK, -tilt * v.flip) * Basis.from_scale(v.node.scale)
+	v.node.position = Vector3(q.x, lift, q.y)
+	if v.slow > 0.0 and tint.w == 0.0:
+		tint = Vector4(0.4, 0.8, 1.0, 0.6)
+	if fid == lock:
+		edge = Color(0.55, 1.0, 1.0, 1.0)
+		v.seen += delta
+		fx.mark(v.at, w_of(v) * 1.1 + 0.8, 0.0, 0.08, {"shape": 11, "r": w_of(v) * 1.1 * (1.0 + 1.2 * maxf(0.0, 1.0 - v.seen * 6.0)), "col": Color(0.6, 1.0, 1.0)})
+	else:
+		v.seen = 0.0
+	if _bleeding(f) and _rng.randf() < delta * 16.0:
+		fx.spark(Vector3(v.at.x + _rng.randf_range(-0.25, 0.25) * v.top, v.top * _rng.randf_range(0.3, 0.7), v.at.y + 0.15), Vector3(0, 0.3, 0), 0.7, 0.13, Color(0.9, 0.05, 0.1), 0, 8.0)
+	v.node.set_instance_shader_parameter("i_flip", v.flip)
+	v.node.set_instance_shader_parameter("i_fx", Vector4(flash, glow, melt, 0.35))
+	v.node.set_instance_shader_parameter("i_tint", tint)
+	v.node.set_instance_shader_parameter("i_edge", edge)
+	var w := v.top * (0.62 if v.kind != "crawler" else 1.6)
+	fx.decal(v.at, Vector2(w * 1.5, w * 0.85), Color(0, 0, 0, 0.8 * (1.0 - melt)), 0)
+	if big:
+		fx.decal(v.at + Vector2(0, 1.0), Vector2(12, 10), Color(hot, 0.34), 5)
+		fx.decal(v.at + Vector2(0, 3.0), Vector2(4.0, 6.0), Color(hot, 0.3), 6)
+		_wants.append({"id": "boss", "at": v.at + Vector2(0, 1.6), "h": 4.0, "c": hot.lerp(Color(1, 0.2, 0.4), 0.25 * (v.phase - 1)), "e": 3.6 * minf(glow, 2.0), "r": 15.0, "w": 9.0})
+	elif v.cid:
+		fx.decal(v.at, Vector2(1.2, 1.2), Color(_color(v.cid), 0.6), 4, 0.0, 0.06)
+	else:
+		fx.decal(v.at + Vector2(0, 0.6), Vector2(3.2, 2.6), Color(0.55, 0.2, 1.0, 0.16 * glow), 1)
+
+
+func w_of(v: FoeView) -> float:            # half its width on the ground, roughly
+	return clampf(v.top * (0.30 if v.kind != "crawler" else 0.75), 0.6, 2.2)
+
+
+static func _bleeding(f: Dictionary) -> bool:
+	var b: Variant = f.get("bleed", 0)
+	return (b is float or b is int) and b > 0 or (b is Array or b is Dictionary) and not b.is_empty()
+
+
+## Seconds until this attack reaches you (or its aim). Your own fighter's clock wins when it speaks about the same creature.
+func _lands_in(v: FoeView, fid: int, a: Dictionary) -> float:
+	if a.dmg > 0 and int(cue.get("fid", 0)) == fid and int(cue.get("shot", 0)) == 0:
+		return cue.get("left", 9.0)
+	var left: float = a.windup - v.t
+	if a.get("travel", false) or a.shape == "ring":
+		left += clampf(a.at.distance_to(me_at) / maxf(a.r, 0.1), 0, 1) * a.active
+	return left / (Attacks.SLOW if v.slow > 0.0 else 1.0)
+
+
+## The signal: a star on the raised weapon for hits you can parry, a red cross for ones you must roll. The sound only plays when it's meant for you.
+func _glint(v: FoeView, f: Dictionary, a: Dictionary, look: Vector2, fid: int) -> void:
+	if v.cid != 0 and int(_state.get("boss", -1)) != fid and int(cue.get("fid", 0)) != fid:
+		return                                     # your own guards need no warning
+	var size := minf(v.top, 3.4) * 0.9 + 0.7
+	var at := Vector3(v.at.x - look.x * v.top * 0.10, v.top * 0.80, v.at.y + 0.35)
+	if a.dmg <= 0:                             # a shot being drawn: the hit itself signals when the bullet comes
+		Audio.cue("foe_draw", v.at)
+		fx.spark(at, Vector3.ZERO, 0.25, size * 0.7, Color(0.7, 1.0, 0.7), 3)
+		return
+	if a.red:
+		var s := size * 0.42
+		for k: float in [-1.0, 1.0]:
+			fx.cut(12, at + Vector3(-s, -s * k, 0), at + Vector3(s, s * k, 0), 0.26, 0.34, Color(1, 0.12, 0.14))
+	else:
+		fx.spark(at, Vector3.ZERO, 0.30, size * 1.2, Color(1, 0.88, 0.5), 3)
+		fx.spark(at, Vector3.ZERO, 0.16, size * 0.6, Color(1, 1, 1), 3)
+	var mine: bool = cue.get("sure", true)
+	if int(cue.get("fid", 0)) != fid or int(cue.get("shot", 0)) != 0:      # the ring speaks about somebody else: work it out here
+		var plan := Attacks.forecast(a, f, me_at if a.get("who", me) == me else null, Fighter.RADIUS)
+		var then := a.duplicate()
+		then.at = plan.at
+		then.dir = plan.dir
+		mine = Attacks.hits(then, f, me_at, Fighter.RADIUS, a.windup + a.active * (clampf(plan.at.distance_to(me_at) / maxf(a.r, 0.1), 0, 1) if a.get("travel", false) or a.shape == "ring" else 0.0))
+	if mine:
+		_signal(fid, _lands_in(v, fid, a), a.red)
+
+
+## One sound per hit, always CUE_AT before it lands. A hit is known by who deals it and when it lands, so a shot that was
+## announced while it was drawn doesn't sound again in flight.
+func _signal(fid: int, left: float, red: bool) -> void:
+	var lands := _clock + left
+	for i in range(_cued.size() - 1, -1, -1):
+		if _cued[i][0] == fid and absf(_cued[i][1] - lands) < 0.15:
+			return
+		if _cued[i][1] < lands - 3.0:
+			_cued.remove_at(i)
+	_cued.append([fid, lands])
+	signalled.emit(fid, left, red)
+	Audio.cue("cue_red" if red else "cue")
+
+
+## What is about to hit you, handed to the overlay as a ring that closes in at a steady speed and touches you when it lands
+func _draw_cues(real: float) -> void:
+	ring = {}
+	if cue.is_empty():
+		_cue_left = 9.0
+		_cue_key = ""
+		return
+	var shot := int(cue.get("shot", 0))
+	var key := "s%d" % shot if shot != 0 else "f%d" % int(cue.get("fid", 0))
+	var left: float = cue.get("left", 9.0)
+	if key == _cue_key and is_equal_approx(left, _cue_left):      # the rules tick slower than the screen
+		left -= real
+	_cue_left = left
+	_cue_key = key
+	var red: bool = cue.get("red", false)
+	var sure: bool = cue.get("sure", true)
+	var from: Dictionary = _state.get("foes", {}).get(int(cue.get("fid", 0)), {})
+	if sure and left <= CUE_AT and (shot != 0 or not from.is_empty() and not from.atk.is_empty() and from.atk.dmg <= 0):
+		_signal(int(cue.get("fid", 0)), left, red)
+	var way := Vector2.ZERO
+	if cue.get("at") is Vector2:
+		way = (cue.at - me_at)
+	if red and sure and left < 0.75 and _rolled != key:
+		_rolled = key
+		if Settings.v("parry_words"):
+			overlay.word("ROLL", DANGER.lightened(0.25), 0.7)
+	elif not red or left > 0.9:
+		_rolled = ""
+	ring = {"left": left, "red": red, "sure": sure, "way": way, "window": cue.get("window", Fighter.PARRY), "front": cue.get("front", true)}
+
+
+func _warn(a: Dictionary, t: float, cid: int) -> void:
+	if a.dmg <= 0 and a.shape != "line":
+		return
+	var wind: float = a.windup
+	var set := {"p": clampf(t / wind, 0, 1), "col": DANGER if a.red else ORANGE, "red": a.red, "travel": a.get("travel", false), "r": a.r}
+	if cid != 0:
+		set.col = Color(0.3, 0.8, 1.0)
+		set.fade = 0.35
+	if t >= wind:
+		set.q = clampf((t - wind) / maxf(a.active, 0.001), 0, 1)
+		set.fade = 1.0 - clampf((t - wind - a.active) / 0.1, 0, 1)
+		if a.dmg <= 0:
+			return
+	elif t < 0.08:
+		set.fade = t / 0.08
+	if a.dmg <= 0:
+		set.fade = 0.45
+	var at: Vector2 = a.at
+	match a.shape:
+		"circle":
+			set.shape = 0
+			if a.has("spots"):
+				for s: Vector2 in a.spots:
+					fx.mark(s, a.r + 0.4, 0.0, 0.09, set)
+				return
+		"arc":
+			set.shape = 1
+			set.half_a = a.half
+		"line":
+			set.shape = 2
+			set.width = a.width
+		"ring":
+			set.shape = 3
+	fx.mark(at, a.r + 0.6, a.dir, 0.09, set)
+
+
+func _foe_lands(v: FoeView, a: Dictionary) -> void:
+	var big := v.kind in BIG
+	var c := Color(1, 0.3, 0.35) if a.red else Color(0.8, 0.55, 1.0)
+	var close := clampf(1.0 - v.at.distance_to(me_at) / 22.0, 0, 1)
+	match a.shape:
+		"arc":
+			fx.play(a.at, a.r + 0.3, a.dir, 0.9, 0.12, {"shape": 6, "r": a.r, "half_a": minf(a.half, 2.4), "col": c}, 0.14)
+			shake((0.45 if big else 0.14) * close)
+			Audio.cue("foe_heavy" if v.kind in BULKY else "foe_swing", v.at)
+		"circle":
+			if a.dmg > 0:
+				for s: Vector2 in a.get("spots", [a.at]):
+					fx.ring(s, a.r + 1.2, 0.4, c)
+					fx.dust(s, 8, 1.5)
+					fx.burst(s, 0.2, 10, 6.0, 0.7, 0.16, Color(0.35, 0.36, 0.45), 0, 16.0)
+				shake((0.85 if big else 0.55) * close)
+				Audio.cue("slam", v.at)
+		"ring":
+			fx.dust(a.at, 14, 1.8)
+			shake(0.9 * close)
+			Audio.cue("slam", v.at)
+		"line":
+			if a.get("travel", false):
+				fx.dust(a.at, 8, 1.3)
+				Audio.cue("foe_heavy", v.at)
+			else:
+				Audio.cue("foe_shot" if v.kind == "needler" else "spit", v.at)
+
+
+# ---------------------------------------------------------------- shots and zones
+
+func _draw_shots(state: Dictionary, delta: float) -> void:
+	var here := {}
+	for s: Dictionary in state.get("shots", []):
+		here[s.id] = true
+		var m: Mover = _shots.get(s.id)
+		if m == null:
+			m = Mover.new()
+			_shots[s.id] = m
+			if s.kind in ["needle", "scrap"]:
+				fx.burst(Vector2(s.x, s.y), 1.1, 8, 6.0, 0.25, 0.1, Color(1.0, 0.45, 0.75), 2, 4.0, Vector2.from_angle(s.dir))
+		m.feed(Vector2(s.x, s.y), delta)
+		var mine: bool = s.get("cid", 0) != 0
+		var d := Vector2.from_angle(s.dir)
+		if not mine:                           # a second shot behind the one the ring shows still gets its sound
+			var rel := (me_at - m.at).rotated(-float(s.dir))
+			var k: Dictionary = Attacks.SHOTS.get(s.kind, Attacks.SHOTS.spit)
+			var left := (rel.x - Fighter.RADIUS - float(k.rad)) / float(s.get("spd", k.spd))
+			if left > 0.0 and left <= CUE_AT and absf(rel.y) < Fighter.RADIUS + float(k.rad):
+				_signal(int(s.get("fid", 0)), left, false)
+		var here3 := Vector3(m.at.x, 1.0, m.at.y)
+		var g := Vector3(d.x, 0, d.y)
+		var c := Color(1.0, 0.75, 0.3)
+		match s.kind:
+			"bullet", "pellet":
+				var long := 1.6 if s.kind == "bullet" else 0.8
+				fx.line(11, here3 - g * long, here3 + g * 0.15, 0.24 if s.kind == "bullet" else 0.17, c)
+				continue
+			"rail":
+				fx.line(11, here3 - g * 4.0, here3 + g * 0.3, 0.5, Color(0.35, 1.0, 0.95))
+				continue
+			"needle":
+				c = Color(0.35, 1.0, 0.85) if mine else Color(1.0, 0.35, 0.65)
+				fx.line(11, here3 - g * 2.6, here3 + g * 0.5, 0.42, c)
+				fx.glow(2, here3, 0.9, 0.9, c)
+				fx.decal(m.at, Vector2(2.6, 2.0), Color(c, 0.5), 1)
+			"scrap":
+				c = Color(0.35, 1.0, 0.85) if mine else Color(1.0, 0.5, 0.15)
+				fx.glow(3, here3, 1.1, 1.1, c)
+				fx.line(11, here3 - g * 1.8, here3 + g * 0.2, 0.55, c)
+				fx.spark(here3, Vector3(-d.x * 2.0, _rng.randf_range(0, 2.0), -d.y * 2.0), 0.4, 0.13, c, 0, 6.0)
+				fx.decal(m.at, Vector2(3.0, 2.4), Color(c, 0.6), 1)
+			"lance":
+				c = Color(0.55, 0.88, 1.0)
+				fx.line(11, here3 - g * 2.4, here3 + g * 0.6, 0.7, c)
+				fx.spark(here3, Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0, 1.5), _rng.randf_range(-1, 1)), 0.5, 0.13, c, 0, 5.0)
+				fx.decal(m.at, Vector2(3.4, 2.4), Color(c, 0.6), 1)
+			"shell":
+				c = Color(0.75, 0.4, 1.0)
+				fx.glow(2, here3, 1.7, 1.7, c)
+				fx.glow(2, here3, 0.8, 0.8, Color.WHITE)
+				fx.spark(here3, -g * 1.5 + Vector3(0, _rng.randf_range(-0.3, 0.8), 0), 0.5, 0.5, Color(0.3, 0.16, 0.45, 0.5), 1)
+				fx.decal(m.at, Vector2(4.0, 3.2), Color(c, 0.7), 1)
+			_:
+				var fire: bool = s.kind == "bolt"
+				c = Color(1.0, 0.5, 0.12) if fire else (Color(0.3, 1.0, 0.8) if mine else Color(0.45, 1.0, 0.1))
+				fx.glow(2, here3 + g * 0.1, 1.1, 1.1, c)
+				fx.line(11, here3 - g * 1.3, here3 + g * 0.3, 0.5, c)
+				fx.spark(here3, Vector3(-d.x * 3.0, _rng.randf_range(-0.6, 0.8), -d.y * 3.0 + _rng.randf_range(-0.8, 0.8)), 0.32, 0.17, c, 0, 2.0)
+				fx.decal(m.at, Vector2(3.4, 2.8), Color(c, 0.65), 1)
+		_wants.append({"id": "s%d" % s.id, "at": m.at, "h": 1.2, "c": c, "e": 2.2, "r": 6.0, "w": 2.2})
+	for id: int in _shots.keys():
+		if not here.has(id):
+			fx.burst(_shots[id].at, 1.0, 6, 5.0, 0.3, 0.1, Color(1, 0.8, 0.5), 2)
+			_shots.erase(id)
+
+
+func _draw_zones(state: Dictionary) -> void:
+	var i := 0
+	for z: Dictionary in state.get("zones", []):
+		var at := Vector2(z.x, z.y)
+		var c: Color = {"heal": Color(0.15, 1.0, 0.5), "frost": Color(0.3, 0.75, 1.0), "fire": Color(1.0, 0.33, 0.05), "void": Color(0.62, 0.25, 1.0), "meteor": Color(1.0, 0.5, 0.15), "spikes": Color(0.85, 0.75, 0.6)}.get(z.kind, Color.WHITE)
+		if z.kind == "void":
+			fx.mark(at, z.r + 0.4, 0.0, 0.08, {"shape": 13, "r": z.r, "col": c, "fade": clampf(z.left * 3.0, 0, 1)})
+			fx.glow(2, Vector3(at.x, 1.0, at.y), 1.8, 1.8, c)
+			for k in 2:
+				var a := _rng.randf() * TAU
+				var o: Vector2 = Vector2.from_angle(a) * float(z.r)
+				var inward: Vector2 = -o * 1.6 + o.orthogonal() * 0.9
+				fx.spark(Vector3(at.x + o.x, 0.3, at.y + o.y), Vector3(inward.x, 0.6, inward.y), 0.55, 0.14, c.lightened(0.2), 0)
+			_wants.append({"id": "z%d" % i, "at": at, "h": 1.5, "c": c, "e": 2.6, "r": z.r + 4.0, "w": 2.6})
+			i += 1
+			continue
+		if z.kind == "spikes":                 # the ground cracks, then they burst out
+			var key := "%d,%.1f,%.1f" % [int(z.get("n", 0)), z.x, z.y]
+			if z.left > 0.7:
+				fx.decal(at, Vector2.ONE * 2.6, Color(1.0, 0.65, 0.25, 0.7), 1)
+				_risen.erase(key)
+			elif not _risen.has(key):
+				_risen[key] = true
+				_spike(at, Vector2.from_angle(z.get("dir", 0.0)))
+			continue
+		if z.kind == "meteor":                  # it falls for as long as the zone has left
+			var fall: float = z.get("life", z.get("max", 1.0))
+			var k := clampf(1.0 - z.left / maxf(fall, 0.05), 0, 1)
+			fx.mark(at, z.r * 2.0 + 0.4, 0.0, 0.09, {"shape": 14, "r": z.r, "col": Color(0.45, 0.8, 1.0), "p": k})      # blue: this one is yours
+			var up := (1.0 - k) * 15.0
+			var rock := Vector3(at.x + up * 0.55, up + 0.6, at.y + 0.1)
+			fx.glow(3, rock, 2.6, 2.6, c)
+			fx.line(11, rock + Vector3(3.3, 6.0, 0), rock, 2.6, c)
+			fx.spark(rock, Vector3(_rng.randf_range(0, 2), _rng.randf_range(1, 4), 0), 0.6, 0.22, c, 0)
+			fx.decal(at, Vector2.ONE * (3.0 + 6.0 * k), Color(c, 0.8 * k), 1)
+			_wants.append({"id": "z%d" % i, "at": at, "h": 2.0, "c": c, "e": 3.5 * k, "r": 11.0, "w": 3.0})
+			i += 1
+			continue
+		fx.mark(at, z.r + 0.3, 0.0, 0.07, {"shape": 4, "r": z.r, "col": c, "p": 1.0, "fade": clampf(z.left * 2.0, 0, 1)})
+		if _rng.randf() < 0.35:
+			var p: Vector2 = at + Vector2.from_angle(_rng.randf() * TAU) * z.r * sqrt(_rng.randf())
+			fx.spark(Vector3(p.x, 0.1, p.y), Vector3(0, 2.4 if z.kind == "fire" else 1.2, 0), 0.8, 0.13, c, 0)
+		_wants.append({"id": "z%d" % i, "at": at, "h": 1.5, "c": c, "e": 1.8, "r": z.r + 4.0, "w": 1.6})
+		i += 1
+
+
+## Money dropped where somebody fell. The beam is for its owner, others see a faint one.
+func _draw_graves(state: Dictionary, delta: float) -> void:
+	var all: Dictionary = state.get("graves", {})
+	for cid: int in all:
+		var g: Dictionary = all[cid]
+		var n: MeshInstance3D = _graves.get(cid)
+		if n == null:
+			n = _stand("grave")
+			_graves[cid] = n
+		var at := Vector2(g.x, g.y)
+		var mine := cid == me
+		var c := _color(cid) if not mine else Color(1.0, 0.82, 0.35)
+		n.position = Vector3(at.x, 0.12 + 0.09 * sin(fx.now * 2.4), at.y)
+		n.set_instance_shader_parameter("i_edge", Color(c, 1.0 if mine else 0.45))
+		n.set_instance_shader_parameter("i_fx", Vector4(0, 1.3, 0, 0.4))
+		fx.decal(at, Vector2(1.3, 0.8), Color(0, 0, 0, 0.7), 0)
+		fx.decal(at, Vector2(4.5, 3.6), Color(c, 0.6 if mine else 0.2), 1)
+		fx.glow(0, Vector3(at.x, 3.4 if mine else 1.4, at.y - 0.05), 1.1 if mine else 0.7, 6.8 if mine else 2.8, Color(c, 0.85 if mine else 0.3), 0.0, float(cid))
+		if mine:
+			_wants.append({"id": "g%d" % cid, "at": at, "h": 1.5, "c": c, "e": 1.8, "r": 7.0, "w": 2.0})
+			if _rng.randf() < delta * 7.0:
+				fx.spark(Vector3(at.x + _rng.randf_range(-0.6, 0.6), 0.1, at.y), Vector3(0, 1.1, 0), 1.3, 0.08, c, 0, -0.3)
+	for cid: int in _graves.keys():
+		if not all.has(cid):
+			_graves[cid].queue_free()
+			_graves.erase(cid)
+
+
+# ---------------------------------------------------------------- buildings and fields
+
+func _color(cid: int) -> Color:
+	var c: Dictionary = _state.get("companies", {}).get(cid, {})
+	return Defs.COLORS[int(c.get("color", cid - 1)) % Defs.COLORS.size()]
+
+
+## Five times a second: what appeared, vanished or changed, and what the camera can see
+func _scan_builds(state: Dictionary) -> void:
+	var all: Dictionary = state.get("builds", {})
+	var key := 0
+	near_builds.clear()
+	for bid: int in all:
+		var b: Dictionary = all[bid]
+		var v: BuildView = builds.get(bid)
+		if v == null:
+			v = BuildView.new()
+			v.id = bid
+			v.kind = b.kind
+			v.cell = Vector2i(b.x, b.y)
+			v.size = Vector2(Defs.BUILDS[b.kind].size) * Defs.CELL
+			v.mid = Vector2(v.cell) * Defs.CELL + v.size * 0.5
+			v.front = v.cell.y * Defs.CELL + v.size.y
+			v.smoke = _rng.randf()
+			if b.kind != "field" and b.kind != "fence":
+				v.node = _stand("build_" + b.kind)
+				v.node.position = Vector3(v.mid.x, 0, v.front - 0.12)
+				v.top = Art.info("build_" + b.kind).top
+			elif b.kind == "fence":
+				v.top = Art.info("build_fence").top
+				v.front = v.mid.y + 0.1
+			builds[bid] = v
+		if v.level != b.level or v.born == 0.0:
+			v.level = b.level
+			v.born = 1.0
+			if v.node:
+				_dress(v.node, "build_" + b.kind)
+				v.node.scale *= 1.0 + 0.045 * v.level
+		if b.hp < v.hp - 0.5 and v.hp > 1.0:
+			v.flash = 0.5
+			if v.kind == "fence":
+				fx.burst(v.mid, 1.0, 6, 5.0, 0.3, 0.1, Color(0.6, 0.9, 1.0), 2)
+			fx.dust(Vector2(v.mid.x, v.front), 5, 1.2)
+		v.cid = b.cid
+		v.hp = b.hp
+		v.full = Defs.BUILDS[b.kind].hp * (1.0 + 0.35 * b.level)
+		v.short = b.short
+		v.busy = b.on and b.short == ""
+		v.mine = v.cid == me
+		v.crop = b.make
+		v.grown = b.t
+		v.worked = b.n
+		v.ripe = b.kind == "field" and b.t >= 1.0
+		if v.kind == "fence" and v.busy and _power(v.cid):
+			key += 7919
+		key = (key * 31 + bid * 7 + v.cid * 3 + v.level + (1000003 if v.busy else 0)) & 0xffffffffff
+		if _seen.grow(4.0).has_point(v.mid) or _seen.grow(8.0).has_point(Vector2(v.mid.x, v.front)):
+			near_builds.append(v)
+	for bid: int in builds.keys():
+		if not all.has(bid):
+			if builds[bid].node:
+				builds[bid].node.queue_free()
+			builds.erase(bid)
+			key += 1
+	if key != _pads_key:
+		_pads_key = key
+		_lay_pads()
+	terrain.set_claims(state.get("claims", {}), state.get("companies", {}))
+	_look_t -= 0.2
+	if _look_t <= 0.0:
+		_look_t = 0.6
+		terrain.set_left(state.get("left", {}))
+
+
+func _lay_pads() -> void:
+	var cells := {}
+	var still := []
+	_lay_fences()
+	_spots.resize(1 + terrain.crystals.size())
+	for p: Vector2 in terrain.crystals:
+		still.append([p + Vector2(0, 0.8), Vector2(6.5, 5.5), Color(0.05, 0.75, 0.65, 0.38), 5.0, p.x])
+		still.append([p + Vector2(0, 3.0), Vector2(1.8, 4.0), Color(0.05, 0.9, 0.8, 0.3), 6.0, 0.0])
+	still.append([_gate_at + Vector2(0, 1.5), Vector2(20, 16), Color(VIOLET, 0.55), 5.0, 0.0])
+	still.append([_gate_at + Vector2(0, 4.6), Vector2(5, 9), Color(VIOLET, 0.6), 6.0, 0.0])
+	for v: BuildView in builds.values():
+		var c := _color(v.cid)
+		var alpha := 0.5 if v.kind == "field" else 1.0
+		for y in int(v.size.y / 2):
+			for x in int(v.size.x / 2):
+				cells[v.cell + Vector2i(x, y)] = Color(c, alpha) if v.kind != "fence" else Color(0, 0, 0, 0)
+		if v.kind == "fence":
+			still.append([v.mid + Vector2(0, 0.1), Vector2(1.2, 0.8), Color(0, 0, 0, 0.8), 0.0, 0.0])
+			if v.busy and _power(v.cid):
+				still.append([v.mid + Vector2(0, 0.3), Vector2(3.4, 2.6), Color(0.3, 0.75, 1.0, 0.2), 5.0, v.mid.x + v.mid.y])
+			continue
+		if v.kind == "field":
+			continue
+		var base := Vector2(v.mid.x, v.front)
+		still.append([base + Vector2(0, -v.size.y * 0.3), Vector2(v.size.x * 1.5, v.size.y * 1.5), Color(0, 0, 0, 0.85), 0.0, 0.0])
+		var lamp: Color = LAMP.get(v.kind, Color.WHITE)
+		var on := 1.0 if v.busy or v.kind in ["hq", "warehouse", "barracks", "armory", "exchange"] else 0.25
+		still.append([base + Vector2(0, 0.6), Vector2(v.size.x * 1.7, 5.0), Color(lamp, 0.42 * on), 5.0 if v.kind in ["refinery", "factory"] else 1.0, v.mid.x])
+		still.append([base + Vector2(-v.size.x * 0.22, 2.4), Vector2(1.0, 4.6), Color(lamp, 0.42 * on), 6.0, 0.0])
+		still.append([base + Vector2(v.size.x * 0.27, 2.0), Vector2(0.8, 3.8), Color(lamp.lerp(c, 0.5), 0.36 * on), 6.0, 0.0])
+		if on == 1.0:
+			_spots.append({"id": "b%d" % v.id, "at": base + Vector2(0, 1.4), "h": 3.2, "c": lamp, "e": 2.0, "r": 10.0, "w": 1.6 if v.kind != "hq" else 2.4})
+	terrain.set_pads(cells)
+	fx.set_still(still)
+
+
+## Is there enough power for this company's fences?
+func _power(cid: int) -> bool:
+	var c: Dictionary = _state.get("companies", {}).get(cid, {})
+	return int(c.get("pow_made", 1)) >= int(c.get("pow_used", 0)) and int(c.get("pow_made", 1)) > 0
+
+
+## Every post in one draw and every wire in another. A post joins the next one to its right and the next one below.
+func _lay_fences() -> void:
+	var at := {}
+	for v: BuildView in builds.values():
+		if v.kind == "fence":
+			at[v.cell] = v
+	_posts.instance_count = at.size()
+	if at.is_empty():
+		fx.set_wires([])
+		return
+	var info := Art.info("build_fence")
+	var i := 0
+	var wires := []
+	for c: Vector2i in at:
+		var v: BuildView = at[c]
+		_posts.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(info.w, info.h, 1)), Vector3(v.mid.x, -info.drop, v.front)))
+		i += 1
+		for step: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
+			var n: BuildView = at.get(c + step)
+			if n and n.cid == v.cid:
+				var on := 1.0 if v.busy and n.busy and _power(v.cid) else 0.0
+				for h: float in [0.52, 0.78]:
+					wires.append([Vector3(v.mid.x, info.top * h, v.front + 0.03), Vector3(n.mid.x, info.top * h, n.front + 0.03), Color(0.35, 0.8, 1.0).lerp(_color(v.cid), 0.35), on, ViewTerrain.h(c.x, c.y, step.x) * 0.9 + h * 0.1])
+	fx.set_wires(wires)
+
+
+func _draw_builds(delta: float) -> void:
+	for v: BuildView in near_builds:
+		if v.kind == "shield" and v.busy:           # its reach, very faint
+			fx.mark(v.mid, 14.4, 0.0, 0.06, {"shape": 12, "r": 14.0, "col": Color(0.35, 0.65, 1.0), "fade": 0.4 + 0.1 * sin(fx.now * 2.0)})
+		if v.node == null or not is_instance_valid(v.node):
+			continue
+		v.flash = maxf(0.0, v.flash - delta * 4.0)
+		var hurt := 1.0 - v.hp / maxf(v.full, 1)
+		var want := 0.12
+		if v.busy:
+			want = 1.0 + 0.3 * sin(fx.now * 4.0 + v.mid.x)
+		elif v.short == "":
+			want = 0.8
+		v.glow = lerpf(v.glow, want, 1.0 - exp(-delta * 5.0))
+		if hurt > 0.5 and _rng.randf() < 0.1:
+			v.glow *= 0.3                     # lights stutter when it's badly hit
+		v.node.set_instance_shader_parameter("i_fx", Vector4(v.flash, v.glow, 0.0, 0.18))
+		v.smoke -= delta
+		if v.smoke <= 0.0:
+			v.smoke = _rng.randf_range(0.25, 0.4)
+			if v.busy and STACK.has(v.kind):
+				var s: Vector2 = STACK[v.kind]
+				var p := Vector3(v.mid.x + s.x, s.y, v.front)
+				if v.kind == "drill":
+					fx.burst(Vector2(p.x, p.z), 0.4, 4, 3.5, 0.5, 0.1, Color(0.2, 1.0, 0.85), 0, 9.0)
+				else:
+					fx.spark(p, Vector3(0.5, 1.3, 0), 2.6, 1.0, Color(0.10, 0.11, 0.15, 0.5), 1, -0.15)
+					if v.kind == "refinery" or v.kind == "factory":
+						fx.spark(p, Vector3(_rng.randf_range(-0.3, 0.8), 1.9, 0), 1.1, 0.09, Color(1, 0.5, 0.15), 0, -0.4)
+			if hurt > 0.3:
+				var x := v.mid.x + _rng.randf_range(-0.3, 0.3) * v.size.x
+				fx.spark(Vector3(x, v.top * 0.5, v.front + 0.05), Vector3(0.4, 1.7, 0), 2.2, 1.5, Color(0.03, 0.03, 0.04, 0.75), 1, -0.2)
+				if hurt > 0.55:
+					fx.spark(Vector3(x, v.top * 0.35, v.front + 0.1), Vector3(0, 1.8, 0), 0.7, 0.2, Color(1, 0.4, 0.08, 0.9), 0, -1.0)
+
+
+func _draw_crops(delta: float) -> void:
+	_crop_t -= delta
+	if _crop_t > 0.0:
+		return
+	_crop_t = 0.15 if build_k < 0.1 else 0.4
+	var put := {}
+	for v: BuildView in near_builds:
+		if v.kind != "field" or v.crop == "":
+			continue
+		var stage := 0 if v.grown < 0.34 else (1 if v.grown < 0.85 else 2)
+		var id := "crop_%s_%d" % [v.crop, stage]
+		var k: float = [remap(v.grown, 0, 0.34, 0.35, 1.0), remap(v.grown, 0.34, 0.85, 0.72, 1.0), remap(minf(v.grown, 1.0), 0.85, 1.0, 0.85, 1.0)][stage]
+		var left := 16 - int(clampf(v.worked, 0, 100) / 100.0 * 16.0) if v.ripe else 16
+		if not put.has(id):
+			put[id] = PackedFloat32Array()
+		var info := Art.info(id)
+		var buf: PackedFloat32Array = put[id]
+		for i in range(16 - left, 16):       # cut in the order the tractor drives
+			var row := i / 4
+			var col := i % 4 if row % 2 == 0 else 3 - i % 4
+			var j := ViewTerrain.h(v.cell.x * 4 + col, v.cell.y * 4 + row, 4)
+			var s := k * (0.88 + 0.28 * j) * 0.92
+			buf.append_array(PackedFloat32Array([info.w * s, 0, 0, v.cell.x * 2.0 + 0.5 + col + (j - 0.5) * 0.25, 0, info.h * s, 0, -info.drop * s, 0, 0, 1, v.cell.y * 2.0 + 0.72 + row]))
+		put[id] = buf
+	for id: String in _crop_mm:
+		if not put.has(id):
+			_crop_mm[id].visible_instance_count = 0
+	for id: String in put:
+		var mm: MultiMesh = _crop_mm.get(id)
+		if mm == null:
+			mm = MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = _card
+			_crop_mm[id] = mm
+			var n := MultiMeshInstance3D.new()
+			n.multimesh = mm
+			n.material_override = _mat(id)
+			n.custom_aabb = AABB(Vector3(-40, -1, -40), Vector3(280, 20, 230))
+			_root.add_child(n)
+		var count: int = put[id].size() / 12
+		if mm.instance_count < count:
+			mm.instance_count = count + 64
+		var buf: PackedFloat32Array = put[id]
+		buf.resize(mm.instance_count * 12)
+		mm.buffer = buf
+		mm.visible_instance_count = count
+
+
+## One machine per company works its ripe fields, one after another
+func _draw_tractors(state: Dictionary, delta: float) -> void:
+	var busy := {}
+	for v: BuildView in near_builds:
+		if v.kind == "field" and v.ripe and v.short == "" and (not busy.has(v.cid) or v.worked > busy[v.cid].worked):
+			busy[v.cid] = v
+	for cid: int in state.get("companies", {}):
+		var c: Dictionary = state.companies[cid]
+		var t: Dictionary = _tractors.get(cid, {})
+		if int(c.get("machine", 0)) == 0 or not busy.has(cid):
+			if not t.is_empty():
+				t.idle += delta
+				if t.idle > 6.0:
+					t.node.queue_free()
+					_tractors.erase(cid)
+			if t.is_empty() or t.idle > 6.0:
+				continue
+		else:
+			var v: BuildView = busy[cid]
+			var i := clampf(v.worked, 0, 99.9) / 100.0 * 4.0
+			var row := floorf(i)
+			var x := (i - row) * 4.0
+			if int(row) % 2 == 1:
+				x = 4.0 - x
+			var goal := Vector2(v.cell) * 2.0 + Vector2(x, 0.8 + row)
+			if t.is_empty():
+				t = {"node": _stand("tractor"), "at": goal, "flip": 1.0, "idle": 0.0, "dust": 0.0}
+				_tractors[cid] = t
+			t.idle = 0.0
+			t.goal = goal
+		var goal: Vector2 = t.goal
+		var was: Vector2 = t.at
+		t.at = was.lerp(goal, 1.0 - exp(-delta * 4.0)) if was.distance_to(goal) < 30.0 else goal
+		var step: float = t.at.x - was.x
+		if absf(step) > 0.002:
+			t.flip = -signf(step)               # the picture faces left
+		var n: MeshInstance3D = t.node
+		n.scale = Vector3.ONE
+		_dress(n, "tractor")
+		if int(c.machine) == 2:
+			n.scale *= 1.2
+		n.position = Vector3(t.at.x, absf(sin(fx.now * 21.0)) * 0.03, t.at.y + 0.3)
+		n.set_instance_shader_parameter("i_flip", t.flip)
+		var cc := _color(cid)
+		n.set_instance_shader_parameter("i_tint", Vector4(cc.r, cc.g, cc.b, 0.35 if c.get("robots", false) else 0.1))
+		fx.decal(t.at + Vector2(0, 0.2), Vector2(4.2, 2.2), Color(0, 0, 0, 0.8), 0)
+		fx.decal(t.at + Vector2(-t.flip * 2.6, 0.5), Vector2(4.5, 2.6), Color(1.0, 0.9, 0.7, 0.5), 1)
+		t.dust -= delta
+		if t.dust <= 0.0 and was.distance_to(t.at) > 0.003:
+			t.dust = 0.12
+			fx.dust(t.at + Vector2(t.flip * 1.2, 0.3), 1, 0.9, Color(0.16, 0.10, 0.08, 0.5))
+
+
+## kind "" hides it. "claim": cell is a claim coordinate.
+func set_ghost(kind: String, cell: Vector2i, ok: bool, why: String) -> void:
+	if not live:
+		return
+	if kind != ghost_kind and kind != "" and kind != "claim":
+		_dress(_ghost, "build_" + kind)
+	ghost_kind = kind
+	if kind == "":
+		_ghost.visible = false
+		return
+	var size := Vector2.ONE * Defs.CLAIM * Defs.CELL
+	if kind == "claim":
+		ghost_rect = Rect2(Vector2(cell) * size, size)
+		if _checks and _state.has("companies") and Rect2i(Vector2i.ZERO, Defs.CLAIMS).has_point(cell):
+			var cost: int = _checks.claim_cost(_state, world, me, cell.x, cell.y)
+			var free: String = _checks.claim_free(_state, me, cell.x, cell.y) if _checks.has_method("claim_free") else ""
+			ok = cost >= 0
+			why = Defs.fmt(cost) if ok else (free if free != "" else "Not for sale")
+	else:
+		size = Vector2(Defs.BUILDS[kind].size) * Defs.CELL
+		ghost_rect = Rect2(Vector2(cell) * Defs.CELL, size)
+		why = ""                             # the menus show the reason and the price
+	ghost_ok = ok
+	ghost_text = why
+	_ghost.visible = kind != "claim" and kind != "field"
+	if _ghost.visible:
+		var mid := ghost_rect.get_center()
+		_ghost.position = Vector3(mid.x, 0, ghost_rect.end.y - 0.1)
+
+
+## Shows where a building does well while you place it: tinted ground, breathing ore, plots worth buying, reach and farm links. "" = off
+func set_help(kind: String) -> void:
+	help.want = kind
+
+
+func _draw_ghost() -> void:
+	if ghost_kind == "":
+		return
+	var c := Color(0.2, 1.0, 0.75) if ghost_ok else Color(1.0, 0.15, 0.15)
+	fx.mark(ghost_rect.get_center(), maxf(ghost_rect.size.x, ghost_rect.size.y) * 0.5 + 0.5, 0.0, 0.1, {"shape": 9, "r": ghost_rect.size.x, "width": ghost_rect.size.y, "col": c, "red": not ghost_ok, "p": 1.0})
+	if ghost_kind in ["tower", "shield"]:   # how far it reaches
+		fx.mark(ghost_rect.get_center(), 14.5, 0.0, 0.08, {"shape": 12, "r": 14.0, "col": c})
+	_ghost.set_instance_shader_parameter("i_tint", Vector4(c.r, c.g, c.b, 0.75 if not ghost_ok else 0.35))
+	_ghost.set_instance_shader_parameter("i_edge", Color(c, 0.9))
+	_ghost.set_instance_shader_parameter("i_fx", Vector4(0, 0.8, 0.0, 0.8))
+
+
+# ---------------------------------------------------------------- lights
+
+func _light(delta: float) -> void:
+	_hand.position = Vector3(me_at.x, 3.4, me_at.y + 1.6)
+	_hand.light_energy = lerpf(2.0, 0.5, build_k)
+	_look_lamps(delta)
+
+
+func _look_lamps(delta: float) -> void:
+	# the best few candidates near the camera get the real lights
+	var best: Array[Dictionary] = []
+	for list: Array[Dictionary] in [_wants, _spots]:
+		for s: Dictionary in list:
+			var at: Vector2 = s.at
+			if not _seen.grow(6.0).has_point(at):
+				continue
+			s.score = s.w / (4.0 + at.distance_to(_focus))
+			best.append(s)
+	best.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.score > b.score)
+	if best.size() > LAMPS:
+		best.resize(LAMPS)
+	var by := {}
+	for s in best:
+		by[s.id] = s
+	var free: Array[int] = []
+	for i in LAMPS:
+		var id: String = _lamp_of[i].get("id", "")
+		if id != "" and by.has(id):
+			_lamp_of[i] = by[id]
+			by.erase(id)
+		else:
+			_lamps[i].light_energy = move_toward(_lamps[i].light_energy, 0.0, delta * 12.0)
+			if _lamps[i].light_energy <= 0.05:
+				free.append(i)
+				_lamp_of[i] = {}
+			_lamps[i].visible = _lamps[i].light_energy > 0.05
+	for id: String in by:
+		if free.is_empty():
+			break
+		_lamp_of[free.pop_back()] = by[id]
+	for i in LAMPS:
+		var s := _lamp_of[i]
+		if s.is_empty() or not s.has("score"):
+			continue
+		var l := _lamps[i]
+		var at: Vector2 = s.at
+		l.visible = true
+		l.position = Vector3(at.x, s.h, at.y)
+		l.light_color = s.c
+		l.omni_range = s.r
+		l.light_energy = move_toward(l.light_energy, s.e, delta * 9.0)
+
+
+# ---------------------------------------------------------------- events
+
+func hitstop(seconds: float) -> void:
+	if not Settings.v("hitstop"):
+		return
+	_stop = maxf(_stop, seconds)
+
+
+func _at(e: Dictionary) -> Vector2:
+	if e.get("at") is Vector2:
+		return e.at
+	if foes.has(e.get("fid", -1)):
+		return foes[e.fid].at
+	return me_at
+
+
+func play_event(e: Dictionary) -> void:
+	if not live:
+		return
+	var at := _at(e)
+	var near := clampf(1.0 - at.distance_to(me_at) / 24.0, 0, 1)
+	match e.get("kind", ""):
+		"fx":
+			_play_fx(e.get("what", ""), at, e)
+		"parry":
+			_clash(at.lerp(me_at, 0.6))
+		"strike":
+			pass                               # foe_hit brings the feel, once the hit is real
+		"cash":
+			if e.get("cid", me) == me and absf(e.get("n", 0)) >= 1:
+				overlay.number(at, 3.0, ("+" if e.n > 0 else "") + Defs.fmt(e.n), Color(0.45, 1.0, 0.75) if e.n > 0 else Color(1, 0.45, 0.4), 18, 1.4)
+		"shot":
+			if e.get("cid", 0) != me and fighters.has(e.get("cid", 0)):
+				fighters[e.cid].fire = e.get("dir", 0.0)
+		"boom":
+			var r: float = e.get("r", 2.5)
+			fx.ring(at, r + 1.0, 0.4, Color(1.0, 0.6, 0.25))
+			fx.play(at, r + 0.6, _rng.randf() * TAU, 0.06, 1.6, {"shape": 16, "r": r, "col": Color(1.0, 0.4, 0.1)})
+			fx.spark(Vector3(at.x, 0.9, at.y + 0.3), Vector3.ZERO, 0.22, r * 2.6, Color(1.0, 0.8, 0.5), 3)
+			fx.burst(at, 0.6, int(14 + r * 7), 4.0 + r * 1.6, 0.8, 0.2, Color(1.0, 0.45, 0.12), 0, 9.0)
+			fx.burst(at, 0.6, int(6 + r * 3), 6.0 + r * 1.6, 0.4, 0.14, Color(1.0, 0.9, 0.6), 2)
+			fx.dust(at, int(6 + r * 3), 1.0 + r * 0.5)
+			shake(minf(1.1, 0.25 + r * 0.17) * near)
+			hitstop(0.04 * near)
+		"zap":
+			fx.burst(at, 0.9, 12, 5.0, 0.35, 0.11, Color(0.6, 0.92, 1.0), 2)
+			fx.spark(Vector3(at.x, 1.0, at.y + 0.3), Vector3.ZERO, 0.18, 2.4, Color(0.6, 0.9, 1.0), 3)
+			fx.decal(at, Vector2(5, 4), Color(0.4, 0.8, 1.0, 0.9), 1)
+			var b: BuildView = builds.get(e.get("bid", 0))
+			var to := _at({"fid": e.get("fid", -1), "at": null}) if foes.has(e.get("fid", -1)) else at
+			if b and b.mid.distance_to(to) < 6.0:
+				fx.bolt(b.mid, to, Color(0.55, 0.9, 1.0))
+		"grave":
+			if e.get("what", "") == "taken":
+				fx.burst(at, 0.5, 26, 5.0, 0.9, 0.13, GOLD, 0, 9.0)
+				fx.ring(at, 3.0, 0.5, GOLD)
+				if e.get("cid", 0) == me:
+					overlay.number(at, 1.6, "+" + Defs.fmt(e.get("n", 0)), GOLD, 26, 1.6)
+			elif e.get("what", "") == "dropped":
+				fx.burst(at, 0.6, 14, 4.0, 0.9, 0.12, GOLD, 0, 10.0)
+		"level":
+			_level_up(e)
+		"ult":
+			_ult_event(e, at)
+		"built":
+			if e.get("what", "") == "fence":
+				fx.dust(at, 3, 0.8)
+				fx.burst(at, 0.8, 5, 3.0, 0.4, 0.1, Color(0.6, 0.9, 1.0), 2)
+			else:
+				fx.dust(at + Vector2(0, 1), 12, 1.8)
+				fx.ring(at, 4.0, 0.5, _color(e.get("cid", me)))
+				fx.burst(at + Vector2(0, 1), 0.4, 16, 5.0, 0.6, 0.1, Color(1, 0.75, 0.35), 2)
+		"wrecked", "hq_down":
+			fx.ring(at, 7.0, 0.6, Color(1, 0.45, 0.1))
+			fx.burst(at, 1.0, 40, 9.0, 1.1, 0.2, Color(1, 0.5, 0.15), 0)
+			fx.burst(at, 1.0, 14, 7.0, 0.7, 0.18, Color(1, 0.85, 0.5), 2)
+			fx.dust(at, 18, 3.2, Color(0.05, 0.05, 0.07, 0.8))
+			shake(0.8 * near)
+		"foe_hit":
+			_foe_hit(e, at)
+		"foe_dead":
+			if lock == int(e.get("fid", -1)):
+				hitstop(0.05)
+			fx.ring(at, 3.5, 0.4, VIOLET)
+			fx.burst(at, 0.9, 26, 6.0, 0.9, 0.13, Color(0.65, 0.3, 1.0), 0, 8.0)
+			shake(0.25 * near)
+		"stagger":
+			if foes.has(e.get("fid", -1)):
+				var v: FoeView = foes[e.fid]
+				v.flash = 1.0
+				at = v.at
+				fx.burst(at, v.top * 0.6, 22, 7.0, 0.6, 0.13, Color(1, 0.85, 0.35), 2)
+				overlay.number(at, v.top + 0.4, "BROKEN", Color(1, 0.86, 0.35), 24, 1.1)
+				hitstop(0.09)
+				shake(0.5)
+		"cast":
+			if e.get("cid", 0) != me or e.get("spell", "") not in ["blink", "ward"]:      # those two have shown themselves already
+				_cast(e.get("spell", ""), at, e.get("dir", 0.0), e.get("to", at))
+		"chain":
+			var pts: Array = e.pts
+			for i in pts.size() - 1:
+				fx.bolt(pts[i], pts[i + 1], Color(0.75, 0.55, 1.0))
+			shake(0.3 * near)
+		"tower":
+			fx.bolt(e.from, at, Color(0.25, 1.0, 0.85))
+			fx.burst(e.from, 4.2, 5, 2.0, 0.2, 0.3, Color(0.4, 1, 0.9), 3, 0.0)
+		"boss":
+			_boss_event(e, at)
+		"takeover", "won":
+			fx.ring(me_at, 12.0, 1.2, _color(int(e.get("by", e.get("cid", me)))))
+
+
+func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
+	var words: bool = Settings.v("parry_words")
+	match what:
+		"clash":
+			_clash(at)
+			if words:
+				overlay.word("PARRY", GOLD, 0.6)
+		"perfect":
+			fx.ring(at, 5.0, 0.4, Color(1.0, 0.95, 0.7))
+			fx.burst(at, 1.2, 22, 12.0, 0.5, 0.13, Color(1.0, 0.97, 0.8), 2)
+			fx.spark(Vector3(at.x, 1.2, at.y + 0.45), Vector3.ZERO, 0.42, 8.0, Color(1.0, 0.95, 0.75), 3)
+			_white = 0.16
+			hitstop(0.12)
+			shake(0.6)
+			if words:
+				overlay.word("PERFECT", Color(1.0, 0.97, 0.75), 0.85)
+		"early", "late":
+			if words:
+				var by := absf(float(e.get("by", 0.0)))
+				overlay.word(what.to_upper(), Color(0.72, 0.8, 0.95), 0.7, "%d ms" % roundi(by * 1000.0) if by > 0.0 else "")
+		"shoot":
+			if fighters.has(me):
+				fighters[me].fire = float(e.get("dir", fighters[me].dir))
+		"dry":
+			overlay.number(at, 2.0, "Empty", Color(1.0, 0.75, 0.4), 15, 0.7)
+		"reloaded":
+			fx.burst(at, 1.2, 5, 2.0, 0.3, 0.1, GOLD, 2)
+		"ult_ready":
+			fx.ring(at, 4.5, 0.6, Color(1.0, 0.55, 0.95))
+			fx.burst(at, 0.4, 24, 4.0, 1.1, 0.12, Color(1.0, 0.6, 0.95), 0, -2.0)
+		"blink":
+			var from: Vector2 = e.get("from", at)
+			for p: Vector2 in ([from, at] if from != at else [at]):
+				fx.ring(p, 1.8, 0.3, Color(0.6, 0.5, 1.0))
+				fx.burst(p, 0.9, 14, 5.0, 0.4, 0.13, Color(0.7, 0.6, 1.0), 2)
+			fx.cut(11, Vector3(from.x, 1.0, from.y), Vector3(at.x, 1.0, at.y), 1.4, 0.2, Color(0.6, 0.5, 1.0))
+		"no_room":
+			overlay.number(at, 2.0, "No room", Color(0.7, 0.65, 1.0), 14, 0.7)
+		"no_target":
+			overlay.number(at, 2.0, "Nobody in reach", Color(1.0, 0.7, 0.95), 14, 0.7)
+		"ward":
+			if e.has("n"):                     # it took a hit
+				fx.burst(at, 1.2, 10, 5.0, 0.35, 0.1, Color(0.6, 0.85, 1.0), 2)
+				fx.ring(at, 1.8, 0.2, Color(0.45, 0.72, 1.0))
+				return
+			fx.ring(at, 2.6, 0.45, Color(0.45, 0.72, 1.0))
+			fx.burst(at, 1.0, 14, 3.5, 0.6, 0.1, Color(0.6, 0.85, 1.0), 0, -1.0)
+		"block":
+			fx.burst(at, 1.2, 9, 5.0, 0.35, 0.1, Color(1, 0.7, 0.35), 2)
+			shake(0.24)
+		"broken":
+			shake(0.6)
+			hitstop(0.06)
+			overlay.number(at, 2.2, "GUARD BROKEN", Color(1, 0.4, 0.35), 20, 1.1)
+		"hurt":
+			fx.burst(at, 1.1, 14, 5.0, 0.6, 0.11, Color(1, 0.12, 0.15), 0)
+			shake(0.55)
+			hitstop(0.05)
+		"flask":
+			fx.burst(at, 0.6, 16, 2.0, 0.9, 0.1, Color(0.4, 1.0, 0.6), 0, -2.0)
+			fx.ring(at, 2.0, 0.4, Color(0.3, 1.0, 0.5))
+		"no_stamina":
+			overlay.number(at, 2.0, "Out of breath", Color(0.75, 0.8, 0.9), 14, 0.7)
+		"no_mana":
+			overlay.number(at, 2.0, "Not enough mana", Color(0.6, 0.7, 1.0), 14, 0.7)
+
+
+## A parry: the best moment in the game, so it gets everything.
+func _clash(at: Vector2) -> void:
+	if fx.now - _last_clash < 0.12:
+		return
+	_last_clash = fx.now
+	hitstop(0.085)
+	shake(0.5)
+	fx.spark(Vector3(at.x, 1.2, at.y + 0.4), Vector3.ZERO, 0.32, 5.5, Color(0.75, 1.0, 0.97), 3)
+	fx.burst(at, 1.2, 26, 10.0, 0.45, 0.13, Color(1, 0.86, 0.5), 2)
+	fx.burst(at, 1.2, 12, 6.0, 0.6, 0.1, Color(0.4, 1, 0.9), 0)
+	fx.ring(at, 3.2, 0.28, Color(0.6, 1.0, 0.95))
+	fx.play(at, 5.0, 0.0, 0.07, 0.16, {"shape": 5, "r": 5.0, "col": Color(1, 0.9, 0.7)})
+
+
+func _foe_hit(e: Dictionary, at: Vector2) -> void:
+	var v: FoeView = foes.get(e.get("fid", -1))
+	var n: float = e.get("n", 0)
+	var how: String = e.get("how", "melee")
+	var by := int(e.get("cid", 0))
+	var crit: bool = e.get("crit", v != null and v.act == "stagger")
+	var big := crit or how == "heavy" or (how == "melee" and n >= 40.0)
+	var feel: Array = FEEL.get("heavy" if big and how == "melee" else how, FEEL.melee)
+	if v:
+		at = v.at
+		if how != "bleed":
+			v.flash = 0.22 if v.kind in BIG else 0.55
+	if by == me or (by == 0 and at.distance_to(me_at) < 6.0):
+		hitstop(feel[2] * (1.5 if crit else 1.0))
+		if feel[3] > 0.0 or crit:
+			shake(maxf(feel[3], 0.32 if crit else 0.0))
+	var shielded: bool = v != null and v.kind == "bulwark" and not crit and n < 6.0 and how in ["melee", "gun"]
+	if n > 0.0 and Settings.v("numbers"):
+		var c: Color = Color(1, 0.85, 0.35) if crit else feel[1]
+		overlay.number(at, (v.top if v else 1.5) * (0.85 if how != "bleed" else 0.55), str(maxi(1, roundi(n))), c if not shielded else Color(0.6, 0.65, 0.75), int(feel[0] * (1.35 if crit else 1.0)), 0.8 if how != "bleed" else 0.55)
+	var from: Vector2 = fighters[by].at if fighters.has(by) else me_at
+	var out := (at - from).normalized()
+	match how:
+		"bleed":
+			fx.burst(at, 0.9, 3, 2.0, 0.5, 0.1, Color(0.9, 0.05, 0.1), 0, 12.0)
+			return
+		"fence", "tower":
+			fx.burst(at, 1.0, 4, 4.0, 0.3, 0.1, feel[1], 2)
+			return
+		"ult":
+			return                                 # the ultimate draws its own
+	if shielded:
+		fx.burst(at - out * 0.8, 1.2, 8, 6.0, 0.3, 0.1, Color(0.85, 0.9, 1.0), 2, 8.0, -out)
+		Audio.cue("clang", at)
+		return
+	fx.burst(at - out * 0.3, 1.1, 14 if big else (5 if how == "gun" else 8), 7.0, 0.45, 0.12, Color(0.75, 0.4, 1.0), 0, 14.0, out)
+	fx.burst(at - out * 0.3, 1.1, 4, 6.0, 0.25, 0.12, Color(1, 0.95, 0.85), 2)
+	if big:                                    # a heavy one leaves a bright cut
+		var a := _rng.randf_range(-0.6, 0.6)
+		var c3 := Vector3(at.x, (v.top if v else 1.6) * 0.5, at.y + 0.4)
+		var d := Vector3(cos(a), sin(a), 0) * 1.7
+		fx.cut(12, c3 - d, c3 + d, 0.4, 0.18, Color(1.0, 0.9, 0.7) if not crit else GOLD)
+
+
+func _level_up(e: Dictionary) -> void:
+	var v: FighterView = fighters.get(e.get("cid", 0))
+	if v == null:
+		return
+	fx.ring(v.at, 5.0, 0.7, GOLD)
+	fx.ring(v.at, 3.0, 0.45, Color.WHITE)
+	fx.burst(v.at, 0.2, 34, 3.5, 1.4, 0.12, GOLD, 0, -3.0)
+	fx.cut(13, Vector3(v.at.x, 0.0, v.at.y + 0.1), Vector3(v.at.x, 9.0, v.at.y + 0.1), 1.6, 0.8, GOLD)
+	if v.cid == me:
+		overlay.number(v.at, 2.6, "LEVEL %d" % int(e.get("level", 1)), GOLD, 30, 1.8)
+
+
+## Beats and the last blow of an ultimate, cut to the weapon that deals them
+func _ult_event(e: Dictionary, at: Vector2) -> void:
+	var v: FighterView = fighters.get(e.get("cid", me))
+	var f: FoeView = foes.get(e.get("fid", -1))
+	if v == null:
+		return
+	var weapon: String = e.get("weapon", v.weapon)
+	var t: Dictionary = TRAIL.get(weapon, TRAIL.pipe)
+	var c := (t.c as Color).lerp(v.color, t.mix)
+	var top := f.top if f else 1.8
+	if f:
+		at = f.at
+	var mid := Vector3(at.x, top * 0.5, at.y + 0.5)
+	var mine := v.cid == me
+	match e.get("what", ""):
+		"start":
+			v.beat = 9.0
+			v.ending = 9.0
+			fx.ring(at, 9.0, 0.7, c)
+			fx.dust(at, 12, 2.0)
+			if mine:
+				_white = 0.22
+				shake(0.5)
+				hitstop(0.1)
+		"beat":
+			var grade := int(e.get("grade", 1))
+			if grade == 0:
+				return
+			var was := v.foe_side
+			v.foe_side = -v.foe_side
+			v.side = -v.side
+			v.beat = 0.0
+			var side := top * 0.22 + 1.0
+			fx.line(11, Vector3(at.x + was * side, 0.9, at.y + 0.3), Vector3(at.x + v.foe_side * side, 0.9, at.y + 0.3), 1.3, Color(c, 0.6))
+			_ult_cut(weapon, mid, top, c, 1.0 if grade == 1 else 1.4, int(e.get("n", 0)))
+			if mine:
+				hitstop(0.02 if grade == 1 else 0.035)
+				shake(0.2 if grade == 1 else 0.34)
+		"finish":
+			v.ending = 0.0
+			var all := int(e.get("grade", 1)) >= 2
+			var wait := 0.12
+			for i in 5 if all else 3:
+				_ult_cut(weapon, mid, top * (1.5 + i * 0.25), c if i % 2 == 0 else Color.WHITE, 1.8, i, wait + i * 0.035)
+			for i in 3:
+				fx.play(at, 7.0 + i * 5.0, 0.0, 0.08, 0.5 + i * 0.22, {"shape": 5, "r": 6.0 + i * 5.0, "col": c if i != 1 else Color.WHITE})
+			fx.play(at, top * 0.9 + 1.5, _rng.randf() * TAU, 0.06, 2.4, {"shape": 16, "r": top * 0.8 + 1.4, "col": c})
+			fx.burst(at, top * 0.5, 60 if all else 36, 13.0, 1.0, 0.17, c, 0, 7.0)
+			fx.burst(at, top * 0.5, 26, 15.0, 0.5, 0.17, Color(1, 0.95, 0.85), 2)
+			fx.spark(mid, Vector3.ZERO, 0.45, 9.0 + top, Color(1, 0.97, 0.9), 3)
+			fx.dust(at, 16, 2.6)
+			if mine:
+				_white = 0.75 if all else 0.45
+				hitstop(0.22 if all else 0.15)
+				shake(1.25 if all else 0.95)
+				if all:
+					overlay.number(at, top + 0.8, "FLAWLESS", GOLD, 36, 1.6)
+
+
+func _ult_cut(weapon: String, mid: Vector3, top: float, c: Color, k: float, n: int, wait: float = 0.0) -> void:
+	var long := (top * 0.55 + 1.3) * k
+	var a := _rng.randf_range(0.25, 0.95) * (1.0 if n % 2 == 0 else -1.0)
+	var d := Vector3(cos(a), sin(a), 0) * long
+	match weapon:
+		"daggers":                                # a flick of small cuts
+			for i in 3:
+				var o := Vector3(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.4, 0.4), 0)
+				var b := a + i * 0.5
+				var q := Vector3(cos(b), sin(b), 0) * long * 0.6
+				fx.cut(12, mid + o - q, mid + o + q, 0.26 * k, 0.15, c, wait + i * 0.03)
+		"spear":                                  # straight through
+			var y := _rng.randf_range(-0.3, 0.3) * top
+			fx.cut(12, mid + Vector3(-long * 1.5, y, 0), mid + Vector3(long * 1.5, y * 0.6, 0), 0.5 * k, 0.2, c, wait)
+			fx.spark(mid, Vector3.ZERO, 0.2, 2.6 * k, c, 3)
+		"hammer":
+			fx.play(Vector2(mid.x, mid.z), 3.2 * k, 0.0, 0.08, 0.3, {"shape": 5, "r": 2.6 * k, "col": c}, wait)
+			fx.cut(12, mid + Vector3(0.4, long * 1.3, 0), mid + Vector3(0, -top * 0.45, 0), 0.62 * k, 0.18, c, wait)
+			fx.burst(Vector2(mid.x, mid.z), 0.3, 10, 7.0, 0.6, 0.15, Color(0.45, 0.42, 0.45), 0, 15.0)
+		"ripper", "glaive":                       # torn, with sparks
+			fx.cut(12, mid - d, mid + d, 0.62 * k, 0.24, c, wait)
+			fx.cut(12, mid - d + Vector3(0.2, -0.25, 0), mid + d + Vector3(0.2, -0.25, 0), 0.3 * k, 0.28, Color(1.0, 0.8, 0.5), wait + 0.03)
+			fx.burst(Vector2(mid.x, mid.z), mid.y, 12, 9.0, 0.4, 0.11, Color(1.0, 0.65, 0.25), 2, 12.0, Vector2(d.x, 0).normalized())
+		_:
+			fx.cut(12, mid - d, mid + d, (0.5 if weapon != "edge" else 0.8) * k, 0.2, c, wait)
+	fx.burst(Vector2(mid.x, mid.z), mid.y, int(8 * k), 8.0, 0.4, 0.12, c, 2)
+
+
+func _cast(spell: String, at: Vector2, dir: float, to: Vector2) -> void:
+	match spell:
+		"bolt":
+			fx.burst(at, 1.1, 12, 6.0, 0.35, 0.14, Color(1, 0.55, 0.15), 0, 4.0, Vector2.from_angle(dir))
+			shake(0.15)
+		"frost":
+			fx.ring(at, 5.0, 0.45, Color(0.45, 0.85, 1.0))
+			fx.burst(at, 0.6, 34, 8.0, 0.7, 0.14, Color(0.65, 0.92, 1.0), 0, 6.0)
+			shake(0.25)
+		"chain":
+			fx.burst(at, 1.2, 12, 5.0, 0.3, 0.12, Color(0.75, 0.55, 1.0), 2)
+		"heal":
+			fx.ring(at, 3.2, 0.5, Color(0.2, 1.0, 0.55))
+		"lance":
+			fx.burst(at, 1.1, 12, 7.0, 0.4, 0.13, Color(0.6, 0.9, 1.0), 0, 4.0, Vector2.from_angle(dir))
+			shake(0.15)
+		"spikes":
+			fx.dust(at + Vector2.from_angle(dir), 8, 1.2)
+			shake(0.35)
+		"void":
+			fx.ring(to, 5.0, 0.5, VIOLET)
+		"blink":
+			if to != at:
+				_play_fx("blink", to, {"from": at})
+		"ward":
+			fx.ring(at, 2.6, 0.45, Color(0.45, 0.72, 1.0))
+
+
+func _spike(p: Vector2, d: Vector2) -> void:
+	for k: float in [-0.5, 0.05, 0.55]:
+		var b := p + d.orthogonal() * k + d * _rng.randf_range(-0.3, 0.3)
+		fx.cut(14, Vector3(b.x, 0.0, b.y), Vector3(b.x + k * 0.7 + d.x * 0.4, 1.9 - absf(k) * 1.1, b.y), 0.62, 0.65, Color(0.52, 0.50, 0.58))
+	fx.play(p, 1.6, _rng.randf() * TAU, 0.06, 1.2, {"shape": 16, "r": 1.3, "col": Color(1.0, 0.7, 0.35)})
+	fx.burst(p, 0.2, 5, 5.0, 0.6, 0.14, Color(0.4, 0.38, 0.42), 0, 15.0)
+
+
+func _boss_event(e: Dictionary, at: Vector2) -> void:
+	if e.get("at") == null:
+		var b: FoeView = foes.get(int(_state.get("boss", 0)))
+		at = b.at if b else _portal_at
+	match e.get("what", ""):
+		"wake":
+			for i in 3:
+				fx.ring(at, 10.0 + i * 8.0, 0.9 + i * 0.5, VIOLET)
+			fx.burst(at, 1.0, 70, 12.0, 1.8, 0.2, Color(0.65, 0.25, 1.0), 0, 5.0)
+			fx.dust(at, 20, 3.5)
+			shake(1.2)
+		"phase":
+			_white = 0.3
+			fx.ring(at, 16.0, 0.9, Color(1, 0.15, 0.4))
+			fx.burst(at, 3.0, 50, 11.0, 1.4, 0.2, Color(1, 0.25, 0.6), 0, 6.0)
+			shake(1.1)
+			hitstop(0.12)
+		"dead":
+			for i in 4:
+				fx.ring(at, 8.0 + i * 7.0, 0.7 + i * 0.5, Color(0.7, 1.0, 0.95) if i % 2 else VIOLET)
+			fx.burst(at, 3.0, 110, 14.0, 2.4, 0.2, Color(0.75, 0.45, 1.0), 0, 4.0)
+			fx.burst(at, 3.0, 40, 12.0, 1.4, 0.2, Color(1, 0.95, 0.85), 2)
+			shake(1.25)
+			hitstop(0.2)

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TownData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/town_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"millbrook"
+title = "Millbrook"
+contact = "Old Bram"
+about = "A mill town. They buy raw crops and grind the rest"
+unlock_level = 5
+trip = 26.0
+wants = Dictionary[String, float]({"wheat": 1.9, "strawberry": 1.5, "corn": 1.4, "popcorn": 1.4})
+share = 60
+supply_title = "Stone-ground flour"
+supply_text = "Three more items in every batch"
+supply = Dictionary[String, float]({"batch": 3.0})
+road = PackedVector2Array(0.51, 0.52, 0.57, 0.43, 0.58, 0.36, 0.64, 0.28, 0.63, 0.19)

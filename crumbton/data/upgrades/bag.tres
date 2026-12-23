@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/upgrade_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"bag"
+title = "Bigger backpack"
+group = "you"
+costs = Array[int]([35, 90, 240, 600, 1600])
+descriptions = Array[String](["Room for 4 stacks instead of 3", "Room for 5 stacks", "Room for 6 stacks", "Room for 8 stacks", "Room for 10 stacks"])
+upkeep = Array[int]([])
+first_level_is_wage = false
+effects = Dictionary[String, float]({})
+home_level = 0

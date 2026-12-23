@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/building_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"birdbath"
+title = "Birdbath"
+description = "Popular with the locals"
+category = "nature"
+cost = 60
+cost_growth = 1.0
+unlock_level = 3
+most = 0
+footprint = Vector2(18, 10)
+people = 0
+charm = 4
+effects = Dictionary[String, float]({})
+flat = false
+looks = 1
+sprite = ""

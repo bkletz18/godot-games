@@ -1,0 +1,104 @@
+# How the parts fit together (read fully before writing code)
+Godot 4.7.2, typed GDScript, tabs, gl_compatibility renderer. Binary: /home/claude/godot-bin/Godot_v4.7.2-stable_linux.x86_64
+Only write files in the folders you own. Owners: combat agent = combat/, data/gear.gd, test/combat_test.gd. Business agent = sim/, data/defs.gd, test/sim_*.gd. View agent = view/, test/view_*.gd. UI agent = ui/, test/ui_*.gd. Lead = everything else (main.gd, net/, project.godot, data/settings.gd, this file, assets). If something is missing outside your folder, work around it and report it.
+All positions in the rules are Vector2 metres on a flat map (0,0)-(192,144). The view shows (x,y) as Vector3(x,0,y).
+
+## Who runs what
+- The host runs `Sim` (sim/sim.gd, class Sim). `sim.step(dt)` 30 times a second. Nothing in sim/ or combat/ may touch nodes, input or drawing.
+- Each player's OWN fighter runs on that player's machine (combat/fighter.gd), so parries are judged on their own screen.
+- Creatures and bosses run on the host (combat/foes.gd). Clients get `state` copies and draw them.
+- Solo is just a host with no guests. Never assume a paused game or a single company.
+
+## sim.state (plain Dictionaries, Arrays, numbers, Strings, Vector2 only)
+{"t": float, "seed": int, "anger": 0..100, "goal": int,
+ "companies": {cid:int -> {"name","color":int,"ai":bool,"cash":float,"ceo":String,"stock":{good:int},"cap":int,"auto":{good: floor price, 0 = never sell},"keep":{good: amount auto-sell leaves alone},
+    "machine":0..2,"robots":bool,"research":[id],"loans":[{"id","from":0 bank or cid,"left":float,"rate":float per minute,"missed":int}],"insured":bool,
+    "shares":{owner cid:int count, 0 = for sale} (always sum 100),"shorts":[{"on":cid,"n","at":price}],"price":float,"price_hist":[float],"profit":float per minute,"worth":float,
+    "relics":int,"weapon","armor","owned_gear":[id],"hq_level":0..3,"orders":{"sell":bool,"repair":bool,"guard":bool},"pow_made":int,"pow_used":int,"owner":0 or cid that took it over}},
+ "claims": {"cx,cy" -> cid}, "claim_cost": {"cx,cy" -> int} is NOT stored: call sim.claim_cost(cid, cx, cy)
+ "left": {"x,y" of a deposit cell -> int remaining}, only cells already dug
+ "builds": {bid:int -> {"kind","x","y" (top-left cell),"cid","hp","on":bool,"make":good or "" ,"next":String,"n":int,"t":progress 0..1,"level":0..2,"short":String why it's idle}},
+ "market": {good -> {"price":float,"hist":[float]}}, "news":[{"t","text"}] newest last max 30,
+ "contracts":[{"id","good","n","pay","ends":t,"done":{cid:int}}], "vote": {} or {"id","text","ends","yes":{cid:bool},"effect"},
+ "auctions":[{"id","claim","bid","by","ends"}],
+ "foes": {fid:int -> {"kind","x","y","dir":radians,"hp","max","posture":0..100,"cid":owner if tamed or a guard else 0,"act":String,"act_t":seconds into it,"atk":Dictionary or {},"stag":seconds left,"slow":seconds left,"phase":int}},
+ "shots":[{"id","kind","x","y","dir"}], "zones":[{"kind":"heal"|"frost"|"fire","x","y","r","left"}],
+ "fighters": {cid -> last fighter.to_net()}, "boss": fid or 0}
+
+## sim API (sim/sim.gd, owned by the economy agent)
+Sim.new(seed) ; add_company(name, ai, ceo) -> cid ; step(dt) ; command(cid, what:String, args:Dictionary) -> String ("" = done, otherwise a short reason to show the player)
+drain_events() -> Array of {"kind",...} since the last call ; to_save()/from_save(d) ; claim_cost(cid,cx,cy) ; can_build(cid,kind,x,y) -> String ; net_worth(cid)
+World layout is a pure function of the seed: World.new(seed) (sim/world.gd): soil(x,y)->float 0..1, deposit(x,y)->good or "", rich(x,y)->int start amount, blocked(x,y)->bool (rock or water), claim_of(x,y).
+commands: claim{cx,cy} build{kind,x,y} demolish{bid} upgrade{bid} make{bid,good} (field: the crop painted on it; plants: the recipe) toggle{bid}
+ sell{good,n} buy{good,n} auto{good,floor} keep{good,n} machine{} robots{} research{id} hq{} gear{id} equip{id} orders{key,on}
+ loan{amount} repay{id,amount} insure{on} lend{to,amount,rate} accept_loan{id} shares_buy{of,n} shares_sell{of,n} short{on,n} cover{i} buyout_free{} bid{id,amount} deliver{id,n} propose{effect} vote{id,yes} name{text}
+events: {"kind":"news","text"} {"kind":"cash","cid","n","why","at":Vector2} {"kind":"built"|"wrecked","bid","at"} {"kind":"foe_hit","fid","n","at"} {"kind":"foe_dead","fid","at"} {"kind":"stagger","fid"} {"kind":"boss","what":"wake"|"phase"|"dead"} {"kind":"takeover","of","by"}
+
+## combat API (combat/, owned by the combat agent)
+Fighter (fighter.gd, RefCounted): new(cid, gear:Dictionary) ; step(dt, input, foes:Dictionary, blocked:Callable(Vector2)->bool) -> Array of events; to_net()
+ input: {"move":Vector2,"aim":Vector2 world point,"attack":bool held,"attack_hit":bool pressed this tick,"guard":bool held,"guard_hit":bool,"roll_hit":bool,"flask_hit":bool,"spell":0..4}
+ public: pos, dir(radians), hp, max_hp, stamina, mana, flasks, act, act_t, combo, down, iframes, guard_t
+ net: {"x","y","dir","hp","max","sta","mana","flasks","act","act_t","combo","down","weapon","armor"}
+ events it returns are sent to the host: {"kind":"strike","fid","dmg","posture","heavy"} {"kind":"parry","fid"} {"kind":"cast","spell","at","dir"} {"kind":"hurt","by","n"} {"kind":"down"} ; plus local-only effects {"kind":"fx","what":"clash"|"block"|"swing"|"roll"|"hurt"|"no_stamina","at"}
+Foes (foes.gd): new(sim) ; step(dt) ; spawn(kind, at, cid) -> fid ; from_fighter(cid, event) ; wake_boss()
+ foe attack "atk": {"name","windup":s,"active":s,"recover":s,"shape":"arc"|"circle"|"line"|"ring","r","half":radians,"width","at":Vector2,"dir","dmg","posture","red":bool,"seq":int}
+ The hit lands when act=="attack" and act_t passes windup. Each fighter checks that itself, once per (fid, seq).
+ acts: idle walk attack stagger flinch dead spawn roar. Fighter acts: idle walk swing1 swing2 swing3 heavy guard parry roll flask cast hurt broken down
+
+## view (view/, owned by the view agent): WorldView (Node3D), only reads state and draws. ui (ui/, owned by the UI agent): reads state, sends commands.
+main.gd, net/ and project.godot belong to the lead. Art: `Art.tex("name")` in view/art.gd (view agent) loads res://assets/art/<name>.png, or makes a plain stand-in when it's missing.
+Art names: build_<kind>, deposit_<good>, crop_<crop>_0..2, icon_<good>, spell_<id>, gear_<id>, foe_<kind>_<pose> (pose idle walk windup strike stagger), ceo_<0..3>_<front|back>_<pose> (pose idle walk windup swing heavy guard roll down), ground_rock, ground_soil, tree_0..2, rock_0..2, portal, title. Sprites face right; mirror for left.
+Foe kinds: crawler (fast, light, packs), spitter (ranged, keeps away), brute (slow, breaks buildings, big wind-ups), guard (hired, on your side), warden (boss).
+Input actions (project.godot): move_* attack guard roll flask spell_1..4 use build market bank stocks company gear close rotate mute fullscreen.
+Testing: copy the project to your own folder under /tmp first (cp -r), run Godot there, never leave files or .godot in the project. The machine has 2 cores and four agents, so keep runs short and headless unless you need a picture (xvfb-run -a -s "-screen 0 1280x720x24" ... --rendering-driver opengl3). Always use `timeout`.
+
+# VERSION 2 (this section wins where it differs from the above)
+New shared files, already written: data/gear.gd (class Gear: WEAPONS, GUNS, ARMOR, SPELLS, SKILLS, BRANCHES, HONE_*, hone_cost, stat, spent, can_learn, xp_for), data/settings.gd (class Settings: this computer's options and keys).
+Defs has the new good "ammo" and buildings fence, armory, shield, reactor, exchange. Read those files first. Numbers there are a first guess: owners tune them.
+Saves from version 1 must still load: from_save fills in every missing field, market good and stock.
+
+## New company fields (business agent creates them in add_company and from_save)
+"gun": "" or a Gear.GUNS id. "owned_gear" also holds guns. "spells": [4 spell ids ready, in key order, default bolt frost chain heal], "known_spells": [ids], "hone": {gear id: steps 0..5},
+"skills": {id: rank}, "points": int, "xp": float into the current level, "level": int from 1, "bosses": int bosses this company helped kill (share of 10% or more)
+Company passed to Fighter.set_gear(c) is this dictionary (weapon armor gun spells hone skills ceo).
+state.graves: {cid: {"x","y","cash":float,"t"}} money dropped where a fighter died. state.boss_kind: "warden" | "foreman" (the one awake or last awake). state.goal: worth needed to win.
+FAST snapshot keys stay as they are; companies and graves travel in the slow one.
+
+## New commands
+gear{id} and equip{id} also take guns (equip a gun you hold = put it away). hone{id} (cost Gear.hone_cost; steps 3 to 5 need an armory of your own). learn{id} spends a skill point. respec{} gives all points back for $2,000 + 500 a level.
+spell_learn{id} buys a spell. spell_set{slot 0..3, id} readies a known spell (swaps when it is already in another slot).
+wake{boss:"warden"|"foreman", practice} : the foreman needs one Warden kill by the company (bosses >= 1; practice may always pick it) and costs $8,000. Consts SimAnger.WAKE_COST (warden) and SimAnger.WAKE_FOREMAN. static SimAnger.can_wake(state, cid, boss) -> "" or reason, works on a guest's state too.
+build{kind:"fence",x,y} one cell at a time (the UI/lead drag sends several, also as "cells": Array of Vector2i up to 40, which builds as many as are allowed and affordable and returns "" if at least one stood).
+
+## New events
+{"kind":"xp","cid","n","why"} {"kind":"level","cid","level"} {"kind":"grave","cid","what":"dropped"|"taken"|"lost","n","at"} {"kind":"zap","bid","fid","at"} (fence shock, at most one a second per fence) {"kind":"shot","cid","gun","at","dir"} {"kind":"boom","at","r"} {"kind":"ult","cid","what":"start"|"beat"|"finish","fid","at","grade":0..2,"n":combo,"weapon"}
+"foe_hit" also gets "how": "melee"|"heavy"|"gun"|"spell"|"ult"|"tower"|"fence"|"bleed" and "cid","crit":bool. "foe_dead" keeps its fields.
+
+## Money, experience, death (business agent)
+- Money is too easy early on. The first 10 minutes should make you choose; see your brief.
+- Experience: creatures (shared by damage dealt), bosses (large), and business firsts and milestones (first of each building, each $10k of worth reached for the first time, contracts, takeovers). About one level every 3-5 minutes of good play. One skill point a level.
+- Death in a normal game: no hospital bill any more. You drop 12% of your cash (at least $50, at most $5,000) as a grave where you fell. Walk within 2 m of it to take it back (only its owner; the sim checks state.fighters). Dying again first loses the old one for good (say so in news). Not in practice.
+- Fences: creatures cannot walk through any; the owner's fighter and guards can. A creature that touches or attacks one is shocked about once a second (damage about 7, slow for 1 s) while the owner has power. Every 4 fences use 1 power. Creatures path around a line when a short way round exists, and otherwise attack the fence. Combat agent does the walking, business agent the shock and power (SimAnger).
+
+## Combat (combat agent)
+Fighter.step(input) gets more keys: "shoot":bool held, "shoot_hit":bool, "reload_hit":bool, "ult_hit":bool, "tap": Vector2 or null (where the player clicked, in ultimate-stage units, see below), "lock": fid or 0, "ammo": int goods in stock. While locked, "aim" is already the target's position.
+More public fields: gun, mag:int, mag_max:int, reload_left:float (0 = not reloading), reload_time, ult:float 0..100, max_stamina, max_mana, spells:Array, shield:float (ward left).
+to_net() adds "gun","mag","mag_max","ult","reload" (0..1 progress, 0 = no),"max_sta","max_mana","shield","spells","lock".
+New acts: "shoot" (short; you may walk, slowly), "reload" is NOT an act (you can move and roll, not attack), "ult", "thrust","flurry","slam","spin","saw" (heavies by weapon; anything that treated "heavy" specially must use Fighter.is_heavy(act)). static Fighter.swing_of(act, weapon) -> {"w","a","end","half","reach"} real seconds: view uses it instead of SWINGS.
+New events to the host: {"kind":"shoot","gun","at","dir"} {"kind":"reload","n"} (the host takes n ammo from stock; the fighter only fills what input.ammo allows) {"kind":"ult","what":"start"|"beat"|"finish","fid","grade","n"} . Host clamps and checks everything a guest claims.
+New local fx: "shoot" "dry" "reload" "reloaded" "ult_ready" "perfect" (parry in the best third) "early" "late" (a guard press that missed the window by up to 0.25 s, with "by": seconds) "blink" "ward" .
+Parry cues: Fighter.incoming() -> {} or {"fid","shot","left": seconds until it lands on me as I stand,"windup","red","at": Vector2 of the attacker,"sure": would hit me where I stand}; the soonest one within 1.2 s, from the fighter's own clocks. It must be accurate: pressing guard at left <= parry_window() parries. A blocked perfect-timing contract is tested in combat_test.
+PARRY difficulty stays as it is. Only the information gets better.
+Ultimate: fills by parries (most), hits, kills. At 100 the ultimate key starts it on the lock target or the nearest enemy within 8 m. act "ult" for 4-6 s: the fighter cannot be hurt, the target is held in place (foe act "held") and other creatures keep off. Fighter.stage -> {} or {"t","dur","fid","notes":[{"at": time of the beat,"p":Vector2 in -1..1 (x right, y down),"n":number shown,"got": -1 waiting, 0 missed, 1 good, 2 perfect}],"lead": seconds a ring is visible before its beat,"combo","done"}.
+ A note is hit by a tap within 0.28 of p (stage units) and in time: perfect +-0.07 s, good +-0.16 s. Only the earliest waiting note can be hit. Each weapon has its own pattern (count, rhythm, shape) built from a seed: 7-14 notes. Every hit deals damage, a perfect more, the finisher scales with how many you got; all perfect = a big bonus. It may not skip a boss phase.
+Bosses: foe kinds "warden" and "foreman". New foes: bulwark (stone shield: light hits and bullets from the front do almost nothing; heavies, parries, spikes and hits from behind work), stalker (fast, circles, feints, double cut, short dash), needler (ranged, long clear draw, one hard fast shot that can be parried back). They join waves as anger and time rise (business agent picks waves).
+Foe poses available: idle walk windup strike hurt stagger; foreman: idle walk windup strike slam stagger.
+
+## View (view agent)
+view.lock = fid (lead sets it): draw a clear lock marker. view.cue = Fighter.incoming() result (lead sets it every frame). view.stage is NOT drawn by the view: the UI draws the ultimate's circles.
+Held weapon: ceo sprites no longer have a sword painted in. Lead supplies assets/art/hands.json {"front_idle":{"x","y" pixels from the sprite's bottom centre (y up),"a": degrees the blade points, 0 = right, positive = down,"behind":bool}, ... for every side and pose} and held_<weapon or gun>.png drawn pointing right with "grip" fractions in assets/art/held.json {"sabre":{"x":0.12,"y":0.5,"m": length in metres}}. View draws it as a second sprite that follows pose, flip, tilt, recoil and swing. Guns show while act is "shoot", pointing along the aim.
+New art names: held_*, gear_* and spell_* for all new ids, skill_<id>, build_fence/armory/shield/reactor/exchange, foe_bulwark_*, foe_stalker_*, foe_needler_*, foe_foreman_*, grave, icon_ammo. Until the files land, Art.tex makes stand-ins.
+
+## Lead (main.gd) owns input: target lock (middle mouse, wheel switches target while locked, zooms otherwise), right click closes menus when one is open and otherwise guards, drag to build fences, taps during the ultimate, sending view.lock / view.cue, calling ui.show_stage(fighter.stage, screen_center: Vector2, radius: float) each frame.
+view needs: `var allow_zoom := true` (lead turns it off while locked), and `place` help: view.set_help(kind: String) shows good spots for that building on the ground while building ("" = off).
+Checks (business agent) adds: static spot_info(state, world, cid, kind, x, y) -> {"ok":bool,"why":String,"line":String such as "Digs coal, 83% of full speed, about $62 a minute","good":0..1} and static help_cells(state, world, cid, kind) -> Array of {"x","y","good":0..1} for every allowed top-left corner on the company's land, plus for drills/fields {"land":true,"cx","cy","good","text"} for unowned neighbouring plots worth claiming for it. Must be fast enough to call on demand (cache it by build count in the caller).

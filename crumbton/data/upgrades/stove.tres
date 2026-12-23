@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/upgrade_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"stove"
+title = "Kitchen stove"
+group = "home"
+costs = Array[int]([320])
+descriptions = Array[String](["Breakfast: 6 fresh loaves on the bakery shelf every morning"])
+upkeep = Array[int]([])
+first_level_is_wage = false
+effects = Dictionary[String, float]({"breakfast": 6.0})
+home_level = 1

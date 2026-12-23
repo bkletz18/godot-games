@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/building_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"gardenpond"
+title = "Garden pond"
+description = "With lily pads"
+category = "nature"
+cost = 140
+cost_growth = 1.0
+unlock_level = 5
+most = 0
+footprint = Vector2(46, 24)
+people = 0
+charm = 7
+effects = Dictionary[String, float]({})
+flat = false
+looks = 1
+sprite = ""

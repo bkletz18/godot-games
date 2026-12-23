@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TownData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/town_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"stonebridge"
+title = "Stonebridge"
+contact = "Vivienne"
+about = "An old walled city with expensive taste"
+unlock_level = 7
+trip = 40.0
+wants = Dictionary[String, float]({"cake": 1.5, "tart": 1.5, "jam": 1.4, "pizza": 1.2})
+share = 75
+supply_title = "Restaurant contracts"
+supply_text = "Orders pay 40% more"
+supply = Dictionary[String, float]({"order_pay": 0.4})
+road = PackedVector2Array(0.51, 0.54, 0.63, 0.58, 0.77, 0.61, 0.83, 0.61, 0.92, 0.57)

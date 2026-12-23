@@ -1,0 +1,203 @@
+class_name SimGrowth
+extends RefCounted
+## What a company's boss learns and owns as a fighter: experience, levels, skills, honed gear, spells, and the cash dropped on death.
+
+const SPELLS_FIRST := ["bolt", "frost", "chain", "heal"]
+const KILLS := {"crawler": 9, "spitter": 14, "brute": 34, "bulwark": 38, "stalker": 24, "needler": 24, "warden": 420, "foreman": 850}
+const FIRSTS := {"field": 5, "farm": 15, "drill": 15, "generator": 10, "kitchen": 25, "refinery": 45, "factory": 90, "tower": 15, "barracks": 20, "warehouse": 15, "fence": 10,
+	"armory": 60, "shield": 160, "reactor": 220, "exchange": 320}
+const MILE := 10000.0                 # worth between milestones
+const GRAVE_NEAR := 2.0
+
+
+## Every field version 2 added to a company, with what it is worth on day one.
+static func fields() -> Dictionary:
+	return {"gun": "", "spells": SPELLS_FIRST.duplicate(), "known_spells": SPELLS_FIRST.duplicate(), "hone": {}, "skills": {}, "points": 0, "xp": 0.0, "level": 1, "bosses": 0,
+		"sell_rate": 1.0, "overdrive": false}
+
+
+static func book(sim: Sim, cid: int) -> Dictionary:
+	if not sim.hid.has("growth"):
+		sim.hid.growth = {}
+	if not sim.hid.growth.has(cid):
+		sim.hid.growth[cid] = {"firsts": [], "mark": maxi(0, int(sim.state.companies[cid].worth / MILE)), "relief": 0.0}
+	return sim.hid.growth[cid]
+
+
+static func add_xp(sim: Sim, cid: int, n: float, why: String) -> void:
+	if n <= 0.0 or not is_finite(n) or not sim.state.companies.has(cid) or sim.hid.get("practice", false):
+		return
+	var c: Dictionary = sim.state.companies[cid]
+	c.xp += n
+	sim.emit_event({"kind": "xp", "cid": cid, "n": roundi(n), "why": why})
+	while c.xp >= Gear.xp_for(c.level):
+		c.xp -= Gear.xp_for(c.level)
+		c.level += 1
+		c.points += 1
+		sim.emit_event({"kind": "level", "cid": cid, "level": c.level})
+
+
+## Experience for doing something the first time.
+static func first(sim: Sim, cid: int, what: String) -> void:
+	var b := book(sim, cid)
+	if FIRSTS.has(what) and what not in b.firsts:
+		b.firsts.append(what)
+		add_xp(sim, cid, FIRSTS[what], "First " + Defs.BUILDS[what].title.to_lower())
+
+
+static func milestones(sim: Sim, cid: int) -> void:
+	var b := book(sim, cid)
+	var at := int(sim.state.companies[cid].worth / MILE)
+	while b.mark < at:
+		b.mark += 1
+		add_xp(sim, cid, 45.0 + 9.0 * b.mark, "Worth %s" % Defs.fmt(b.mark * MILE))
+
+
+# ---------------------------------------------------------------- skills, honing, spells
+
+static func respec_cost(c: Dictionary) -> int:
+	return 2000 + 500 * int(c.level)
+
+
+## Goods and money for something from a recipe of needs. "" = taken, otherwise what is missing.
+static func _buy(sim: Sim, cid: int, title: String, cash: int, needs: Dictionary) -> String:
+	var c: Dictionary = sim.state.companies[cid]
+	for g: String in needs:
+		var miss: int = needs[g] - int(c.stock.get(g, 0))
+		if miss > 0:
+			return "You need %d more %s" % [miss, Defs.GOODS[g].title.to_lower()]
+	var no := Checks.afford(sim.state, cid, cash)
+	if no != "":
+		return no
+	sim.pay(cid, -cash, title, false)
+	for g: String in needs:
+		sim.add_stock(cid, g, -needs[g])
+	return ""
+
+
+## "" = this can be honed one more step now, money and goods aside. Works on a guest's state too.
+static func can_hone(state: Dictionary, cid: int, id: String) -> String:
+	var c: Dictionary = state.companies[cid]
+	if not Gear.WEAPONS.has(id) and not Gear.GUNS.has(id):
+		return "Only weapons and guns can be honed"
+	if id not in c.owned_gear:
+		return "You don't own that"
+	var step := int(c.hone.get(id, 0))
+	if step >= Gear.HONE_MOST:
+		return "It can't get any sharper"
+	if step >= 2 and not has_build(state, cid, "armory"):
+		return "Steps past the second need an armory"
+	return ""
+
+
+static func has_build(state: Dictionary, cid: int, kind: String) -> bool:
+	for b: Dictionary in state.builds.values():
+		if b.cid == cid and b.kind == kind:
+			return true
+	return false
+
+
+static func command(sim: Sim, cid: int, what: String, args: Dictionary) -> String:
+	var c: Dictionary = sim.state.companies[cid]
+	var id := Sim.word(args, "id")
+	match what:
+		"hone":
+			var no := can_hone(sim.state, cid, id)
+			if no != "":
+				return no
+			var step := int(c.hone.get(id, 0))
+			var cost := Gear.hone_cost(id, step)
+			no = _buy(sim, cid, "Honing", cost.cash, cost.needs)
+			if no == "":
+				c.hone[id] = step + 1
+			return no
+		"learn":
+			var no := Gear.can_learn(c, id)
+			if no == "":
+				c.points -= 1
+				c.skills[id] = int(c.skills.get(id, 0)) + 1
+				sim._refresh(cid)
+			return no
+		"respec":
+			var n := 0
+			for r in c.skills.values():
+				n += int(r)
+			if n == 0:
+				return "You haven't learned anything yet"
+			var no := Checks.afford(sim.state, cid, respec_cost(c))
+			if no == "":
+				sim.pay(cid, -respec_cost(c), "Retraining", false)
+				c.points += n
+				c.skills = {}
+				sim._refresh(cid)
+			return no
+		"spell_learn":
+			if not Gear.SPELLS.has(id):
+				return "No such spell"
+			if id in c.known_spells:
+				return "You already know it"
+			var no := _buy(sim, cid, Gear.SPELLS[id].title, Gear.SPELLS[id].cost, Gear.SPELLS[id].needs)
+			if no == "":
+				c.known_spells.append(id)
+			return no
+		"spell_set":
+			var slot := Sim.num(args, "slot")
+			if slot < 0 or slot > 3:
+				return "Pick one of the four slots"
+			if id not in c.known_spells:
+				return "You don't know that spell"
+			var old: int = c.spells.find(id)
+			if old >= 0:
+				c.spells[old] = c.spells[slot]
+			c.spells[slot] = id
+			return ""
+	return "Unknown command"
+
+
+# ---------------------------------------------------------------- death
+
+static func _where(sim: Sim, cid: int) -> Vector2:
+	var f = sim.state.fighters.get(cid)
+	if not f is Dictionary or not (f.get("x") is float and f.get("y") is float) or not is_finite(f.x) or not is_finite(f.y):
+		return Vector2.INF
+	return Vector2(f.x, f.y)
+
+
+## A fighter went down: part of its cash stays where it fell.
+static func died(sim: Sim, cid: int) -> void:
+	var c: Dictionary = sim.state.companies[cid]
+	var at := _where(sim, cid)
+	if at == Vector2.INF:
+		at = sim.hq_pos(cid)
+	at = at.clamp(Vector2.ZERO, Vector2(Defs.MAP) * Defs.CELL)
+	var old = sim.state.graves.get(cid)
+	if old != null:
+		sim.state.graves.erase(cid)
+		sim.emit_event({"kind": "grave", "cid": cid, "what": "lost", "n": roundi(old.cash), "at": Vector2(old.x, old.y)})
+		sim.news("%s's CEO fell again. The %s dropped last time is gone for good" % [c.name, Defs.fmt(old.cash)])
+	var n := minf(c.cash, clampf(c.cash * 0.12, 50.0, 5000.0))
+	if n < 1.0:
+		return
+	sim.pay(cid, -n, "Dropped where you fell", false, at, true)
+	sim.state.graves[cid] = {"x": at.x, "y": at.y, "cash": n, "t": sim.state.t}
+	sim.hid.get_or_add("grave_seen", {})[cid] = false
+	sim.emit_event({"kind": "grave", "cid": cid, "what": "dropped", "n": roundi(n), "at": at})
+
+
+## Its owner picks it up by walking over it. It counts only after the owner was seen down, so the last living position doesn't take it straight back.
+static func graves(sim: Sim) -> void:
+	for cid: int in sim.state.graves.keys():
+		var g: Dictionary = sim.state.graves[cid]
+		var f = sim.state.fighters.get(cid)
+		if not sim.state.companies.has(cid) or not f is Dictionary:
+			continue
+		var seen: Dictionary = sim.hid.get_or_add("grave_seen", {})
+		var at := _where(sim, cid)
+		if f.get("down") is bool and f.down or at.distance_to(Vector2(g.x, g.y)) > 6.0:
+			seen[cid] = true
+			continue
+		if seen.get(cid, true) and at.distance_to(Vector2(g.x, g.y)) <= GRAVE_NEAR:
+			sim.state.graves.erase(cid)
+			seen.erase(cid)
+			sim.pay(cid, g.cash, "Picked up what you dropped", false, at, true)
+			sim.emit_event({"kind": "grave", "cid": cid, "what": "taken", "n": roundi(g.cash), "at": at})

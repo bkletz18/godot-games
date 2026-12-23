@@ -1,0 +1,1152 @@
+class_name Sim
+extends RefCounted
+## The host's copy of the rules. Companies, land, buildings and production live here;
+## market.gd, finance.gd, council.gd, anger.gd and rival.gd hold the rest as static functions on this object.
+## `state` is what everybody sees. `hid` is the host's private bookkeeping (saved, never sent).
+
+const SLOTS := 6                      # buildings take turns: each one is worked out every 6th step
+const YIELD := {"wheat": 4, "tomato": 3, "emberroot": 2}
+const WORK := 4.0                     # seconds a tractor needs for one ripe field
+const HAND := 0.3                     # how fast staff work the fields when the CEO isn't there
+const NEAR := 20.0
+const DIG := 6.5                      # seconds per unit for a drill standing fully on ore
+const PACE := {"kitchen": 0.4, "refinery": 1.6, "factory": 1.7}   # recipes run at this speed before upgrades and power
+## How fast each ore comes out, against iron
+const ORE_SPEED := {"iron_ore": 1.0, "coal": 1.0, "oil": 0.8, "crystal": 0.6}
+const NO_UPGRADE := ["fence", "armory", "shield", "reactor", "exchange"]
+const DOME := 14.0                    # metres a shield dome covers
+const BURN := 6.0                     # seconds a reactor runs on one crystal
+const OVERDRIVE := 1.15               # what a running reactor does for everything else
+const STORE := 200
+const LEVEL_SPEED := 0.4
+const LEVEL_HP := 0.35
+const HQ_COST := [2000, 6000, 15000]
+const HQ_POWER := 5
+const WAGES := 0.017                  # of what the buildings cost, per minute. Big companies pay more per building
+const GRAND := ["armory", "shield", "reactor", "exchange"]     # nearly nobody works in these
+const BIG := 1000000000
+
+var state := {}
+var hid := {}
+var world: World
+var foes: RefCounted                  # keeps only a weak link back, so nothing leaks
+
+var _events: Array = []
+var _occ := PackedInt32Array()        # cell -> bid
+var _land := PackedInt32Array()       # claim -> cid
+var _slots: Array = []                # step slot -> bids
+var _slot_dt := PackedFloat32Array()
+var _fields := {}                     # cid -> field bids
+var _domes := {}                      # cid -> where its working shield domes stand
+var _fx := {}                         # cid -> speed multipliers, refreshed every second
+var _cver := PackedInt32Array()       # claim -> goes up whenever something changes on or near it
+var shocked := {}                     # bid or -fid -> when a fence may shock (it) again
+var looks := 1000000                  # how many more plots SimRival may search in this thought
+var asking := 0                       # the company SimRival is thinking for
+var _tick := 0
+var _foes_tried := false
+
+
+func _init(world_seed: int = 1) -> void:
+	world = World.new(world_seed)
+	state = {"t": 0.0, "seed": world_seed, "anger": 0.0, "goal": Defs.GOAL, "companies": {}, "claims": {}, "left": {}, "builds": {},
+		"market": {}, "news": [], "contracts": [], "vote": {}, "auctions": [], "foes": {}, "shots": [], "zones": [], "fighters": {},
+		"boss": 0, "boss_kind": "warden", "wake_at": 0.0, "graves": {}, "policy": {}, "wave": {}}
+	hid = {"next": 1, "rng": 0, "paid": {}, "led": {}, "fair": {}, "mood": {}, "brain": {}, "won": false,
+		"shocks": [], "news_at": 100.0, "deal_at": 45.0, "vote_at": 0.0, "wave_at": 170.0, "calm": 0.0, "wake_at": 0.0,
+		"boss_dmg": {}, "auct": {}, "gifts": {}, "heat": {}, "avg": {}, "down": {}, "tick": 0}
+	for g: String in Defs.GOODS:
+		state.market[g] = {"price": float(SimMarket.base(g)), "hist": [float(SimMarket.base(g))]}
+	_rng.seed = hash([world_seed, "luck"])
+	_index()
+
+
+var _rng := RandomNumberGenerator.new()
+
+
+func rnd(a := 0.0, b := 1.0) -> float:
+	return _rng.randf_range(a, b)
+
+
+func new_id() -> int:
+	hid.next += 1
+	return hid.next - 1
+
+
+# ---------------------------------------------------------------- companies
+
+## Returns the new company's id, or 0 when the map is full.
+func add_company(name: String, ai: bool, ceo: String) -> int:
+	var spot := Vector2i(-1, -1)
+	for c in Defs.HQ_CLAIMS:
+		if _land[_ci(c.x, c.y)] == 0:
+			spot = c
+			break
+	if spot.x < 0 or state.companies.size() >= Defs.HQ_CLAIMS.size():
+		return 0
+	var cid: int = state.companies.size() + 1
+	if not Defs.CEOS.has(ceo):
+		ceo = "engineer"
+	var auto := {}
+	for g: String in Defs.GOODS:
+		auto[g] = floori(SimMarket.base(g) * 0.5)
+	state.companies[cid] = {"name": _clean(name, SimRival.pick_name(self) if ai else "Company %d" % cid), "color": cid - 1, "ai": ai, "cash": float(Defs.START_CASH + (500 if ceo == "banker" else 0)),
+		"ceo": ceo, "stock": {}, "cap": STORE, "auto": auto, "keep": {} if ai else Defs.KEEP.duplicate(), "machine": 0, "robots": false, "research": [], "loans": [], "insured": false,
+		"shares": {cid: 60, 0: 40}, "shorts": [], "price": 0.0, "price_hist": [], "profit": 0.0, "worth": 0.0, "relics": 0,
+		"weapon": "pipe", "armor": "suit", "owned_gear": ["pipe", "suit"], "hq_level": 0, "orders": {"sell": true, "repair": true, "guard": true},
+		"pow_made": 0, "pow_used": 0, "owner": 0, "anger": 0.0, "offers": [], "weak": false, "debt_limit": 0, "wages": 0.0}
+	state.companies[cid].merge(SimGrowth.fields())
+	hid.led[cid] = [0.0]
+	hid.mood[cid] = 1.0
+	hid.gifts[cid] = {}
+	hid.heat[cid] = 0.0
+	hid.down[cid] = 0.0
+	_take_claim(cid, spot.x, spot.y, 400)
+	_place(cid, "hq", spot.x * Defs.CLAIM + 2, spot.y * Defs.CLAIM + 2)
+	_refresh(cid)
+	var c: Dictionary = state.companies[cid]
+	c.worth = SimFinance.worth(self, cid)
+	hid.fair[cid] = SimFinance.fair_target(self, cid)
+	c.price = hid.fair[cid]
+	c.price_hist = [c.price]
+	SimFinance.set_limit(self, cid)
+	return cid
+
+
+func net_worth(cid: int) -> float:
+	if not state.companies.has(cid):
+		return 0.0
+	return SimFinance.worth(self, cid)
+
+
+## Every change of cash goes through here. op = part of the business's profit (not buying, borrowing or trading shares).
+func pay(cid: int, n: float, why: String, op := true, at := Vector2.INF, quiet := false) -> void:
+	var c: Dictionary = state.companies[cid]
+	n = maxf(n, -c.cash)
+	c.cash += n
+	if op:
+		var led: Array = hid.led[cid]
+		led[-1] += n
+	if not quiet and absf(n) >= 1.0:
+		_events.append({"kind": "cash", "cid": cid, "n": roundi(n), "why": why, "at": hq_pos(cid) if at == Vector2.INF else at})
+
+
+func hq_pos(cid: int) -> Vector2:
+	var b = state.builds.get(hid.get("hq", {}).get(cid, 0))
+	return build_pos(b) if b != null else Vector2(Defs.MAP) * Defs.CELL * 0.5
+
+
+func hq_bid(cid: int) -> int:
+	return hid.get("hq", {}).get(cid, 0)
+
+
+# ---------------------------------------------------------------- land
+
+func _ci(cx: int, cy: int) -> int:
+	return cy * Defs.CLAIMS.x + cx
+
+
+## 0 = free
+func claim_owner(cx: int, cy: int) -> int:
+	return _land[_ci(cx, cy)] if Checks.claim_ok(cx, cy) else 0
+
+
+func claims_of(cid: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for i in _land.size():
+		if _land[i] == cid:
+			out.append(Vector2i(i % Defs.CLAIMS.x, i / Defs.CLAIMS.x))
+	return out
+
+
+func claim_value(cx: int, cy: int) -> int:
+	return Checks.claim_value(world, cx, cy)
+
+
+## -1 when this company can't buy it.
+func claim_cost(cid: int, cx: int, cy: int) -> int:
+	return Checks.claim_cost(state, world, cid, cx, cy)
+
+
+func _claim(cid: int, cx: int, cy: int) -> String:
+	var no := Checks.can_claim(state, world, cid, cx, cy)
+	if no != "":
+		return no
+	var cost := claim_cost(cid, cx, cy)
+	pay(cid, -cost, "Land", false)
+	_take_claim(cid, cx, cy, cost)
+	return ""
+
+
+func _take_claim(cid: int, cx: int, cy: int, paid: int) -> void:
+	state.claims["%d,%d" % [cx, cy]] = cid
+	hid.paid["%d,%d" % [cx, cy]] = paid
+	_land[_ci(cx, cy)] = cid
+	_changed(cx * Defs.CLAIM, cy * Defs.CLAIM, Vector2i(8, 8))
+
+
+## The bank sells land: buildings fully on it go with it, ones that straddle the border are lost.
+func move_claim(cx: int, cy: int, to: int, paid: int) -> void:
+	var from := claim_owner(cx, cy)
+	var area := Rect2i(cx * Defs.CLAIM, cy * Defs.CLAIM, Defs.CLAIM, Defs.CLAIM)
+	for bid: int in state.builds.keys():
+		var b: Dictionary = state.builds[bid]
+		var r := Rect2i(Vector2i(b.x, b.y), Defs.BUILDS[b.kind].size)
+		if not area.intersects(r):
+			continue
+		if to != 0 and area.encloses(r):
+			b.cid = to
+		else:
+			_remove(bid)
+	var key := "%d,%d" % [cx, cy]
+	if to == 0:
+		state.claims.erase(key)
+		hid.paid.erase(key)
+		_land[_ci(cx, cy)] = 0
+	else:
+		_take_claim(to, cx, cy, paid)
+	_changed(cx * Defs.CLAIM, cy * Defs.CLAIM, Vector2i(8, 8))
+	_index()
+	for cid: int in [from, to]:
+		if cid != 0:
+			_join_fields(cid)
+			_refresh(cid)
+
+
+# ---------------------------------------------------------------- buildings
+
+static func build_pos(b: Dictionary) -> Vector2:
+	return (Vector2(b.x, b.y) + Vector2(Defs.BUILDS[b.kind].size) * 0.5) * Defs.CELL
+
+
+static func max_hp(b: Dictionary) -> float:
+	return Defs.BUILDS[b.kind].hp * (1.0 + LEVEL_HP * b.level)
+
+
+static func upgrade_cost(b: Dictionary) -> int:
+	return maxi(120, roundi(Defs.BUILDS[b.kind].cost * [0.8, 1.5][mini(b.level, 1)]))
+
+
+func build_at(x: int, y: int) -> int:
+	return _occ[y * Defs.MAP.x + x] if World.inside(x, y) else 0
+
+
+func can_build(cid: int, kind: String, x: int, y: int) -> String:
+	if not state.companies.has(cid):
+		return "No such company"
+	if not Defs.BUILDS.has(kind) or kind == "hq":
+		return "You can't build that"
+	var no := spot_ok(cid, kind, x, y)
+	return no if no != "" else _afford(cid, Checks.build_cost(state, cid, kind))
+
+
+func spot_ok(cid: int, kind: String, x: int, y: int) -> String:
+	return Checks.spot(state, world, cid, kind, x, y, _occ, _land)
+
+
+func ore_left(x: int, y: int) -> int:
+	return Checks.ore_left(state, world, x, y)
+
+
+func _place(cid: int, kind: String, x: int, y: int, index := true) -> int:
+	var bid := new_id()
+	var b := {"kind": kind, "x": x, "y": y, "cid": cid, "hp": float(Defs.BUILDS[kind].hp), "on": true, "make": "", "next": "", "n": 0, "t": 0.0,
+		"level": 0, "short": "", "w": 0.0}
+	match kind:
+		"field":
+			b.make = "wheat"
+			b.farm = true
+			for p in Checks.rim(x, y, Vector2i(2, 2)):     # copy the neighbour's crop
+				var o = state.builds.get(build_at(p.x, p.y))
+				if o != null and o.cid == cid and o.kind == "field":
+					b.make = o.next if o.next != "" else o.make
+		"drill":
+			b.make = _ores_under(x, y)[0]
+		"kitchen", "refinery", "factory":
+			b.make = Checks.first_recipe(state, cid, kind)
+		"hq":
+			if not hid.has("hq"):
+				hid.hq = {}
+			hid.hq[cid] = bid
+	state.builds[bid] = b
+	_changed(x, y, Defs.BUILDS[kind].size)
+	if index:
+		_index()
+	return bid
+
+
+## Goods a drill here could dig, the biggest first.
+func _ores_under(x: int, y: int) -> Array:
+	var sums := {}
+	for j in range(y, y + 2):
+		for i in range(x, x + 2):
+			var g := world.deposit(i, j)
+			if g != "" and ore_left(i, j) > 0:
+				sums[g] = sums.get(g, 0) + ore_left(i, j)
+	var out := sums.keys()
+	out.sort_custom(func(a, b): return sums[a] > sums[b])
+	return out
+
+
+func _ores_left(b: Dictionary) -> int:
+	var n := 0
+	for i in 4:
+		n += ore_left(b.x + i % 2, b.y + i / 2)
+	return n
+
+
+func _build(cid: int, kind: String, x: int, y: int) -> String:
+	var no := can_build(cid, kind, x, y)
+	if no != "":
+		return no
+	pay(cid, -Checks.build_cost(state, cid, kind), Defs.BUILDS[kind].title, false, (Vector2(x, y) + Vector2(Defs.BUILDS[kind].size) * 0.5) * Defs.CELL)
+	var bid := _place(cid, kind, x, y)
+	if kind == "farm":
+		_join_fields(cid)
+	_refresh(cid)
+	_events.append({"kind": "built", "bid": bid, "at": build_pos(state.builds[bid]), "cid": cid, "what": kind})
+	SimGrowth.first(self, cid, kind)
+	return ""
+
+
+## A line of fence: as much of it as is allowed and affordable. "" if any of it stands.
+func _fence(cid: int, cells: Array) -> String:
+	var cost := Checks.build_cost(state, cid, "fence")
+	var why := "Drag over your own land"
+	var n := 0
+	var last := 0
+	for p in cells.slice(0, 40):
+		if not (p is Vector2i or (p is Vector2 and p.is_finite())):
+			continue
+		if absf(p.x) > Defs.MAP.x or absf(p.y) > Defs.MAP.x:
+			continue
+		var at := Vector2i(p)
+		var no := spot_ok(cid, "fence", at.x, at.y)
+		if no == "":
+			no = _afford(cid, cost * (n + 1))
+			if no != "":
+				why = no
+				break
+			last = _place(cid, "fence", at.x, at.y, false)
+			_occ[at.y * Defs.MAP.x + at.x] = last
+			n += 1
+		elif n == 0:
+			why = no
+	if n == 0:
+		return why
+	_index()
+	pay(cid, -cost * n, "Electric fence", false, build_pos(state.builds[last]))
+	_refresh(cid)
+	_events.append({"kind": "built", "bid": last, "at": build_pos(state.builds[last]), "cid": cid, "what": "fence", "n": n})
+	SimGrowth.first(self, cid, "fence")
+	return ""
+
+
+func _remove(bid: int) -> void:
+	var b: Dictionary = state.builds[bid]
+	state.builds.erase(bid)
+	_changed(b.x, b.y, Defs.BUILDS[b.kind].size)
+
+
+## Tells the rivals' memory of good building spots which claims to look at again.
+func _changed(x: int, y: int, size: Vector2i) -> void:
+	for cy in range(maxi(0, (y - 3) / Defs.CLAIM), mini(Defs.CLAIMS.y, (y + size.y + 2) / Defs.CLAIM + 1)):
+		for cx in range(maxi(0, (x - 3) / Defs.CLAIM), mini(Defs.CLAIMS.x, (x + size.x + 2) / Defs.CLAIM + 1)):
+			_cver[_ci(cx, cy)] += 1
+
+
+func _demolish(cid: int, bid: int) -> String:
+	var b: Dictionary = state.builds[bid]
+	if b.kind == "hq":
+		return "You can't knock down your headquarters"
+	var back: float = invested(b) * 0.4 * b.hp / max_hp(b)
+	var at := build_pos(b)
+	_remove(bid)
+	_index()
+	_join_fields(cid)
+	_refresh(cid)
+	pay(cid, back, "Sold for scrap", false, at)
+	return ""
+
+
+## Money put into a building so far.
+static func invested(b: Dictionary) -> float:
+	var cost := float(Defs.BUILDS[b.kind].cost)
+	for i in b.level:
+		cost += maxi(120, roundi(Defs.BUILDS[b.kind].cost * [0.8, 1.5][mini(i, 1)]))
+	return cost
+
+
+func _upgrade(cid: int, bid: int) -> String:
+	var b: Dictionary = state.builds[bid]
+	if b.kind == "hq":
+		return _hq_up(cid)
+	if b.kind in NO_UPGRADE:
+		return "That can't be upgraded"
+	if b.level >= 2:
+		return "Already as good as it gets"
+	var cost := upgrade_cost(b)
+	var no := _afford(cid, cost)
+	if no != "":
+		return no
+	pay(cid, -cost, "Upgrade", false, build_pos(b))
+	var old := max_hp(b)
+	b.level += 1
+	b.hp += max_hp(b) - old
+	_refresh(cid)
+	_events.append({"kind": "built", "bid": bid, "at": build_pos(b), "cid": cid, "what": "upgrade"})
+	return ""
+
+
+func _hq_up(cid: int) -> String:
+	var c: Dictionary = state.companies[cid]
+	if c.hq_level >= 3:
+		return "Your headquarters can't get any grander"
+	if c.hq_level == 2 and c.relics < 1:
+		return "Level 3 needs a boss's relic"
+	var no := _afford(cid, HQ_COST[c.hq_level])
+	if no != "":
+		return no
+	pay(cid, -HQ_COST[c.hq_level], "Headquarters", false)
+	if c.hq_level == 2:
+		c.relics -= 1
+	c.hq_level += 1
+	var b: Dictionary = state.builds[hq_bid(cid)]
+	var old := max_hp(b)
+	b.level = c.hq_level
+	b.hp += max_hp(b) - old
+	_refresh(cid)
+	_events.append({"kind": "built", "bid": hq_bid(cid), "at": hq_pos(cid), "cid": cid, "what": "upgrade"})
+	return ""
+
+
+func _make(cid: int, bid: int, good: String) -> String:
+	var b: Dictionary = state.builds[bid]
+	match b.kind:
+		"field":
+			if not Defs.CROPS.has(good):
+				return "That isn't a crop"
+			if b.t < 0.15:
+				b.make = good
+				b.next = ""
+			else:
+				b.next = good if good != b.make else ""
+		"drill":
+			if good not in _ores_under(b.x, b.y):
+				return "There is none under this drill"
+			b.make = good
+		"kitchen", "refinery", "factory":
+			if not Defs.RECIPES.has(good) or Defs.RECIPES[good].at != b.kind:
+				return "It can't make that"
+			if b.t <= 0.0:
+				b.make = good
+				b.next = ""
+			else:
+				b.next = good if good != b.make else ""
+		_:
+			return "It doesn't make anything"
+	return ""
+
+
+## Anyone wrecking a building calls this. n = damage before the owner's protection.
+func hurt_build(bid: int, n: float) -> void:
+	var b = state.builds.get(bid)
+	if b == null or not is_finite(n) or n <= 0.0:
+		return
+	var cid: int = b.cid
+	if "ward" in state.companies[cid].research:
+		n *= 0.7
+	n *= 1.0 - Checks.skill(state, cid, "build_hp")
+	if domed(b):
+		n *= 0.5
+	b.hp -= n
+	b.hurt = state.t
+	hid.heat[cid] = hid.heat.get(cid, 0.0) + n
+	if b.hp > 0.0:
+		return
+	var at := build_pos(b)
+	var c: Dictionary = state.companies[cid]
+	if b.kind == "hq":
+		# headquarters never disappear, but losing one hurts
+		b.hp = max_hp(b) * 0.4
+		b.t = 0.0
+		hid.down[cid] = state.t + 45.0
+		var loss := minf(c.cash * 0.12, 4000.0)
+		pay(cid, -loss, "Headquarters ransacked")
+		for g: String in c.stock:
+			c.stock[g] = int(c.stock[g] * 0.7)
+		news("%s's headquarters was ransacked. Work stops for 45 seconds" % c.name)
+		_events.append({"kind": "hq_down", "cid": cid, "at": at})
+		_refresh(cid)
+		SimFinance.set_limit(self, cid)
+		return
+	var value := invested(b)
+	var kind: String = b.kind
+	_remove(bid)
+	_index()
+	if kind == "farm" or kind == "field":
+		_join_fields(cid)
+	_refresh(cid)
+	_events.append({"kind": "wrecked", "bid": bid, "at": at, "cid": cid, "what": kind})
+	if c.insured:
+		pay(cid, value * SimFinance.INSURED, "Insurance", false, at)
+
+
+## Is this building under one of its owner's working shield domes?
+func domed(b: Dictionary) -> bool:
+	for at: Vector2 in _domes.get(b.cid, []):
+		if at.distance_squared_to(build_pos(b)) <= DOME * DOME:
+			return true
+	return false
+
+
+## Which fields can still reach a farm through their neighbours.
+func _join_fields(cid: int) -> void:
+	var todo: Array = []
+	for bid: int in state.builds:
+		var b: Dictionary = state.builds[bid]
+		if b.cid != cid:
+			continue
+		if b.kind == "farm":
+			todo.append(bid)
+		elif b.kind == "field":
+			b.farm = false
+	while not todo.is_empty():
+		var b: Dictionary = state.builds[todo.pop_back()]
+		for p in Checks.rim(b.x, b.y, Defs.BUILDS[b.kind].size):
+			var o_id := build_at(p.x, p.y)
+			if o_id == 0:
+				continue
+			var o: Dictionary = state.builds[o_id]
+			if o.cid == cid and o.kind == "field" and not o.farm:
+				o.farm = true
+				todo.append(o_id)
+
+
+## Rebuilds the lookup tables from the state.
+func _index() -> void:
+	_occ = Checks.occupied(state)
+	_land = Checks.owners(state)
+	_cver.resize(_land.size())
+	_slots = []
+	for i in SLOTS:
+		_slots.append([])
+	_slot_dt.resize(SLOTS)
+	_fields = {}
+	for cid: int in state.companies:
+		_fields[cid] = []
+	for bid: int in state.builds:
+		var b: Dictionary = state.builds[bid]
+		if b.kind == "field":
+			_fields[b.cid].append(bid)
+		if b.kind in ["field", "drill", "kitchen", "refinery", "factory", "reactor"]:
+			_slots[bid % SLOTS].append(bid)
+
+
+# ---------------------------------------------------------------- the clock
+
+func step(dt: float) -> void:
+	if not is_finite(dt) or dt <= 0.0:
+		return
+	dt = minf(dt, 0.25)
+	state.t += dt
+	_tick += 1
+	var slot := _tick % SLOTS
+	for i in SLOTS:
+		_slot_dt[i] += dt
+	var part := _slot_dt[slot]
+	_slot_dt[slot] = 0.0
+	for bid: int in _slots[slot]:
+		var b: Dictionary = state.builds[bid]
+		match b.kind:
+			"field":
+				_grow(b, part)
+			"drill":
+				_dig(b, part)
+			"reactor":
+				_burn(b, part)
+			_:
+				_run(b, part)
+	for cid: int in state.companies:
+		if cid % SLOTS == slot:
+			_work_fields(cid, part)
+		if (_tick + cid * 3) % 30 == 0:
+			_second(cid)
+	if _tick % 15 == 0:
+		SimMarket.step(self, 15.0 * dt)
+	if _tick % 5 == 0:
+		SimAnger.fences(self)
+		if not state.graves.is_empty():
+			SimGrowth.graves(self)
+	if _tick % 30 == 7:
+		SimFinance.step(self, 30.0 * dt)
+		SimCouncil.step(self, 30.0 * dt)
+	if _tick % 30 == 22:
+		SimAnger.step(self, 30.0 * dt)
+	SimRival.step(self)
+	need_foes()
+	if foes != null:
+		foes.step(dt)
+
+
+## The fighting is optional: everything here also runs without combat/.
+func need_foes() -> bool:
+	if not _foes_tried:
+		_foes_tried = true
+		if ResourceLoader.exists("res://combat/foes.gd"):
+			var made = load("res://combat/foes.gd")
+			if made != null and made.can_instantiate():
+				foes = made.new(self)
+	return foes != null
+
+
+## Once a second per company: power, speeds, repairs, sales.
+func _second(cid: int) -> void:
+	_refresh(cid)
+	var c: Dictionary = state.companies[cid]
+	c.worth = SimFinance.worth(self, cid)
+	SimGrowth.milestones(self, cid)
+	if not hid.won and c.worth >= state.goal:
+		hid.won = true
+		_events.append({"kind": "won", "cid": cid})
+		news("%s is worth %s and has won. Business goes on" % [c.name, Defs.fmt(state.goal)])
+	if not _domes.get(cid, []).is_empty():
+		for b: Dictionary in state.builds.values():
+			if b.cid == cid and b.hp < max_hp(b) and domed(b):
+				b.hp = minf(max_hp(b), b.hp + max_hp(b) * 0.005)
+	if c.orders.repair:
+		_repair(cid)
+	if c.orders.sell and int(state.t) % 3 == cid % 3:
+		SimMarket.auto_sell(self, cid)
+
+
+func _repair(cid: int) -> void:
+	var c: Dictionary = state.companies[cid]
+	var bill := 0.0
+	for bid: int in state.builds:
+		var b: Dictionary = state.builds[bid]
+		if b.cid != cid:
+			continue
+		var top := max_hp(b)
+		if b.hp >= top or state.t - b.get("hurt", -99.0) < 6.0:
+			continue
+		var add := minf(top - b.hp, top * 0.02)
+		var cost := add / top * (invested(b) if b.kind == "fence" else maxf(200.0, invested(b))) * 0.3
+		if bill + cost > c.cash:
+			break
+		bill += cost
+		b.hp += add
+	if bill > 0.0:
+		pay(cid, -bill, "Repairs", true, Vector2.INF, true)
+
+
+## Power, storage and speed for one company.
+func _refresh(cid: int) -> void:
+	var c: Dictionary = state.companies[cid]
+	var made: float = HQ_POWER * c.hq_level
+	var used := 0
+	var cap: int = STORE + 150 * c.hq_level
+	var heat := 0.0
+	var value := 0.0
+	var n := 0
+	var fences := 0
+	var domes := []
+	var tower := false
+	var burning := false
+	for bid: int in state.builds:
+		var b: Dictionary = state.builds[bid]
+		if b.cid != cid:
+			continue
+		var def: Dictionary = Defs.BUILDS[b.kind]
+		value += invested(b) * (0.1 if b.kind in GRAND else 1.0)
+		if b.kind == "fence":
+			fences += 1 if b.on else 0
+			continue
+		n += 0 if b.kind == "field" else 1
+		if b.kind == "warehouse":
+			cap += 200 + 100 * b.level
+		elif b.kind == "exchange":
+			tower = b.on
+		elif b.kind == "reactor" and b.on and b.short == "":
+			burning = true
+		if not b.on:
+			continue
+		if b.kind == "shield":
+			domes.append(build_pos(b))
+		if def.power > 0:
+			made += power_of(b)
+		else:
+			used -= def.power
+		if b.short == "" or b.kind == "field" or b.kind == "generator":
+			heat += def.anger * (1.0 + 0.25 * b.level)
+	used += ceili(fences / 4.0)
+	c.pow_made = roundi(made)
+	c.pow_used = used
+	c.overdrive = burning
+	c.sell_rate = (1.0 + Checks.skill(state, cid, "sell")) * (1.0 + (SimMarket.EXCHANGE if tower else 0.0))
+	c.cap = cap
+	if "quiet" in c.research:
+		heat *= 0.7
+	c.anger = heat
+	c.wages = value * WAGES * (0.2 + n / 34.0) * committee(c)
+	_domes[cid] = domes if powered(c) else []
+	_fx[cid] = speeds(state, cid, 0, hid.down.get(cid, 0.0) > state.t)
+
+
+## Computer companies are run by committees: the bigger they get, the more people they pay. Keeps the leader from running away.
+static func committee(c: Dictionary) -> float:
+	return 1.5 + clampf(c.worth / 45000.0, 0.0, 4.5) if c.ai else 1.0
+
+
+## What one building adds to the grid right now.
+static func power_of(b: Dictionary) -> float:
+	var p: float = Defs.BUILDS[b.kind].power
+	if b.kind == "reactor":
+		return p if b.short == "" else p * 0.1
+	return p * (1.0 + LEVEL_SPEED * b.level) if b.kind == "generator" else p
+
+
+## Fences and domes need at least half the power they ask for.
+static func powered(c: Dictionary) -> bool:
+	return c.pow_made > 0 and c.pow_made * 2 >= c.pow_used
+
+
+## How fast everything a company owns works. A guest can ask too. more = power something new would use.
+static func speeds(st: Dictionary, cid: int, more := 0, down := false) -> Dictionary:
+	var c: Dictionary = st.companies[cid]
+	var speed := minf(1.0, c.pow_made / maxf(1.0, c.pow_used + more))
+	if c.ceo == "engineer":
+		speed *= 1.15
+	speed *= (1.0 + 0.05 * c.hq_level) * (1.0 + Checks.skill(st, cid, "output"))
+	if c.get("overdrive", false):
+		speed *= OVERDRIVE
+	if down:
+		speed = 0.0
+	var plants := speed * (1.25 if "line" in c.research else 1.0)
+	return {
+		"kitchen": plants * PACE.kitchen, "refinery": plants * PACE.refinery, "factory": plants * PACE.factory,
+		"field": speed * (1.25 if "yield" in c.research else 1.0),
+		"drill": speed * (1.3 if "deep" in c.research else 1.0) * (0.5 if st.policy.has("drill_cap") else 1.0),
+		"work": Defs.MACHINES[c.machine].speed * (1.15 if c.ceo == "engineer" else 1.0) * (1.0 + Checks.skill(st, cid, "output"))}
+
+
+func fx(cid: int, what: String) -> float:
+	if not _fx.has(cid):
+		_refresh(cid)
+	return _fx[cid][what]
+
+
+func room(cid: int, good: String) -> int:
+	return maxi(0, state.companies[cid].cap - int(state.companies[cid].stock.get(good, 0)))
+
+
+func add_stock(cid: int, good: String, n: int) -> void:
+	var stock: Dictionary = state.companies[cid].stock
+	stock[good] = maxi(0, int(stock.get(good, 0)) + n)
+
+
+func field_speed(b: Dictionary) -> float:
+	if not b.has("soil"):
+		b.soil = soil_under(world, b.x, b.y)
+	return soil_speed(b.soil) * (1.0 + LEVEL_SPEED * b.level)
+
+
+static func soil_under(w: World, x: int, y: int) -> float:
+	return (w.soil(x, y) + w.soil(x + 1, y) + w.soil(x, y + 1) + w.soil(x + 1, y + 1)) * 0.25
+
+
+static func soil_speed(soil: float) -> float:
+	return 0.75 + 0.35 * soil
+
+
+## Units a second for a level 1 drill with that many of its four cells on ore, before the company's own speed.
+static func dig_speed(good: String, cells: int) -> float:
+	return (0.4 + 0.15 * cells) * ORE_SPEED[good] / DIG
+
+
+func _grow(b: Dictionary, dt: float) -> void:
+	if not b.on:
+		b.short = "Switched off"
+	elif not b.farm:
+		b.short = "No farm nearby"
+	elif b.t < 1.0:
+		b.short = ""
+		b.t = minf(1.0, b.t + dt * _fx[b.cid].field * field_speed(b) / Defs.CROPS[b.make])
+
+
+func _work_fields(cid: int, dt: float) -> void:
+	var list: Array = _fields.get(cid, [])
+	if list.is_empty() or hid.down.get(cid, 0.0) > state.t:
+		return
+	var c: Dictionary = state.companies[cid]
+	var full: float = dt * _fx[cid].work
+	var at := ceo_pos(cid)
+	var close := full
+	var far := full * HAND
+	for bid: int in list:
+		var b: Dictionary = state.builds[bid]
+		if b.t < 1.0 or not b.on or not b.farm:
+			continue
+		if room(cid, b.make) < 1:
+			b.short = "Storage is full"
+			continue
+		var here: bool = c.robots or (at != Vector2.INF and at.distance_squared_to(build_pos(b)) < NEAR * NEAR)
+		b.short = ""
+		if close <= 0.0 or (not here and far <= 0.0):
+			b.short = "Ripe, waiting to be worked"
+			continue
+		# one machine per company: time spent on this field is gone for the next
+		var have := close if here else minf(far, close)
+		var use := minf(have, WORK - b.w)
+		b.w += use
+		if here:
+			close -= use
+			far -= use * HAND
+		else:
+			far -= use
+			close -= use / HAND
+		b.n = roundi(b.w / WORK * 100.0)
+		if b.w >= WORK - 0.0001:
+			add_stock(cid, b.make, mini(YIELD[b.make], room(cid, b.make)))
+			b.w = 0.0
+			b.n = 0
+			b.t = 0.0
+			if b.next != "":
+				b.make = b.next
+				b.next = ""
+
+
+## Where the CEO stands, or INF when nobody is there to work. A computer CEO stays at the farm.
+func ceo_pos(cid: int) -> Vector2:
+	if state.companies[cid].ai:
+		for bid: int in _fields.get(cid, []):
+			if state.builds.has(bid):
+				return build_pos(state.builds[bid])
+		return hq_pos(cid)
+	var f = state.fighters.get(cid)
+	if f == null or f.get("down", false):
+		return Vector2.INF
+	return Vector2(f.x, f.y) if f.get("x") is float and f.get("y") is float else Vector2.INF
+
+
+func _dig(b: Dictionary, dt: float) -> void:
+	if not b.on:
+		b.short = "Switched off"
+		return
+	if room(b.cid, b.make) < 1:
+		b.short = "Storage is full"
+		return
+	if not b.has("cells") or b.cells < 0:
+		b.cells = 0
+		for j in 2:
+			for i in 2:
+				if world.deposit(b.x + i, b.y + j) == b.make and ore_left(b.x + i, b.y + j) > 0:
+					b.cells += 1
+		if b.cells == 0:
+			var other := _ores_under(b.x, b.y)
+			if other.is_empty():
+				b.short = "Dug out"
+				b.cells = -1
+				if not b.get("spent", false):
+					b.spent = true
+					_changed(b.x, b.y, Vector2i(2, 2))
+				return
+			b.make = other[0]
+			b.cells = -1
+			return
+	b.short = ""
+	b.t += dt * _fx[b.cid].drill * dig_speed(b.make, b.cells) * (1.0 + LEVEL_SPEED * b.level)
+	while b.t >= 1.0:
+		b.t -= 1.0
+		b.n += 1
+		add_stock(b.cid, b.make, 1)
+		var best := Vector2i(-1, -1)
+		var most := 0
+		for j in 2:
+			for i in 2:
+				var p := Vector2i(b.x + i, b.y + j)
+				if world.deposit(p.x, p.y) == b.make and ore_left(p.x, p.y) > most:
+					most = ore_left(p.x, p.y)
+					best = p
+		if most > 0:
+			state.left["%d,%d" % [best.x, best.y]] = most - 1
+		if most <= 1:
+			b.cells = -1
+			return
+
+
+## A reactor eats crystal from the storage. Without it, it only smoulders.
+func _burn(b: Dictionary, dt: float) -> void:
+	if not b.on:
+		b.short = "Switched off"
+		return
+	if b.t > 0.0:
+		b.t = maxf(0.0, b.t - dt / BURN)
+	if b.t <= 0.0:
+		if int(state.companies[b.cid].stock.get("crystal", 0)) < 1:
+			b.short = "Needs crystal"
+			return
+		add_stock(b.cid, "crystal", -1)
+		b.t = 1.0
+	b.short = ""
+
+
+func _run(b: Dictionary, dt: float) -> void:
+	if not b.on:
+		b.short = "Switched off"
+		return
+	var rec: Dictionary = Defs.RECIPES[b.make]
+	var c: Dictionary = state.companies[b.cid]
+	if b.t <= 0.0:
+		if b.next != "":
+			b.make = b.next
+			b.next = ""
+			rec = Defs.RECIPES[b.make]
+		if room(b.cid, b.make) < rec.n:
+			b.short = "Storage is full"
+			return
+		for g: String in rec["in"]:
+			if int(c.stock.get(g, 0)) < rec["in"][g]:
+				b.short = "Needs " + Defs.GOODS[g].title.to_lower()
+				return
+		for g: String in rec["in"]:
+			c.stock[g] -= rec["in"][g]
+		b.t = 0.0001
+	b.short = ""
+	b.t += dt * _fx[b.cid][b.kind] * (1.0 + LEVEL_SPEED * b.level) / rec.time
+	if b.t >= 1.0:
+		if room(b.cid, b.make) < rec.n:
+			b.t = 1.0
+			b.short = "Storage is full"
+			return
+		add_stock(b.cid, b.make, rec.n)
+		b.n += rec.n
+		b.t = 0.0
+
+
+# ---------------------------------------------------------------- commands
+
+func _afford(cid: int, cost: float) -> String:
+	return Checks.afford(state, cid, cost)
+
+
+## A whole number from anything, or -1 when it isn't one we can use.
+static func num(args: Dictionary, key: String) -> int:
+	var v = args.get(key)
+	if v is int:
+		return v if v >= 0 and v <= BIG else -1
+	if v is float:
+		return int(v) if is_finite(v) and v >= 0.0 and v <= BIG else -1
+	return -1
+
+
+static func word(args: Dictionary, key: String) -> String:
+	var v = args.get(key)
+	return String(v) if v is String or v is StringName else ""
+
+
+static func _clean(s: String, other: String) -> String:
+	s = s.strip_edges().strip_escapes().replace("[", "").replace("]", "").left(24)
+	return s if s != "" else other
+
+
+func command(cid: int, what: String, args: Dictionary) -> String:
+	if not state.companies.has(cid):
+		return "No such company"
+	var c: Dictionary = state.companies[cid]
+	match what:
+		"claim":
+			return _claim(cid, num(args, "cx"), num(args, "cy"))
+		"build":
+			if word(args, "kind") == "fence" and args.get("cells") is Array:
+				return _fence(cid, args.cells)
+			return _build(cid, word(args, "kind"), num(args, "x"), num(args, "y"))
+		"demolish", "upgrade", "make", "toggle":
+			var bid := num(args, "bid")
+			if not state.builds.has(bid):
+				return "That building is gone"
+			if state.builds[bid].cid != cid:
+				return "That isn't your building"
+			match what:
+				"demolish":
+					return _demolish(cid, bid)
+				"upgrade":
+					return _upgrade(cid, bid)
+				"make":
+					return _make(cid, bid, word(args, "good"))
+			if state.builds[bid].kind == "hq":
+				return "Headquarters never close"
+			state.builds[bid].on = not state.builds[bid].on
+			_refresh(cid)
+			return ""
+		"hq":
+			return _hq_up(cid)
+		"machine":
+			if c.machine >= Defs.MACHINES.size() - 1:
+				return "You own the best machine"
+			var cost: int = Defs.MACHINES[c.machine + 1].cost
+			var no := _afford(cid, cost)
+			if no == "":
+				pay(cid, -cost, Defs.MACHINES[c.machine + 1].title, false)
+				c.machine += 1
+				_refresh(cid)
+			return no
+		"robots":
+			if c.robots:
+				return "You already have robots"
+			var no := _afford(cid, Defs.ROBOTS_COST)
+			if no == "":
+				pay(cid, -Defs.ROBOTS_COST, "Robots", false)
+				c.robots = true
+			return no
+		"research":
+			var id := word(args, "id")
+			if not Defs.RESEARCH.has(id):
+				return "Nobody can research that"
+			if id in c.research:
+				return "Already done"
+			var no := _afford(cid, Defs.RESEARCH[id].cost)
+			if no == "":
+				pay(cid, -Defs.RESEARCH[id].cost, Defs.RESEARCH[id].title, false)
+				c.research.append(id)
+				_refresh(cid)
+			return no
+		"gear":
+			return _gear(cid, word(args, "id"))
+		"equip":
+			var id := word(args, "id")
+			if id not in c.owned_gear:
+				return "You don't own that"
+			_hold_gear(c, id)
+			return ""
+		"hone", "learn", "respec", "spell_learn", "spell_set":
+			return SimGrowth.command(self, cid, what, args)
+		"orders":
+			var key := word(args, "key")
+			if not c.orders.has(key) or not args.get("on") is bool:
+				return "No such order"
+			c.orders[key] = args.on
+			return ""
+		"name":
+			c.name = _clean(word(args, "text"), c.name)
+			return ""
+		"wake":
+			return SimAnger.wake(self, cid, args.get("practice") is bool and args.practice, word(args, "boss"))
+		"sell", "buy", "auto", "keep", "deliver":
+			return SimMarket.command(self, cid, what, args)
+		"propose", "vote":
+			return SimCouncil.command(self, cid, what, args)
+	return SimFinance.command(self, cid, what, args)
+
+
+func _gear(cid: int, id: String) -> String:
+	var c: Dictionary = state.companies[cid]
+	var def: Dictionary = Defs.WEAPONS.get(id, Defs.GUNS.get(id, Defs.ARMOR.get(id, {})))
+	if def.is_empty():
+		return "Nobody makes that"
+	if id in c.owned_gear:
+		return "You already own it"
+	if c.relics < def.relic:
+		return "It needs %d more boss relic%s" % [def.relic - c.relics, "" if def.relic - c.relics == 1 else "s"]
+	var no := SimGrowth._buy(self, cid, def.title, def.cost, def.needs)
+	if no != "":
+		return no
+	c.relics -= def.relic
+	c.owned_gear.append(id)
+	if c.gun != id:
+		_hold_gear(c, id)
+	return ""
+
+
+## Picks something up. Picking up the gun you already hold puts it away.
+static func _hold_gear(c: Dictionary, id: String) -> void:
+	if Defs.GUNS.has(id):
+		c.gun = "" if c.gun == id else id
+	else:
+		c["weapon" if Defs.WEAPONS.has(id) else "armor"] = id
+
+
+# ---------------------------------------------------------------- fights and events
+
+func fighter_event(cid: int, event: Dictionary) -> void:
+	if state.companies.has(cid):
+		SimAnger.fighter_event(self, cid, event)
+
+
+func emit_event(e: Dictionary) -> void:
+	_events.append(e)
+	SimAnger.saw(self, e)
+
+
+func news(text: String) -> void:
+	state.news.append({"t": state.t, "text": text})
+	if state.news.size() > 30:
+		state.news.pop_front()
+	_events.append({"kind": "news", "text": text})
+
+
+func drain_events() -> Array:
+	var out := _events
+	_events = []
+	return out
+
+
+# ---------------------------------------------------------------- saving
+
+func to_save() -> Dictionary:
+	hid.rng = _rng.state
+	hid.tick = _tick
+	return {"version": 2, "state": JSON.from_native(state), "hid": JSON.from_native(hid)}
+
+
+func from_save(d: Dictionary) -> bool:
+	var s = JSON.to_native(d.get("state")) if d.get("state") is Dictionary and d.state.has("type") else null
+	var h = JSON.to_native(d.get("hid")) if d.get("hid") is Dictionary and d.hid.has("type") else null
+	if not s is Dictionary or not h is Dictionary or not s.has("companies") or not h.has("led"):
+		return false
+	state = s
+	hid = h
+	state.fighters = {}
+	world = World.new(state.seed)
+	_fx = {}
+	_events = []
+	_rng.state = hid.rng
+	_tick = hid.tick
+	_foes_tried = false
+	foes = null
+	_index()
+	_catch_up()
+	for cid: int in state.companies:
+		var wages: float = state.companies[cid].wages
+		_refresh(cid)
+		state.companies[cid].wages = wages      # worked out from a slightly newer worth than the saved one
+	return true
+
+
+## Fills in whatever a save from an older version doesn't have.
+func _catch_up() -> void:
+	var fresh := {"boss_kind": "warden", "wake_at": float(hid.get("wake_at", 0.0)), "graves": {}, "policy": {}, "wave": {}, "goal": 100000}
+	state.merge(fresh)
+	for g: String in Defs.GOODS:
+		if not state.market.has(g):
+			state.market[g] = {"price": float(SimMarket.base(g)), "hist": [float(SimMarket.base(g))]}
+	for cid: int in state.companies:
+		var c: Dictionary = state.companies[cid]
+		if not c.has("keep"):
+			c.keep = {} if c.ai else Defs.KEEP.duplicate()
+		var bosses := int(c.relics)
+		if not c.has("bosses"):
+			for id: String in c.owned_gear:       # relics already spent also came from a boss
+				bosses += int(Defs.WEAPONS.get(id, Defs.ARMOR.get(id, {})).get("relic", 0))
+			c.bosses = bosses + (1 if c.hq_level >= 3 else 0)
+		c.merge(SimGrowth.fields())
+		for g: String in Defs.GOODS:
+			if not c.auto.has(g):
+				c.auto[g] = floori(SimMarket.base(g) * 0.5)
+			if not c.ai and Defs.KEEP.has(g) and not c.keep.has(g):
+				c.keep[g] = Defs.KEEP[g]
+		if not hid.get("growth", {}).has(cid):      # what it already has is no longer a first
+			var b := SimGrowth.book(self, cid)
+			for x: Dictionary in state.builds.values():
+				if x.cid == cid and x.kind not in b.firsts:
+					b.firsts.append(x.kind)

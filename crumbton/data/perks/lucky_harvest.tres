@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="PerkData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/perk_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"lucky_harvest"
+title = "Lucky harvest"
+description = "12% chance of a double harvest"
+effects = Dictionary[String, float]({"double": 0.12})
+max_picks = 3

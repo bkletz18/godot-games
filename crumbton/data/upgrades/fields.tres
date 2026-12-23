@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/upgrade_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"fields"
+title = "More fields"
+group = "farm"
+costs = Array[int]([45, 180, 700])
+descriptions = Array[String](["Grow on 18 plots instead of 12", "Grow on 24 plots", "Grow on all 36 plots"])
+upkeep = Array[int]([])
+first_level_is_wage = false
+effects = Dictionary[String, float]({})
+home_level = 0

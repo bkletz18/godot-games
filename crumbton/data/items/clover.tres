@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/item_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"clover"
+title = "Four-leaf clover"
+description = "15% chance a customer pays double"
+slot = "charm"
+price = 110
+unlock_level = 2
+effects = Dictionary[String, float]({"tips": 0.15})

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/building_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"foodcart"
+title = "Food cart"
+description = "Spreads the word: prices drop 5% less when you sell"
+category = "shops"
+cost = 260
+cost_growth = 1.7
+unlock_level = 3
+most = 3
+footprint = Vector2(46, 18)
+people = 0
+charm = 2
+effects = Dictionary[String, float]({"price_hold": 0.05})
+flat = false
+looks = 1
+sprite = ""

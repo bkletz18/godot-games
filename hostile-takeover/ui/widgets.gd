@@ -1,0 +1,488 @@
+class_name UiW
+extends RefCounted
+## Small drawn pieces the menus share.
+
+
+## Never swallows a click without an answer: when blocked it looks off, and pressing it says why.
+class Btn extends Button:
+	var why := ""
+	var kind := ""
+	var _cb: Callable
+	static var complain := Callable()
+
+	func _init(label: String, cb: Callable, kind_ := "", why_ := "") -> void:
+		kind = kind_
+		_cb = cb
+		text = label
+		focus_mode = Control.FOCUS_NONE
+		clip_text = false
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		custom_minimum_size = Vector2(34, 34)
+		add_theme_font_size_override("font_size", UiSkin.SIZE)
+		pressed.connect(_go)
+		why = why_
+		_paint()
+
+	func _go() -> void:
+		if why != "":
+			if complain.is_valid():
+				complain.call(why)
+		elif _cb.is_valid():
+			_cb.call()
+
+	## The main thing to do on a panel: taller and bolder than the rest.
+	func big(w := 0.0, h := 44.0, px := 16) -> Btn:
+		custom_minimum_size = Vector2(w, h)
+		add_theme_font_size_override("font_size", px)
+		add_theme_font_override("font", UiSkin.font("b"))
+		return self
+
+	func wide() -> Btn:
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		return self
+
+	func put(label: String, why_ := "") -> void:
+		if text != label:
+			text = label
+		if why != why_:
+			why = why_
+			_paint()
+
+	func set_kind(k: String) -> void:
+		if k != kind:
+			kind = k
+			_paint()
+
+	func _paint() -> void:
+		var c: Color = {"": UiSkin.TEXT, "go": UiSkin.TEAL, "bad": UiSkin.RED, "warn": UiSkin.AMBER, "magic": UiSkin.VIOLET, "on": UiSkin.TEAL, "tab": UiSkin.DIM, "tab_on": UiSkin.TEXT}[kind]
+		var bg := UiSkin.CELL_HI
+		var line := Color("3a4357")
+		if kind in ["go", "bad", "warn", "magic"]:
+			bg = c.darkened(0.72)
+			line = c.darkened(0.35)
+		elif kind == "on":
+			bg = c.darkened(0.7)
+			line = c
+		elif kind.begins_with("tab"):
+			bg = UiSkin.CELL_HI if kind == "tab_on" else Color.TRANSPARENT
+			line = Color.TRANSPARENT
+		if why != "":
+			c = UiSkin.DEAD
+			bg = Color("12151c")
+			line = Color("2b3140")
+		tooltip_text = why
+		var n := UiSkin.box(bg, line, 12, 4)
+		if kind.begins_with("tab"):
+			n.set_corner_radius_all(0)
+			n.content_margin_left = 10
+			n.content_margin_right = 10
+		if kind == "tab_on":
+			n.border_color = UiSkin.TEAL
+			n.border_width_bottom = 2
+		var h: StyleBoxFlat = n.duplicate()
+		if why == "":
+			h.bg_color = UiSkin.CELL if kind == "tab" else bg.lightened(0.1)
+			if kind.begins_with("tab") == false:
+				h.border_color = c
+		add_theme_stylebox_override("normal", n)
+		add_theme_stylebox_override("hover", h)
+		add_theme_stylebox_override("pressed", h)
+		add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		for k: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			add_theme_color_override(k, c)
+
+
+## A clickable table line that holds other controls.
+class Line extends PanelContainer:
+	signal hit
+	var on := false: set = _set_on
+	var _over := false
+
+	func _init(kids: Array, cb := Callable(), sep := 8, pad_y := 4) -> void:
+		custom_minimum_size.y = 36
+		mouse_filter = Control.MOUSE_FILTER_STOP if cb.is_valid() else Control.MOUSE_FILTER_IGNORE
+		if cb.is_valid():
+			hit.connect(cb)
+			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		set_meta("pad", pad_y)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		add_child(UiSkin.row(kids, sep))
+		mouse_entered.connect(func() -> void: _over = true; _paint())
+		mouse_exited.connect(func() -> void: _over = false; _paint())
+		_paint()
+
+	func _set_on(v: bool) -> void:
+		on = v
+		_paint()
+
+	func _paint() -> void:
+		var s := UiSkin.box(UiSkin.CELL_HI if on or _over else Color.TRANSPARENT, Color.TRANSPARENT, 8, get_meta("pad", 3))
+		s.set_corner_radius_all(0)
+		if on:
+			s.border_color = UiSkin.TEAL
+			s.border_width_left = 3
+		add_theme_stylebox_override("panel", s)
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			hit.emit()
+
+
+class Meter extends Control:
+	var v := 0.0
+	var col := UiSkin.TEAL
+	var mark := -1.0
+
+	func _init(h := 6.0, c := UiSkin.TEAL, w := 0.0) -> void:
+		custom_minimum_size = Vector2(w, h)
+		col = c
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func put(value: float, c := col) -> void:
+		value = clampf(value, 0.0, 1.0)
+		if not is_equal_approx(value, v) or c != col:
+			v = value
+			col = c
+			queue_redraw()
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color("242a37"))
+		draw_rect(Rect2(0, 0, size.x * v, size.y), col)
+		if mark >= 0.0:
+			draw_rect(Rect2(size.x * mark - 1, -2, 2, size.y + 4), UiSkin.TEXT)
+
+
+class Chart extends Control:
+	var pts: Array = []
+	var base := -1.0       # dashed reference line
+	var floor_at := 0.0    # amber line
+	var big := false
+	var col := Color.TRANSPARENT
+
+	func _init(w: float, h: float, big_ := false) -> void:
+		custom_minimum_size = Vector2(w, h)
+		big = big_
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if big:
+			size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	func put(p: Array) -> void:
+		pts = p.duplicate()
+		queue_redraw()
+
+	func _draw() -> void:
+		var r := Rect2(0, 3, size.x, size.y - 6)
+		if big:
+			draw_rect(Rect2(Vector2.ZERO, size), UiSkin.BG)
+			r = Rect2(8, 12, size.x - 62, size.y - 24)
+		if pts.size() < 2:
+			if big:
+				draw_string(UiSkin.font(), Vector2(10, size.y * 0.5 + 5), "No trades yet", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UiSkin.DIM)
+			return
+		var lo := INF
+		var hi := -INF
+		for p: float in pts:
+			lo = minf(lo, p)
+			hi = maxf(hi, p)
+		if big and base > 0.0 and base < hi * 1.6 and base > lo * 0.6:
+			lo = minf(lo, base)
+			hi = maxf(hi, base)
+		if hi - lo < hi * 0.04 + 0.01:
+			var m := hi * 0.02 + 0.01
+			lo -= m
+			hi += m
+		var y := func(p: float) -> float: return r.end.y - (p - lo) / (hi - lo) * r.size.y
+		var last: float = pts[-1]
+		var c := col if col.a > 0.0 else (UiSkin.TEAL if last >= float(pts[0]) else UiSkin.RED)
+		var line := PackedVector2Array()
+		for i in pts.size():
+			line.append(Vector2(r.position.x + r.size.x * i / (pts.size() - 1), y.call(pts[i])))
+		if big:
+			var f := UiSkin.font()
+			for p: float in [lo, hi]:
+				draw_line(Vector2(r.position.x, y.call(p)), Vector2(r.end.x, y.call(p)), Color("1e2431"))
+			if base >= lo and base <= hi:
+				draw_dashed_line(Vector2(r.position.x, y.call(base)), Vector2(r.end.x, y.call(base)), Color("55607a"), 1.0, 5.0)
+			if floor_at >= lo and floor_at <= hi:
+				draw_line(Vector2(r.position.x, y.call(floor_at)), Vector2(r.end.x, y.call(floor_at)), UiSkin.AMBER, 1.0)
+			var ly: float = y.call(last)
+			for p: float in [lo, hi]:
+				var py: float = y.call(p)
+				if absf(py - ly) > 15.0:
+					draw_string(f, Vector2(r.end.x + 6, py + 5), UiSkin.price(p), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UiSkin.DIM)
+			draw_string(UiSkin.font("b"), Vector2(r.end.x + 6, ly + 5), UiSkin.price(last), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
+			draw_circle(line[-1], 2.5, c)
+		draw_polyline(line, c, 1.5, true)
+
+
+## Who owns a company, as one bar.
+class Split extends Control:
+	var parts: Array = []   # [[share 0..100, Color]]
+	var mark := 51.0
+
+	func _init(h := 14.0) -> void:
+		custom_minimum_size = Vector2(0, h)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func put(p: Array) -> void:
+		if p != parts:
+			parts = p
+			queue_redraw()
+
+	func _draw() -> void:
+		var x := 0.0
+		for p: Array in parts:
+			var w := size.x * float(p[0]) / 100.0
+			draw_rect(Rect2(x, 0, maxf(w - 1.0, 0.0), size.y), p[1])
+			x += w
+		if mark > 0.0:
+			draw_rect(Rect2(size.x * mark / 100.0 - 1, -3, 2, size.y + 6), UiSkin.TEXT)
+
+
+## A small line icon.
+class Glyph extends Control:
+	var id := "": set = _set_id
+	var col := UiSkin.TEXT: set = _set_col
+
+	func _init(id_: String, px := 18.0, c := UiSkin.TEXT) -> void:
+		id = id_
+		col = c
+		custom_minimum_size = Vector2(px, px)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _set_id(v: String) -> void:
+		if v != id:
+			id = v
+			queue_redraw()
+
+	func _set_col(v: Color) -> void:
+		if v != col:
+			col = v
+			queue_redraw()
+
+	func _draw() -> void:
+		UiGlyph.draw(self, id, Rect2(Vector2.ZERO, size), col)
+
+
+## A key cap with the key bound to an action right now.
+class Key extends Control:
+	var action := ""
+	var px := 14
+
+	func _init(action_: String, px_ := 14) -> void:
+		action = action_
+		px = px_
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(cap_width(UiSkin.key(action), px), px + 10)
+
+	static func cap_width(s: String, px_: int) -> float:
+		return maxf(px_ + 10.0, UiSkin.font("b").get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px_).x + 14.0)
+
+	static func paint(c: CanvasItem, at: Vector2, s: String, px_ := 14, col := UiSkin.TEXT, bg := Color("2a3142")) -> float:
+		var w := cap_width(s, px_)
+		var r := Rect2(at, Vector2(w, px_ + 10))
+		UiSkin.plate(c, r, bg.darkened(0.45), Color.TRANSPARENT, 4)
+		UiSkin.plate(c, Rect2(at, r.size - Vector2(0, 3)), bg, Color(col, 0.55), 4)
+		c.draw_string(UiSkin.font("b"), at + Vector2(0, px_ + 3), s, HORIZONTAL_ALIGNMENT_CENTER, w, px_, col)
+		return w
+
+	func _draw() -> void:
+		paint(self, Vector2(0, (size.y - px - 10) * 0.5), UiSkin.key(action), px)
+
+
+## An icon-only button, such as the X on every panel.
+class Tool extends Button:
+	var id := ""
+
+	func _init(id_: String, cb: Callable, tip := "", px := 34.0) -> void:
+		id = id_
+		custom_minimum_size = Vector2(px, px)
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		tooltip_text = tip
+		var n := UiSkin.box(Color.TRANSPARENT, Color.TRANSPARENT, 0, 0)
+		var h := UiSkin.box(UiSkin.CELL_HI, Color("56627d"), 0, 0)
+		for k: String in ["normal", "focus"]:
+			add_theme_stylebox_override(k, n)
+		for k: String in ["hover", "pressed"]:
+			add_theme_stylebox_override(k, h)
+		pressed.connect(cb)
+
+	func _draw() -> void:
+		UiGlyph.draw(self, id, Rect2(size * 0.5 - Vector2(9, 9), Vector2(18, 18)), UiSkin.TEXT if is_hovered() else UiSkin.DIM)
+
+
+## One of the buttons at the bottom right: icon, name and key, with a badge when something waits there.
+class Nav extends Button:
+	var id := ""
+	var on := false
+	var badge := 0
+	var hint := false        # the next first step is behind this button
+	var small := false: set = _set_small
+
+	func _init(id_: String, label: String, cb: Callable) -> void:
+		id = id_
+		text = ""
+		set_meta("label", label)
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		custom_minimum_size = Vector2(64, 56)
+		for k: String in ["normal", "hover", "pressed", "focus"]:
+			add_theme_stylebox_override(k, StyleBoxEmpty.new())
+		pressed.connect(cb)
+
+	func _set_small(v: bool) -> void:
+		if v != small:
+			small = v
+			custom_minimum_size = Vector2(40, 44) if v else Vector2(64, 56)
+			queue_redraw()
+
+	func _process(_dt: float) -> void:
+		if hint:
+			queue_redraw()
+
+	func _draw() -> void:
+		var lit := on or is_hovered()
+		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
+		var line := UiSkin.TEAL if on else (UiSkin.AMBER.lerp(Color.WHITE, pulse * 0.4) if hint else (Color("5a667f") if lit else Color("333c4f")))
+		UiSkin.plate(self, Rect2(Vector2.ZERO, size), Color("0f1f22") if on else (UiSkin.CELL_HI if lit else Color(UiSkin.PANEL, 0.94)), line, 7, 2.0 if hint or on else 1.0)
+		if hint:
+			UiSkin.plate(self, Rect2(Vector2.ZERO, size).grow(3 + pulse * 3), Color.TRANSPARENT, Color(UiSkin.AMBER, 0.65 * (1.0 - pulse)), 9, 2.0)
+		var c := UiSkin.TEAL if on else (UiSkin.AMBER if hint else UiSkin.TEXT)
+		var k := UiSkin.cap(id)
+		if small:
+			UiGlyph.draw(self, id, Rect2(11, 4, 18, 18), c)
+			draw_string(UiSkin.font("b"), Vector2(0, 38), k, HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, UiSkin.DIM)
+		else:
+			UiGlyph.draw(self, id, Rect2(size.x * 0.5 - (11 if k.length() < 2 else -2), 8, 22, 22), c)
+			draw_string(UiSkin.font(), Vector2(0, 47), get_meta("label"), HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, UiSkin.TEXT if lit or hint else Color("b7c0d2"))
+			draw_string(UiSkin.font("b"), Vector2(6, 17), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiSkin.DIM)
+		if badge > 0:
+			var at := Vector2(size.x - 9, 9)
+			draw_circle(at, 10, UiSkin.BG, true, -1.0, true)
+			draw_circle(at, 9, UiSkin.AMBER, true, -1.0, true)
+			draw_string(UiSkin.font("b"), at + Vector2(-9, 5), str(mini(badge, 99)), HORIZONTAL_ALIGNMENT_CENTER, 18, 13, UiSkin.BG)
+
+
+## A large square to pick: picture, name, and one line under it (a price, a state).
+class Tile extends Control:
+	signal hit
+	signal over(yes: bool)
+	var pic := ""
+	var name_ := ""
+	var sub := ""
+	var sub_col := UiSkin.TEXT
+	var on := false
+	var dim := false
+	var hint := false
+	var _hot := false
+
+	func _init(pic_: String, title: String, sub_: String, cb: Callable, sz := Vector2(118, 112)) -> void:
+		pic = pic_
+		name_ = title
+		sub = sub_
+		custom_minimum_size = sz
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		hit.connect(cb)
+		mouse_entered.connect(func() -> void: _hot = true; over.emit(true); queue_redraw())
+		mouse_exited.connect(func() -> void: _hot = false; over.emit(false); queue_redraw())
+
+	func put(s: String, c: Color, dim_ := false) -> void:
+		if s != sub or c != sub_col or dim_ != dim:
+			sub = s
+			sub_col = c
+			dim = dim_
+			queue_redraw()
+
+	func _process(_dt: float) -> void:
+		if hint:
+			queue_redraw()
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			hit.emit()
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
+		var line := UiSkin.TEAL if on else (UiSkin.AMBER if hint else (Color("5a667f") if _hot else UiSkin.LINE))
+		UiSkin.plate(self, r, Color("0f2526") if on else (UiSkin.CELL_HI if _hot else UiSkin.CELL), line, 8, 2.0 if on or hint else 1.0)
+		if hint and not on:
+			UiSkin.plate(self, r.grow(-3 - pulse * 2), Color.TRANSPARENT, Color(UiSkin.AMBER, 0.6 * pulse), 7, 2.0)
+		var px := size.y - 54.0
+		draw_texture_rect(UiSkin.tex(pic), Rect2((size.x - px) * 0.5, 7, px, px), false, Color(0.62, 0.64, 0.7) if dim else Color.WHITE)
+		var f := UiSkin.font("b")
+		var s := name_
+		while s.length() > 3 and f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > size.x - 8.0:
+			s = s.left(-1)
+		draw_string(f, Vector2(0, size.y - 29), s, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, UiSkin.TEAL if on else (UiSkin.DIM if dim else UiSkin.TEXT))
+		draw_string(UiSkin.font(), Vector2(0, size.y - 10), sub, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, sub_col)
+
+
+## On or off.
+class Switch extends Button:
+	func _init(on: bool, cb: Callable) -> void:
+		toggle_mode = true
+		button_pressed = on
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		custom_minimum_size = Vector2(66, 34)
+		for k: String in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
+			add_theme_stylebox_override(k, StyleBoxEmpty.new())
+		toggled.connect(func(v: bool) -> void:
+			queue_redraw()
+			cb.call(v))
+
+	func _draw() -> void:
+		var c := UiSkin.TEAL if button_pressed else UiSkin.DEAD
+		UiSkin.plate(self, Rect2(1, 3, size.x - 2, size.y - 6), c.darkened(0.7), c if is_hovered() or button_pressed else c.darkened(0.4), 6)
+		UiSkin.plate(self, Rect2(size.x - 28.0 if button_pressed else 5.0, 7, 23, size.y - 14), c, Color.TRANSPARENT, 4)
+		draw_string(UiSkin.font("b"), Vector2(8 if button_pressed else 31, size.y * 0.5 + 5), "On" if button_pressed else "Off", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UiSkin.TEXT)
+
+
+## Drag, or click anywhere on it. cb.call(value 0..1) runs while dragging.
+class Slide extends Control:
+	var v := 0.0
+	var _cb: Callable
+	var _hold := false
+
+	func _init(value: float, cb: Callable, w := 220.0) -> void:
+		v = value
+		_cb = cb
+		custom_minimum_size = Vector2(w, 34)
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			_hold = e.pressed
+			if e.pressed:
+				_to(e.position.x)
+		elif e is InputEventMouseMotion and _hold:
+			_to(e.position.x)
+
+	func _to(x: float) -> void:
+		var n := snappedf(clampf((x - 10.0) / (size.x - 20.0), 0.0, 1.0), 0.05)
+		if n != v:
+			v = n
+			queue_redraw()
+			_cb.call(v)
+
+	func _draw() -> void:
+		var y := size.y * 0.5
+		draw_rect(Rect2(10, y - 3, size.x - 20, 6), Color("242a37"))
+		draw_rect(Rect2(10, y - 3, (size.x - 20) * v, 6), UiSkin.TEAL)
+		var x := 10.0 + (size.x - 20) * v
+		UiSkin.plate(self, Rect2(x - 7, y - 11, 14, 22), UiSkin.TEXT, UiSkin.BG, 4)
+
+
+## Darkens the game behind a menu in the middle of the screen, and keeps that menu centred.
+class Shade extends CenterContainer:
+	func _init() -> void:
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(UiSkin.BG, 0.72))

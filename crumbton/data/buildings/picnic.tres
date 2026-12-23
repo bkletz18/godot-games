@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/building_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"picnic"
+title = "Picnic table"
+description = "Lunch outside"
+category = "nature"
+cost = 70
+cost_growth = 1.0
+unlock_level = 4
+most = 0
+footprint = Vector2(44, 18)
+people = 0
+charm = 4
+effects = Dictionary[String, float]({})
+flat = false
+looks = 1
+sprite = ""

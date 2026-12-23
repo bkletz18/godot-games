@@ -1,0 +1,364 @@
+class_name Arsenal
+extends RefCounted
+## The host's side of guns, spells, shots, zones and ultimates. Works on the state of the Foes that calls it.
+
+const LIGHT := 0.1                    # what a light blow or a bullet does to a raised stone shield
+const MAGIC_LIGHT := 0.4              # and a bolt
+const FAR := 8.0                      # bosses shrug off bullets from further than this, more and more
+const FAR_LEAST := 0.12
+const BLAST_SKILL := 38.0
+const METEOR_MAX := 14.0
+const REST := 8.0                     # seconds between the end of one ultimate and the start of the next that the host accepts
+
+
+## What a company's skills and honing give. Works for a company without those fields too
+static func stat(h: Foes, cid: int, what: String) -> float:
+	return Gear.stat(h.company(cid).get("skills", {}), what)
+
+
+static func hone(h: Foes, cid: int, id: String) -> float:
+	return 1.0 + Gear.HONE_DMG * clampi(int(h.company(cid).get("hone", {}).get(id, 0)), 0, Gear.HONE_MOST)
+
+
+# ---- guns ----
+
+static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) -> void:
+	var c := h.company(cid)
+	var id: String = c.get("gun", me.get("gun", ""))
+	if not Gear.GUNS.has(id) or e.get("gun", id) != id or me.get("down", false):
+		return
+	var g: Dictionary = Gear.GUNS[id]
+	var m: Dictionary = h.mags.get(cid, {})
+	if m.get("gun", "") != id:
+		# every gun remembers what's in it, so swapping doesn't reload
+		var kept: Dictionary = m.get("kept", {})
+		if m.has("gun"):
+			kept[m.gun] = m.n
+		m = {"gun": id, "n": kept.get(id, Fighter.mag_of(id, c.get("skills", {}))), "t": -9.0, "kept": kept}
+		h.mags[cid] = m
+	# a guest's messages can bunch up, so shots are counted against time rather than spaced exactly
+	m.t = maxf(m.t, h.t - g.wait * 1.5)
+	if m.n <= 0 or m.t + g.wait * 0.9 > h.t + 0.05:
+		return
+	m.t += g.wait * 0.9
+	m.n -= 1
+	at = h.near_me(at, e, 3.0)
+	var dir: float = e.get("dir", me.get("dir", 0.0))
+	var power := (1.0 + stat(h, cid, "gun")) * hone(h, cid, id)
+	var pierce: int = g.pierce + int(stat(h, cid, "pierce"))
+	for i: int in g.shots:
+		var way: float = dir + (h.rng.randf_range(-0.5, 0.5) + (i - (g.shots - 1) * 0.5)) * g.spread / maxf(1.0, g.shots - 1) if g.shots > 1 else dir + h.rng.randf_range(-1.0, 1.0) * g.spread
+		add_shot(h, Attacks.GUN_SHOT[id], at + Vector2.from_angle(dir) * 0.5, way, cid, 0, {"spd": g.speed, "left": g.range / g.speed, "dmg": g.dmg * power, "posture": g.posture,
+			"pierce": 0 if g.has("blast") else pierce, "blast": g.get("blast", 0.0), "how": "gun"})
+	h.emit({"kind": "shot", "cid": cid, "gun": id, "at": at, "dir": dir})
+
+
+## Takes the ammo out of the company's stock
+static func take_ammo(h: Foes, cid: int, me: Dictionary, e: Dictionary) -> void:
+	var c := h.company(cid)
+	var id: String = c.get("gun", me.get("gun", ""))
+	if not Gear.GUNS.has(id) or e.get("gun", id) != id:
+		return
+	var most := Fighter.mag_of(id, c.get("skills", {}))
+	var m: Dictionary = h.mags.get(cid, {})
+	if m.get("gun", "") != id:
+		return                        # it hasn't fired yet, so it's still full
+	var n := clampi(int(e.get("n", 0)), 0, most - m.n)
+	if c.has("stock"):
+		n = mini(n, int(c.stock.get("ammo", 0)))
+		c.stock["ammo"] = c.stock.get("ammo", 0) - n
+	m.n += n
+
+
+# ---- spells ----
+
+static func cast(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) -> void:
+	var id: String = e.get("spell", "")
+	if h.t - h.casts.get(cid, -9.0) < 0.15 or me.get("down", false) or not Gear.SPELLS.has(id):
+		return
+	var c := h.company(cid)
+	if c.has("spells") and not id in c.spells and not id in c.get("known_spells", []):
+		return
+	# mana lives with the player. This keeps a rough count that an honest one never runs into
+	var most: float = 1.5 * (Fighter.MANA + stat(h, cid, "mana"))
+	var pool: Array = h.manas.get(cid, [most, h.t])
+	pool = [minf(most, pool[0] + (h.t - pool[1]) * 14.0), h.t]
+	var cost: float = Gear.SPELLS[id].mana * maxf(0.2, 1.0 + stat(h, cid, "spell_cost"))
+	h.manas[cid] = pool
+	if pool[0] < cost:
+		return
+	pool[0] -= cost
+	h.casts[cid] = h.t
+	at = h.near_me(at, e, 3.0 if id != "blink" else Fighter.BLINK + 3.0)
+	var dir: float = e.get("dir", me.get("dir", 0.0))
+	var power := (1.25 if c.get("ceo", "") == "mage" else 1.0) * (1.0 + stat(h, cid, "spell"))
+	var ahead := Vector2.from_angle(dir)
+	var to: Vector2 = e.get("to", at + ahead * 6.0) if e.get("to") is Vector2 and e.to.is_finite() else at + ahead * 6.0
+	to = at + (to - at).limit_length(METEOR_MAX)
+	match id:
+		"bolt":
+			add_shot(h, "bolt", at + ahead * 0.6, dir, cid, 0, {"power": power, "how": "spell"})
+		"lance":
+			add_shot(h, "lance", at + ahead * 0.6, dir, cid, 0, {"power": power, "how": "spell"})
+		"frost":
+			h.st.zones.append({"kind": "frost", "x": at.x, "y": at.y, "r": 5.0, "left": 2.0})
+			for fid: int in h.near(at, 5.0):
+				h.st.foes[fid].slow = 4.0
+				h.damage(fid, 8.0 * power, cid, 6.0, "spell")
+		"chain":
+			_chain(h, cid, at, dir, power)
+		"heal":
+			h.st.zones.append({"kind": "heal", "x": at.x, "y": at.y, "r": 3.2, "left": Foes.HEAL_LEFT, "power": 1.0 + stat(h, cid, "heal")})
+		"spikes":
+			h.cast_n += 1
+			for i in 6:
+				var p := at + ahead * (1.6 + i * 1.5)
+				var wait := 0.22 + i * 0.06
+				h.st.zones.append({"kind": "spikes", "x": p.x, "y": p.y, "r": 1.15, "left": wait + 0.7, "wait": wait, "dir": dir, "cid": cid, "power": power, "n": h.cast_n})
+		"void":
+			h.st.zones.append({"kind": "void", "x": to.x, "y": to.y, "r": 4.5, "left": 3.0, "tick": 0.3, "cid": cid, "power": power})
+		"meteor":
+			h.st.zones.append({"kind": "meteor", "x": to.x, "y": to.y, "r": 3.4, "left": 1.0, "cid": cid, "power": power})
+	h.emit({"kind": "cast", "cid": cid, "spell": id, "at": at, "dir": dir, "to": to})
+
+
+static func _chain(h: Foes, cid: int, at: Vector2, dir: float, power: float) -> void:
+	var pts := [at]
+	var from := at + Vector2.from_angle(dir) * 3.0
+	var reach := 8.0
+	var n := 30.0 * power
+	var hit := {}
+	while hit.size() < 5:
+		var best := 0
+		var close := reach
+		for fid: int in h.near(from, reach):
+			var gap := Vector2(h.st.foes[fid].x, h.st.foes[fid].y).distance_to(from) - Attacks.radius_of(h.st.foes[fid])
+			if not hit.has(fid) and gap < close:
+				close = gap
+				best = fid
+		if best == 0:
+			break
+		hit[best] = true
+		from = Vector2(h.st.foes[best].x, h.st.foes[best].y)
+		pts.append(from)
+		h.damage(best, n, cid, 8.0, "spell")
+		n *= 0.85
+		reach = 6.0
+	h.emit({"kind": "chain", "pts": pts})
+
+
+## What's left of a gun's damage: bosses on their feet shrug most of it off, more the further it flew. The weak spots skill counts while they reel
+static func gun_part(h: Foes, cid: int, f: Dictionary, flown: float) -> float:
+	if f.act == "stagger" or f.act == "held":
+		return 1.0 + stat(h, cid, "gun_stagger")
+	return Attacks.FOES[f.kind].get("gun", 1.0) * (clampf(1.0 - (flown - FAR) / FAR, FAR_LEAST, 1.0) if Attacks.FOES[f.kind].get("boss", false) else 1.0)
+
+
+## Everything hostile in the circle is hit once. flown: how far a gun's shell came
+static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid: int, how: String, flown := 0.0) -> void:
+	h.emit({"kind": "boom", "at": at, "r": r})
+	for fid: int in h.near(at, r):
+		h.damage(fid, dmg * (gun_part(h, cid, h.st.foes[fid], flown) if how == "gun" else 1.0), cid, posture, how)
+
+
+# ---- shots ----
+
+## cid: 0 = a creature's. fid: who shot it. info stays on the host: dmg, posture, pierce, blast, how, power
+static func add_shot(h: Foes, kind: String, at: Vector2, dir: float, cid: int, fid: int, info := {}) -> void:
+	for s: Dictionary in h.st.shots:
+		h.shot_n = maxi(h.shot_n, int(s.id) + 1)
+	var k: Dictionary = Attacks.SHOTS[kind]
+	h.st.shots.append({"id": h.shot_n, "kind": kind, "x": at.x, "y": at.y, "dir": dir, "cid": cid, "fid": fid, "left": info.get("left", k.left), "spd": info.get("spd", k.spd), "rad": k.rad})
+	info.hit = {}
+	info.flown = 0.0
+	h.shot_info[h.shot_n] = info
+	h.shot_n += 1
+
+
+## A shot turned round by a parry
+static func reflect(h: Foes, s: Dictionary, cid: int, at: Vector2, dir: float) -> void:
+	s.cid = cid
+	s.dir = dir
+	s.back = true
+	s.left = Attacks.SHOTS[s.kind].left
+	s.spd = Attacks.SHOTS[s.kind].spd * 1.5
+	s.x = at.x
+	s.y = at.y
+	h.shot_info[s.id] = {"hit": {}, "flown": 0.0}
+
+
+static func step_shots(h: Foes, dt: float) -> void:
+	var shots: Array = h.st.shots
+	for i in range(shots.size() - 1, -1, -1):
+		var s: Dictionary = shots[i]
+		if not h.shot_info.has(s.id):
+			h.shot_info[s.id] = {"hit": {}, "flown": 0.0}
+		var info: Dictionary = h.shot_info[s.id]
+		var spd: float = s.get("spd", Attacks.SHOTS[s.kind].spd)
+		var way := Vector2.from_angle(s.dir)
+		var go := minf(spd * dt, spd * maxf(0.0, s.left))
+		var steps := maxi(1, ceili(go / 1.0))
+		var gone := false
+		for n in steps:
+			var from := Vector2(s.x, s.y)
+			var to := from + way * go / steps
+			s.x = to.x
+			s.y = to.y
+			info.flown += go / steps
+			gone = _touch(h, s, info, from, to) or _wall(h, s, to)
+			if gone:
+				break
+		s.left -= dt
+		if gone or s.left <= 0.0:
+			if info.get("blast", 0.0) > 0.0:
+				boom(h, Vector2(s.x, s.y), info.blast, info.dmg, info.posture, s.cid, "gun", info.flown)
+			h.shot_info.erase(s.id)
+			shots.remove_at(i)
+
+
+## Hits whatever the shot passes. True once it's spent
+static func _touch(h: Foes, s: Dictionary, info: Dictionary, from: Vector2, to: Vector2) -> bool:
+	var k: Dictionary = Attacks.SHOTS[s.kind]
+	var back: bool = s.get("back", false)
+	for fid: int in (h.friendly if s.cid == 0 else h.hostile):
+		if not h.st.foes.has(fid) or info.hit.has(fid) or (fid == s.fid and not back):
+			continue
+		var f: Dictionary = h.st.foes[fid]
+		var p := Vector2(f.x, f.y)
+		if f.act == "dead" or Geometry2D.get_closest_point_to_segment(p, from, to).distance_to(p) > k.rad + Attacks.radius_of(f):
+			continue
+		info.hit[fid] = true
+		if info.get("blast", 0.0) > 0.0:
+			return true
+		if back:
+			h.damage(fid, k.dmg * 2.0, s.cid, 40.0, "melee")
+			return true
+		var how: String = info.get("how", "spell")
+		var n: float = info.get("dmg", k.dmg * info.get("power", 1.0))
+		var posture: float = info.get("posture", k.posture)
+		var blocked: bool = s.cid != 0 and h.shielded(f, from - way_of(s) * 0.5)
+		if blocked:
+			var part := LIGHT if how == "gun" else MAGIC_LIGHT
+			n *= part
+			posture *= part
+		if how == "gun":
+			n *= gun_part(h, s.cid, f, info.flown)
+		h.damage(fid, n, s.cid if s.fid == 0 else 0, posture, how if s.cid != 0 and s.fid == 0 else "melee", {"blocked": true} if blocked else {})
+		if k.has("slow") and h.st.foes.has(fid):
+			f.slow = maxf(f.slow, k.slow)
+		if how == "gun" and f.hp <= 0.0 and stat(h, s.cid, "gun_blast") > 0.0:
+			boom(h, p, 2.6, BLAST_SKILL, 20.0, s.cid, "gun")
+		if blocked or info.hit.size() > info.get("pierce", k.get("pierce", 0)):
+			return true
+	return false
+
+
+static func way_of(s: Dictionary) -> Vector2:
+	return Vector2.from_angle(s.dir)
+
+
+## Rocks and buildings stop shots. They pass over fences
+static func _wall(h: Foes, s: Dictionary, to: Vector2) -> bool:
+	var cell := h.solid_at(to)
+	if cell == Foes.HOUSE and s.cid == 0:
+		var bid := h.raids(s.fid)
+		if bid != 0:
+			h.hurt_build(bid, Attacks.SHOTS[s.kind].dmg * Attacks.FOES.spitter.vs_build)
+	return cell != 0 and cell != Foes.FENCE
+
+
+# ---- zones ----
+
+static func step_zones(h: Foes, dt: float) -> void:
+	var zones: Array = h.st.zones
+	var spiky := false
+	for i in range(zones.size() - 1, -1, -1):
+		var z: Dictionary = zones[i]
+		var at := Vector2(z.x, z.y)
+		z.left -= dt
+		match z.kind:
+			"frost":
+				for fid: int in h.near(at, z.r):
+					h.st.foes[fid].slow = maxf(h.st.foes[fid].slow, 1.0)
+			"spikes":
+				spiky = true
+				if z.wait > 0.0:
+					z.wait -= dt
+					if z.wait <= 0.0:
+						z.wait = 0.0
+						var hit: Dictionary = h.spiked.get_or_add(z.n, {})
+						for fid: int in h.near(at, z.r):
+							if not hit.has(fid):
+								hit[fid] = true
+								h.damage(fid, 26.0 * z.power, z.cid, 62.0, "spell")
+			"void":
+				z.tick -= dt
+				var bite: bool = z.tick <= 0.0
+				if bite:
+					z.tick += 0.5
+				for fid: int in h.near(at, z.r):
+					h.pull(fid, at, dt)
+					if bite:
+						h.damage(fid, 7.0 * z.power, z.cid, 3.0, "spell")
+			"meteor":
+				if z.left <= 0.0:
+					boom(h, at, z.r, 125.0 * z.power, 70.0, z.cid, "spell")
+		if z.left <= 0.0:
+			zones.remove_at(i)
+	if not spiky:
+		h.spiked.clear()
+
+
+# ---- ultimates ----
+
+static func ult(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) -> void:
+	var fid := int(e.get("fid", 0))
+	var u: Dictionary = h.ults.get(cid, {})
+	var what: String = e.get("what", "")
+	if what == "start":
+		if not u.is_empty() or not h.st.foes.has(fid) or me.get("down", false) or h.t - h.ult_end.get(cid, -99.0) < REST:
+			return
+		var f: Dictionary = h.st.foes[fid]
+		if f.cid != 0 or f.act == "dead" or f.hp <= 0.0 or at.distance_to(Vector2(f.x, f.y)) > Ult.REACH + 4.0 + Attacks.radius_of(f) + Foes.LATE:
+			return
+		var weapon := h.owned(cid, "weapon", me.get("weapon", "pipe"))
+		h.ults[cid] = {"fid": fid, "t": h.t, "beats": 0, "good": 0, "perfect": 0, "weapon": weapon, "idle": 0.0,
+			"power": hone(h, cid, weapon) * (1.0 + stat(h, cid, "melee")) * (1.0 + stat(h, cid, "ult")) * (1.25 if f.act == "stagger" else 1.0)}
+		h.hold(fid)
+		h.emit({"kind": "ult", "cid": cid, "what": "start", "fid": fid, "at": Vector2(f.x, f.y), "grade": 0, "n": 0, "weapon": weapon})
+		return
+	if u.is_empty() or u.fid != fid:
+		return
+	var there := Vector2(h.st.foes[fid].x, h.st.foes[fid].y) if h.st.foes.has(fid) else at
+	var grade := clampi(int(e.get("grade", 0)), 0, 2)
+	match what:
+		"beat":
+			if u.beats >= Ult.pattern(u.weapon).n or u.beats >= (h.t - u.t) / 0.25:
+				return
+			u.beats += 1
+			u.good += 1 if grade == 1 else 0
+			u.perfect += 1 if grade == 2 else 0
+			h.emit({"kind": "ult", "cid": cid, "what": "beat", "fid": fid, "at": there, "grade": grade, "n": clampi(int(e.get("n", 0)), 0, u.beats), "weapon": u.weapon})
+			if grade > 0:
+				h.damage(fid, Ult.beat(u.weapon, grade, u.power), cid, 5.0, "ult")
+		"finish":
+			h.ults.erase(cid)
+			h.ult_end[cid] = h.t
+			h.release(fid)
+			var hits: int = u.good + u.perfect
+			h.emit({"kind": "ult", "cid": cid, "what": "finish", "fid": fid, "at": there, "grade": 2 if u.perfect >= Ult.pattern(u.weapon).n else (1 if hits * 2 >= u.beats and hits > 0 else 0), "n": hits, "weapon": u.weapon})
+			if hits > 0 and not e.get("cut", false):
+				h.damage(fid, Ult.finisher(u.weapon, u.good, u.perfect, u.power), cid, 30.0, "ult")
+
+
+## Lets go of anyone whose ultimate stopped without a word: target gone, player down or disconnected
+static func step_ults(h: Foes, dt: float) -> void:
+	for cid: int in h.ults.keys():
+		var u: Dictionary = h.ults[cid]
+		var p: Dictionary = h.st.fighters.get(cid, {})
+		u.idle = 0.0 if p.get("act", "") == "ult" else u.idle + dt
+		if p.is_empty() or p.get("down", false) or u.idle > 0.8 or h.t - u.t > 9.0 or not h.st.foes.has(u.fid) or h.st.foes[u.fid].act == "dead":
+			h.ults.erase(cid)
+			h.ult_end[cid] = h.t
+			h.release(u.fid)
+			h.emit({"kind": "ult", "cid": cid, "what": "finish", "fid": u.fid, "at": Vector2(p.get("x", 0.0), p.get("y", 0.0)), "grade": 0, "n": u.good + u.perfect, "weapon": u.weapon})

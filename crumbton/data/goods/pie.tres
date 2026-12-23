@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="GoodData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/good_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"pie"
+title = "Pumpkin pie"
+base_price = 58.0
+unlock_level = 5
+color = Color(0.78, 0.45, 0.16, 1)
+grow_time = 0.0
+ingredients = Dictionary[String, int]({"wheat": 2, "pumpkin": 1})

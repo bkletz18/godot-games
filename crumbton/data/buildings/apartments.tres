@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/building_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"apartments"
+title = "Apartment house"
+description = "Room for 55 people"
+category = "homes"
+cost = 1500
+cost_growth = 1.25
+unlock_level = 7
+most = 0
+footprint = Vector2(82, 34)
+people = 55
+charm = 2
+effects = Dictionary[String, float]({})
+flat = false
+looks = 1
+sprite = ""

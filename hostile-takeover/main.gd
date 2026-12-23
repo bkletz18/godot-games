@@ -1,0 +1,488 @@
+extends Node
+## Connects the pieces: the session (rules and friends), your fighter, the world view and the menus.
+
+const RESPAWN := 6.0
+
+var session := Session.new()
+var world: World
+var view: WorldView
+var ui: UiRoot
+var audio: Audio
+var fighter: Fighter
+
+var _panel_open := false
+var _building := ""
+var _crop := ""
+var _pressed := {}
+var _down_for := 0.0
+var _gear := ""
+var _painted := Vector2i(-1, -1)
+var _practice := false
+var _practice_boss := "warden"
+var _lock := 0                            # the creature you are locked on to, 0 = free aim
+var _no_guard := false                    # this right click closed a menu, so it doesn't also guard
+var _ult_full := false
+var _fence_from := Vector2i(-1, -1)
+var _help := ""
+var _prompt := PanelContainer.new()
+var _prompt_text := Label.new()
+
+
+func _ready() -> void:
+	Settings.load_all()
+	RenderingServer.set_default_clear_color(Color("08080d"))
+	add_child(session)
+	view = WorldView.new()
+	add_child(view)
+	audio = Audio.new()
+	add_child(audio)
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	ui = UiRoot.new()
+	ui.send = session.command
+	layer.add_child(ui)
+	_prompt.add_theme_stylebox_override(&"panel", UiSkin.box(Color(0.04, 0.05, 0.08, 0.92), UiSkin.VIOLET, 14, 8))
+	_prompt_text.add_theme_font_size_override(&"font_size", 16)
+	_prompt.add_child(_prompt_text)
+	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt.visible = false
+	layer.add_child(_prompt)
+	ui.menu_choice.connect(_on_menu)
+	ui.build_picked.connect(func(kind: String) -> void:
+		_building = kind
+		_crop = ""
+		view.set_mode("build" if kind != "" else "play"))
+	ui.crop_picked.connect(func(good: String) -> void:
+		_crop = good
+		_building = "")
+	ui.panel_changed.connect(func(open: bool) -> void: _panel_open = open)
+	session.started.connect(_on_started)
+	session.events.connect(_on_events)
+	session.reply.connect(ui.show_reply)
+	session.ended.connect(_on_ended)
+	get_tree().auto_accept_quit = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		session.save()
+		get_tree().quit()
+
+
+func _on_menu(what: String, info: Dictionary) -> void:
+	var problem := ""
+	_practice = what == "practice"
+	_practice_boss = String(info.get("boss", "warden"))
+	match what:
+		"solo": problem = session.play(info, false)
+		"host": problem = session.play(info, true)
+		"join": problem = session.join(info.get("address", "127.0.0.1"), info)
+		"practice": problem = session.play({"name": info.get("name", "Acme"), "ceo": info.get("ceo", "mage"), "rivals": 0, "practice": true}, false)
+		"continue": problem = session.resume()
+		"menu": session.stop()
+		"quit":
+			session.save()
+			get_tree().quit()
+	if problem != "":
+		ui.show_reply(problem)
+
+
+func _on_started(cid: int, seed_number: int) -> void:
+	world = World.new(seed_number)
+	var c: Dictionary = session.state.companies[cid]
+	_gear = _gear_key(c)
+	_lock = 0
+	fighter = Fighter.new(cid, c)
+	fighter.pos = _home()
+	_down_for = 0.0
+	view.setup(world, cid)
+	ui.setup(cid)
+	ui.practice = _practice
+	if _practice:
+		c.weapon = "sabre"
+		c.armor = "vest"
+		c["gun"] = "pistol"
+		c.stock["ammo"] = 200
+		_gear = ""
+		fighter.pos = _portal() + Vector2(0, 14)
+		session.command("wake", {"practice": true, "boss": _practice_boss})
+
+
+func _on_ended(why: String) -> void:
+	fighter = null
+	_prompt.visible = false
+	view.clear()
+	ui.show_menu(why)
+
+
+func _on_events(list: Array) -> void:
+	for e: Dictionary in list:
+		view.play_event(e)
+		audio.on_event(e, session.my_cid)
+		ui.show_event(e)
+
+
+## Changes whenever something the fighter carries or knows changes.
+func _gear_key(c: Dictionary) -> String:
+	return "%s|%s|%s|%s|%s|%s" % [c.weapon, c.armor, c.get("gun", ""), c.get("spells", []), c.get("hone", {}), c.get("skills", {})]
+
+
+func _portal() -> Vector2:
+	return (Vector2(Defs.PORTAL_CLAIM) + Vector2(0.5, 0.5)) * Defs.CLAIM * Defs.CELL
+
+
+func _home() -> Vector2:
+	for bid: int in session.state.builds:
+		var b: Dictionary = session.state.builds[bid]
+		if b.kind == "hq" and int(b.cid) == session.my_cid:
+			return Vector2(b.x + 1.5, b.y + 4.0) * Defs.CELL
+	return _portal()
+
+
+func _blocked(at: Vector2) -> bool:
+	if at.distance_to(_portal() + Vector2(0, -14.5)) < 3.0:
+		return true
+	var cell := Vector2i((at / Defs.CELL).floor())
+	if world.blocked(cell.x, cell.y):
+		return true
+	var b: Dictionary = _build_at(cell)
+	return not b.is_empty() and b.kind != "field" and not (b.kind == "fence" and int(b.cid) == session.my_cid)
+
+
+var _cells := {}                          # cell -> building id, rebuilt when buildings change
+var _cells_key := -1
+
+
+func _build_at(cell: Vector2i) -> Dictionary:
+	var builds: Dictionary = session.state.builds
+	var key := hash(builds.keys())
+	if key != _cells_key:
+		_cells_key = key
+		_cells.clear()
+		for bid: int in builds:
+			var size: Vector2i = Defs.BUILDS[builds[bid].kind].size
+			for y in size.y:
+				for x in size.x:
+					_cells[Vector2i(builds[bid].x + x, builds[bid].y + y)] = bid
+	return builds.get(_cells.get(cell, 0), {})
+
+
+# ---------------------------------------------------------------- input
+
+func _input(event: InputEvent) -> void:
+	## Right click closes what is open before anything else sees it.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		if not event.pressed:
+			_no_guard = false
+		elif ui.right_click():
+			_no_guard = true
+			get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	for a: StringName in [&"attack", &"guard", &"roll", &"flask", &"shoot", &"reload", &"ultimate", &"spell_1", &"spell_2", &"spell_3", &"spell_4"]:
+		if event.is_action_pressed(a):
+			_pressed[a] = true
+	if fighter == null:
+		return
+	if event.is_action_pressed(&"attack"):
+		_click()
+	elif event.is_action_pressed(&"use"):
+		_open_nearest()
+	elif event.is_action_pressed(&"use_2"):
+		if _at_portal() and SimAnger.can_wake(session.state, session.my_cid, "foreman") == "":
+			session.command("wake", {"boss": "foreman"})
+	elif event.is_action_pressed(&"lock"):
+		_lock = 0 if _lock != 0 else _pick_lock()
+	elif _lock != 0 and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		_next_lock(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+	elif event.is_action_pressed(&"mute"):
+		audio.toggle()
+	elif event.is_action_pressed(&"fullscreen"):
+		Settings.put("fullscreen", DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
+# ---------------------------------------------------------------- target lock
+
+func _can_lock(fid: int, far: float) -> bool:
+	var f: Dictionary = session.state.foes.get(fid, {})
+	return not f.is_empty() and int(f.cid) == 0 and f.act != "dead" and Vector2(f.x, f.y).distance_to(fighter.pos) < far
+
+
+## The creature nearest the mouse, or else the one nearest you.
+func _pick_lock() -> int:
+	var mouse := view.mouse_ground(get_viewport().get_mouse_position())
+	var best := 0
+	var score := INF
+	for fid: int in session.state.foes:
+		if _can_lock(fid, 18.0):
+			var f: Dictionary = session.state.foes[fid]
+			var at := Vector2(f.x, f.y)
+			var n := at.distance_to(mouse) + at.distance_to(fighter.pos) * 0.4
+			if n < score:
+				score = n
+				best = fid
+	return best
+
+
+## Round the circle to the next creature on that side.
+func _next_lock(way: int) -> void:
+	var now: Dictionary = session.state.foes.get(_lock, {})
+	if now.is_empty():
+		return
+	var from := (Vector2(now.x, now.y) - fighter.pos).angle()
+	var best := _lock
+	var least := INF
+	for fid: int in session.state.foes:
+		if fid != _lock and _can_lock(fid, 18.0):
+			var f: Dictionary = session.state.foes[fid]
+			var turn := fposmod(((Vector2(f.x, f.y) - fighter.pos).angle() - from) * way, TAU)
+			if turn < least:
+				least = turn
+				best = fid
+	_lock = best
+
+
+## Where the ultimate's circles sit on the screen: over the target, but never off the edge.
+func _stage_spot() -> Array:
+	var screen := get_viewport().get_visible_rect().size
+	var radius := screen.y * 0.3
+	var at := screen * 0.5
+	var f: Dictionary = session.state.foes.get(int(fighter.stage.get("fid", 0)), {})
+	if not f.is_empty():
+		at = view.world_to_screen(Vector2(f.x, f.y), 1.6)
+	var edge := radius * 1.25
+	return [Vector2(clampf(at.x, edge, screen.x - edge), clampf(at.y, edge + 20.0, screen.y - edge)), radius]
+
+
+func _mouse_cell() -> Vector2i:
+	return Vector2i((view.mouse_ground(get_viewport().get_mouse_position()) / Defs.CELL).floor())
+
+
+func _corner(kind: String) -> Vector2i:
+	## The top-left cell when the building is centred on the mouse.
+	var size: Vector2i = Defs.BUILDS[kind].size
+	return Vector2i((view.mouse_ground(get_viewport().get_mouse_position()) / Defs.CELL - Vector2(size - Vector2i.ONE) / 2.0).floor())
+
+
+func _click() -> void:
+	if not ui.is_building():
+		return
+	if _building == "claim":
+		var c := _mouse_cell() / Defs.CLAIM
+		session.command("claim", {"cx": c.x, "cy": c.y})
+	elif _building == "fence":
+		_fence_from = Vector2i(-1, -1)       # _draw_fence takes it from here
+	elif _building != "":
+		var at := _corner(_building)
+		session.command("build", {"kind": _building, "x": at.x, "y": at.y})
+	elif _crop == "":
+		var b := _build_at(_mouse_cell())
+		for bid: int in session.state.builds:
+			if not b.is_empty() and is_same(session.state.builds[bid], b):
+				ui.set_target(bid)
+
+
+func _at_portal() -> bool:
+	return not _practice and int(session.state.boss) == 0 and fighter.pos.distance_to(_portal() + Vector2(0, -13)) < 9.0
+
+
+func _show_prompt() -> void:
+	## Says what E does here.
+	var text := ""
+	if not fighter.down and fighter.stage.is_empty() and not ui.is_building() and not _panel_open:
+		if _at_portal():
+			var no := SimAnger.can_wake(session.state, session.my_cid, "warden")
+			text = "%s   Wake the Warden for %s" % [UiSkin.key("use"), Defs.fmt(SimAnger.WAKE_COST)] if no == "" else no
+			if SimAnger.can_wake(session.state, session.my_cid, "foreman") == "":
+				text += "        %s   Wake the Foreman for %s" % [UiSkin.key("use_2"), Defs.fmt(SimAnger.WAKE_FOREMAN)]
+		else:
+			var bid := _nearest(5.0)
+			if bid > 0:
+				text = "%s   %s" % [UiSkin.key("use"), Defs.BUILDS[session.state.builds[bid].kind].title]
+	_prompt.visible = text != ""
+	if text != "":
+		_prompt_text.text = text
+		_prompt.reset_size()
+		var screen := get_viewport().get_visible_rect().size
+		_prompt.position = Vector2((screen.x - _prompt.size.x) / 2.0, screen.y - 150.0)
+
+
+func _open_nearest() -> void:
+	## E wakes the Warden at the portal, or opens the panel of your closest building.
+	if _at_portal():
+		session.command("wake", {"boss": "warden"})
+		return
+	var bid := _nearest(9.0)
+	if bid > 0:
+		ui.set_target(bid)
+
+
+func _nearest(best_d: float) -> int:
+	var best := 0
+	for bid: int in session.state.builds:
+		var b: Dictionary = session.state.builds[bid]
+		if int(b.cid) != session.my_cid or b.kind in ["field", "fence"]:
+			continue
+		var d := fighter.pos.distance_to((Vector2(b.x, b.y) + Vector2(Defs.BUILDS[b.kind].size) / 2.0) * Defs.CELL)
+		if d < best_d:
+			best = bid
+			best_d = d
+	return best
+
+
+func _physics_process(delta: float) -> void:
+	if fighter == null or session.state.is_empty():
+		_pressed.clear()
+		return
+	var state := session.state
+	var c: Dictionary = state.companies[session.my_cid]
+	if _gear != _gear_key(c):
+		_gear = _gear_key(c)
+		fighter.set_gear(c)
+	var on_stage: bool = not fighter.stage.is_empty()
+	if _lock != 0 and not _can_lock(_lock, 24.0):
+		var was: Dictionary = state.foes.get(_lock, {})
+		_lock = _pick_lock() if was.is_empty() or was.act == "dead" else 0      # it died: on to the next one
+	var busy := not on_stage and (ui.is_building() or ui.mouse_over_ui())
+	var typing := get_viewport().gui_get_focus_owner() is LineEdit
+	var move := Vector2.ZERO if typing else Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
+	var cam := get_viewport().get_camera_3d()
+	if cam:                               # walk the way the screen points
+		var right := Vector2(cam.global_basis.x.x, cam.global_basis.x.z).normalized()
+		move = right * move.x + right.orthogonal() * -move.y if right != Vector2.ZERO else move
+		if move.length() > 0.01 and Input.is_action_pressed(&"move_up") and not Input.is_action_pressed(&"move_down"):
+			var forward := -Vector2(cam.global_basis.z.x, cam.global_basis.z.z).normalized()
+			if move.dot(forward) < -0.01:
+				move = move.bounce(forward)
+	var spell := 0
+	for i in 4:
+		if _pressed.has(StringName("spell_%d" % (i + 1))):
+			spell = i + 1
+	var aim := view.mouse_ground(get_viewport().get_mouse_position())
+	if _lock != 0:
+		aim = Vector2(state.foes[_lock].x, state.foes[_lock].y)
+	var tap: Variant = null
+	if on_stage and _pressed.has(&"attack"):
+		var spot := _stage_spot()
+		tap = (get_viewport().get_mouse_position() - spot[0]) / float(spot[1])
+	var input := {"move": move, "aim": aim, "lock": _lock, "tap": tap, "ammo": int(c.stock.get("ammo", 0)),
+		"shoot": Input.is_action_pressed(&"shoot") and not typing and not busy, "shoot_hit": _pressed.has(&"shoot") and not typing and not busy,
+		"reload_hit": _pressed.has(&"reload") and not typing, "ult_hit": _pressed.has(&"ultimate") and not typing,
+		"attack": Input.is_action_pressed(&"attack") and not busy, "attack_hit": _pressed.has(&"attack") and not busy,
+		"guard": Input.is_action_pressed(&"guard") and not busy and not _no_guard, "guard_hit": _pressed.has(&"guard") and not busy and not _no_guard,
+		"roll_hit": _pressed.has(&"roll") and not typing, "flask_hit": _pressed.has(&"flask") and not typing, "spell": 0 if typing else spell}
+	_pressed.clear()
+	var happened := fighter.step(delta, input, state.foes, _blocked, state.get("zones", []), state.get("shots", []))
+	var to_host: Array = []
+	for e: Dictionary in happened:
+		if e.kind == "fx":
+			view.play_event(e)
+			audio.on_event(e, session.my_cid)
+		else:
+			to_host.append(e)
+	if fighter.down:
+		_down_for += delta
+		if _down_for > RESPAWN:
+			_down_for = 0.0
+			fighter.respawn(_portal() + Vector2(0, 14) if _practice else _home())
+			if _practice:
+				session.command("wake", {"practice": true, "boss": _practice_boss})
+	else:
+		_down_for = 0.0
+		if not _practice and fighter.pos.distance_to(_home()) < 9.0:
+			fighter.refill(delta)
+	session.fighter(fighter.to_net(), to_host)
+	_paint()
+	_draw_fence()
+
+
+func _paint() -> void:
+	## Drag with the crop brush to change what fields grow.
+	if _crop == "" or not Input.is_action_pressed(&"attack") or ui.mouse_over_ui():
+		_painted = Vector2i(-1, -1)
+		return
+	var cell := _mouse_cell()
+	if cell == _painted:
+		return
+	_painted = cell
+	for bid: int in session.state.builds:
+		var b: Dictionary = session.state.builds[bid]
+		if b.kind == "field" and int(b.cid) == session.my_cid and Rect2i(b.x, b.y, 2, 2).has_point(cell) and b.make != _crop:
+			session.command("make", {"bid": bid, "good": _crop})
+
+
+func _draw_fence() -> void:
+	## Hold and drag to put up a line of fence.
+	if _building != "fence" or not Input.is_action_pressed(&"attack") or ui.mouse_over_ui():
+		_fence_from = Vector2i(-1, -1)
+		return
+	var to := _mouse_cell()
+	if to == _fence_from:
+		return
+	var cells: Array[Vector2i] = []
+	if _fence_from.x < 0:
+		cells.append(to)
+	else:                                 # fill in what a fast mouse skipped, one side at a time so the line stays joined
+		var at := _fence_from
+		while at != to and cells.size() < 40:
+			if absi(to.x - at.x) >= absi(to.y - at.y):
+				at.x += signi(to.x - at.x)
+			else:
+				at.y += signi(to.y - at.y)
+			cells.append(at)
+	var first := _fence_from.x < 0
+	_fence_from = to
+	if not first:                         # crossing your own buildings while dragging is fine: just skip them
+		cells = cells.filter(func(c: Vector2i) -> bool: return _build_at(c).is_empty())
+	if cells.is_empty():
+		return
+	session.command("build", {"kind": "fence", "x": cells[0].x, "y": cells[0].y, "cells": cells})
+
+
+func _process(delta: float) -> void:
+	if fighter == null or session.state.is_empty():
+		return
+	var state := session.state
+	view.lock = _lock
+	view.allow_zoom = _lock == 0
+	view.cue = fighter.incoming() if not fighter.down else {}
+	if not view.cue.is_empty():
+		view.cue["window"] = fighter.parry_window()
+	if fighter.ult >= 100.0 and not _ult_full:
+		var e := {"kind": "fx", "what": "ult_ready", "at": fighter.pos}
+		view.play_event(e)
+		audio.on_event(e, session.my_cid)
+	_ult_full = fighter.ult >= 100.0
+	view.set_local_fighter(fighter.to_net())
+	view.show_state(state, delta)
+	if ui.is_building():
+		view.set_mode("build")
+		if _building == "claim":
+			view.set_ghost("claim", _mouse_cell() / Defs.CLAIM, true, "")
+		elif _building != "":
+			var at := _corner(_building)
+			var why := Checks.can_build(state, world, session.my_cid, _building, at.x, at.y)
+			view.set_ghost(_building, at, why == "", why)
+		else:
+			view.set_ghost("", Vector2i.ZERO, true, "")
+	else:
+		view.set_mode("play")
+		view.set_ghost("", Vector2i.ZERO, true, "")
+	var help: String = _building if ui.is_building() else ""
+	if help != _help:
+		_help = help
+		view.set_help(help)
+	var near_fight := false
+	for f: Dictionary in state.foes.values():
+		if int(f.cid) == 0 and Vector2(f.x, f.y).distance_to(fighter.pos) < 16.0:
+			near_fight = true
+	audio.set_mood(state.anger, int(state.boss) != 0, near_fight)
+	_show_prompt()
+	ui.show_state(state)
+	ui.show_fighter(fighter.to_net())
+	if fighter.stage.is_empty():
+		ui.show_stage({}, Vector2.ZERO, 0.0)
+	else:
+		var spot := _stage_spot()
+		ui.show_stage(fighter.stage, spot[0], spot[1])

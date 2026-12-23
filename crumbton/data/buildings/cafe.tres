@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/building_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"cafe"
+title = "Cafe"
+description = "Sells your baked goods for 20% over the normal price, without lowering it. Keep it stocked"
+category = "shops"
+cost = 700
+cost_growth = 2.2
+unlock_level = 5
+most = 2
+footprint = Vector2(92, 34)
+people = 0
+charm = 4
+effects = Dictionary[String, float]({})
+flat = false
+looks = 1
+sprite = ""

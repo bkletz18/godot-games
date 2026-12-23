@@ -1,0 +1,98 @@
+{
+"front_idle": {
+"x": -22.3,
+"y": 55.4,
+"a": 59.2,
+"behind": false
+},
+"front_walk": {
+"x": -26.1,
+"y": 53.2,
+"a": 81.0,
+"behind": false
+},
+"front_windup": {
+"x": 8.0,
+"y": 119.3,
+"a": -158.1,
+"behind": false
+},
+"front_swing": {
+"x": 62.4,
+"y": 76.9,
+"a": 12.8,
+"behind": false
+},
+"front_heavy": {
+"x": -9.3,
+"y": 137.7,
+"a": 146.9,
+"behind": false
+},
+"front_guard": {
+"x": -4.8,
+"y": 94.2,
+"a": -130.7,
+"behind": false
+},
+"front_roll": {
+"x": -28.6,
+"y": 68.9,
+"a": 140.9,
+"behind": false
+},
+"front_down": {
+"x": 25.5,
+"y": 9.5,
+"a": 4.9,
+"behind": false
+},
+"back_idle": {
+"x": 30.8,
+"y": 49.4,
+"a": 51.5,
+"behind": false
+},
+"back_walk": {
+"x": 40.9,
+"y": 58.6,
+"a": 63.4,
+"behind": false
+},
+"back_windup": {
+"x": 1.5,
+"y": 122.8,
+"a": -15.5,
+"behind": true
+},
+"back_swing": {
+"x": 71.7,
+"y": 102.8,
+"a": -14.3,
+"behind": true
+},
+"back_heavy": {
+"x": 16.0,
+"y": 128.3,
+"a": 33.4,
+"behind": true
+},
+"back_guard": {
+"x": 19.0,
+"y": 91.9,
+"a": -48.5,
+"behind": true
+},
+"back_roll": {
+"x": 36.2,
+"y": 61.8,
+"a": 38.5,
+"behind": false
+},
+"back_down": {
+"x": 33.4,
+"y": 10.3,
+"a": -8.8,
+"behind": false
+}
+}

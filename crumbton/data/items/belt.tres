@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/item_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"belt"
+title = "Tool belt"
+description = "Two more backpack slots"
+slot = "outfit"
+price = 95
+unlock_level = 2
+effects = Dictionary[String, float]({"slots": 2.0})

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TownData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/town_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"saltharbor"
+title = "Salt Harbor"
+contact = "Finn"
+about = "Sailors and dockworkers. Fresh vegetables are rare here"
+unlock_level = 4
+trip = 28.0
+wants = Dictionary[String, float]({"pizza": 1.45, "corn": 1.6, "tomato": 1.6, "bread": 1.15})
+share = 55
+supply_title = "Sea salt"
+supply_text = "Everything you bake or make sells for 12% more"
+supply = Dictionary[String, float]({"made_price": 0.12})
+road = PackedVector2Array(0.38, 0.51, 0.34, 0.56, 0.35, 0.64, 0.27, 0.71, 0.16, 0.73)

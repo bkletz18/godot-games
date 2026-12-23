@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/item_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"sickle"
+title = "Golden sickle"
+description = "25% chance of a double harvest"
+slot = "tool"
+price = 240
+unlock_level = 4
+effects = Dictionary[String, float]({"double": 0.25, "reach": 6.0})

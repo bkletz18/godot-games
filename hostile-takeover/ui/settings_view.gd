@@ -1,0 +1,205 @@
+class_name UiSettings
+extends UiW.Shade
+## Settings, from the title and from the pause menu. Every change is used and saved at once.
+
+var ui: UiRoot
+var _tab := "play"
+var _ask := ""             # the action waiting for a new key
+var _note := ""            # what the last key change took away
+var _note_bad := false
+var _panel: PanelContainer
+var _scroll: ScrollContainer
+var _main: VBoxContainer
+
+const NAMES := {"move_up": "Walk up", "move_down": "Walk down", "move_left": "Walk left", "move_right": "Walk right", "attack": "Attack, and place", "guard": "Guard and parry", "roll": "Roll",
+	"shoot": "Shoot", "reload": "Reload", "ultimate": "Ultimate", "lock": "Lock on a target", "flask": "Drink a flask", "spell_1": "Spell 1", "spell_2": "Spell 2", "spell_3": "Spell 3", "spell_4": "Spell 4",
+	"use": "Use, wake the Warden", "use_2": "Wake the Foreman", "build": "Build", "market": "Market", "bank": "Bank", "stocks": "Stocks", "company": "Company", "gear": "Gear", "skills": "Skills", "mute": "Sound on or off", "fullscreen": "Full screen"}
+const GROUPS := [["Fight", ["attack", "guard", "roll", "shoot", "reload", "ultimate", "lock", "flask", "spell_1", "spell_2", "spell_3", "spell_4"]],
+	["Move", ["move_up", "move_down", "move_left", "move_right"]],
+	["Menus", ["use", "use_2", "build", "market", "bank", "stocks", "company", "gear", "skills"]], ["Other", ["mute", "fullscreen"]]]
+
+
+func _init(ui_: UiRoot) -> void:
+	super()
+	ui = ui_
+	visible = false
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_panel = PanelContainer.new()
+	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_panel)
+	resized.connect(func() -> void:
+		if visible:
+			_fill())
+
+
+func open(tab := "") -> void:
+	if tab != "":
+		_tab = tab
+	_ask = ""
+	_note = ""
+	visible = true
+	_fill()
+
+
+func close() -> void:
+	if _ask != "":
+		_ask = ""
+		_fill()
+		return
+	visible = false
+	if ui._title.visible:
+		ui._title.refresh()
+
+
+func asking() -> bool:
+	return visible and _ask != ""
+
+
+func _fill() -> void:
+	var at := _scroll.scroll_vertical if _scroll else 0
+	for k in _panel.get_children():
+		_panel.remove_child(k)
+		k.queue_free()
+	_panel.custom_minimum_size = Vector2(minf(760.0, size.x - 24.0), minf(690.0 if _tab == "keys" else 620.0, size.y - 24.0))
+	var t := UiSkin.lab("Settings", UiSkin.TEXT, 22)
+	t.add_theme_font_override("font", UiSkin.font("t"))
+	var bar := UiSkin.row([], 0)
+	for d: Array in [["play", "Game"], ["sound", "Sound"], ["keys", "Keys"]]:
+		var b := UiW.Btn.new(d[1], func() -> void:
+			_tab = d[0]
+			_ask = ""
+			_fill.call_deferred(), "tab_on" if d[0] == _tab else "tab").wide()
+		b.custom_minimum_size.y = 38
+		bar.add_child(b)
+	_main = UiSkin.col([], 4)
+	_main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_main)
+	var foot := UiSkin.row([], 10)
+	match _tab:
+		"sound": _sound()
+		"keys": _keys(foot)
+		_: _play()
+	foot.add_child(UiSkin.grow(""))
+	if _tab == "keys":
+		foot.add_child(UiW.Btn.new("Reset all keys", func() -> void:
+			Settings.reset_keys()
+			_note = "All keys are back to normal"
+			_note_bad = false
+			_ask = ""
+			_changed(), "bad").big(0, 42, 14))
+	foot.add_child(UiW.Btn.new("Done", close, "go").big(140, 42))
+	_panel.add_child(UiSkin.col([UiSkin.row([UiW.Glyph.new("settings", 24, UiSkin.TEAL), t, UiSkin.grow(""), UiW.Tool.new("close", close, "Close. Right click or Esc does the same")], 10), bar, UiSkin.rule(), _scroll, foot], 10))
+	_back.call_deferred(at)
+
+
+func _back(at: int) -> void:
+	await get_tree().process_frame
+	if is_instance_valid(_scroll):
+		_scroll.scroll_vertical = at
+
+
+func _line(name_: String, about: String, right: Control) -> void:
+	var v := UiSkin.col([UiSkin.lab(name_, UiSkin.TEXT, 15, true)], 0)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if about != "":
+		v.add_child(UiSkin.para(about))
+	var l := UiW.Line.new([v, right], Callable(), 12, 6)
+	l.custom_minimum_size.y = 48
+	_main.add_child(l)
+
+
+func _switch(id: String, name_: String, about: String) -> void:
+	_line(name_, about, UiW.Switch.new(bool(Settings.v(id)), func(on: bool) -> void: Settings.put(id, on)))
+
+
+func _slide(id: String, name_: String, about: String) -> void:
+	var num := UiSkin.num("%d%%" % roundi(float(Settings.v(id)) * 100.0), 50, UiSkin.TEXT, true)
+	_line(name_, about, UiSkin.row([UiW.Slide.new(float(Settings.v(id)), func(v: float) -> void:
+		Settings.put(id, v)
+		num.text = "%d%%" % roundi(v * 100.0)), num], 8))
+
+
+func _sound() -> void:
+	_slide("volume", "Everything", "")
+	_slide("music", "Music", "")
+	_slide("sounds", "Sounds", "Hits, machines and menus")
+
+
+func _play() -> void:
+	var sizes := UiSkin.row([], 4)
+	for k: float in [0.8, 0.9, 1.0, 1.15, 1.3, 1.5]:
+		sizes.add_child(UiW.Btn.new("%d%%" % roundi(k * 100.0), func() -> void:
+			Settings.put("ui_scale", k)
+			ui.apply_scale()
+			_fill.call_deferred(), "on" if is_equal_approx(k, float(Settings.v("ui_scale"))) else ""))
+	_line("Menu size", "", sizes)
+	_switch("fullscreen", "Full screen", "")
+	_switch("place_help", "Show where to build", "Marks the good spots on the ground while you place something")
+	_switch("parry_ring", "Parry ring", "A ring closes on you. Guard when it meets the edge")
+	_switch("parry_words", "Parry words", "Says early, late or perfect after you guard")
+	_switch("numbers", "Damage numbers", "")
+	_switch("hitstop", "Freeze on hit", "Hard hits stop the action for a blink")
+	_slide("shake", "Screen shake", "")
+
+
+func _keys(foot: HBoxContainer) -> void:
+	if _note != "":
+		foot.add_child(UiW.Glyph.new("warn" if _note_bad else "ok", 18, UiSkin.AMBER if _note_bad else UiSkin.TEAL))
+		foot.add_child(UiSkin.lab(_note, UiSkin.AMBER if _note_bad else UiSkin.TEXT, 14, true))
+	else:
+		foot.add_child(UiSkin.lab("Press a key or mouse button. Esc cancels." if _ask != "" else "Click an action to change its key.", UiSkin.AMBER if _ask != "" else UiSkin.DIM))
+	var left := UiSkin.col([], 1)
+	var right := UiSkin.col([], 1)
+	for g: Array in GROUPS:
+		var into := right if g[0] in ["Move", "Menus"] else left
+		into.add_child(UiSkin.head(g[0]))
+		for a: String in g[1]:
+			var k := UiSkin.key(a)
+			var b := UiW.Btn.new("Press a key" if _ask == a else ("No key" if k == "none" else k), func() -> void:
+				_ask = a
+				_note = ""
+				_fill.call_deferred(), "warn" if _ask == a or k == "none" else "")
+			b.custom_minimum_size = Vector2(124, 32)
+			b.set_meta("action", a)
+			into.add_child(UiSkin.row([UiSkin.grow(NAMES.get(a, a.capitalize()), UiSkin.AMBER if k == "none" else UiSkin.TEXT), b], 8))
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 8
+	var both := UiSkin.row([left, right, gap], 24)
+	left.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	right.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_main.add_child(both)
+
+
+## Caught before anything else sees it, so the new key does nothing but become the new key.
+func _input(e: InputEvent) -> void:
+	if not asking() or not (e is InputEventKey or e is InputEventMouseButton) or not e.is_pressed() or e.is_echo():
+		return
+	get_viewport().set_input_as_handled()
+	if e is InputEventKey and (e.physical_keycode == KEY_ESCAPE or e.keycode == KEY_ESCAPE):
+		close()
+		return
+	if e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
+		return
+	var a := _ask
+	_ask = ""
+	var lost := Settings.rebind(a, e)
+	_note_bad = lost != ""
+	_note = "%s is now %s" % [NAMES.get(a, a), UiSkin.key(a)]
+	if lost != "":
+		_note = "%s was \"%s\". %s" % [UiSkin.key(a), NAMES.get(lost, lost), "It still has %s" % UiSkin.key(lost) if UiSkin.key(lost) != "none" else "Give that a new key"]
+	_changed()
+
+
+func _changed() -> void:
+	_fill.call_deferred()
+	ui.goals.words()
+	for b: UiW.Nav in ui._nav_btns.values():
+		b.queue_redraw()

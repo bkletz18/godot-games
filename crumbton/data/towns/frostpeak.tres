@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TownData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/town_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"frostpeak"
+title = "Frostpeak"
+contact = "Magnus"
+about = "A snowed-in mountain inn. Few drivers make it up here"
+unlock_level = 9
+trip = 52.0
+wants = Dictionary[String, float]({"pie": 1.6, "popcorn": 1.6, "pumpkin": 1.7, "bread": 1.3})
+share = 80
+supply_title = "Mountain spring water"
+supply_text = "Crops grow 30% faster"
+supply = Dictionary[String, float]({"grow": 0.3})
+road = PackedVector2Array(0.51, 0.54, 0.63, 0.58, 0.69, 0.57, 0.74, 0.45, 0.86, 0.34, 0.85, 0.27, 0.91, 0.19, 0.91, 0.15)

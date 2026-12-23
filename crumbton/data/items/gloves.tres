@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/item_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"gloves"
+title = "Work gloves"
+description = "Harvest two plots at once"
+slot = "tool"
+price = 55
+unlock_level = 1
+effects = Dictionary[String, float]({"multi": 1.0})

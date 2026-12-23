@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/upgrade_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"farm_auto"
+title = "Farm work"
+group = "farm"
+costs = Array[int]([140, 1200, 6500])
+descriptions = Array[String](["Hire Sam, who works your first field all day", "A farm drone takes over every field, five times faster", "A robot crew: every field gets its own robot"])
+upkeep = Array[int]([18, 32, 80])
+first_level_is_wage = true
+effects = Dictionary[String, float]({})
+home_level = 0

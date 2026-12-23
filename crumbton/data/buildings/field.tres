@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/building_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"field"
+title = "Field"
+description = "36 more plots. Paint each one with the crop you want"
+category = "farm"
+cost = 380
+cost_growth = 1.55
+unlock_level = 3
+most = 6
+footprint = Vector2(172, 102)
+people = 0
+charm = 0
+effects = Dictionary[String, float]({})
+flat = true
+looks = 1
+sprite = ""

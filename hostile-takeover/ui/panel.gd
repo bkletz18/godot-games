@@ -1,0 +1,235 @@
+class_name UiPanel
+extends PanelContainer
+## Base of every docked panel, and the one layout they all share: name and cash on top, tabs, a list to pick from,
+## and at the bottom the thing you picked with its price, why you can't have it yet, and one main button.
+## build() lays it out again only when sig() changes; functions added with live() just refresh numbers in between,
+## so clicks and scrolling are never lost.
+
+var ui: UiRoot
+var tab := ""
+var pinned: VBoxContainer   # stays put above the scrolling part
+var body: VBoxContainer
+var foot: VBoxContainer     # the picked item, always at the bottom
+var scroll: ScrollContainer
+var title: Label
+var extra: Label
+var glyph: UiW.Glyph
+var _all: VBoxContainer
+var _flow: VBoxContainer
+var _live: Array[Callable] = []
+var _sig := "?"
+
+
+func _init(ui_: UiRoot, width: float) -> void:
+	ui = ui_
+	custom_minimum_size.x = width
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+	glyph = UiW.Glyph.new("info", 22, UiSkin.TEAL)
+	title = UiSkin.lab("", UiSkin.TEXT, 20)
+	title.add_theme_font_override("font", UiSkin.font("t"))
+	extra = UiSkin.grow("", UiSkin.TEXT, 15, true)
+	extra.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	pinned = UiSkin.col([], 8)
+	foot = UiSkin.col([], 8)
+	body = UiSkin.col([], 6)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var edge := MarginContainer.new()      # keeps figures clear of the scroll bar
+	edge.add_theme_constant_override("margin_right", 6)
+	edge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	edge.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flow = UiSkin.col([body], 8)
+	edge.add_child(_flow)
+	scroll.add_child(edge)
+	_all = UiSkin.col([UiSkin.row([glyph, title, extra, UiW.Tool.new("close", func() -> void: ui.close_panel(self), "Close. Right click or Esc does the same")], 8), pinned, scroll, foot], 8)
+	add_child(_all)
+
+
+## Big menus on a small screen: the picked item goes above the list and scrolls with it, instead of squeezing the list away.
+func _squeeze() -> void:
+	var tight := size.y < 470.0
+	if tight != (foot.get_parent() == _flow):
+		foot.reparent(_flow if tight else _all, false)
+		if tight:
+			_flow.move_child(foot, 0)
+
+
+func sig() -> String:
+	return tab
+
+func build() -> void:
+	pass
+
+func opened() -> void:
+	pass
+
+
+func live(f: Callable) -> void:
+	_live.append(f)
+	f.call()
+
+
+func redo() -> void:
+	_sig = "?"
+	tick()
+
+
+func tick() -> void:
+	if ui.me().is_empty():
+		return
+	var s := sig()
+	# Don't swap a button out from under a click that is still being made.
+	if s != _sig and not (_sig != "?" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
+		_sig = s
+		_live.clear()
+		var at := scroll.scroll_vertical
+		for p: Node in [pinned, body, foot]:
+			for k in p.get_children():
+				p.remove_child(k)
+				k.queue_free()
+		build()
+		pinned.visible = pinned.get_child_count() > 0
+		foot.visible = foot.get_child_count() > 0
+		_squeeze()
+		_restore.call_deferred(at)
+	else:
+		for f in _live:
+			f.call()
+
+
+func _restore(at: int) -> void:
+	await get_tree().process_frame
+	scroll.scroll_vertical = at
+
+
+func tabs(list: Array) -> void:
+	if tab == "":
+		tab = list[0][0]
+	var r := UiSkin.row([], 0)
+	for t: Array in list:
+		var id: String = t[0]
+		var b := UiW.Btn.new(t[1], func() -> void:
+			tab = id
+			scroll.scroll_vertical = 0
+			_redo_soon(), "tab_on" if id == tab else "tab").wide()
+		b.custom_minimum_size.y = 36
+		b.set_meta("tab", id)
+		r.add_child(b)
+	pinned.add_child(UiSkin.col([r, UiSkin.rule()], 0))
+
+
+func _redo_soon() -> void:
+	if foot.get_parent() == _flow:
+		scroll.scroll_vertical = 0      # back up to what was just picked
+	_sig = "?"
+	tick.call_deferred()
+
+
+## Amount picker: a line of small buttons, the chosen one lit.
+func chips(values: Array, chosen: Variant, pick: Callable, show_: Callable) -> HBoxContainer:
+	var r := UiSkin.row([], 4)
+	for v: Variant in values:
+		r.add_child(UiW.Btn.new(show_.call(v), func() -> void:
+			pick.call(v)
+			_redo_soon(), "on" if v == chosen else "").wide())
+	return r
+
+
+func fact(name_: String, get_: Callable, col := Callable()) -> Control:
+	var l := UiSkin.lab("", UiSkin.TEXT, UiSkin.SIZE, true)
+	live(func() -> void:
+		l.text = get_.call()
+		if col.is_valid():
+			l.add_theme_color_override("font_color", col.call()))
+	return UiSkin.row([UiSkin.grow(name_, UiSkin.DIM), l])
+
+
+func short_of(cost: float) -> String:
+	var miss := cost - float(ui.me()["cash"])
+	return "You need %s more" % Defs.fmt(ceilf(miss)) if miss > 0.0 else ""
+
+
+func head(icon: String, name_: String) -> void:
+	glyph.id = icon
+	title.text = name_
+	live(func() -> void: extra.text = Defs.fmt(ui.me()["cash"]))
+
+
+## The bottom line of every item: price on the left, the one main button on the right, and above them the reason when it is blocked.
+## cost and why are functions, so they follow your money while the panel stays open. A cost below 0 shows no price.
+func act(label: String, cb: Callable, cost: Callable, why: Callable, kind := "go") -> Control:
+	var price := UiSkin.lab("", UiSkin.TEXT, 20, true)
+	var no := UiSkin.para("", UiSkin.AMBER)
+	var mark := UiW.Glyph.new("warn", 16, UiSkin.AMBER)
+	var b := UiW.Btn.new(label, cb, kind).big(170)
+	var line := UiSkin.row([mark, no], 6)
+	live(func() -> void:
+		var c: float = cost.call()
+		var w: String = why.call()
+		price.text = "" if c < 0.0 else ("Free" if c == 0.0 else Defs.fmt(c))
+		price.add_theme_color_override("font_color", UiSkin.RED if c > float(ui.me()["cash"]) else UiSkin.TEXT)
+		no.text = w
+		line.visible = w != ""
+		b.put(label, w))
+	var gap := UiSkin.grow("")
+	return UiSkin.col([line, UiSkin.row([price, gap, b])], 6)
+
+
+## The first reason in the list that applies.
+static func first(list: Array) -> String:
+	for s: String in list:
+		if s != "":
+			return s
+	return ""
+
+
+func note(icon: String, text: String, col := UiSkin.DIM) -> Control:
+	var g := UiW.Glyph.new(icon, 16, col)
+	var r := UiSkin.row([g, UiSkin.para(text, UiSkin.TEXT if col != UiSkin.DIM else UiSkin.DIM)], 8)
+	g.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	return r
+
+
+## Shown instead of an empty list: what would be here, and how to get it.
+func empty(icon: String, text: String) -> void:
+	var g := UiW.Glyph.new(icon, 40, Color("465068"))
+	g.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var l := UiSkin.para(text, UiSkin.DIM, 15)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.add_child(UiSkin.col([UiTitle.gap(20), g, l], 12))
+
+
+## What something needs from your storage, each with how much you have.
+func needs(list: Dictionary) -> Control:
+	var f := HFlowContainer.new()
+	f.add_theme_constant_override("h_separation", 14)
+	f.add_theme_constant_override("v_separation", 4)
+	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for g: String in list:
+		var l := UiSkin.lab("", UiSkin.TEXT, UiSkin.SIZE, true)
+		live(func() -> void:
+			var n := int(ui.me()["stock"].get(g, 0))
+			l.text = "%d / %d" % [mini(n, list[g]), list[g]]
+			l.add_theme_color_override("font_color", UiSkin.TEAL if n >= int(list[g]) else UiSkin.RED))
+		f.add_child(UiSkin.row([UiSkin.icon("icon_" + g, 22), UiSkin.lab(UiSkin.good(g), UiSkin.DIM), l], 5))
+	return f
+
+
+func short_goods(list: Dictionary) -> String:
+	for g: String in list:
+		var miss := int(list[g]) - int(ui.me()["stock"].get(g, 0))
+		if miss > 0:
+			return "You need %d more %s" % [miss, UiSkin.good(g).to_lower()]
+	return ""
+
+
+## Name on top, one line of explanation under it.
+func words(name_: String, about: String, col := UiSkin.TEXT) -> Control:
+	var v := UiSkin.col([UiSkin.lab(name_, col, 15, true), UiSkin.para(about)], 1)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return v

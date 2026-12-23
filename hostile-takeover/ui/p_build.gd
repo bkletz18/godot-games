@@ -1,0 +1,264 @@
+class_name UiBuild
+extends UiPanel
+## Build: pick a group, pick a building, click the ground. The bottom always explains the one you point at.
+
+const GROUPS := [
+	["farm", "Farm", "Sell the crops as they are, or turn them into food.", ["farm", "field"]],
+	["mine", "Mine", "Drills dig up ore. Sell it, or make steel and fuel from it.", ["drill"]],
+	["make", "Make", "Plants turn cheap goods into expensive ones.", ["kitchen", "refinery", "factory"]],
+	["defend", "Defend", "Creatures attack your buildings when the land is angry.", ["tower", "fence", "barracks", "armory", "shield"]],
+	["power", "Power", "Power and storage. Short on power, everything slows down.", ["generator", "warehouse", "reactor", "exchange"]],
+	["land", "Land", "You can only build on land you own.", ["claim"]]]
+## Where each one goes. Also shown while you place it.
+const WHERE := {
+	"farm": "Put it beside fertile soil. Its fields have to touch it.",
+	"field": "Fertile soil only, touching your farm or another field.",
+	"drill": "Ore lies under the pulsing ground. Cover as much of it as you can: a full drill digs fastest.",
+	"generator": "Any free ground on your land. Keep it behind your towers.",
+	"kitchen": "Any free ground on your land. It needs wheat or tomatoes in storage.",
+	"refinery": "Any free ground on your land. It needs iron ore and coal, or oil and emberroot.",
+	"factory": "Any free ground on your land. It needs steel and fuel, coal or crystal.",
+	"tower": "Close to what it should protect. It shoots 14 m in every direction.",
+	"barracks": "Near the edge attacks come from. The guards patrol around it.",
+	"warehouse": "Any free ground on your land.",
+	"fence": "Hold the button and drag to draw a line. Every 4 pieces use 1 power.",
+	"armory": "Any free ground on your land. You only need one.",
+	"shield": "In the middle of your buildings. It covers 14 m around it.",
+	"reactor": "Any free ground on your land. It burns crystal from your storage.",
+	"exchange": "Any free ground on your land. One per company.",
+	"claim": "Click a plot that touches land you own."}
+
+var look := "drill"      # the building the bottom part explains
+var _tiles := {}
+
+
+static func pic(id: String) -> String:
+	return {"field": "crop_wheat_2", "claim": "ground_soil"}.get(id, "build_" + id)
+
+
+static func where(ui_: UiRoot, id: String) -> String:
+	if id == "drill" and not ui_.rules.has_ore():
+		return "Your land has no ore. The yellow plots do: buy one of those first."
+	return WHERE.get(id, "Any free ground on your land.")
+
+
+static func called(id: String) -> String:
+	return "Buy land" if id == "claim" else String(Defs.BUILDS[id]["title"])
+
+
+func opened() -> void:
+	var g := ui.goals.want()
+	if tab == "" or g.has("tab"):
+		tab = g.get("tab", "mine")
+		look = _group()[3][0]
+
+
+func _group() -> Array:
+	for g: Array in GROUPS:
+		if g[0] == tab:
+			return g
+	return GROUPS[1]
+
+
+func sig() -> String:
+	var m := ui.me()
+	return "%s|%s|%s|%d|%s|%s|%s" % [tab, ui.picked, ui.crop, m["machine"], m["robots"], ui.goals.want().get("pick", ""), ui.rules.has_ore()]
+
+
+func build() -> void:
+	head("build", "Build")
+	var list: Array = []
+	for g: Array in GROUPS:
+		list.append([g[0], g[1]])
+	tabs(list)
+	var g := _group()
+	if ui.picked != "":
+		look = ui.picked
+	elif not g[3].has(look):
+		look = g[3][0]
+	body.add_child(UiSkin.para(g[2]))
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tiles.clear()
+	for id: String in g[3]:
+		var t := UiW.Tile.new(pic(id), called(id), "", func() -> void: _pick(id))
+		t.on = ui.picked == id
+		t.hint = ui.goals.want().get("pick", "") == id
+		t.over.connect(func(yes: bool) -> void: look = id if yes else (ui.picked if ui.picked != "" else id); _refresh())
+		live(func() -> void:
+			var c := _price(id)
+			t.put("Pick a plot" if id == "claim" else Defs.fmt(c), UiSkin.RED if short_of(c) != "" else UiSkin.TEXT))
+		_tiles[id] = t
+		grid.add_child(t)
+	if tab == "mine":
+		body.add_child(UiSkin.row([grid, _ore_note()], 12))
+	else:
+		while grid.get_child_count() < 3:
+			grid.add_child(UiSkin.grow(""))
+		body.add_child(grid)
+	match String(g[0]):
+		"farm": _farm()
+		"mine": _mine()
+		"land": _land()
+	_explain()
+
+
+func _refresh() -> void:
+	for f in _live:
+		f.call()
+
+
+func _price(id: String) -> float:
+	return 0.0 if id == "claim" else float(ui.rules.cost(id))
+
+
+func _pick(id: String) -> void:
+	var no := short_of(_price(id))
+	look = id
+	if no != "" and ui.picked != id:
+		ui.show_reply(no)
+	else:
+		ui.pick_build(id)
+
+
+## The bottom part: what it is, what it needs, what you get, and the button.
+func _explain() -> void:
+	var name_ := UiSkin.lab("", UiSkin.TEXT, 17, true)
+	var about := UiSkin.para("", UiSkin.TEXT)
+	var need := UiSkin.para("")
+	var gets := UiSkin.para("")
+	live(func() -> void:
+		name_.text = called(look)
+		about.text = "More room, more ore and more soil. Each plot costs more than the last." if look == "claim" else String(Defs.BUILDS[look]["about"]) + "."
+		need.text = _needs(look)
+		gets.text = _gets(look))
+	var line := func(icon: String, l: Label, c: Color) -> Control:
+		var g := UiW.Glyph.new(icon, 16, c)
+		var r := UiSkin.row([g, l], 8)
+		l.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		g.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		return r
+	about.custom_minimum_size.y = 40 if _group()[3].size() > 1 else 20      # so nothing jumps as you point at different ones
+	foot.add_child(UiSkin.card([name_, about, line.call("power", need, UiSkin.AMBER), line.call("market", gets, UiSkin.TEAL),
+		act("Stop placing" if ui.picked != "" and ui.picked == look else "Place it", func() -> void: _pick(look),
+			func() -> float: return -1.0 if look == "claim" else _price(look), func() -> String: return short_of(_price(look)), "" if ui.picked == look else "go")], 6))
+
+
+func _needs(id: String) -> String:
+	if id == "claim":
+		return "Needs to touch land you own"
+	if id == "fence":
+		return "Every 4 pieces use 1 power"
+	var pw := int(Defs.BUILDS[id]["power"])
+	var spare := int(ui.me()["pow_made"]) - int(ui.me()["pow_used"])
+	if pw > 0:
+		return "Makes %d power" % pw + (", burns crystal" if id == "reactor" else "")
+	if pw == 0:
+		return "Needs no power"
+	return "Uses %d power. You have %s" % [-pw, "%d to spare" % spare if spare > 0 else "none to spare"]
+
+
+func _gets(id: String) -> String:
+	match id:
+		"farm": return "Nothing by itself. Add fields to it"
+		"field":
+			var y: Dictionary = UiRules.num("sim", "YIELD", {"wheat": 4})
+			return "%d wheat a harvest, worth %s" % [y.get("wheat", 4), Defs.fmt(float(y.get("wheat", 4)) * float(ui.state["market"]["wheat"]["price"]))]
+		"drill":
+			var land := ui.rules.my_land()
+			var best := ""
+			for g: String in Defs.DEPOSITS:
+				if land.has(g) and (best == "" or ui.rules.dig_minute(g) > ui.rules.dig_minute(best)):
+					best = g
+			return "No free deposit on your land. Buy a plot with one" if best == "" else "About %s a minute on %s" % [Defs.fmt(ui.rules.dig_minute(best)), UiSkin.good(best).to_lower()]
+		"kitchen", "refinery", "factory":
+			var top := ""
+			for g: String in Defs.RECIPES:
+				if Defs.RECIPES[g]["at"] == id and (top == "" or ui.rules.per_minute(g) > ui.rules.per_minute(top)):
+					top = g
+			var v := ui.rules.per_minute(top)
+			return "%s pays best today: about %s a minute" % [UiSkin.good(top), Defs.fmt(v)] if v > 0.0 else "Nothing it makes pays today"
+		"tower": return "Protects what stands near it"
+		"fence": return "Shocks and slows what touches it"
+		"barracks": return "Two guards. New ones cost $40 each"
+		"warehouse": return "Room for 200 more of every good"
+		"generator", "reactor": return "%s the land" % ["Angers" if float(Defs.BUILDS[id]["anger"]) < 1.0 else "Badly angers"]
+		"armory": return "Better weapons, tougher guards"
+		"shield": return "Half damage to everything near it"
+		"exchange": return "12% more for everything you sell"
+		"claim":
+			var p := ui.rules.plot_prices()
+			return "Nothing next to your land is free" if p.is_empty() else ("%s now" % Defs.fmt(p[0]) if p[0] == p[1] else "%s to %s right now" % [Defs.fmt(p[0]), Defs.fmt(p[1])])
+	return ""
+
+
+## Beside the drill: is there anything to dig, and what to do if not.
+func _ore_note() -> Control:
+	var v := UiSkin.col([], 8)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if ui.rules.has_ore():
+		v.add_child(note("ok", "There is ore on your land. Pick the drill, then click the pulsing ground.", UiSkin.TEAL))
+	else:
+		v.add_child(note("warn", "No ore on your land. Buy a plot next to yours that has some.", UiSkin.AMBER))
+		v.add_child(UiW.Btn.new("Buy land", func() -> void:
+			tab = "land"
+			look = "claim"
+			ui.stop_building()
+			ui.pick_build("claim")
+			_redo_soon(), "warn").big(0, 38, 14))
+	return v
+
+
+func _mine() -> void:
+	body.add_child(UiSkin.head("Deposits"))
+	for g: String in Defs.DEPOSITS:
+		var st := UiSkin.lab("", UiSkin.DIM)
+		live(func() -> void:
+			var has := ui.rules.my_land().has(g)
+			st.text = "On your land" if has else "None free on your land"
+			st.add_theme_color_override("font_color", UiSkin.TEAL if has else UiSkin.DEAD))
+		var pr := UiSkin.num("", 84, UiSkin.TEXT, true)
+		live(func() -> void: pr.text = "%s each" % UiSkin.price(ui.state["market"][g]["price"]).trim_suffix(".0"))
+		body.add_child(UiW.Line.new([UiSkin.icon("icon_" + g, 26), UiSkin.grow(UiSkin.good(g), UiSkin.TEXT, 14, true), st, pr], Callable(), 8, 1))
+		body.get_child(-1).custom_minimum_size.y = 30
+
+
+func _land() -> void:
+	var n := UiSkin.lab("", UiSkin.TEXT, 14, true)
+	live(func() -> void: n.text = str(ui.rules.my_land()["plots"]))
+	body.add_child(UiSkin.head("Your land"))
+	body.add_child(UiSkin.row([UiSkin.grow("Plots", UiSkin.DIM), n]))
+	body.add_child(note("info", "To knock a building down or upgrade it, click it."))
+
+
+func _farm() -> void:
+	body.add_child(UiSkin.head("What to grow"))
+	var r := UiSkin.row([], 8)
+	for g: String in Defs.CROPS:
+		var t := UiW.Tile.new("crop_%s_2" % g, UiSkin.good(g), "", func() -> void: ui.pick_crop(g), Vector2(100, 94))
+		t.on = ui.crop == g
+		t.tooltip_text = "Click, then drag over your fields to plant it"
+		live(func() -> void: t.put("%s, %d s" % [UiSkin.price(ui.state["market"][g]["price"]), roundi(Defs.CROPS[g])], UiSkin.DIM))
+		r.add_child(t)
+	body.add_child(r)
+	var m := ui.me()
+	var lv := int(m["machine"])
+	var now: Dictionary = Defs.MACHINES[lv]
+	body.add_child(UiSkin.head("Farm work"))
+	if lv + 1 < Defs.MACHINES.size():
+		var next: Dictionary = Defs.MACHINES[lv + 1]
+		_buy(next["title"], "Work fields %.1f times as fast" % (float(next["speed"]) / float(now["speed"])), int(next["cost"]), "machine")
+	if m["robots"]:
+		body.add_child(note("ok", "Robots work every field for you", UiSkin.TEAL))
+	else:
+		_buy("Robots", "They work every field, so you don't have to", Defs.ROBOTS_COST, "robots")
+
+
+func _buy(name_: String, about: String, cost: int, what: String) -> void:
+	var b := UiW.Btn.new(Defs.fmt(cost), func() -> void: ui.cmd(what), "go")
+	b.custom_minimum_size.x = 84
+	live(func() -> void: b.put(Defs.fmt(cost), short_of(cost)))
+	body.add_child(UiW.Line.new([words(name_, about), b], Callable(), 8, 4))

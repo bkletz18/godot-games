@@ -1,0 +1,1078 @@
+class_name Fighter
+extends RefCounted
+## One player's body: runs on that player's own machine, judges its own hits, parries and rolls.
+
+const RADIUS := 0.35
+const SPEED := 5.0
+const HP := 100.0
+const STAMINA := 100.0
+const MANA := 100.0
+const FLASKS := 3
+const BUFFER := 0.15
+const PARRY := 0.16                   # a guard raised this long before the hit still parries
+const PARRY_MIN := 0.03
+const SPAM := 0.4                     # guard presses closer together than this halve the window
+const FRONT := 1.2217                 # 70 degrees each side
+const ROLL := 0.55
+const ROLL_SAFE := 0.26
+const ROLL_COST := 22.0
+const REGEN := 34.0
+const REGEN_WAIT := 0.7
+const REST_HEAL := 12.0
+const REST_FLASKS := 1.0
+const FLASK_TIME := 1.0
+const FLASK_AT := 0.62
+const FLASK_HEAL := 45.0
+const CAST_TIME := 0.42
+const CAST_AT := 0.2
+const HURT_TIME := 0.42
+const BROKEN_TIME := 1.3
+const CHIP := 0.12                    # share of the damage that gets through a block
+const HEAL_RATE := 6.0                # a second, inside a healing circle
+const FIRE_RATE := 10.0
+const PERFECT_PART := 1.0 / 3.0         # the last third of the window is a perfect parry
+const NEAR_MISS := 0.25               # a guard press off by up to this much gets told so
+const CUE := 1.2                      # incoming() looks this far ahead
+const SHOOT_TIME := 0.18
+const WARD := 40.0
+const WARD_TIME := 8.0
+const BLINK := 5.0
+const RIPOSTE_TIME := 2.0
+## What fills the ultimate, out of 100
+const FILL := {"parry": 5.0, "perfect": 7.5, "hit": 0.55, "kill": 3.0}
+const EDGE_FILL := 1.6                # the Warden's edge: perfect parries count for more
+## Seconds at weapon speed 1. dmg and posture multiply the weapon's own, half multiplies its arc.
+## hits + gap: more than one cut. extra: metres added to the reach. ahead + r: a circle in front instead of an arc
+const SWINGS := {
+	"swing1": {"w": 0.17, "a": 0.08, "end": 0.42, "dmg": 1.0, "posture": 1.0, "sta": 13.0, "half": 1.0, "step": 0.5},
+	"swing2": {"w": 0.17, "a": 0.08, "end": 0.44, "dmg": 1.0, "posture": 1.0, "sta": 13.0, "half": 1.0, "step": 0.5},
+	"swing3": {"w": 0.27, "a": 0.09, "end": 0.72, "dmg": 1.5, "posture": 1.6, "sta": 18.0, "half": 1.2, "step": 0.8},
+	"heavy": {"w": 0.62, "a": 0.1, "end": 1.05, "dmg": 2.3, "posture": 3.2, "sta": 30.0, "half": 0.8, "step": 1.0},
+	"thrust": {"w": 0.58, "a": 0.12, "end": 1.0, "dmg": 2.5, "posture": 3.0, "sta": 28.0, "half": 0.75, "step": 1.8, "extra": 0.9},
+	"flurry": {"w": 0.5, "a": 0.34, "end": 1.1, "dmg": 0.95, "posture": 1.2, "sta": 30.0, "half": 0.9, "step": 1.2, "hits": 3, "gap": 0.13},
+	"slam": {"w": 0.64, "a": 0.1, "end": 1.1, "dmg": 2.3, "posture": 3.4, "sta": 30.0, "half": 0.8, "step": 0.8, "ahead": 1.6, "r": 2.0},
+	"spin": {"w": 0.6, "a": 0.22, "end": 1.12, "dmg": 2.1, "posture": 2.8, "sta": 30.0, "half": 9.0, "step": 0.3},
+	"saw": {"w": 0.5, "a": 6.0, "end": 6.4, "dmg": 0.45, "posture": 0.5, "sta": 18.0, "half": 0.8, "step": 0.8, "hits": 36, "gap": 0.17}}
+const HEAVY_ACT := {"swing": "heavy", "thrust": "thrust", "flurry": "flurry", "slam": "slam", "spin": "spin", "saw": "saw"}
+const SAW_STA := 5.0                  # each cut after the first three
+## Where a weapon's own combo differs from the plain one
+const FEEL := {
+	"daggers": {"swing2": {"end": 0.38}, "swing3": {"a": 0.2, "end": 0.7, "dmg": 0.85, "posture": 0.9, "hits": 2, "gap": 0.12, "step": 1.0}},
+	"spear": {"swing2": {"w": 0.14, "end": 0.38, "dmg": 0.85, "posture": 0.85}, "swing3": {"w": 0.3, "end": 0.76, "dmg": 1.55, "step": 1.5}},
+	"ripper": {"swing3": {"w": 0.24, "a": 0.24, "end": 0.78, "dmg": 0.8, "posture": 0.9, "hits": 2, "gap": 0.15}},
+	"glaive": {"swing2": {"w": 0.19, "end": 0.46, "dmg": 1.05}, "swing3": {"w": 0.32, "end": 0.84, "half": 1.35, "dmg": 1.6}}}
+
+static var _blows := {}
+
+var cid := 0
+var pos := Vector2.ZERO
+var dir := 0.0
+var hp := HP
+var max_hp := HP
+var stamina := STAMINA
+var mana := MANA
+var flasks := FLASKS
+var act := "idle"
+var act_t := 0.0
+var combo := 0                        # last swing of the running combo, 0..3
+var down := false
+var iframes := 0.0
+var guard_t := 99.0                   # seconds since the guard went up
+var weapon := "pipe"
+var armor := "suit"
+var ceo := ""
+var gun := ""
+var mag := 0
+var mag_max := 0
+var reload_left := 0.0                # 0 = not reloading
+var reload_time := 1.0
+var ult := 0.0                        # 0..100
+var stage := {}                       # the running ultimate, see Ult.make
+var max_stamina := STAMINA
+var max_mana := MANA
+var spells: Array = ["bolt", "frost", "chain", "heal"]
+var shield := 0.0                     # damage the ward still soaks up
+var lock := 0
+var hone := {}
+var skills := {}
+
+var _stats := {}
+var _mags := {}                       # gun -> shots left in it
+var _gun_wait := 0.0
+var _shield_left := 0.0
+var _hit_i := -1                      # which cut of a flurry we're on
+var _riposte := 0.0
+var _since_press := 99.0              # seconds since a guard press that hasn't parried anything yet
+var _lim := PARRY                     # the window that press had
+var _since_hit := 99.0                # seconds since a hit that a guard would have parried
+var _loose := 0.0
+var _dead := {}
+var _foes := {}                       # what the last step saw, for incoming()
+var _blocked := Callable()
+var _shove := Vector2.ZERO            # how fast bodies are pushing us aside right now
+var _combo_left := 0.0
+var _wait := 0.0
+var _buf := ""
+var _buf_left := 0.0
+var _press := 99.0                    # seconds since the last guard press
+var _spam := 0
+var _held := false
+var _stun := 0.0
+var _roll := Vector2.RIGHT
+var _struck := {}
+var _spell := 0
+var _done := false                    # this act's one effect has happened
+var _seen := {}                       # fid -> [seq, own clock, resolved, last act_t from the host]
+var _shots := {}                      # shot id -> [where we think it is, where the host last said, resolved]
+var _burn := 0.0
+var _rest := 0.0
+var _resting := false
+
+
+func _init(id: int, gear: Dictionary = {}) -> void:
+	cid = id
+	set_gear(gear)
+	hp = max_hp
+
+
+## gear: {"weapon","armor","ceo"}, the same keys as a company, so a company can be passed as it is
+func set_gear(gear: Dictionary) -> void:
+	if Defs.WEAPONS.has(gear.get("weapon", "")):
+		weapon = gear.weapon
+	if Defs.ARMOR.has(gear.get("armor", "")):
+		armor = gear.armor
+	ceo = gear.get("ceo", ceo)
+	hone = gear.get("hone", hone).duplicate()
+	skills = gear.get("skills", skills).duplicate()
+	if gear.get("spells") is Array:
+		spells = gear.spells.duplicate()
+	for what: String in ["stamina", "regen", "hp", "melee", "roll_cost", "speed", "riposte", "leech", "mag", "reload", "mana", "mana_regen", "spell_cost", "heal", "ult"]:
+		_stats[what] = Gear.stat(skills, what)
+	max_hp = HP + Defs.ARMOR[armor].hp + _stats.hp
+	max_stamina = STAMINA + _stats.stamina
+	max_mana = MANA + _stats.mana
+	hp = minf(hp, max_hp)
+	stamina = minf(stamina, max_stamina)
+	mana = minf(mana, max_mana)
+	var g: String = gear.get("gun", gun)
+	if g != "" and not Gear.GUNS.has(g):
+		g = ""
+	if gun != "":
+		_mags[gun] = mag
+	if g != gun:
+		reload_left = 0.0
+	gun = g
+	mag_max = mag_of(gun, skills)
+	mag = mini(_mags.get(gun, mag_max), mag_max)
+	reload_time = Gear.GUNS[gun].reload / (1.0 + _stats.reload) if gun != "" else 1.0
+
+
+## Shots before a reload: +25% a rank, and at least one more for each
+static func mag_of(id: String, with: Dictionary) -> int:
+	if not Gear.GUNS.has(id):
+		return 0
+	var base: int = Gear.GUNS[id].mag
+	return base + maxi(roundi(base * Gear.stat(with, "mag")), int(with.get("mag", 0)))
+
+
+static func is_heavy(a: String) -> bool:
+	return a in ["heavy", "thrust", "flurry", "slam", "spin", "saw"]
+
+
+## A swing's real seconds and size with this weapon: {"w","a","end","half","reach"} plus dmg, posture, sta, step, hits, gap, and ahead + r for a circle.
+## Shared between calls: read it, don't change it
+static func swing_of(a: String, with: String) -> Dictionary:
+	var key := a + "/" + with
+	if not _blows.has(key):
+		var w: Dictionary = Defs.WEAPONS.get(with, Defs.WEAPONS.pipe)
+		var s: Dictionary = SWINGS.get(a, SWINGS.swing1).duplicate()
+		s.merge(FEEL.get(with, {}).get(a, {}), true)
+		for what: String in ["w", "a", "end"]:
+			s[what] /= w.speed
+		s.gap = s.get("gap", 0.0) / w.speed
+		s.hits = s.get("hits", 1)
+		s.half = minf(PI, s.half * w.half)
+		s.reach = w.reach + s.get("extra", 0.0) if not s.has("ahead") else s.ahead + s.r
+		_blows[key] = s
+	return _blows[key]
+
+
+func to_net() -> Dictionary:
+	return {"x": pos.x, "y": pos.y, "dir": dir, "hp": hp, "max": max_hp, "sta": stamina, "mana": mana, "flasks": flasks, "act": act, "act_t": act_t, "combo": combo,
+		"down": down, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
+		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0)}
+
+
+## Resting at headquarters: call it every tick while there. Flasks come back after a second of it
+func refill(delta: float) -> void:
+	if down:
+		return
+	_resting = true
+	_rest += delta
+	heal(REST_HEAL * delta)
+	mana = minf(max_mana, mana + REST_HEAL * delta)
+	if _rest >= REST_FLASKS:
+		flasks = FLASKS
+
+
+func respawn(at: Vector2) -> void:
+	pos = at
+	down = false
+	hp = max_hp
+	stamina = max_stamina
+	mana = maxf(mana, max_mana * 0.5)
+	reload_left = 0.0
+	shield = 0.0
+	stage = {}
+	iframes = 1.5
+	combo = 0
+	_buf = ""
+	_go("idle")
+
+
+func heal(n: float) -> void:
+	if not down:
+		hp = minf(max_hp, hp + n)
+
+
+## How long before a hit a guard press parries, if it came right now. Pressing again too soon halves it
+func parry_window() -> float:
+	return _window(_spam + 1 if _press < SPAM else 0)
+
+
+func _window(spam: int) -> float:
+	return maxf(PARRY_MIN, PARRY * pow(0.5, spam))
+
+
+func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zones: Array = [], shots: Array = []) -> Array:
+	var ev := []
+	dt = clampf(dt, 0.0, 0.1)
+	act_t += dt
+	if not _resting:
+		_rest = 0.0
+	_resting = false
+	if down:
+		return ev
+	guard_t += dt
+	_press += dt
+	_since_press += dt
+	_since_hit += dt
+	_gun_wait -= dt
+	_riposte -= dt
+	lock = int(input.get("lock", 0))
+	_foes = foes
+	_blocked = blocked
+	_shield_left -= dt
+	if _shield_left <= 0.0:
+		shield = 0.0
+	iframes = maxf(0.0, iframes - dt)
+	_buf_left -= dt
+	_combo_left -= dt
+	if _press > SPAM:
+		_spam = 0
+	mana = minf(max_mana, mana + ((3.0 if ceo == "mage" else 1.5) + _stats.mana_regen) * dt)
+	_wait -= dt
+	if _wait <= 0.0:
+		stamina = minf(max_stamina, stamina + REGEN * (1.0 + _stats.regen) * (0.3 if act == "guard" else 1.0) * dt)
+	var move: Vector2 = input.get("move", Vector2.ZERO)
+	move = move.limit_length(1.0)
+	var aim: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
+	_read(input, ev)
+	_advance(dt, input, ev)
+	_reload(dt, input, ev)
+	if _free() or (act == "shoot" and act_t > 0.06 and _buf != "shoot" and _buf_left > 0.0):
+		_choose(input, move, ev)
+	_turn(aim, dt)
+	_walk(dt, move, foes, blocked)
+	_strike(foes, ev)
+	_foes_hit(dt, foes, ev)
+	if not down:
+		_shots_hit(dt, shots, ev)
+	if not down:
+		_zones(dt, zones, ev)
+	return ev
+
+
+func _go(a: String) -> void:
+	act = a
+	act_t = 0.0
+	_done = false
+	_hit_i = -1
+
+
+func _free() -> bool:
+	return act == "idle" or act == "walk" or act == "guard" or act == "parry"
+
+
+func _read(input: Dictionary, ev: Array) -> void:
+	if gun != "" and (input.get("shoot_hit", false) or (input.get("shoot", false) and _gun_wait <= 0.0 and (mag > 0 or (reload_left <= 0.0 and int(input.get("ammo", 0)) > 0)) and _free() and _buf_left <= 0.0)):
+		_queue("shoot")
+	if not input.get("attack", false):
+		_held = false
+	if input.get("attack_hit", false):
+		_held = input.get("attack", false)
+		_queue("attack")
+	if input.get("flask_hit", false):
+		_queue("flask")
+	if int(input.get("spell", 0)) > 0:
+		_spell = int(input.spell)
+		_queue("spell")
+	if input.get("guard_hit", false):
+		_spam = _spam + 1 if _press < SPAM else 0
+		_press = 0.0
+		_since_press = 0.0
+		_lim = _window(_spam)
+		if _since_hit <= NEAR_MISS:
+			ev.append({"kind": "fx", "what": "late", "at": pos, "by": _since_hit})
+			_since_hit = 99.0
+			_since_press = 99.0
+		_queue("guard")
+	if input.get("roll_hit", false):
+		_queue("roll")
+	if input.get("ult_hit", false) and ult >= 100.0:
+		_queue("ult")
+		_buf_left = 0.4
+
+
+func _queue(what: String) -> void:
+	_buf = what
+	_buf_left = BUFFER
+
+
+func _advance(dt: float, input: Dictionary, ev: Array) -> void:
+	match act:
+		"swing1", "swing2", "swing3":
+			var s := _swing()
+			if _held and act_t >= s.w * 0.9 and _struck.is_empty() and act_t < s.w + dt and not _done:
+				# the button is still down as the swing would start, so it becomes a heavy
+				var t := act_t
+				stamina = maxf(0.0, stamina - (SWINGS[HEAVY_ACT[Defs.WEAPONS[weapon].heavy]].sta - s.sta) / Defs.WEAPONS[weapon].speed)
+				_go(HEAVY_ACT[Defs.WEAPONS[weapon].heavy])
+				act_t = t
+			elif act_t >= s.end:
+				_combo_left = 0.4
+				_go("idle")
+		"heavy", "thrust", "flurry", "slam", "spin", "saw":
+			var s := _swing()
+			if act == "saw" and _hit_i >= 2 and act_t < s.w + s.a and (not _held or stamina <= 0.0):
+				act_t = s.w + s.a     # let go, or out of breath: wind down
+			if act_t >= s.end:
+				combo = 0
+				_go("idle")
+		"shoot":
+			if act_t >= SHOOT_TIME:
+				_go("idle")
+		"ult":
+			_perform(dt, input, ev)
+		"roll":
+			if act_t >= ROLL:
+				_go("idle")
+		"flask":
+			if act_t >= FLASK_AT and not _done:
+				_done = true
+				flasks -= 1
+				heal(FLASK_HEAL * (1.0 + _stats.heal))
+				ev.append({"kind": "fx", "what": "flask", "at": pos})
+			if act_t >= FLASK_TIME:
+				_go("idle")
+		"cast":
+			var id: String = spells[_spell - 1]
+			if act_t >= (0.04 if id == "blink" else CAST_AT) and not _done:
+				_done = true
+				_cast(id, input, ev)
+			if act_t >= (0.2 if id == "blink" else CAST_TIME):
+				_go("idle")
+		"parry":
+			if act_t >= 0.25:
+				_go("idle")
+		"hurt", "broken":
+			if act_t >= _stun:
+				_go("idle")
+
+
+func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
+	var want := _buf if _buf_left > 0.0 else ""
+	match want:
+		"roll":
+			_buf = ""
+			if _pay(ROLL_COST * maxf(0.2, 1.0 + _stats.roll_cost), ev):
+				_roll = move.normalized() if move.length() > 0.2 else -Vector2.from_angle(dir)
+				iframes = maxf(iframes, ROLL_SAFE)
+				combo = 0
+				_go("roll")
+				ev.append({"kind": "fx", "what": "roll", "at": pos})
+				return
+		"attack":
+			_buf = ""
+			var next := combo % 3 + 1 if _combo_left > 0.0 else 1
+			if _pay(swing_of("swing%d" % next, weapon).sta / Defs.WEAPONS[weapon].speed, ev):
+				reload_left = 0.0
+				combo = next
+				_struck = {}
+				_go("swing%d" % next)
+				ev.append({"kind": "fx", "what": "swing", "at": pos})
+				return
+		"flask":
+			_buf = ""
+			if flasks > 0:
+				_go("flask")
+				return
+		"spell":
+			_buf = ""
+			if _spell <= spells.size() and Gear.SPELLS.has(spells[_spell - 1]):
+				var cost: float = Gear.SPELLS[spells[_spell - 1]].mana * maxf(0.2, 1.0 + _stats.spell_cost)
+				if mana >= cost:
+					mana -= cost
+					_go("cast")
+					return
+				ev.append({"kind": "fx", "what": "no_mana", "at": pos})
+		"shoot":
+			if _gun_wait <= 0.0:
+				_buf = ""
+				if _shoot(input, ev):
+					return
+		"ult":
+			_buf = ""
+			if _begin_ult(ev):
+				return
+		"guard":
+			_buf = ""
+			if stamina > 0.0:
+				guard_t = 0.0
+				_go("guard")
+				return
+	if act == "shoot":
+		return
+	# a short tap still holds the guard up for a moment, so it can parry
+	if act == "guard" and guard_t < 0.2:
+		return
+	if act == "parry" and act_t < 0.25:
+		return
+	if input.get("guard", false) and stamina > 0.0:
+		if act != "guard":
+			_go("guard")
+			guard_t = maxf(guard_t, PARRY + 0.01)
+		return
+	var a := "walk" if move.length() > 0.1 else "idle"
+	if act != a:
+		_go(a)
+
+
+func _pay(cost: float, ev: Array) -> bool:
+	if stamina < minf(cost, 10.0):
+		ev.append({"kind": "fx", "what": "no_stamina", "at": pos})
+		return false
+	stamina = maxf(0.0, stamina - cost)
+	_wait = REGEN_WAIT
+	return true
+
+
+## The current swing's timings at this weapon's speed
+func _swing() -> Dictionary:
+	return swing_of(act, weapon)
+
+
+func _turn(aim: Vector2, dt: float) -> void:
+	if act == "ult":
+		var f: Dictionary = _foes.get(stage.get("fid", 0), {})
+		if not f.is_empty():
+			dir = (Vector2(f.x, f.y) - pos).angle()
+		return
+	var to := aim - pos
+	if to.length() < 0.05:
+		return
+	if _free() or act == "flask" or act == "cast" or act == "shoot":
+		dir = to.angle()
+	elif SWINGS.has(act) and act_t < _swing().w:
+		dir = rotate_toward(dir, to.angle(), 7.0 * dt)
+	elif act == "saw":
+		dir = rotate_toward(dir, to.angle(), 2.5 * dt)
+
+
+func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> void:
+	var v := Vector2.ZERO
+	var speed: float = SPEED * (1.0 + _stats.speed)
+	match act:
+		"idle", "walk": v = move * speed
+		"guard", "parry": v = move * speed * 0.45
+		"flask", "cast": v = move * speed * 0.35
+		"roll": v = _roll * 10.0 * (1.0 - 0.6 * act_t / ROLL)
+		"shoot": v = move * speed * 0.5
+		"swing1", "swing2", "swing3", "heavy", "thrust", "flurry", "slam", "spin", "saw":
+			var s := _swing()
+			if act_t < s.w:
+				v = Vector2.from_angle(dir) * s.step / s.w
+			elif act == "saw" and act_t < s.w + s.a:
+				v = move * speed * 0.35
+		"ult":
+			# close in on it first
+			var f: Dictionary = foes.get(stage.get("fid", 0), {})
+			if not f.is_empty() and stage.t < 0.7:
+				var to := Vector2(f.x, f.y) - pos
+				if to.length() > Attacks.radius_of(f) + 1.4:
+					v = to.normalized() * 20.0
+	_shove = Vector2.ZERO
+	if act != "roll":
+		# bodies are solid, unless you roll past them
+		for f: Dictionary in foes.values():
+			if f.get("cid", 0) != 0 or f.act == "dead":
+				continue
+			var away := pos - Vector2(f.x, f.y)
+			var gap := away.length() - RADIUS - Attacks.radius_of(f)
+			if gap < 0.0:
+				var out := away.normalized() if away.length() > 0.01 else Vector2.RIGHT
+				if v.dot(out) < 0.0:
+					v -= out * v.dot(out)
+				_shove += out * minf(-gap / maxf(dt, 0.001), 6.0)
+		v += _shove
+	if v == Vector2.ZERO:
+		return
+	var d := v * dt
+	if not blocked.is_valid() or blocked.call(pos):
+		pos += d
+	else:
+		var x := Vector2(pos.x + d.x, pos.y)
+		if d.x != 0.0 and not blocked.call(x + Vector2(signf(d.x) * RADIUS, 0)) and not blocked.call(x):
+			pos = x
+		var y := Vector2(pos.x, pos.y + d.y)
+		if d.y != 0.0 and not blocked.call(y + Vector2(0, signf(d.y) * RADIUS)) and not blocked.call(y):
+			pos = y
+	pos = pos.clamp(Vector2.ONE * 0.5, Vector2(Defs.MAP) * Defs.CELL - Vector2.ONE * 0.5)
+
+
+func _strike(foes: Dictionary, ev: Array) -> void:
+	if not SWINGS.has(act):
+		return
+	var s := _swing()
+	var over: bool = act_t > s.w + s.a
+	if act_t < s.w or (_hit_i >= 0 and over and _hit_i >= s.hits - 1) or (act == "saw" and act_t >= s.w + s.a):
+		return
+	_done = true                      # at least one check, however long the frame was
+	var i := mini(s.hits - 1, int((act_t - s.w) / s.gap)) if s.hits > 1 else 0
+	if _hit_i < i:
+		for n in range(_hit_i + 1, i + 1):
+			_hit_i = n
+			_struck = {}
+			if act == "saw" and n > 2:
+				stamina = maxf(0.0, stamina - SAW_STA / Defs.WEAPONS[weapon].speed)
+				_wait = REGEN_WAIT
+			_cut(s, foes, ev)
+	else:
+		_cut(s, foes, ev)
+
+
+## Is this body inside the swing?
+static func reaches(s: Dictionary, from: Vector2, way: float, to: Vector2, rad: float) -> bool:
+	if s.has("ahead"):
+		return (from + Vector2.from_angle(way) * s.ahead).distance_to(to) <= s.r + rad or from.distance_to(to) <= rad + 0.8
+	var d := from.distance_to(to)
+	return d <= s.reach + rad and (d <= rad or absf(angle_difference(way, (to - from).angle())) <= s.half + atan2(rad, d))
+
+
+func _cut(s: Dictionary, foes: Dictionary, ev: Array) -> void:
+	var w: Dictionary = Defs.WEAPONS[weapon]
+	var heavy := is_heavy(act)
+	for fid: int in foes:
+		var f: Dictionary = foes[fid]
+		if _struck.has(fid) or f.get("cid", 0) != 0 or f.hp <= 0 or f.act == "dead":
+			continue
+		if not reaches(s, pos, dir, Vector2(f.x, f.y), Attacks.radius_of(f)):
+			continue
+		_struck[fid] = true
+		var n: float = w.dmg * s.dmg * (1.0 + _stats.melee) * (1.0 + Gear.HONE_DMG * int(hone.get(weapon, 0)))
+		if _riposte > 0.0 and _stats.riposte > 0.0:
+			n *= 1.0 + _stats.riposte
+			_riposte = 0.0
+		if _stats.leech > 0.0:
+			heal(n * _stats.leech)
+		mana = minf(max_mana, mana + (10.0 if heavy else 5.0) / (1.0 if s.hits == 1 else 3.0))
+		_fill(FILL.hit * s.dmg)
+		ev.append({"kind": "strike", "fid": fid, "dmg": n, "posture": w.posture * s.posture, "heavy": heavy, "act": act})
+
+
+func _fill(n: float) -> void:
+	if act != "ult":
+		ult = minf(100.0, ult + n * (1.0 + _stats.ult))
+
+
+# ---- guns ----
+
+func _shoot(input: Dictionary, ev: Array) -> bool:
+	if mag <= 0:
+		if reload_left <= 0.0:
+			ev.append({"kind": "fx", "what": "dry", "at": pos})
+			_start_reload(input, ev)
+		return false
+	reload_left = 0.0
+	mag -= 1
+	_gun_wait = Gear.GUNS[gun].wait
+	var aim: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
+	if aim.distance_to(pos) > 0.05:
+		dir = (aim - pos).angle()
+	_go("shoot")
+	ev.append({"kind": "shoot", "gun": gun, "at": pos, "dir": dir})
+	ev.append({"kind": "fx", "what": "shoot", "at": pos + Vector2.from_angle(dir) * 0.8, "gun": gun, "dir": dir})
+	return true
+
+
+func _start_reload(input: Dictionary, ev: Array) -> void:
+	if gun == "" or reload_left > 0.0 or mag >= mag_max or int(input.get("ammo", 0)) <= 0:
+		return
+	reload_left = reload_time
+	ev.append({"kind": "fx", "what": "reload", "at": pos, "gun": gun, "time": reload_time})
+
+
+## Goes on while you move, roll or guard. An attack or a hit stops it
+func _reload(dt: float, input: Dictionary, ev: Array) -> void:
+	if input.get("reload_hit", false) and act != "ult" and act != "hurt" and act != "broken" and not SWINGS.has(act):
+		_start_reload(input, ev)
+	if reload_left <= 0.0:
+		return
+	reload_left -= dt
+	if reload_left <= 0.0:
+		reload_left = 0.0
+		var n := mini(mag_max - mag, int(input.get("ammo", 0)))
+		if n > 0:
+			mag += n
+			ev.append({"kind": "reload", "n": n, "gun": gun})
+			ev.append({"kind": "fx", "what": "reloaded", "at": pos, "gun": gun})
+
+
+# ---- spells ----
+
+func _cast(id: String, input: Dictionary, ev: Array) -> void:
+	var to: Vector2 = input.get("aim", pos + Vector2.from_angle(dir) * 3.0)
+	match id:
+		"blink":
+			var move: Vector2 = input.get("move", Vector2.ZERO)
+			var way := move.normalized() if move.length() > 0.2 else Vector2.from_angle(dir)
+			var from := pos
+			for i in 20:
+				var q := (pos + way * (BLINK - i * 0.25)).clamp(Vector2.ONE * 0.5, Vector2(Defs.MAP) * Defs.CELL - Vector2.ONE * 0.5)
+				if _open(q):
+					pos = q
+					break
+			if pos.distance_to(from) < 0.2:
+				mana = minf(max_mana, mana + Gear.SPELLS.blink.mana * maxf(0.2, 1.0 + _stats.spell_cost))
+				ev.append({"kind": "fx", "what": "no_room", "at": pos})
+				return
+			iframes = maxf(iframes, 0.3)
+			ev.append({"kind": "fx", "what": "blink", "from": from, "at": pos})
+			to = pos
+		"ward":
+			shield = WARD
+			_shield_left = WARD_TIME
+			ev.append({"kind": "fx", "what": "ward", "at": pos})
+	ev.append({"kind": "cast", "spell": id, "at": pos, "dir": dir, "to": to})
+
+
+func _open(p: Vector2) -> bool:
+	if not _blocked.is_valid():
+		return true
+	for q: Vector2 in [Vector2.ZERO, Vector2(RADIUS, 0), Vector2(-RADIUS, 0), Vector2(0, RADIUS), Vector2(0, -RADIUS)]:
+		if _blocked.call(p + q):
+			return false
+	return true
+
+
+# ---- the ultimate ----
+
+## The locked enemy, or else the nearest one
+func ult_target() -> int:
+	var best := 0
+	var near := Ult.REACH
+	for fid: int in _foes:
+		var f: Dictionary = _foes[fid]
+		if f.get("cid", 0) != 0 or f.act == "dead" or f.hp <= 0:
+			continue
+		var d := pos.distance_to(Vector2(f.x, f.y)) - Attacks.radius_of(f)
+		if fid == lock and d < Ult.REACH + 4.0:
+			return fid
+		if d < near:
+			near = d
+			best = fid
+	return best
+
+
+func _begin_ult(ev: Array) -> bool:
+	var fid := ult_target()
+	if ult < 100.0 or fid == 0:
+		ev.append({"kind": "fx", "what": "no_target", "at": pos})
+		return false
+	ult = 0.0
+	reload_left = 0.0
+	_loose = 0.0
+	combo = 0
+	stage = Ult.make(weapon, randi() % 1000000, fid)
+	iframes = maxf(iframes, 0.25)
+	_go("ult")
+	ev.append({"kind": "ult", "what": "start", "fid": fid, "grade": 0, "n": 0})
+	return true
+
+
+func _perform(dt: float, input: Dictionary, ev: Array) -> void:
+	iframes = maxf(iframes, 0.25)
+	stage.t += dt
+	var f: Dictionary = _foes.get(stage.fid, {})
+	if not stage.done:
+		var gone: bool = f.is_empty() or f.act == "dead" or f.hp <= 0
+		# a guest hears from the host a moment later, so give it time to take hold
+		_loose = 0.0 if not gone and f.act == "held" else _loose + dt
+		if gone or _loose > 0.8:
+			_end_ult(ev)
+			return
+	if input.get("tap") is Vector2:
+		var grade := Ult.tap(stage, input.tap)
+		if grade >= 0:
+			_beat(grade, ev)
+	var left := 0
+	for note: Dictionary in stage.notes:
+		if note.got == -1 and stage.t > note.at + Ult.GOOD:
+			note.got = 0
+			_beat(0, ev)
+		left += 1 if note.got == -1 else 0
+	if left == 0 and not stage.done and stage.t >= stage.notes[-1].at + 0.4:
+		stage.done = true
+		var hits := _hits()
+		ev.append({"kind": "ult", "what": "finish", "fid": stage.fid, "grade": 2 if hits[1] == stage.notes.size() else (1 if hits[0] * 2 >= stage.notes.size() else 0), "n": hits[0]})
+	if stage.t >= stage.dur:
+		stage = {}
+		iframes = 0.6
+		_go("idle")
+
+
+func _hits() -> Array:                # [hit, of which perfect]
+	var out := [0, 0]
+	for note: Dictionary in stage.notes:
+		out[0] += 1 if note.got > 0 else 0
+		out[1] += 1 if note.got == 2 else 0
+	return out
+
+
+func _beat(grade: int, ev: Array) -> void:
+	stage.combo = stage.combo + 1 if grade > 0 else 0
+	ev.append({"kind": "ult", "what": "beat", "fid": stage.fid, "grade": grade, "n": stage.combo})
+
+
+## It died or got away: stop, and keep some of the charge for the beats you never got to play
+func _end_ult(ev: Array) -> void:
+	var left := 0
+	for note: Dictionary in stage.notes:
+		left += 1 if note.got == -1 else 0
+	ult = minf(60.0, 100.0 * left / stage.notes.size())
+	ev.append({"kind": "ult", "what": "finish", "fid": stage.fid, "grade": 0, "n": _hits()[0], "cut": true})
+	stage = {}
+	iframes = 0.6
+	_go("idle")
+
+
+# ---- what hits you ----
+
+## Keeps its own clock for every attack, so sparse updates from the host don't make hits early or late
+func _foes_hit(dt: float, foes: Dictionary, ev: Array) -> void:
+	for fid: int in _seen.keys():
+		if not foes.has(fid):
+			_seen.erase(fid)
+	for fid: int in _dead.keys():
+		if not foes.has(fid):
+			_dead.erase(fid)
+	for fid: int in foes:
+		var f: Dictionary = foes[fid]
+		if f.act == "dead" and not _dead.has(fid):
+			_dead[fid] = true
+			if f.get("cid", 0) == 0 and f.get("dealt", {}).has(cid):
+				_fill(FILL.kill)
+		if f.act != "attack" or f.get("cid", 0) != 0 or f.atk.is_empty() or (f.atk.dmg <= 0 and not f.atk.has("shots")):
+			_seen.erase(fid)
+			continue
+		var atk: Dictionary = f.atk
+		var m: Array = _seen.get(fid, [])
+		var before := -1.0
+		if m.is_empty() or m[0] != atk.seq:
+			m = [atk.seq, f.act_t, false, f.act_t]
+			_seen[fid] = m
+		else:
+			before = m[1]
+			# news from the host can only push the clock on, never hold it back, or cues and hits would drift apart
+			m[1] = maxf(minf(before + dt * (Attacks.SLOW if f.get("slow", 0.0) > 0.0 else 1.0), f.act_t + 0.25), before)
+			if f.act_t != m[3]:
+				m[3] = f.act_t
+				m[1] = maxf(f.act_t, m[1])
+		if m[2] or atk.dmg <= 0:
+			continue
+		var t: float = m[1]
+		var last: float = atk.windup + atk.active
+		if t < atk.windup or (t > last and (before < 0.0 or before >= atk.windup)):
+			continue
+		var now := atk
+		if f.act_t < atk.windup and atk.has("lunge"):
+			# our clock is ahead of the host's last word, which still has it in the middle of its lunge
+			now = atk.duplicate()
+			now.merge(Attacks.forecast(atk, f, _me(atk), RADIUS), true)
+		if Attacks.hits(now, f, pos, RADIUS, minf(t, last)):
+			m[2] = _incoming(Vector2(f.x, f.y), atk, fid, {"seq": atk.seq}, ev)
+			if down:
+				return
+
+
+func _shots_hit(dt: float, shots: Array, ev: Array) -> void:
+	var live := {}
+	for s: Dictionary in shots:
+		if s.get("cid", 0) != 0:
+			continue
+		var id: int = s.id
+		live[id] = true
+		var said := Vector2(s.x, s.y)
+		var k: Dictionary = Attacks.SHOTS.get(s.kind, Attacks.SHOTS.spit)
+		var m: Array = _shots.get(id, [])
+		if m.is_empty():
+			m = [said, said, false, s]
+			_shots[id] = m
+			m[3] = s
+			continue                  # it only just appeared: seen for at least a moment before it can hit
+		m[3] = s
+		var from: Vector2 = m[0]
+		var way := Vector2.from_angle(s.dir)
+		m[0] = from + way * k.spd * dt
+		if m[1] != said:
+			m[1] = said
+			if (said - m[0]).dot(way) > 0.0:
+				m[0] = said
+		if m[2]:
+			continue
+		var near := Geometry2D.get_closest_point_to_segment(pos, from, m[0])
+		if near.distance_to(pos) <= RADIUS + k.rad:
+			m[2] = _incoming(pos - way, {"dmg": k.dmg, "posture": k.posture, "red": false}, s.get("fid", 0), {"shot": id, "dir": dir}, ev)
+			if down:
+				return
+	for id: int in _shots.keys():
+		if not live.has(id):
+			_shots.erase(id)
+
+
+## Returns false when the hit passed through a roll, so a long one can still catch you after it
+func _incoming(from: Vector2, atk: Dictionary, by: int, extra: Dictionary, ev: Array) -> bool:
+	if iframes > 0.0:
+		return false
+	var front := from.distance_to(pos) < 0.05 or absf(angle_difference(dir, (from - pos).angle())) <= FRONT
+	if (act == "guard" or act == "parry") and front and not atk.red:
+		if guard_t <= _window(_spam):
+			stamina = minf(max_stamina, stamina + 22.0)
+			mana = minf(max_mana, mana + 12.0)
+			_spam = 0
+			_press = 99.0             # a clean parry never counts as spam
+			_since_press = 99.0
+			_riposte = RIPOSTE_TIME
+			var perfect := guard_t <= _lim * PERFECT_PART
+			_fill((FILL.perfect * (EDGE_FILL if weapon == "edge" else 1.0)) if perfect else FILL.parry)
+			_go("parry")
+			var e := {"kind": "parry", "fid": by, "perfect": perfect}
+			e.merge(extra)
+			ev.append(e)
+			ev.append({"kind": "fx", "what": "clash", "at": pos + Vector2.from_angle(dir) * 0.7})
+			if perfect:
+				ev.append({"kind": "fx", "what": "perfect", "at": pos + Vector2.from_angle(dir) * 0.7})
+			return true
+		_timing(ev)
+		stamina = maxf(0.0, stamina - atk.posture)
+		_wait = REGEN_WAIT
+		_harm(atk.dmg * CHIP * (1.0 - Defs.ARMOR[armor].guard), by, extra, ev)
+		if down:
+			return true
+		if stamina <= 0.0:
+			_stun = BROKEN_TIME
+			_go("broken")
+			ev.append({"kind": "fx", "what": "broken", "at": pos})
+		else:
+			ev.append({"kind": "fx", "what": "block", "at": pos + Vector2.from_angle(dir) * 0.6})
+		return true
+	if not atk.red:
+		_timing(ev)
+	if _harm(atk.dmg * (1.0 - Defs.ARMOR[armor].guard), by, extra, ev) <= 0.0:
+		return true                   # the ward took all of it
+	reload_left = 0.0
+	ev.append({"kind": "fx", "what": "hurt", "at": pos})
+	if not down:
+		_stun = atk.get("stun", HURT_TIME)
+		iframes = _stun
+		combo = 0
+		_buf = ""
+		_go("hurt")
+	return true
+
+
+## A parryable hit got through. Was the guard early? If not, a press just after this was late
+func _timing(ev: Array) -> void:
+	var by := _since_press - _lim
+	if by > 0.0 and by <= NEAR_MISS:
+		ev.append({"kind": "fx", "what": "early", "at": pos, "by": by})
+		_since_press = 99.0
+	elif by > 0.0:
+		_since_hit = 0.0
+
+
+func _harm(n: float, by: int, extra: Dictionary, ev: Array) -> float:
+	if shield > 0.0 and n > 0.0:
+		var soak := minf(shield, n)
+		shield -= soak
+		n -= soak
+		ev.append({"kind": "fx", "what": "ward", "at": pos, "n": soak})
+	hp = maxf(0.0, hp - n)
+	var e := {"kind": "hurt", "by": by, "n": n}
+	e.merge(extra)
+	ev.append(e)
+	if hp <= 0.0:
+		down = true
+		_go("down")
+		stage = {}
+		reload_left = 0.0
+		ev.append({"kind": "down"})
+	return n
+
+
+func _zones(dt: float, zones: Array, ev: Array) -> void:
+	var fire := false
+	for z: Dictionary in zones:
+		if Vector2(z.x, z.y).distance_to(pos) > z.r + RADIUS:
+			continue
+		if z.kind == "heal":
+			heal(HEAL_RATE * z.get("power", 1.0) * dt)
+		elif z.kind == "fire":
+			fire = true
+	if not fire or iframes > 0.0:
+		return
+	_burn += dt
+	if _burn >= 0.4 and not down:
+		_burn = 0.0
+		_harm(FIRE_RATE * 0.4, 0, {}, ev)
+
+
+# ---- the parry cue ----
+
+## The next thing about to land: {} or {"fid","shot","left","windup","red","at","sure"} (see CONTRACT.md), plus
+## "front": the guard faces it, "ready": a guard press would go up right away. Attacks that would really hit come first, then the soonest.
+## Pressing guard once left <= parry_window() parries it, unless it's red or comes from behind.
+func incoming() -> Dictionary:
+	var best := {}
+	if down or act == "ult":
+		return best
+	for fid: int in _seen:
+		var m: Array = _seen[fid]
+		var f: Dictionary = _foes.get(fid, {})
+		if m[2] or f.is_empty() or f.act != "attack" or f.atk.is_empty() or f.atk.seq != m[0]:
+			continue
+		var c := _cue_shot(f, m[1]) if f.atk.dmg <= 0 else _cue_blow(f, m[1])
+		if not c.is_empty():
+			c.fid = fid
+			best = _sooner(best, c)
+	for id: int in _shots:
+		var m: Array = _shots[id]
+		if m[2]:
+			continue
+		var s: Dictionary = m[3]
+		var k: Dictionary = Attacks.SHOTS.get(s.kind, Attacks.SHOTS.spit)
+		var c := _cue_flight(m[0], s.dir, k)
+		if c.is_empty() or c.left > s.get("left", 9.0) + 0.05:
+			continue
+		c.merge({"fid": s.get("fid", 0), "shot": id, "windup": 0.0, "red": false, "at": pos - Vector2.from_angle(s.dir) * maxf(0.5, c.far)})
+		c.erase("far")
+		best = _sooner(best, c)
+	if not best.is_empty():
+		best.front = best.at.distance_to(pos) < 0.05 or absf(angle_difference(dir, (best.at - pos).angle())) <= FRONT
+		best.ready = (_free() or act == "shoot") and stamina > 0.0
+	return best
+
+
+func _sooner(a: Dictionary, b: Dictionary) -> Dictionary:
+	if b.left > CUE:
+		return a
+	return b if a.is_empty() or (b.sure and not a.sure) or (b.sure == a.sure and b.left < a.left) else a
+
+
+## Real seconds until its clock has moved on by n. Frost slows the clock while it lasts
+func _real(n: float, f: Dictionary) -> float:
+	var slow: float = f.get("slow", 0.0)
+	if slow > 0.0:
+		slow += 0.12                  # word of its end can come this much later
+	return n / Attacks.SLOW if n <= slow * Attacks.SLOW else n + slow * (1.0 - Attacks.SLOW)
+
+
+## The point an attack is aimed at, when that's us
+func _me(atk: Dictionary) -> Variant:
+	return pos if atk.get("who", cid) == cid else null
+
+
+func _cue_blow(f: Dictionary, now: float) -> Dictionary:
+	var atk: Dictionary = f.atk
+	var plan := Attacks.forecast(atk, f, _me(atk), RADIUS)
+	var c := {"shot": 0, "windup": atk.windup, "red": atk.red, "at": Vector2(f.x, f.y), "sure": false}
+	var need: float = atk.windup
+	var here: Vector2 = plan.at
+	if atk.shape == "ring":
+		var d := here.distance_to(pos) - Attacks.RING_BAND - RADIUS
+		need += atk.active * maxf(0.0, d / atk.r)
+		c.sure = d <= atk.r and (now < need or Attacks.hits(atk, f, pos, RADIUS, now))
+	elif atk.shape == "line" and atk.get("travel", false):
+		var rel := (pos - here).rotated(-float(plan.dir))
+		var body := 1.2 + RADIUS
+		var v: float = atk.r / atk.active
+		need += clampf((rel.x - body) / maxf(1.0, v - maxf(0.0, _shove.dot(Vector2.from_angle(plan.dir)))), 0.0, atk.active)
+		var bump := Attacks.radius_of(f) + RADIUS - body
+		if bump > 0.0:                # a big one shoves you along for a moment before it counts
+			need += bump / maxf(1.0, v - 6.0) - bump / v
+		c.sure = absf(rel.y) <= atk.width * 0.5 + RADIUS and rel.x >= -body and rel.x <= atk.r + body and (now < need + 0.02 or Attacks.hits(atk, f, pos, RADIUS, now)) and _clear(here, pos)
+	else:
+		var then := atk.duplicate()
+		then.at = here
+		then.dir = plan.dir
+		c.sure = Attacks.hits(then, f, pos, RADIUS, atk.windup)
+	if now > atk.windup + atk.active:
+		return {}
+	c.left = _real(maxf(0.0, need - now), f)
+	return c
+
+
+## Something in flight, from the place and way it's going. far: how far off it is
+func _cue_flight(from: Vector2, way: float, k: Dictionary) -> Dictionary:
+	var rel := (pos - from).rotated(-way)
+	var r: float = RADIUS + k.rad
+	if rel.x < -r:
+		return {}
+	var edge := sqrt(maxf(0.0, r * r - rel.y * rel.y))
+	return {"left": maxf(0.0, rel.x - edge) / k.spd, "far": rel.x, "sure": absf(rel.y) <= r and rel.x + edge >= 0.0 and _clear(from, pos)}
+
+
+## Still drawing: when its next shot would get here. Never says "now" before the shot really exists
+func _cue_shot(f: Dictionary, now: float) -> Dictionary:
+	var atk: Dictionary = f.atk
+	var k: Dictionary = Attacks.SHOTS.get(atk.get("shot", "spit"), Attacks.SHOTS.spit)
+	var every: float = atk.get("every", 0.0)
+	var next := 0
+	if every > 0.0:
+		next = maxi(0, ceili((now - atk.windup) / every))
+	if next >= (atk.shots if every > 0.0 else 1) or now > atk.windup + next * every + 0.07:
+		return {}
+	var plan := Attacks.forecast(atk, f, _me(atk), RADIUS)
+	var here := Vector2(f.x, f.y)
+	var best := {}
+	for i: int in (1 if every > 0.0 else atk.shots):
+		var way: float = plan.dir + (0.0 if every > 0.0 else (i - (atk.shots - 1) * 0.5) * Attacks.FAN)
+		var c := _cue_flight(here + Vector2.from_angle(way) * 0.6, way, k)
+		if not c.is_empty() and c.left <= k.left:
+			c.erase("far")
+			c.left += _real(maxf(0.0, atk.windup + next * every - now), f)
+			c.left = maxf(c.left, PARRY + 0.02)
+			c.merge({"shot": 0, "windup": atk.windup, "red": false, "at": here})
+			best = _sooner(best, c)
+	return best
+
+
+## No rock or building between, as far as we can tell from here
+func _clear(a: Vector2, b: Vector2) -> bool:
+	if not _blocked.is_valid():
+		return true
+	var n := ceili(a.distance_to(b) / 0.9)
+	for i in range(1, n):
+		if _blocked.call(a.lerp(b, float(i) / n)):
+			return false
+	return true

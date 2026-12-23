@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/building_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"topiary"
+title = "Topiary"
+description = "Neatly trimmed"
+category = "nature"
+cost = 35
+cost_growth = 1.0
+unlock_level = 3
+most = 0
+footprint = Vector2(16, 10)
+people = 0
+charm = 3
+effects = Dictionary[String, float]({})
+flat = false
+looks = 1
+sprite = ""

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/building_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"tiny"
+title = "Tiny house"
+description = "Room for 10 people on a small plot"
+category = "homes"
+cost = 120
+cost_growth = 1.2
+unlock_level = 2
+most = 0
+footprint = Vector2(56, 30)
+people = 10
+charm = 1
+effects = Dictionary[String, float]({})
+flat = false
+looks = 1
+sprite = ""

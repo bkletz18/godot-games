@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/item_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"boots"
+title = "Rain boots"
+description = "Crops grow 12% faster, and you move 8% faster"
+slot = "shoes"
+price = 130
+unlock_level = 3
+effects = Dictionary[String, float]({"grow": 0.12, "speed": 0.08})

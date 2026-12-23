@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/building_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"flowershop"
+title = "Flower shop"
+description = "5% chance a customer pays double"
+category = "shops"
+cost = 620
+cost_growth = 1.9
+unlock_level = 6
+most = 2
+footprint = Vector2(88, 34)
+people = 0
+charm = 8
+effects = Dictionary[String, float]({"tips": 0.05})
+flat = false
+looks = 1
+sprite = ""
