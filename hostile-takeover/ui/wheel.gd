@@ -39,11 +39,17 @@ func choices() -> Array:
 		out.append({"id": e[0], "title": e[1], "sub": "In force" if escort == e[0] else e[2], "on": escort == e[0], "why": "", "cmd": ["orders", {"key": "escort", "on": e[0], "value": e[0]}]})
 	out.append({"id": "auto_shells", "title": "Auto shells: %s" % ("on" if auto and robots else "off"), "sub": "Needs robots" if not robots else ("Switch it off" if auto else "Switch it on"), "on": auto and robots,
 		"why": "" if robots else NO_ROBOTS, "cmd": ["orders", {"key": "auto_shells", "on": not auto}]})
+	var why := SimSiege.can_rush(ui.state, ui.pid)                    # an emergency load: costly, fast, with a wait after it
+	var wait := float(ui.state.get("rush", {}).get("ready", 0.0)) - float(ui.state.get("t", 0.0))
+	out.append({"id": "rush", "title": "Rush delivery: %s" % Defs.fmt(SimSiege.RUSH_COST), "sub": "Ready in %d s" % ceili(wait) if wait > 0.0 else "At the camp in %d s" % int(SimSiege.RUSH_TIME), "on": false,
+		"why": why, "cmd": ["orders", {"key": "rush"}]})
 	return out
 
 
 ## Where choice i sits, from the middle: the first on top, the rest clockwise.
-func spot(i: int, n := 5) -> Vector2:
+func spot(i: int, n := -1) -> Vector2:
+	if n < 0:
+		n = choices().size()
 	return Vector2.from_angle(-PI * 0.5 + i * TAU / n) * R
 
 

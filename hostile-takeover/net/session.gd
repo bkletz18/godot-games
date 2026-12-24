@@ -22,6 +22,12 @@ const SAVE_EVERY := 30.0                 # seconds between autosaves, into the s
 
 static var folder := "user://"           # tests keep their saves somewhere else
 
+
+## The game's name. It is written in ONE place, project.godot (application/config/name): the window, the title page and the built game read it from there.
+## The save folder does not follow it (application/config/custom_user_dir_name keeps the first name's folder), so old saves stay.
+static func game_name() -> String:
+	return String(ProjectSettings.get_setting("application/config/name", "Siege & Desist"))
+
 var port := PORT                         # tests that run side by side each take their own
 var role: Role = Role.NONE
 var sim: Sim
@@ -52,7 +58,7 @@ var _trying := 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS      # it stops its own clock while paused, see set_paused
 	multiplayer.peer_disconnected.connect(_on_guest_left)
-	multiplayer.connected_to_server.connect(func() -> void: _join.rpc_id(1, String(_hello.get("me", _hello.get("name", ""))), String(_hello.get("ceo", "engineer"))))
+	multiplayer.connected_to_server.connect(func() -> void: _join.rpc_id(1, String(_hello.get("me", _hello.get("name", ""))), String(_hello.get("ceo", "engineer")), String(_hello.get("klass", ""))))
 	multiplayer.connection_failed.connect(_next_try)
 	multiplayer.server_disconnected.connect(func() -> void: stop("The host closed the game"))
 
@@ -73,7 +79,8 @@ func play(info: Dictionary, open_to_friends: bool) -> String:
 	sim = Sim.new(int(info.get("seed", randi() % 1000000)))
 	sim.set_mode("together")              # one company for everybody at the table; info.rivals is no longer read
 	my_cid = sim.add_company(info.get("name", "Acme"), false, info.get("ceo", "engineer"))
-	my_pid = sim.add_player(my_cid, String(info.get("me", "")) if String(info.get("me", "")).strip_edges() != "" else "Boss", info.get("ceo", "engineer"))
+	my_pid = sim.add_player(my_cid, String(info.get("me", "")) if String(info.get("me", "")).strip_edges() != "" else "Boss", info.get("ceo", "engineer"),
+		"" if _practice else String(info.get("klass", "")))      # the class picked on the title page: its weapon and two of its items
 	_begin()
 	return ""
 
@@ -169,8 +176,8 @@ func _ask_router() -> void:
 	var open := false
 	if upnp.discover(2000, 2) == UPNP.UPNP_RESULT_SUCCESS and upnp.get_gateway() and upnp.get_gateway().is_valid_gateway():
 		outside = upnp.query_external_address()
-		open = upnp.add_port_mapping(PORT, PORT, "Hostile Takeover", "UDP", 14400) == UPNP.UPNP_RESULT_SUCCESS \
-			or upnp.add_port_mapping(PORT, PORT, "Hostile Takeover", "UDP", 0) == UPNP.UPNP_RESULT_SUCCESS
+		open = upnp.add_port_mapping(PORT, PORT, game_name(), "UDP", 14400) == UPNP.UPNP_RESULT_SUCCESS \
+			or upnp.add_port_mapping(PORT, PORT, game_name(), "UDP", 0) == UPNP.UPNP_RESULT_SUCCESS
 	_door_done.call_deferred(upnp if open else null, outside if open else "")
 
 
@@ -415,7 +422,7 @@ func _on_guest_left(peer: int) -> void:
 # ---------------------------------------------------------------- messages between machines
 
 @rpc("any_peer", "call_remote", "reliable")
-func _join(player_name: String, look: String) -> void:
+func _join(player_name: String, look: String, klass := "") -> void:
 	## A guest sits down in the host's company. The same name as before gets the same seat back.
 	var peer := multiplayer.get_remote_sender_id()
 	if role != Role.HOST or _seats.has(peer):
@@ -423,7 +430,7 @@ func _join(player_name: String, look: String) -> void:
 	player_name = player_name.strip_edges().left(20)
 	if player_name == "":
 		player_name = "Guest %d" % (state.players.size() + 1)
-	var pid := sim.add_player(my_cid, player_name, look)
+	var pid := sim.add_player(my_cid, player_name, look, klass)
 	if pid == 0:
 		_full.rpc_id(peer)
 		return

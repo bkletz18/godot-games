@@ -31,7 +31,7 @@ const SHELL_R := 3.5                  # metres of blast
 const SHELL_SPEED := 22.0             # metres a second through the air, 1 to 3 seconds in all
 const SHELL_HOMES := 7.0              # the Warden is still hit when he walked this far from where it was aimed
 const PACK_FIRST := 25.0              # seconds into the siege
-const PACK_EVERY := [60.0, 60.0, 45.0]      # by stage
+const PACK_EVERY := [90.0, 90.0, 70.0]      # by stage (60, 60, 45 before the siege got three times longer)
 const PACK_POWER := [2.5, 3.5, 5.0]   # by stage, in SimAnger.POWER; half as much again for each more fighter
 const PACK_MOST := 10                 # of theirs on their feet at once
 const PACK_POOL := [{"crawler": 1.0, "spitter": 0.5}, {"crawler": 1.0, "spitter": 0.6, "stalker": 0.5}, {"crawler": 1.0, "spitter": 0.6, "stalker": 0.6, "brute": 0.4}]
@@ -69,11 +69,25 @@ const KEPT_FOR := 90.0                # and counts for what reaches the camp thi
 const SUPPLIES := {"steel": 30, "fuel": 24, "bread": 16}
 const START_MORE := 600.0             # dollars on top of Defs.START_CASH
 const CAMP_SHELLS := 8                # the first camp of a venture arrives with these, so the first mortar has something to fire
+const CAMP_RATIONS := 10              # and with these: twice back on your feet. Without any, one death alone ends the siege
 const QUIET_SKIPS := 0.5              # with Quiet machines: this share of the packs that would go for the trucks stay home
 const TEXT_MOST := 40                 # letters: every line an event shows fits the screen (test/sim_siege.gd checks them)
+## Version 5.3: a longer siege, one mortar with levels, the emergency delivery. All first guesses
+const LONG := 3.0                     # his health in a siege, against a boss met any other way: each stage outlasts one factory answer
+const KEEP_SHARE := 0.25              # at the second hardening another family counts as used from this share of the stage's damage
+const MORTAR_TOP := 2                 # levels above the first, as for other buildings
+const MORTAR_FASTER := 0.4            # each level fires this much faster (the same as Sim.LEVEL_SPEED, so the panel's "Works 40% faster" is true)
+const MORTAR_UP := [480, 900]         # dollars for level 2 and level 3
+const RUSH_COST := 500                # dollars for one emergency delivery
+const RUSH_TIME := 15.0               # seconds from the order to the camp
+const RUSH_COOL := 75.0               # seconds until the next one may be ordered
+const RUSH_LOAD := 30                 # goods it carries: one small truck's worth
+const CAMP_HOLDS := 16.0              # somebody on their feet this near the camp also holds the siege
 const ESCORTS := ["camp", "road", "me"]
 const ORDERS := {"supply": true, "escort": "camp", "auto_shells": true}
 const STATS := ["dmg", "parries", "shells", "hauled", "revives", "built"]
+const SHRUGS := {"blade": "blades", "gun": "bullets", "blast": "blasts", "spell": "spells"}
+const KEEPS := {"blade": "He still shrugs off blades", "gun": "He still shrugs off bullets", "blast": "He still shrugs off blasts", "spell": "He still shrugs off spells"}
 ## What a shared company can't do: rivals, shares, the council and bosses woken for money are for "versus"
 const NOT_TOGETHER := ["wake", "propose", "vote", "raid", "truce", "lend", "accept_loan", "gift", "shares_buy", "shares_sell", "short", "cover", "buyout_free", "bid"]
 
@@ -110,6 +124,11 @@ static func weak(state: Dictionary) -> float:
 	return minf(WEAKEST, WEAKER * int(state.get("regions", {}).get(REGION, {}).get("fails", 0)))
 
 
+## How much of a boss's usual health the Warden has in a siege: more, so the factory has time to answer, and less for each siege that was lost.
+static func tough(state: Dictionary) -> float:
+	return LONG * (1.0 - weak(state))
+
+
 # ---------------------------------------------------------------- every step
 
 static func step(sim: Sim, dt: float) -> void:
@@ -128,6 +147,7 @@ static func step(sim: Sim, dt: float) -> void:
 	_shells(sim)
 	_cannon(sim)
 	_rides(sim)
+	_rushes(sim)
 	if sim._tick % 30 == 9:
 		_mend(sim, cid)
 		_escort(sim, cid)
@@ -150,12 +170,12 @@ static func _sleeper(sim: Sim) -> void:
 	var f = s.foes.get(int(r.get("fid", 0)))
 	var lair := World.lair(REGION)
 	if f == null or f.act == "dead":
-		var fid: int = sim.foes.sleep_boss("warden", lair, 1.0 - weak(s)) if _theirs(sim) else sim.foes.spawn("warden", lair, 0)
+		var fid: int = sim.foes.sleep_boss("warden", lair, tough(s)) if _theirs(sim) else sim.foes.spawn("warden", lair, 0)
 		if fid == 0:
 			return
 		f = s.foes[fid]
 		if not _theirs(sim):
-			f.max *= sim.boss_hp
+			f.max *= sim.boss_hp * LONG
 		r.fid = fid
 	if _theirs(sim):
 		return
@@ -194,6 +214,14 @@ static func can_start(state: Dictionary, pid: int) -> String:
 ## again and the siege waits (regions.hills.resume) from the start of the stage it had reached. Nothing is lost and no failure is counted.
 static func loaded(sim: Sim) -> void:
 	var s := sim.state
+	if s.regions.has(REGION) and not s.companies.is_empty():
+		one_mortar(sim)
+		var w = _warden(sim)                  # a sleeper saved before the siege got longer gets the health he has now
+		if w != null and w.has("tough") and s.siege.get("phase", "") != "fight" and float(w.tough) > 0.0 and not is_equal_approx(float(w.tough), tough(s)):
+			var k: float = tough(s) / float(w.tough)
+			w.max *= k
+			w.hp *= k
+			w.tough = tough(s)
 	if not s.regions.has(REGION) or s.companies.is_empty() or not s.siege is Dictionary or s.siege.get("phase", "") != "fight":
 		return
 	var g: Dictionary = s.siege
@@ -259,7 +287,7 @@ static func next_step(state: Dictionary, cid: int) -> String:
 			return LINES[g.warn.family]
 		if not g.anchors.is_empty():
 			return "Break his anchors: he regrows while one stands"
-		return "He shrugs off %s: bring something else" % {"blade": "blades", "gun": "bullets", "blast": "blasts", "spell": "spells"}[g.hard] if g.hard != "" else "Bring him down to two thirds"
+		return "He shrugs off %s: bring something else" % SHRUGS[g.hard] if g.hard != "" else "Bring him down to two thirds"
 	match step_id(state, cid):            # three steps to the first siege: shells and kit are part of the factory
 		"factory": return "Place your free factory. It makes shells and kit" if Sim.Crew.has_free(state, cid, "factory") else "Build a factory. It makes shells and kit"
 		"camp": return "Set a siege camp in the hills, %d to %d m from the lair" % [int(Checks.CAMP_NEAR), int(Checks.CAMP_FAR)]
@@ -378,6 +406,7 @@ static func built(sim: Sim, pid: int, kind: String, bid: int) -> void:
 		var r: Dictionary = s.regions[REGION]
 		if b != null and int(r.get("camps", 0)) == 0:      # the first one comes with a few shells
 			b.store["shell"] = mini(CAMP_SHELLS, cap("shell"))
+			b.store["ration"] = mini(CAMP_RATIONS, cap("ration"))
 		r.camps = int(r.get("camps", 0)) + 1
 	elif kind in Checks.ON_CAMP and camp != Vector2.INF and (b == null or Sim.build_pos(b).distance_to(camp) <= Checks.CAMP_GROUND + 2.0):
 		count(sim, pid, "built", 1.0)
@@ -458,46 +487,59 @@ static func _fight(sim: Sim, cid: int, dt: float) -> void:
 		_take_hold(sim, cid, f)
 	elif g.warn.is_empty() and g.stage < STAGES.size() and f.hp <= f.max * (STAGES[g.stage] + 0.0002):
 		var family := pick(g.dealt, g.hard)
+		var keeps: bool = family != "" and family == g.hard
 		g.warn = {"family": family, "at": t + WARN}
 		if f.act != "held" and not _theirs(sim):
 			f.atk = {}
 			f.act = "roar"
 			f.act_t = 0.0
-		sim.emit_event({"kind": "siege", "what": "harden", "stage": g.stage + 1, "family": family, "at": Vector2(f.x, f.y), "in": WARN, "text": LINES[family]})
+		sim.emit_event({"kind": "siege", "what": "harden", "stage": g.stage + 1, "family": family, "at": Vector2(f.x, f.y), "in": WARN, "keeps": keeps, "text": KEEPS[family] if keeps else LINES[family]})
 	_anchors(sim, f, dt)
 	_packs(sim, cid)
 	_downs(sim, cid, dt)
 	# given up: nobody on their feet anywhere near him
 	var lair := World.lair(REGION)
 	var near := false
+	var camp := Checks.camp_at(s, cid)
 	for at: Vector2 in sim.crew_at(cid).values():
-		near = near or at.distance_to(lair) <= LOST_REACH
+		near = near or at.distance_to(lair) <= LOST_REACH or (camp != Vector2.INF and at.distance_to(camp) <= CAMP_HOLDS)
+	near = near or _waking(sim, cid)      # somebody is down and the camp will get them up: the siege waits for them
 	near = near or s.t < float(s.get("cannon", {}).get("held", 0.0)) or not s.get("rides", {}).is_empty()      # at the cannon, or on the way there or back
 	g.empty = 0.0 if near else float(g.empty) + dt
 	if g.empty >= LOST_AFTER:
 		_lost(sim, "left", 0)
 
 
-## The family he hardens against next: what hurt him most in this stage, never the one he is hardened against now. "" when nothing else hurt him.
+## The family he hardens against next. The first time: what hurt him most. After that he moves to the family that hurt him most since, if it is not the one
+## he resists already and it did a real share of the damage (KEEP_SHARE). If the team used nothing else he keeps what he has: he always ends up
+## resisting something the team uses. "" only when nothing that counts hurt him at all.
 static func pick(dealt: Dictionary, now: String) -> String:
 	var best := ""
 	var top := 0.0
+	var sum := 0.0
 	for family: String in FAMILIES:
-		if family != now and float(dealt.get(family, 0.0)) > top:
-			top = float(dealt[family])
+		var n := float(dealt.get(family, 0.0))
+		sum += n
+		if family != now and n > top:
+			top = n
 			best = family
-	return best
+	if now == "" or not now in FAMILIES:
+		return best
+	if best != "" and (top >= sum * KEEP_SHARE or float(dealt.get(now, 0.0)) <= 0.0):
+		return best
+	return now
 
 
 static func _take_hold(sim: Sim, cid: int, f: Dictionary) -> void:
 	var g: Dictionary = sim.state.siege
+	var keeps: bool = g.hard != "" and g.hard == g.warn.family
 	g.hard = g.warn.family
 	g.warn = {}
 	g.stage += 1
 	g.dealt = {}
 	var at := Vector2(f.x, f.y)
 	sim.emit_event({"kind": "siege", "what": "stage", "stage": g.stage, "family": g.hard, "at": at,
-		"text": ("The Warden shrugs off %s now" % {"blade": "blades", "gun": "bullets", "blast": "blasts", "spell": "spells"}[g.hard]) if g.hard != "" else "The Warden has changed"})
+		"keeps": keeps, "text": (("The Warden still shrugs off %s" if keeps else "The Warden shrugs off %s now") % SHRUGS[g.hard]) if g.hard != "" else "The Warden has changed"})
 	if g.stage == 2:
 		_raise(sim)
 	var c: Dictionary = sim.state.companies[cid]
@@ -671,6 +713,17 @@ static func _downs(sim: Sim, cid: int, dt: float) -> void:
 	s.siege.down = show
 
 
+## Is somebody of the company down who will wake at the camp (it has the rations for it)? Then the siege is not given up while they lie there.
+static func _waking(sim: Sim, cid: int) -> bool:
+	var camp = sim.state.builds.get(sim._camps.get(cid, 0))
+	if camp == null or int(camp.store.get("ration", 0)) < WAKE_COST:
+		return false
+	for pid: int in _h(sim).down:
+		if Sim.firm(sim.state, pid) == cid and sim.is_down(pid):
+			return true
+	return false
+
+
 ## Puts a downed fighter back on their feet somewhere else. The fighter's own machine does the standing up.
 static func _wake(sim: Sim, pid: int, at: Vector2) -> void:
 	sim.emit_event({"kind": "warp", "cid": Sim.firm(sim.state, pid), "pid": pid, "at": at, "revive": true, "hp": 1.0})
@@ -723,8 +776,8 @@ static func _lost(sim: Sim, why: String, pid: int) -> void:
 	g.weak = weak(s)
 	var f = s.foes.get(int(g.fid))
 	if f != null and f.has("tough") and _theirs(sim):      # he walks home, heals and sleeps by himself, with less health than before
-		var k: float = (1.0 - float(g.weak)) / maxf(0.01, float(f.tough))
-		f.tough = 1.0 - float(g.weak)
+		var k: float = tough(s) / maxf(0.01, float(f.tough))
+		f.tough = tough(s)
 		f.max *= k
 		f.hp *= k
 	else:
@@ -933,15 +986,23 @@ static func _mortars(sim: Sim, dt: float) -> void:
 	var s := sim.state
 	if sim._mortars.is_empty():
 		return
+	var fires := {}                       # cid -> the one mortar of that camp that fires
+	for bid: int in sim._mortars:
+		var b = s.builds.get(bid)
+		if b != null and (not fires.has(b.cid) or _better(b, bid, s.builds[fires[b.cid]], fires[b.cid])):
+			fires[b.cid] = bid
 	for bid: int in sim._mortars:
 		var b = s.builds.get(bid)
 		if b == null:
 			continue
 		var camp = s.builds.get(sim._camps.get(b.cid, 0))
+		if fires.get(b.cid, 0) != bid:        # only in a game saved before the limit: loaded() pays the others back
+			b.short = "One mortar per camp"
+			continue
 		if not b.on:
 			b.short = "Switched off"
 			continue
-		b.t = minf(1.0, b.t + dt / MORTAR_EVERY)
+		b.t = minf(1.0, b.t + dt / mortar_every(int(b.get("level", 0))))
 		if camp == null or int(camp.store.get("shell", 0)) < 1:
 			b.short = "Needs shells"
 			continue
@@ -961,6 +1022,47 @@ static func _mortars(sim: Sim, dt: float) -> void:
 		aim.merge({"t": s.t + flight, "bid": bid, "cid": b.cid, "by": _credit(sim, b, camp)})
 		_h(sim).shells.append(aim)
 		sim.emit_event({"kind": "shell", "from": from, "to": aim.at, "t": flight, "bid": bid, "cid": b.cid})
+
+
+## Seconds between two shells of a mortar of this level (0 = as built).
+static func mortar_every(level: int) -> float:
+	return MORTAR_EVERY / (1.0 + MORTAR_FASTER * clampi(level, 0, MORTAR_TOP))
+
+
+## What the next level of a mortar gives, in one line for a panel. "" when it is as good as it gets.
+static func mortar_next(level: int) -> String:
+	if level >= MORTAR_TOP:
+		return ""
+	return "A shell every %.1f s instead of %.1f" % [mortar_every(level + 1), mortar_every(level)]
+
+
+## Of two mortars the one that goes on firing: the higher level, then the older one.
+static func _better(a: Dictionary, a_bid: int, b: Dictionary, b_bid: int) -> bool:
+	var la := int(a.get("level", 0))
+	var lb := int(b.get("level", 0))
+	return la > lb or (la == lb and a_bid < b_bid)
+
+
+## One mortar per camp. A game saved before that rule may hold several: the best one stays, the others are paid back in full, upgrades and all.
+static func one_mortar(sim: Sim) -> void:
+	var s := sim.state
+	var keep := {}
+	for bid: int in s.builds:
+		var b: Dictionary = s.builds[bid]
+		if b.kind == "mortar" and (not keep.has(b.cid) or _better(b, bid, s.builds[keep[b.cid]], keep[b.cid])):
+			keep[b.cid] = bid
+	var back := {}
+	for bid: int in s.builds.keys():
+		var b: Dictionary = s.builds[bid]
+		if b.kind != "mortar" or keep[b.cid] == bid:
+			continue
+		back[b.cid] = float(back.get(b.cid, 0.0)) + Sim.invested(b)
+		sim._remove(bid)
+	for cid: int in back:
+		sim._index()
+		sim._refresh(cid)
+		sim.pay(cid, back[cid], "Spare mortars paid back", false, Sim.build_pos(s.builds[keep[cid]]))
+		sim.emit_event({"kind": "siege", "what": "one_mortar", "cid": cid, "at": Sim.build_pos(s.builds[keep[cid]]), "n": roundi(back[cid]), "text": "One mortar per camp. Spares paid back"})
 
 
 ## What a mortar here aims at: his anchors while they stand, else the Warden, else the biggest pack. {} = nothing in reach. Never the sleeping Warden.
@@ -1219,6 +1321,107 @@ static func _cannon(sim: Sim) -> void:
 		sim.emit_event({"kind": "cannon", "what": "land", "id": int(x.get("id", 0)), "at": at, "r": r, "hit": hit, "pid": pid, "cid": cid})
 		if hit:
 			count(sim, pid, "shells", 1.0)
+
+
+# ---------------------------------------------------------------- the emergency delivery
+
+## What an emergency delivery would carry now: kit first, then shells, with a third kept for rations. only: just that good ("" = whatever the camp misses).
+static func rush_load(state: Dictionary, cid: int, only := "") -> Dictionary:
+	var out := {}
+	var camp = state.get("builds", {}).get(Checks.camp_bid(state, cid))
+	if camp == null or not state.companies.has(cid):
+		return out
+	var stock: Dictionary = state.companies[cid].stock
+	var goods := []
+	for g: String in stock:
+		if Defs.GOODS.has(g) and Defs.GOODS[g].kind == "kit":
+			goods.append(g)
+	goods.sort()
+	goods.append_array(["shell", "ration"])
+	var hold := RUSH_LOAD
+	var food := 0 if only != "" else mini(mini(int(stock.get("ration", 0)), STORE_CAP - int(camp.store.get("ration", 0))), RUSH_LOAD / 3)
+	for g: String in goods:
+		if only != "" and g != only:
+			continue
+		var n := mini(mini(int(stock.get(g, 0)), cap(g) - int(camp.store.get(g, 0))), hold - (maxi(0, food) if g == "shell" else 0))
+		if n > 0:
+			out[g] = n
+			hold -= n
+	return out
+
+
+## "" = this player may order an emergency delivery now. Works on a guest's state.
+static func can_rush(state: Dictionary, pid: int, only := "") -> String:
+	if not Sim.together(state) or not state.get("players", {}).has(pid):
+		return "Not in this mode"
+	var cid := Sim.firm(state, pid)
+	if Checks.camp_bid(state, cid) == 0:
+		return "Set a siege camp first"
+	if only != "" and not (Defs.GOODS.has(only) and Defs.for_siege(only)):
+		return "The camp has no use for that"
+	var left := float(state.get("rush", {}).get("ready", 0.0)) - float(state.t)
+	if left > 0.0:
+		return "The next emergency delivery is ready in %d seconds" % ceili(left)
+	if rush_load(state, cid, only).is_empty():
+		return "Storage holds nothing the camp is missing"
+	if float(state.companies[cid].cash) < RUSH_COST:
+		return "An emergency delivery costs %s" % Defs.fmt(float(RUSH_COST))
+	return ""
+
+
+## orders{key: "rush"} or rush{}: for a price one load leaves storage and is at the camp fifteen seconds later, whatever the road looks like.
+static func rush(sim: Sim, pid: int, args: Dictionary) -> String:
+	var s := sim.state
+	var only := Sim.word(args, "good")
+	var no := can_rush(s, pid, only)
+	if no != "":
+		return no
+	var cid := Sim.firm(s, pid)
+	var c: Dictionary = s.companies[cid]
+	var goods := rush_load(s, cid, only)
+	for g: String in goods:
+		c.stock[g] = int(c.stock[g]) - int(goods[g])
+	var to := Checks.camp_at(s, cid)
+	var from: Vector2 = sim.hq_pos(cid)
+	sim.pay(cid, -float(RUSH_COST), "Emergency delivery", false, from)
+	var r: Dictionary = s.get_or_add("rush", {"ready": 0.0, "loads": [], "n": 0})
+	r.ready = s.t + RUSH_COOL
+	r.n = int(r.get("n", 0)) + 1
+	r.loads.append({"id": r.n, "t": s.t + RUSH_TIME, "goods": goods, "cid": cid, "pid": pid, "from": from, "to": to})
+	sim.emit_event({"kind": "rush", "what": "sent", "id": r.n, "pid": pid, "cid": cid, "from": from, "to": to, "t": RUSH_TIME, "goods": goods.duplicate(), "cost": RUSH_COST, "ready": r.ready,
+		"text": "Emergency delivery: %d seconds" % int(RUSH_TIME)})
+	return ""
+
+
+## Emergency loads arrive: into the camp's store, and whatever does not fit (or finds no camp) goes back to storage.
+static func _rushes(sim: Sim) -> void:
+	var s := sim.state
+	var r: Dictionary = s.get("rush", {})
+	if r.get("loads", []).is_empty():
+		return
+	for x: Dictionary in r.loads.duplicate():
+		if s.t < float(x.t):
+			continue
+		r.loads.erase(x)
+		var cid := int(x.cid)
+		var camp = s.builds.get(sim._camps.get(cid, 0))
+		var got := {}
+		var sum := 0
+		for g: String in x.goods:
+			var n := int(x.goods[g])
+			var fits := mini(n, cap(g) - int(camp.store.get(g, 0))) if camp != null else 0
+			if fits > 0:
+				camp.store[g] = int(camp.store.get(g, 0)) + fits
+				got[g] = fits
+				sum += fits
+			if n - fits > 0 and s.companies.has(cid):
+				sim.add_stock(cid, g, n - fits)
+		var at: Vector2 = Sim.build_pos(camp) if camp != null else x.to
+		sim.emit_event({"kind": "rush", "what": "landed", "id": int(x.get("id", 0)), "pid": int(x.pid), "cid": cid, "at": at, "goods": got, "lost": camp == null,
+			"text": "The emergency delivery is here" if camp != null else "No camp: the delivery went back"})
+		if sum > 0:
+			sim.emit_event({"kind": "truck", "what": "supply", "cid": cid, "at": at, "goods": got, "rush": true})
+			count(sim, int(x.pid), "hauled", float(sum))
 
 
 # ---------------------------------------------------------------- the ride

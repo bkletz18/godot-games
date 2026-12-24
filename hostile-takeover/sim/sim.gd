@@ -9,6 +9,7 @@ const VERSION := 5                    # of saved games. Older ones had no player
 const MOST_PLAYERS := 4               # at the table of one shared company
 ## What belongs to a player. In "versus" a company and its one player are the same Dictionary, so these sit beside the company's own fields
 const HELD := ["weapon", "armor", "gun", "item", "gun_item", "spells"]
+const BANKER_CASH := 500.0               # what a Banker who joins a company brings, once (the founder's is in add_company)
 ## What the company lends every one of its fighters (see look)
 const SHARED := ["hone", "skills", "items", "research", "stock", "known_spells"]
 const SLOTS := 6                      # buildings take turns: each one is worked out every 6th step
@@ -221,7 +222,8 @@ func nearest(cid: int, at: Vector2, reach := INF) -> int:
 
 
 ## Seats a player in a company and returns their pid, 0 when the table is full. Somebody who comes back under their old name gets their old seat.
-func add_player(cid: int, name: String, ceo: String) -> int:
+## klass: the class picked on the title page (a Gear.STARTERS key), "" for a seat without one.
+func add_player(cid: int, name: String, ceo: String, klass := "") -> int:
 	if not state.companies.has(cid):
 		return 0
 	if not together(state):
@@ -241,6 +243,8 @@ func add_player(cid: int, name: String, ceo: String) -> int:
 			p.ceo = ceo
 			if int(p.color) in taken:
 				p.color = _free_color(taken)
+			Gear.seat(p, state.companies[cid], klass, false)
+			_perks_changed(cid, ceo)
 			return pid
 	if crew(state, cid).size() >= MOST_PLAYERS:
 		return 0
@@ -249,7 +253,32 @@ func add_player(cid: int, name: String, ceo: String) -> int:
 	var pid: int = state.players.size() + 1
 	state.players[pid] = {"name": name, "color": _free_color(taken), "ceo": ceo, "cid": cid, "on": true,
 		"weapon": "pipe", "armor": "suit", "gun": "", "item": 0, "gun_item": 0, "spells": SimGrowth.SPELLS_FIRST.duplicate(), "kit": [], "stats": {}}
+	Gear.seat(state.players[pid], state.companies[cid], klass, true)      # the class's weapon and two of its items
+	_perks_changed(cid, ceo)
 	return pid
+
+
+## A character's company bonus (banker, engineer) counts while anybody at the company's table picked that character.
+## The founder's always counts. Works on a guest's copy.
+static func perk(st: Dictionary, cid: int, ceo: String) -> bool:
+	var c: Dictionary = st.get("companies", {}).get(cid, {})
+	if c.get("ceo", "") == ceo:
+		return true
+	if together(st):
+		for pid: int in crew(st, cid):
+			if st.players[pid].get("ceo", "") == ceo:
+				return true
+	return false
+
+
+## Somebody sat down or left: speeds are worked out again, and the first Banker to join brings the Banker's starting money once.
+func _perks_changed(cid: int, ceo := "") -> void:
+	if _fx.has(cid):
+		_fx[cid] = speeds(state, cid, 0, hid.down.get(cid, 0.0) > state.t)
+	var c: Dictionary = state.companies[cid]
+	if ceo == "banker" and c.ceo != "banker" and not c.get("banker_paid", false):
+		c["banker_paid"] = true
+		c.cash += BANKER_CASH
 
 
 static func _free_color(taken: Array) -> int:
@@ -266,6 +295,7 @@ func drop_player(pid: int) -> void:
 		return
 	state.players[pid].on = false
 	state.fighters.erase(pid)
+	_perks_changed(int(state.players[pid].cid))
 	news("%s has left. %s carries on" % [state.players[pid].name, state.companies[state.players[pid].cid].name])
 
 
@@ -447,7 +477,14 @@ static func max_hp(b: Dictionary) -> float:
 
 
 static func upgrade_cost(b: Dictionary) -> int:
-	return maxi(120, roundi(Defs.BUILDS[b.kind].cost * [0.8, 1.5][mini(b.level, 1)]))
+	return level_cost(b.kind, b.level)
+
+
+## What the step up from this level costs for a building of this kind. A siege mortar has its own prices.
+static func level_cost(kind: String, level: int) -> int:
+	if kind == "mortar":
+		return int(SimSiege.MORTAR_UP[clampi(level, 0, SimSiege.MORTAR_UP.size() - 1)])
+	return maxi(120, roundi(Defs.BUILDS[kind].cost * [0.8, 1.5][mini(level, 1)]))
 
 
 func build_at(x: int, y: int) -> int:
@@ -610,7 +647,7 @@ func _demolish(cid: int, bid: int) -> String:
 static func invested(b: Dictionary) -> float:
 	var cost := float(Defs.BUILDS[b.kind].cost)
 	for i in b.level:
-		cost += maxi(120, roundi(Defs.BUILDS[b.kind].cost * [0.8, 1.5][mini(i, 1)]))
+		cost += level_cost(b.kind, i)
 	return cost
 
 
@@ -1034,7 +1071,7 @@ static func powered(c: Dictionary) -> bool:
 static func speeds(st: Dictionary, cid: int, more := 0, down := false) -> Dictionary:
 	var c: Dictionary = st.companies[cid]
 	var speed := minf(1.0, c.pow_made / maxf(1.0, c.pow_used + more))
-	if c.ceo == "engineer":
+	if perk(st, cid, "engineer"):
 		speed *= 1.15
 	speed *= (1.0 + 0.05 * c.hq_level) * (1.0 + Checks.skill(st, cid, "output"))
 	if c.get("overdrive", false):
@@ -1048,7 +1085,7 @@ static func speeds(st: Dictionary, cid: int, more := 0, down := false) -> Dictio
 		"kitchen": plants * PACE.kitchen, "refinery": plants * PACE.refinery, "factory": plants * PACE.factory,
 		"field": speed * (1.25 if "yield" in c.research else 1.0),
 		"drill": speed * (1.3 if "deep" in c.research else 1.0) * (0.5 if st.policy.has("drill_cap") else 1.0),
-		"work": Defs.MACHINES[c.machine].speed * (1.15 if c.ceo == "engineer" else 1.0) * (1.0 + Checks.skill(st, cid, "output"))}
+		"work": Defs.MACHINES[c.machine].speed * (1.15 if perk(st, cid, "engineer") else 1.0) * (1.0 + Checks.skill(st, cid, "output"))}
 
 
 func fx(cid: int, what: String) -> float:
@@ -1302,12 +1339,16 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return SimSiege.kit_take(self, pid, word(args, "id"))
 		"kit_drop":
 			return SimSiege.kit_drop(self, pid, num(args, "slot"))
+		"klass_pick":                        # an old save's player picks a class once: Gear.pick_command
+			return Gear.pick_command(p, c, word(args, "id"), together(state))
 		"siege":
 			return SimSiege.command(self, pid, args)
 		"cannon":
 			return SimSiege.fire(self, pid, args)
 		"ride":
 			return SimSiege.ride(self, pid, word(args, "to"))
+		"rush":
+			return SimSiege.rush(self, pid, args)
 		"build":
 			if word(args, "kind") == "fence" and args.get("cells") is Array:
 				var done := _fence(cid, args.cells)
@@ -1400,6 +1441,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return SimTrucks.command(self, cid, args)
 		"orders":
 			var key := word(args, "key")
+			if key == "rush":                 # the emergency delivery is given like an order (the wheel), and is the "rush" command
+				return SimSiege.rush(self, pid, args)
 			if key == "escort" and c.orders.has(key):       # where the guards are to be: "camp", "road" or "me" (whoever says so)
 				if not word(args, "on") in SimSiege.ESCORTS:
 					return "Camp, road or me?"
@@ -1504,7 +1547,7 @@ static func save_ok(d: Variant) -> String:
 	if int(d.get("version", 0)) < VERSION:
 		return "This game was saved before friends could share one company, and can't be carried over. Start a new one"
 	if int(d.version) > VERSION:
-		return "This game was saved by a newer version of Hostile Takeover. Update the game to play it"
+		return "This game was saved by a newer version of the game. Update the game to play it"
 	return ""
 
 

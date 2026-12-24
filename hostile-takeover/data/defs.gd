@@ -22,7 +22,8 @@ const REGIONS: Array[Dictionary] = [
 	{"id": "ash", "title": "The Ashlands", "rect": Rect2i(24, 18, 12, 9), "open": false, "about": "Still warm"}]
 const HQ_CLAIMS: Array[Vector2i] = [Vector2i(1, 1), Vector2i(10, 7), Vector2i(10, 1), Vector2i(1, 7), Vector2i(5, 1), Vector2i(6, 7), Vector2i(1, 4), Vector2i(10, 4)]
 const PORTAL_CLAIM := Vector2i(5, 4)  # nobody can buy it. The Warden wakes here
-const COLORS: Array[Color] = [Color("35d0ba"), Color("ff7a45"), Color("b06bff"), Color("ffd23f"), Color("ff4f79"), Color("5aa9ff"), Color("9be564"), Color("f2f2f2")]
+## Players and companies by number. Two and three are white and light green: orange means "parry" and violet is the Land's (they moved to the end, 5.3)
+const COLORS: Array[Color] = [Color("35d0ba"), Color("f2f2f2"), Color("9be564"), Color("ffd23f"), Color("ff4f79"), Color("5aa9ff"), Color("ff7a45"), Color("b06bff")]
 const START_CASH := 2400
 const GOAL := 250000                  # worth that wins a game saved by an older version. New games are won by beating the Chairman
 
@@ -81,8 +82,8 @@ const BUILDS := {
 	"armory": {"title": "Armory", "size": Vector2i(2, 2), "cost": 1500, "hp": 340, "power": -2, "anger": 0.2, "on": "", "about": "Lets you hone weapons past the second step. Your guards get 40% tougher"},
 	"shield": {"title": "Shield dome", "size": Vector2i(2, 2), "cost": 9000, "hp": 500, "power": -10, "anger": 0.3, "on": "", "about": "Buildings within 14 m take half damage and slowly repair"},
 	"reactor": {"title": "Crystal reactor", "size": Vector2i(3, 3), "cost": 12000, "hp": 700, "power": 70, "anger": 2.0, "on": "", "about": "Enormous power, and everything you own works 15% faster. Burns 10 crystal a minute from your storage and nearly stops without it. The land hates it"},
-	"camp": {"title": "Siege camp", "size": Vector2i(2, 2), "cost": 300, "hp": 520, "power": 0, "anger": 0.0, "on": "", "about": "One at a time, on open ground in the hills 22 to 60 m from the lair. Trucks bring it shells, rations and kit; towers, fences, guard posts and mortars may stand within 16 m of it"},
-	"mortar": {"title": "Siege mortar", "size": Vector2i(2, 2), "cost": 600, "hp": 300, "power": 0, "anger": 0.0, "on": "", "about": "Stands by a siege camp. Every 4 seconds it lobs one of the camp's shells at the Warden, his anchors or the nearest pack"},
+	"camp": {"title": "Siege camp", "size": Vector2i(2, 2), "cost": 300, "hp": 520, "power": 0, "anger": 0.0, "on": "", "about": "One at a time, on open ground in the hills 22 to 60 m from the lair. Trucks bring it shells, rations and kit; towers, fences, guard posts and one mortar may stand within 16 m of it"},
+	"mortar": {"title": "Siege mortar", "size": Vector2i(2, 2), "cost": 600, "hp": 300, "power": 0, "anger": 0.0, "on": "", "about": "One per siege camp. Every 4 seconds it lobs one of the camp's shells at the Warden, his anchors or the nearest pack. Upgrades make it fire faster"},
 	"exchange": {"title": "Trading tower", "size": Vector2i(3, 3), "cost": 25000, "hp": 900, "power": -14, "anger": 0.4, "on": "", "about": "All your goods sell for 12% more. One per company"},
 }
 ## The story. "need" is how much of each goal. "boss" may be woken when all goals are met (SimStory.progress says how far a company is), and beating it opens the next chapter.

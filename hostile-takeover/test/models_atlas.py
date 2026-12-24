@@ -68,6 +68,13 @@ def cut(name, pic, tl, tr, br, bl, w, h, heat=1.0, gain=1.0):
 	y = np.clip(np.floor(p[..., 1]).astype(int), 0, im.shape[0] - 1)
 	c = im[y, x]
 	rgb = c[..., :3] * gain * (c[..., 3:] > 0.5)
+	# since 5.3 lamps and screens are amber or cold white: what the old pictures have in violet (the Land's) turns gold, what they have in teal (the player's) turns white
+	r_, g_, b_ = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+	hi = rgb.max(-1, keepdims=True)
+	violet = ((b_ > g_ * 1.2) & (r_ > g_ * 1.05) & (hi[..., 0] > 0.25))[..., None]
+	teal = ((g_ > r_ * 1.35) & (b_ > r_ * 1.25) & (np.abs(g_ - b_) < 0.25) & (hi[..., 0] > 0.25))[..., None]
+	rgb = np.where(violet, hi * np.array([1.0, 0.78, 0.42]), rgb)
+	rgb = np.where(teal, hi * np.array([0.82, 0.92, 1.0]), rgb)
 	put(name, rgb, None, warm(rgb) * heat)
 	return tiles[name]
 
@@ -259,8 +266,8 @@ put('barrier', grime(a, 46))
 
 # ---- glass, crops, crystals
 h, w = 32, 32
-a = flat(h, w, '1c6f70')
-g = flat(h, w, '0d5c58') * 0.35
+a = flat(h, w, '4a5560')
+g = flat(h, w, '6e5a34') * 0.35
 m = np.zeros((h, w))
 by = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16
 for y in range(h):
@@ -268,12 +275,12 @@ for y in range(h):
 		m[y, x] = 1.0 if by[y // 1 % 4, x // 1 % 4] < 0.22 else 0.0
 		if (x + y) % 32 in (6, 7, 8, 12):
 			m[y, x] = 1
-			a[y, x], g[y, x] = C('7fe9dc'), C('2f9f98') * 0.6
+			a[y, x], g[y, x] = C('e6dcc0'), C('a89060') * 0.6
 for y in (0, 1):
 	a[y], g[y], m[y] = C('3b5560'), 0, 1
-a[2], g[2], m[2] = C('63fff0'), C('2ff3d6') * 0.7, 1
+a[2], g[2], m[2] = C('fff0cc'), C('ffd494') * 0.7, 1
 a[:, 0], g[:, 0], m[:, 0] = C('2b3c46'), 0, 1
-a[:, 1], g[:, 1], m[:, 1] = C('4fb8b0'), C('1b8a82') * 0.5, 1
+a[:, 1], g[:, 1], m[:, 1] = C('b8b09a'), C('8a7850') * 0.5, 1
 put('glass', a, m, g)
 r = np.random.default_rng(8)
 a = flat(32, 64, '15301a')
@@ -285,20 +292,21 @@ for i in range(420):
 	a[y % 32, (x + 1) % 64] = c * 0.85
 g = a * 0.42
 put('plants', a, None, g)
-put('tealbar', flat(16, 16, '8ffff0'), None, flat(16, 16, '3ff5dc'))
+# 'tealbar' and 'violet' keep their names (the shapes ask for them) but are cold white and pale gold since 5.3: teal is the player's colour, violet the Land's
+put('tealbar', flat(16, 16, 'e6f3ff'), None, flat(16, 16, 'b8d8ff'))
 put('amber', flat(16, 16, 'ffd27a'), None, flat(16, 16, 'ff9420'))
 put('white', flat(16, 16, 'f2f8ff'), None, flat(16, 16, 'd6e8ff'))
 put('redlamp', flat(16, 16, 'ff5a4a'), None, flat(16, 16, 'ff3020'))
 put('blue', flat(16, 16, '6fc4ff'), None, flat(16, 16, '3a9cff'))
-put('violet', flat(16, 16, 'd98aff'), None, flat(16, 16, 'b044ff'))
+put('violet', flat(16, 16, 'ffe6b0'), None, flat(16, 16, 'ffc060'))
 a = np.zeros((64, 32, 3))
 for y in range(64):
 	for x in range(32):
 		facet = (x + (y // 21) * 5) % 16
 		k = 0.12 + 0.8 * abs(facet - 5) / 9
-		a[y, x] = C('0fae9f') * k + C('083b3f') * (1 - k)
+		a[y, x] = C('8fb4d8') * k + C('1c2c44') * (1 - k)
 		if facet == 5 or (x * 2 + y) % 43 == 0:
-			a[y, x] = C('7dfff2')
+			a[y, x] = C('eef8ff')
 a *= (0.8 + 0.4 * noise(64, 32, 6, 3))[..., None]
 put('crystal', a, None, a * 0.6)
 a, m = canvas(64, 64)                    # force field
@@ -320,7 +328,7 @@ for x in range(32):
 	y = int(np.clip(y + r.integers(-3, 4), 2, 13)) if x < 30 else 8
 	for d in range(-1, 2):
 		m[y + d, x] = 1
-		a[y + d, x] = C('b8fff6') if d == 0 else C('2fe0e8')
+		a[y + d, x] = C('f2f8ff') if d == 0 else C('8cc4ff')
 g = a * m[..., None]
 put('arc', a, m, g)
 
@@ -356,7 +364,7 @@ for y in range(48):
 	for x in range(32):
 		s = (y + x * 0.35) % 12
 		sh = 0.45 + 0.75 * np.exp(-((x / 32 - 0.35) / 0.25) ** 2)
-		c = C('b8fff4') if s < 2 else (C('1fd8c4') if s < 6 else (C('0b7f78') if s < 9 else C('06302f')))
+		c = C('eef4f8') if s < 2 else (C('9fb0bc') if s < 6 else (C('50606c') if s < 9 else C('1c242c')))
 		a[y, x] = c * sh
 put('screw', a, None, a * 0.8)
 a = np.zeros((64, 32, 3))                # flame

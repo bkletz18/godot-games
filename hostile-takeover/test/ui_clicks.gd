@@ -94,6 +94,8 @@ func _go() -> void:
 	ok(ui._title._at == "main", "right click goes back a page on the title")
 	await hit("New game")
 	await create_timer(0.1).timeout
+	await hit(UiTitle.NEXT)      # who you are, then your class
+	await create_timer(0.1).timeout
 	await hit("Start solo")
 	ok(chose.size() == 1 and chose[0][0] == "solo" and chose[0][1].has_all(["name", "ceo", "rivals"]), "title starts a solo game")
 	ui.setup(1)
@@ -323,6 +325,7 @@ func _cards() -> void:
 	await hit("Paste", ui._title)
 	await hit("Join", ui._title)
 	ok(ui._title._at == "who" and chose.is_empty() or chose[-1][0] != "join", "the code leads to step 2: who you are")
+	await hit(UiTitle.NEXT, ui._title)
 	await hit("Join the game", ui._title)
 	ok(chose[-1][0] == "join" and chose[-1][1].get("code", "") == CODE and not chose[-1][1].has("address"), "pasted code goes out as a code")
 	ui._title._addr.text = "192.168.1.20"

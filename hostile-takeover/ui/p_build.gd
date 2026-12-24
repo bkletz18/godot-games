@@ -8,7 +8,7 @@ const GROUPS := [
 	["make", "Make", "Plants turn cheap goods into expensive ones.", ["kitchen", "refinery", "factory"]],
 	["defend", "Defend", "Creatures come for what you build, harder the deeper into their land it stands.", ["tower", "fence", "barracks", "armory", "shield"]],
 	["power", "Power", "Power and storage. Short on power, everything slows down.", ["generator", "warehouse", "reactor", "exchange"]],
-	["siege", "Siege", "A camp near the lair, then mortars beside it. Trucks keep both fed.", ["camp", "mortar"]],
+	["siege", "Siege", "A camp near the lair, then one mortar beside it. Trucks keep both fed.", ["camp", "mortar"]],
 	["land", "Land", "You can only build on land you own.", ["claim"]]]
 ## Where each one goes. Also shown while you place it.
 const WHERE := {

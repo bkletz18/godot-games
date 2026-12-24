@@ -9,6 +9,7 @@ extends Node3D
 
 const EDGE := 32.0                    # metres of land drawn past the map's edge
 const PIECE := 16.0                   # metres, a claim
+const STONE := 1.0                    # how far ground, cliffs and rocks are charcoal instead of the blue stone of 5.2, 0..1
 const WEAR_PER := 4                   # points a metre in the picture of tyre tracks
 const WEAR_TILES := 8                 # tiles of 16 m along each side of the window that is on the graphics card
 const COMMIT_MS := 1.0                # script time a frame for handing over finished pieces
@@ -94,6 +95,8 @@ func build(w: Object, sprite_shader: Shader, mats: Dictionary) -> void:
 	cliff = ShaderMaterial.new()
 	cliff.shader = preload("cliff.gdshader")
 	cliff.set_shader_parameter("rock_tex", Art.tex("ground_rock"))
+	cliff.set_shader_parameter("stone", STONE)
+	ground.set_shader_parameter("stone", STONE)
 	mist = ShaderMaterial.new()
 	mist.shader = preload("mist.gdshader")
 	mist.render_priority = 2
@@ -131,6 +134,10 @@ func build(w: Object, sprite_shader: Shader, mats: Dictionary) -> void:
 		m.shader = sprite_shader
 		m.set_shader_parameter("tex", _infos[id].tex)
 		m.set_shader_parameter("tall", true)
+		if id == "deposit_crystal":           # paler and icier: teal is the player's colour
+			m.set_shader_parameter("tone", Vector4(0.74, 0.88, 1.0, 0.8))
+		elif id.begins_with("rock"):          # charcoal, like the ground they stand on
+			m.set_shader_parameter("tone", Vector4(0.95, 0.95, 0.98, 0.7 * STONE))
 		if id.begins_with("tree"):
 			m.set_shader_parameter("sway", 0.03)
 		mats[id] = m

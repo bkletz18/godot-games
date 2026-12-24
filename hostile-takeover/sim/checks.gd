@@ -160,6 +160,8 @@ static func spot(state: Dictionary, world: World, cid: int, kind: String, x: int
 			return "Too far from the lair: within %d m of it" % int(CAMP_FAR)
 	elif kind == "mortar" and (camp == Vector2.INF or mid.distance_to(camp) > CAMP_GROUND):
 		return "Mortars stand within %d m of your siege camp" % int(CAMP_GROUND)
+	elif kind == "mortar" and SimGrowth.has_build(state, cid, "mortar"):
+		return "One mortar per camp. Upgrade the one you have"
 	var ore := false
 	for j in range(y, y + size.y):
 		for i in range(x, x + size.x):

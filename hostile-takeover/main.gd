@@ -24,6 +24,7 @@ var _lock := 0                            # the creature you are locked on to, 0
 var _no_guard := false                    # this right click closed a menu, so it doesn't also guard
 var _ult_full := false
 var _rift := ""
+var _ask_class := false                   # set when a game starts, see UiGear.ask_once
 var _fence_from := Vector2i(-1, -1)
 var _help := ""
 var _prompt := PanelContainer.new()
@@ -117,6 +118,7 @@ func _on_started(pid: int, seed_number: int) -> void:
 	ui.practice = _practice
 	ui.pause_menu().solo = session.can_pause()
 	ui.pause_menu().joined = session.role == Session.Role.GUEST
+	_ask_class = not _practice
 	if _practice:
 		var p: Dictionary = session.state.players[pid]
 		p.weapon = "sabre"
@@ -634,6 +636,9 @@ func _process(delta: float) -> void:
 	audio.set_mood(state.anger, int(state.boss) != 0, near_fight)
 	_show_prompt()
 	ui.show_state(state)
+	if _ask_class:                        # a game saved before classes were picked at the start: Gear asks once (ui/p_gear.gd)
+		_ask_class = false
+		UiGear.ask_once(ui)
 	ui.show_fighter(fighter.to_net())
 	if fighter.stage.is_empty():
 		ui.show_stage({}, Vector2.ZERO, 0.0)

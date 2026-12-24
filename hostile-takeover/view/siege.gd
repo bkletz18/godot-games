@@ -286,7 +286,7 @@ func _step_lair(state: Dictionary, s: Dictionary) -> void:
 		if not ours:
 			fx.decal(at + Vector2(0, 0.7), Vector2(4.2, 3.2), Color(HIS, 0.10 + 0.10 * glow), 5, at.x)
 	if not ours:
-		fx.mark(lair, RING, fx.now * 0.02, 0.05, {"shape": 4, "r": RING - 2.2, "col": HIS, "fade": 0.34 if awake else 0.17})
+		fx.mark(lair, RING, fx.now * 0.02, 0.05, {"shape": 4, "r": RING - 2.2, "col": HIS, "p": 0.0, "fade": 0.34 if awake else 0.17})      # p 0: lines only, or the whole arena would turn violet on charcoal
 
 
 func _step_anchors(s: Dictionary, delta: float) -> void:

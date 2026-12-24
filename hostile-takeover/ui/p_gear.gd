@@ -13,6 +13,7 @@ const TABS := [["melee", "Melee"], ["guns", "Guns"], ["items", "Loot"], ["armor"
 const TABS_TOGETHER := [["kit", "Class"], ["melee", "Melee"], ["guns", "Guns"], ["items", "Loot"], ["armor", "Armor"], ["spells", "Spells"]]
 const FAM_COL := {"blade": Color("e8ecf4"), "gun": Color("ffb938"), "blast": Color("ff8a4a")}
 const KINDS := {"melee": "weapon", "guns": "gun", "armor": "armor"}
+const ASK_BTN_W := 196.0   # the buttons of the question an old save gets ("Pick Explosives expert" is the longest)
 
 
 func _table() -> Dictionary:
@@ -57,7 +58,7 @@ func sig() -> String:
 		for g: String in m.get("stock", {}):
 			if g.begins_with("k_"):
 				have[g] = int(m["stock"][g])
-		return "kit|%s|%s|%s|%s" % [p.get("kit", []), have, ui.venture.kit_place()[0], ui.venture.store()]
+		return "kit|%s|%s|%s|%s|%s" % [p.get("kit", []), have, ui.venture.kit_place()[0], ui.venture.store(), p.get("pick", "?")]
 	if tab == "items":
 		return "items|%s|%d|%d|%d|%s|%s|%s" % [ui.facts.items(), item, _sure, _swap, p.get("item", 0), p.get("gun_item", 0), [p["weapon"], p.get("gun", ""), m.get("hone", {})]]
 	return "%s|%s|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [tab, pick, slot, p["weapon"], p["armor"], p.get("gun", ""), m["owned_gear"], m.get("hone", {}), _spells(), m.get("known_spells", []), armory, [p.get("item", 0), p.get("gun_item", 0), ui.facts.chapter()]]
@@ -406,14 +407,48 @@ func _kit_next(n: Dictionary) -> String:
 	return s if have >= 2 else "%d more for its first trick. %s" % [2 - have, s]
 
 
+## A game saved before classes were picked at the start: opens Gear on the question, once. main.gd calls it when the game has loaded.
+## After that the question waits on the Class tab until it is answered, and never comes up by itself again.
+static func ask_once(ui_: UiRoot) -> bool:
+	var p := ui_.my()
+	if not ui_.together() or ui_.practice or p.is_empty() or p.has("pick"):
+		return false
+	ui_.open("gear", "kit")
+	ui_.cmd("klass_pick", {"id": "later"})
+	return true
+
+
+## The question itself: three classes with what each gives, or keep what you have. Short enough to fit without scrolling.
+func _ask() -> void:
+	pinned.add_child(UiSkin.row([UiW.Glyph.new("people", 22, UiSkin.TEAL), words("Pick your class", "New since your last game. Each class gives a weapon and two of its items for free, and you keep what you hold. You are asked once.", UiSkin.TEAL)], 10))
+	for f: String in Gear.STARTERS:
+		var s: Dictionary = Gear.STARTERS[f]
+		var col: Color = FAM_COL.get(f, UiSkin.TEXT)
+		var go := UiW.Btn.new("Pick %s" % Gear.FAMILIES[f].title, func() -> void: ui.cmd("klass_pick", {"id": f}), "go").big(ASK_BTN_W, 36, 14)
+		go.set_meta("klass", f)
+		body.add_child(UiSkin.card([
+			UiSkin.row([UiW.Glyph.new(UiSiege.SIGNS.get(f, "gear"), 18, col), UiSkin.grow(String(Gear.FAMILIES[f].title), col, 16, true), go], 8),
+			UiSkin.para(Gear.starter_line(f) + ".", UiSkin.TEXT),
+			UiSkin.para("From the start: %s." % s.start)], 4, col.darkened(0.6)))
+	var keep := UiW.Btn.new("Keep what I have", func() -> void: ui.cmd("klass_pick", {"id": Gear.PICK_KEEP}))
+	keep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var later := UiSkin.para("Either way, swapping items changes your class later.")
+	later.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(UiSkin.row([keep, later], 10))
+
+
 func _kit() -> void:
+	if ui.together() and not ui.practice and Gear.pick_open(ui.my()):      # an old save: the question comes first
+		_ask()
+		return
 	var kit := _carried()
 	var k := Gear.klass(kit)
 	var n: Dictionary = k.get("n", {})
 	var far := _kit_far()
 	var is_ := String(k.get("title", ""))
+	var part := Gear.playing(kit)        # on the way to a class: named from two items on
 	pinned.add_child(UiSkin.row([UiW.Glyph.new("people", 22, UiSkin.TEAL if is_ != "" else UiSkin.DIM),
-		words("You are %s %s" % ["an" if is_.left(1) in ["A", "E", "I", "O", "U"] else "a", is_] if is_ != "" else "No class yet", _kit_next(n), UiSkin.TEAL if is_ != "" else UiSkin.TEXT)], 10))
+		words("You are %s %s" % ["an" if is_.left(1) in ["A", "E", "I", "O", "U"] else "a", is_] if is_ != "" else ("%s, %d of 4 items" % [part.title, part.n] if part.id != "" else "No class yet"), _kit_next(n), UiSkin.TEAL if is_ != "" else UiSkin.TEXT)], 10))
 	# six slots
 	var grid := GridContainer.new()
 	grid.columns = 2

@@ -1,5 +1,6 @@
 extends Node
 ## Save slots, the solo pause and the question before leaving a siege, in the real game. Also takes the pictures of those pages.
+## Version 5.3: the game's name on the title and the window, the class page for solo, host and guest, and the question an old save gets once (pictures k1 to k7, named by window size).
 ## xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 --resolution 1600x900 res://test/safety.tscn -- <folder for pictures, or nothing>
 ## Keeps its saves in user://test-safety/, so a player's own slots are never touched.
 var main
@@ -72,6 +73,7 @@ func _ready() -> void:
 	T = main.ui._title
 	await slots()
 	await friends()
+	await klass()
 	await pause()
 	await leave()
 	await small_things()
@@ -90,6 +92,7 @@ func slots() -> void:
 	T.page("solo")
 	await wait(0.2)
 	check(T._slot == 1, "a first game goes into slot 1")
+	await hit(UiTitle.NEXT, T)
 	await hit("Start solo", T)
 	await wait(0.6)
 	check(S.role == Session.Role.HOST and S.slot == 1, "it runs in slot 1")
@@ -119,6 +122,7 @@ func slots() -> void:
 	await wait(0.2)
 	check(T._slot == 2, "a new game picks the first empty slot")
 	await shot("3_new_game")
+	await hit(UiTitle.NEXT, T)
 	await hit("Start solo", T)
 	await wait(0.6)
 	check(S.role == Session.Role.HOST and S.slot == 2, "the new game runs in slot 2")
@@ -139,13 +143,16 @@ func slots() -> void:
 	T._slot = 1
 	T._fill()
 	await wait(0.2)
+	await hit(UiTitle.NEXT, T)
 	await hit("Start solo", T)
 	check(T._at == "replace" and S.role == Session.Role.NONE, "a used slot asks before anything starts")
 	check(text_of(T).contains("Old Guard") and text_of(T).contains("gone for good"), "the question names what would be replaced")
 	await shot("4_replace")
 	await hit("Keep it", T)
-	check(T._at == "solo" and S.role == Session.Role.NONE and bytes(1) == before, "Keep it goes back, and slot 1 is as it was")
+	check(T._at == "klass" and S.role == Session.Role.NONE and bytes(1) == before, "Keep it goes back, and slot 1 is as it was")
 	main.ui.right_click()
+	main.ui.right_click()
+	check(T._at == "main", "two steps back is the first page")
 	# the old save loads
 	await hit("Continue", T)
 	var go: UiW.Btn = null
@@ -168,6 +175,7 @@ func slots() -> void:
 	T._slot = 2
 	T._fill()
 	await wait(0.2)
+	await hit(UiTitle.NEXT, T)
 	await hit("Start solo", T)
 	await hit("Replace it", T)
 	await wait(0.6)
@@ -186,8 +194,8 @@ func slots() -> void:
 	T.page("solo")
 	await wait(0.2)
 	check(T._slot == 0, "with three used slots none is picked for you")
-	await hit("Start solo", T)
-	check(T._at == "solo" and S.role == Session.Role.NONE, "and Start waits for a pick")
+	await hit(UiTitle.NEXT, T)
+	check(T._at == "solo" and S.role == Session.Role.NONE, "and the next step waits for a pick")
 	await shot("3_new_game_full")
 	DirAccess.remove_absolute(Session.slot_path(3))
 	T.refresh()
@@ -214,7 +222,7 @@ func friends() -> void:
 			for r in p.find_children("*", "TextureRect", true, false):
 				has_art = has_art or r.texture != null
 			var t := text_of(p)
-			check(has_art and t.contains("First weapon: Lead pipe") and t.contains(UiTitle.STYLE[p.get_meta("ceo")]), "the %s card has a picture, a play style and the first weapon" % p.get_meta("ceo"))
+			check(has_art and not t.contains("First weapon") and not t.contains("only for the host") and t.contains(UiTitle.STYLE[p.get_meta("ceo")]), "the %s card has a picture and a play style, and a guest's bonus counts" % p.get_meta("ceo"))
 	check(cards == Defs.CEOS.size(), "every character has a card (%d)" % cards)
 	await shot("6_friends_step2_join")
 	main.ui.right_click()
@@ -224,6 +232,172 @@ func friends() -> void:
 	check(T._box.get_global_rect().position.y >= 0.0 and T._box.get_global_rect().end.y <= get_viewport().get_visible_rect().size.y, "the fullest page fits on the screen: %s" % [T._box.get_global_rect()])
 	await shot("6_friends_step2_host")
 	T.page("main")
+
+
+func klass_cards() -> Dictionary:
+	var out := {}
+	for p in T.find_children("*", "PanelContainer", true, false):
+		if p.has_meta("klass") and p.is_visible_in_tree():
+			out[p.get_meta("klass")] = p
+	return out
+
+
+func on_screen(what: String) -> void:
+	var r := T._box.get_global_rect()
+	check(r.position.y >= 0.0 and r.end.y <= get_viewport().get_visible_rect().size.y, "%s fits on the screen: %s of %s" % [what, r, get_viewport().get_visible_rect().size])
+
+
+func gear_btn(begins: String) -> UiW.Btn:
+	return btn(begins, main.ui._panels["gear"])
+
+
+## The name, the class page three ways, and an old save.
+func klass() -> void:
+	var size_ := "%dx%d" % [get_window().size.x, get_window().size.y]
+	T.refresh()
+	await wait(0.2)
+	var big := ""
+	for l in T.find_children("*", "Label", true, false):
+		if l.is_visible_in_tree() and l.get_theme_font_size("font_size") >= 60:
+			big = l.text
+	check(big.replace("\n", " ") == "SIEGE & DESIST" and not text_of(T).to_upper().contains("HOSTILE"), "the title page reads Siege & Desist: %s" % big.replace("\n", " / "))
+	check(get_window().title == "Siege & Desist" and Session.game_name() == "Siege & Desist", "the window is called Siege & Desist: %s" % get_window().title)
+	await shot("k1_title_%s" % size_)
+	# alone
+	var chose := []
+	var hear := func(w: String, i: Dictionary) -> void: chose.append([w, i])
+	T._name.text = "Class Act"
+	T._me.text = "Dana"
+	await hit("New game", T)
+	check(T._at == "solo" and btn("Start solo", T) == null, "a new game first asks who you are")
+	var free := T._slot                   # the empty slot this part of the test plays in, and empties again
+	await hit(UiTitle.NEXT, T)
+	var cards := klass_cards()
+	check(T._at == "klass" and cards.size() == 3 and cards.keys() == Gear.STARTERS.keys(), "then your class: three cards")
+	for id: String in cards:
+		var t := text_of(cards[id])
+		var has_art := 0
+		for r in cards[id].find_children("*", "TextureRect", true, false):
+			has_art += 1 if r.texture != null else 0
+		var s: Dictionary = Gear.STARTERS[id]
+		check(has_art >= 4 and t.contains(Gear.FAMILIES[id].title) and t.contains(s.play) and t.contains(Gear.KIT[s.kit[0]].title) and t.contains(Gear.KIT[s.kit[1]].title) and t.contains(s.start),
+			"the %s card: a still, the weapon, both items, how it plays and what works at once" % Gear.FAMILIES[id].title)
+	on_screen("the class page alone")
+	await shot("k2_class_solo_%s" % size_)
+	# clicking a card picks it
+	var gun: Control = cards["gun"]
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = true
+	gun.gui_input.emit(e)
+	await wait(0.2)
+	check(T._klass == "gun", "a click picks the Gunner")
+	main.ui.right_click()
+	check(T._at == "solo", "right click goes back to who you are")
+	await hit(UiTitle.NEXT, T)
+	check(T._klass == "gun" and T._slot == free and free > 0, "and the pick and the slot are kept")
+	main.ui.menu_choice.connect(hear)
+	await hit("Start solo", T)
+	await wait(0.8)
+	check(chose.size() == 1 and chose[0][0] == "solo" and chose[0][1].get("klass", "") == "gun", "Start sends the class")
+	var p: Dictionary = S.state.players[S.my_pid] if S.role == Session.Role.HOST else {}
+	check(p.get("gun", "") == "pistol" and p.get("kit", []) == ["sight", "spring"] and p.get("pick", "") == "gun", "the solo game starts with the pistol and the Gunner's two items: %s" % [p.get("kit", [])])
+	check(main.fighter != null and main.fighter.gun == "pistol" and main.fighter.mag > 0, "and the fighter holds a loaded pistol")
+	check(not main.ui._panels["gear"].visible and main.ui._hud.klass_line().contains("2 of 4"), "nothing is asked, and the plate by your health says 2 of 4: %s" % main.ui._hud.klass_line())
+	await wait(0.6)
+	await shot("k3_started_gunner_%s" % size_)
+	main._on_menu("menu", {})
+	await wait(0.3)
+	DirAccess.remove_absolute(Session.slot_path(free))
+	T.refresh()
+	# hosting
+	chose.clear()
+	T.page("join")
+	await wait(0.1)
+	await hit("Host a game", T)
+	await hit(UiTitle.NEXT, T)
+	check(T._at == "klass" and text_of(T).contains("Step 3 of 3") and text_of(T).contains("a mix is stronger") and btn("Start hosting", T) != null, "hosting: step 3 is the class, with the note about a mix")
+	on_screen("the class page for a host")
+	await shot("k4_class_host_%s" % size_)
+	T._klass = "blast"
+	T._fill()
+	await wait(0.1)
+	await hit("Start hosting", T)
+	await wait(0.8)
+	check(chose.size() == 1 and chose[0][0] == "host" and chose[0][1].get("klass", "") == "blast", "Start hosting sends the class")
+	p = S.state.players[S.my_pid] if S.role == Session.Role.HOST else {}
+	check(p.get("weapon", "") == "pipe" and p.get("kit", []) == ["fuse", "satchel"], "the hosted game starts with the Explosives expert's set")
+	main._on_menu("menu", {})
+	await wait(0.3)
+	DirAccess.remove_absolute(Session.slot_path(free))
+	T.refresh()
+	# joining
+	chose.clear()
+	T.page("join")
+	await wait(0.1)
+	T._addr.text = "192.168.1.20"
+	T._typed(T._addr.text)
+	await hit("Join", T)
+	check(T._at == "who" and btn("Join the game", T) == null, "joining: step 2 is who you are")
+	await hit(UiTitle.NEXT, T)
+	check(T._at == "klass" and text_of(T).contains("Step 3 of 3") and btn("Join the game", T) != null and klass_cards().size() == 3, "joining: step 3 is the class")
+	on_screen("the class page for a guest")
+	await shot("k5_class_guest_%s" % size_)
+	main.ui.right_click()
+	check(T._at == "who", "right click goes back to who you are")
+	main.ui.menu_choice.disconnect(hear)
+	# what a guest's last button sends, without a host to reach
+	T._klass = "blade"
+	await hit(UiTitle.NEXT, T)
+	var sent := []
+	var hear2 := func(w: String, i: Dictionary) -> void: sent.append([w, i])
+	main.ui.menu_choice.disconnect(main._on_menu)
+	main.ui.menu_choice.connect(hear2)
+	await hit("Join the game", T)
+	main.ui.menu_choice.disconnect(hear2)
+	main.ui.menu_choice.connect(main._on_menu)
+	check(sent.size() == 1 and sent[0][0] == "join" and sent[0][1].get("klass", "") == "blade" and sent[0][1].get("address", "") == "192.168.1.20", "Join the game sends the class with the address")
+	T.page("main")
+	# an old save: asked once, in Gear
+	DirAccess.copy_absolute("res://test/klass_old_save.json", Session.slot_path(free))
+	T.refresh()
+	await wait(0.2)
+	main._on_menu("continue", {"slot": free})
+	await wait(1.0)
+	var gear: UiPanel = main.ui._panels["gear"]
+	p = S.state.players[S.my_pid] if S.role == Session.Role.HOST else {}
+	check(S.role == Session.Role.HOST and gear.visible and gear.tab == "kit" and text_of(gear).contains("Pick your class") and gear_btn("Pick Swordsman") != null and gear_btn("Pick Gunner") != null and gear_btn("Pick Explosives expert") != null and gear_btn("Keep what I have") != null,
+		"a game saved before the class pick opens Gear on the question")
+	check(p.has("pick") and Gear.pick_open(p), "and the rules know it was asked")
+	await shot("k6_old_save_question_%s" % size_)
+	main.ui.right_click()
+	await wait(0.2)
+	check(not gear.visible, "it can be closed without an answer")
+	main._on_menu("menu", {})
+	await wait(0.4)
+	main._on_menu("continue", {"slot": free})
+	await wait(1.0)
+	check(S.role == Session.Role.HOST and not gear.visible, "the next load does not ask again")
+	main.ui.open("gear", "kit")
+	await wait(0.3)
+	check(text_of(gear).contains("Pick your class"), "but the question still waits under Gear, Class")
+	await hit("Pick Swordsman", gear)
+	await wait(0.5)
+	p = S.state.players[S.my_pid]
+	check(p.weapon == "sabre" and p.kit == ["edge", "guard"] and not text_of(gear).contains("Pick your class") and text_of(gear).contains("2 more blade items"), "picking gives the sabre and two items, and the Class tab is itself again")
+	check(main.fighter.weapon == "sabre", "and the fighter holds the sabre at once")
+	await shot("k7_old_save_picked_%s" % size_)
+	main._on_menu("menu", {})
+	await wait(0.4)
+	main._on_menu("continue", {"slot": free})
+	await wait(1.0)
+	main.ui.open("gear", "kit")
+	await wait(0.3)
+	check(not text_of(gear).contains("Pick your class") and S.state.players[S.my_pid].kit == ["edge", "guard"], "after that it is never asked again")
+	main._on_menu("menu", {})
+	await wait(0.3)
+	DirAccess.remove_absolute(Session.slot_path(free))
+	T.refresh()
 
 
 func pause() -> void:

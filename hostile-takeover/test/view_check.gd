@@ -202,6 +202,46 @@ func _initialize() -> void:
 	state.siege = {}
 	state.foes.erase(60)
 	for i in 3: view.show_state(state, 0.05)
+	# 5.3: a woken boss takes the light away over a second and gives it back, nothing turns violet, a dead creature dissolves once
+	state.siege = {}
+	state.boss = 0
+	state.anger = 0.0
+	for i in 60: view.show_state(state, 0.1)
+	var air: Color = view.env.ambient_light_color
+	_ok("calm: no wake, lamps whole, cold pale moon", view._wake == 0.0 and view._dim == 1.0 and view._moon.light_color.is_equal_approx(WorldView.MOON) and air.b - air.r < 0.12)
+	state.siege = {"region": "hills", "phase": "fight", "stage": 0, "hard": "", "warn": {}, "anchors": []}
+	for i in 5: view.show_state(state, 0.1)
+	_ok("a siege starts: half way after half a second", view._wake > 0.4 and view._wake < 0.6 and view._dim < 1.0 and view._dim > WorldView.WAKE_LAMPS)
+	for i in 6: view.show_state(state, 0.1)
+	air = view.env.ambient_light_color
+	var moon: Color = view._moon.light_color
+	_ok("and whole after one: lamps at %.2f, edges black, air and moon not violet" % view._dim, view._wake == 1.0 and is_equal_approx(view._dim, WorldView.WAKE_LAMPS) and view._grade.get_shader_parameter("wake") == 1.0
+		and air.r <= air.b and air.b - air.g < 0.06 and moon.is_equal_approx(WorldView.MOON) and view._moon.light_energy < 4.6)
+	state.siege.phase = "lost"
+	state.boss = 1
+	for i in 20: view.show_state(state, 0.1)
+	_ok("lost: the light comes back, though he still walks", view._wake == 0.0 and view._dim == 1.0 and is_equal_approx(view._moon.light_energy, 4.6))
+	state.siege = {}
+	for i in 12: view.show_state(state, 0.1)
+	_ok("any other boss awake does the same", view._wake == 1.0)
+	state.boss = 0
+	for i in 20: view.show_state(state, 0.1)
+	_ok("players two and three are white and light green, lamps hold no teal or violet", Defs.COLORS[0] == Color("35d0ba") and Defs.COLORS[1] == Color("f2f2f2") and Defs.COLORS[2] == Color("9be564")
+		and WorldView.LAMP.values().all(func(c: Color) -> bool: return not (c.g > c.r * 1.3 and c.b > c.r * 1.3 and c.g > c.b * 0.85) and not (c.b > c.g * 1.2 and c.r > c.g * 1.05)))
+	state.foes[70] = {"kind": "crawler", "x": 30.0, "y": 28.0, "dir": 0.0, "hp": 0.0, "max": 40.0, "posture": 0.0, "cid": 0, "act": "dead", "act_t": 0.0, "atk": {}, "stag": 0.0, "slow": 0.0, "phase": 1}
+	for i in 12:                                      # it lies dead in the rules for more than a second and dissolves there
+		state.foes[70].act_t = i * 0.1
+		view.show_state(state, 0.1)
+	var melt1: float = (view.foes[70].node.get_instance_shader_parameter("i_fx") as Vector4).z
+	state.foes.erase(70)
+	view.show_state(state, 0.02)
+	_ok("a creature that dissolved while it lay dead does not show up to dissolve again", melt1 >= 1.0 and (not view.foes.has(70) or (view.foes[70].node.get_instance_shader_parameter("i_fx") as Vector4).z >= 0.99))
+	state.foes[71] = {"kind": "crawler", "x": 30.0, "y": 28.0, "dir": 0.0, "hp": 20.0, "max": 40.0, "posture": 0.0, "cid": 0, "act": "idle", "act_t": 0.0, "atk": {}, "stag": 0.0, "slow": 0.0, "phase": 1}
+	for i in 3: view.show_state(state, 0.05)
+	state.foes.erase(71)
+	view.show_state(state, 0.02)
+	_ok("one that just vanishes still dissolves from the start", view.foes.has(71) and (view.foes[71].node.get_instance_shader_parameter("i_fx") as Vector4).z < 0.2)
+	for i in 20: view.show_state(state, 0.1)
 	var missing: Array = Audio.NAMES.filter(func(id: String) -> bool: return not audio._wav.has(id))
 	for i in 200:
 		if missing.is_empty(): break

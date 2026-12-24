@@ -92,7 +92,7 @@ static func rate(sim: Sim, cid: int, extra := 0.0) -> float:
 	var r := 0.012 + 0.05 * lean
 	for l: Dictionary in c.loans:
 		r += 0.01 * l.missed
-	return snappedf(r * (0.7 if c.ceo == "banker" else 1.0) * (1.0 - Checks.skill(sim.state, cid, "loan")), 0.0001)
+	return snappedf(r * (0.7 if Sim.perk(sim.state, cid, "banker") else 1.0) * (1.0 - Checks.skill(sim.state, cid, "loan")), 0.0001)
 
 
 ## Per minute.

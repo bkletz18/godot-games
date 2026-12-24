@@ -28,6 +28,12 @@ func _init() -> void:
 	_save()
 	_carry_on()
 	_quiet_machines()
+	_long()
+	_rush()
+	_one_mortar()
+	_solo()
+	_second()
+	_parry()
 	_fuzz()
 	_texts()
 	print("sim_siege: ", "all fine" if bad == 0 else "%d failed" % bad)
@@ -227,7 +233,7 @@ func _camp() -> void:
 	var cash: float = sim.state.companies[cid].cash
 	var camp := _build(sim, a[2], "camp")
 	ok(camp != 0 and cash - sim.state.companies[cid].cash == 300.0, "the camp stands, for $300")
-	ok(sim.state.builds[camp].store == {"shell": SimSiege.CAMP_SHELLS}, "the first camp arrives with a few shells: %s" % sim.state.builds[camp].store)
+	ok(sim.state.builds[camp].store == {"shell": SimSiege.CAMP_SHELLS, "ration": SimSiege.CAMP_RATIONS} and SimSiege.CAMP_RATIONS >= 2 * SimSiege.WAKE_COST, "the first camp arrives with a few shells, and rations for getting up twice: %s" % sim.state.builds[camp].store)
 	ok(sim.spot_ok(cid, "camp", cells[-1].x, cells[-1].y) == "One siege camp at a time", "one at a time")
 	var at := Sim.build_pos(sim.state.builds[camp])
 	for kind: String in ["mortar", "tower", "barracks"]:
@@ -307,7 +313,9 @@ func _mortar() -> void:
 
 ## He hardens against what hurt him most, announces it, never twice the same; the anchors.
 func _adapts() -> void:
-	ok(SimSiege.pick({"gun": 5.0, "blade": 9.0}, "") == "blade" and SimSiege.pick({"gun": 5.0, "blade": 9.0}, "blade") == "gun" and SimSiege.pick({"blade": 9.0}, "blade") == "" and SimSiege.pick({}, "") == "", "the top family, never the same twice")
+	ok(SimSiege.pick({"gun": 5.0, "blade": 9.0}, "") == "blade" and SimSiege.pick({"gun": 5.0, "blade": 9.0}, "blade") == "gun" and SimSiege.pick({}, "") == "", "the top family, and another one the second time when the team used one")
+	ok(SimSiege.pick({"blade": 9.0}, "blade") == "blade" and SimSiege.pick({}, "blade") == "blade" and SimSiege.pick({"blade": 90.0, "gun": 5.0}, "blade") == "blade", "nothing else used, or hardly: he keeps what he resists")
+	ok(SimSiege.pick({"gun": 5.0}, "blade") == "gun" and SimSiege.pick({"blade": 60.0, "gun": 20.0, "blast": 30.0}, "blade") == "blast", "he moves to what the team switched to")
 	var a := _fresh()
 	var sim: Sim = a[0]
 	var ann: int = a[2]
@@ -323,7 +331,7 @@ func _adapts() -> void:
 	_hit(sim, fid, 30.0, ann, "spell")
 	_hit(sim, fid, 30.0, 0, "tower")
 	ok(g.dealt.gun > g.dealt.blade and g.dealt.blade > g.dealt.spell and not g.dealt.has("tower"), "damage is counted by family")
-	f.hp = f.max * 0.665
+	f.hp = f.max * 0.66 + 20.0
 	_hit(sim, fid, 40.0, ann, "gun")
 	var seen := _run(sim, 0.2)
 	var warn := _events(seen, "siege", "harden")
@@ -341,7 +349,7 @@ func _adapts() -> void:
 	for i in 5:
 		_hit(sim, fid, 40.0, ann, "gun")
 	_hit(sim, fid, 30.0, ann, "heavy")
-	f.hp = f.max * 0.335
+	f.hp = f.max * 0.33 + 20.0
 	_hit(sim, fid, 40.0, ann, "melee")
 	seen = _run(sim, 0.2)
 	warn = _events(seen, "siege", "harden")
@@ -443,7 +451,7 @@ func _lost() -> void:
 	_run(sim, 2.5)
 	fid = sim.state.siege.fid
 	var took := _hit(sim, fid, 46.0, ann, "melee")
-	var whole: float = Attacks.FOES.warden.hp * sim.boss_hp
+	var whole: float = Attacks.FOES.warden.hp * sim.boss_hp * SimSiege.LONG
 	ok(absf(took - 50.0) < 0.1 or absf(sim.state.foes[fid].max - whole * 0.92) < 1.0, "and he is 8%% weaker: 46 does 50, or he has 8%% less health (%.1f, %.0f of %.0f)" % [took, sim.state.foes[fid].max, whole])
 	ok(sim.command(a[3], "siege", {"do": "retreat"}) == "" and sim.state.siege.phase == "lost" and sim.state.regions.hills.fails == 2, "anybody may call the retreat")
 	sim.state.regions.hills.fails = 7
@@ -705,6 +713,355 @@ func _quiet_machines() -> void:
 	ok(came[true] >= 70 and came[true] <= 130, "with it about half as many (%d)" % came[true])
 	ok(Defs.research_about("quiet", true).contains("trucks") and Defs.research_about("quiet", false).contains("anger"), "the text says so together, and versus keeps its own")
 	ok(not Defs.insure_note(true).contains("anger") and Defs.insure_note(false).contains("anger") and not Defs.mail_note(true).contains("rivals") and Defs.mail_note(false).contains("rivals"), "insurance and mail texts: together without anger and rivals")
+
+
+## One player, one company: [sim, cid, Ann]
+func _alone(world_seed := 7) -> Array:
+	var sim := Sim.new(world_seed)
+	sim.set_mode("together")
+	var cid := sim.add_company("Acme", false, "engineer")
+	var ann := sim.add_player(cid, "Ann", "engineer")
+	sim.state.companies[cid].cash = 50000.0
+	return [sim, cid, ann]
+
+
+## Brings the Warden to the next threshold with one blow of this kind and lets the hardening take hold. Returns the "harden" event.
+func _cross(sim: Sim, f: Dictionary, share: float, pid: int, how: String) -> Dictionary:
+	f.hp = f.max * (share + 0.004)
+	_hit(sim, int(sim.state.siege.fid), 200.0, pid, how)
+	var warn := _events(_run(sim, 0.3), "siege", "harden")
+	_run(sim, SimSiege.WARN + 0.3)
+	return warn[0] if warn.size() == 1 else {}
+
+
+## Version 5.3: three times the health, so a stage outlasts the time a factory needs to answer (52 to 59 s by truck, 15 s by emergency delivery).
+func _long() -> void:
+	var a := _alone()
+	var sim: Sim = a[0]
+	var ann: int = a[2]
+	var camp := _build(sim, ann, "camp")
+	var mortar := _build(sim, ann, "mortar")
+	sim.command(ann, "upgrade", {"bid": mortar})
+	sim.command(ann, "upgrade", {"bid": mortar})
+	sim.state.companies[a[1]].orders.supply = false
+	var f := _begin(sim, ann)
+	ok(is_equal_approx(SimSiege.LONG, 3.0) and is_equal_approx(f.max, Attacks.FOES.warden.hp * sim.boss_hp * SimSiege.LONG), "in a siege the Warden has three times a boss's health (%.0f)" % f.max)
+	ok(is_equal_approx(SimSiege.tough(sim.state), SimSiege.LONG) and is_equal_approx(float(f.tough), SimSiege.LONG), "and the fighting code knows it as his toughness")
+	# a fighter's sword (50 a second) and a fully upgraded mortar: how long from one hardening to the next?
+	var lair := World.lair("hills")
+	var fid: int = sim.state.siege.fid
+	var at := {}
+	var t := 0.0
+	while t < 400.0 and at.size() < 2:
+		sim.state.builds[camp].store.shell = 30
+		_stand(sim, ann, lair + Vector2(6, 0))
+		_hit(sim, fid, 25.0, ann, "melee")
+		for e: Dictionary in _run(sim, 0.5):
+			if e.kind == "siege" and e.get("what", "") == "stage":
+				at[int(e.stage)] = t
+		t += 0.5
+	var gap: float = at.get(2, 999.0) - at.get(1, 0.0)
+	ok(at.size() == 2 and gap >= 60.0 and gap <= 180.0, "sword and top mortar: %.0f s between his two hardenings, longer than a truck needs (first after %.0f s)" % [gap, at.get(1, -1.0)])
+	ok(SimSiege.PACK_EVERY[0] >= 90.0 and SimSiege.PACK_EVERY[2] >= 70.0, "packs come less often, so a longer siege doesn't mean three times the packs")
+	# a sleeper saved before the change wakes with the health he has now
+	var b := _alone()
+	var old: Sim = b[0]
+	_run(old, 0.3)
+	var w: Dictionary = old.state.foes[int(old.state.regions.hills.fid)]
+	w.tough = 1.0
+	w.max = Attacks.FOES.warden.hp * old.boss_hp
+	w.hp = w.max
+	var again := Sim.new(1)
+	ok(again.from_save(JSON.parse_string(JSON.stringify(old.to_save()))), "a save with the old Warden loads")
+	var w2: Dictionary = again.state.foes[int(again.state.regions.hills.fid)]
+	ok(is_equal_approx(w2.max, Attacks.FOES.warden.hp * again.boss_hp * SimSiege.LONG) and is_equal_approx(w2.hp, w2.max), "and he has the longer siege's health (%.0f)" % w2.max)
+
+
+## The emergency delivery: $500, one load from storage at the camp 15 s later, then a cooldown.
+func _rush() -> void:
+	var a := _fresh()
+	var sim: Sim = a[0]
+	var cid: int = a[1]
+	var ann: int = a[2]
+	var bo: int = a[3]
+	var c: Dictionary = sim.state.companies[cid]
+	c.orders.supply = false
+	c.stock["shell"] = 50
+	c.stock["ration"] = 20
+	c.stock["k_edge"] = 2
+	ok(sim.command(ann, "orders", {"key": "rush"}) == "Set a siege camp first" and SimSiege.can_rush(sim.state, ann) != "", "no camp, no emergency delivery")
+	var camp := _build(sim, ann, "camp")
+	sim.state.builds[camp].store = {}
+	_run(sim, 0.2)
+	sim.drain_events()
+	c.cash = 100.0
+	ok(sim.command(ann, "orders", {"key": "rush"}).contains("costs") and int(c.stock.shell) == 50, "it costs money: " + sim.command(ann, "orders", {"key": "rush"}))
+	c.cash = 5000.0
+	ok(SimSiege.rush_load(sim.state, cid) == {"k_edge": 2, "shell": 18, "ration": 10}, "one load: kit first, then shells, a third for rations (%s)" % SimSiege.rush_load(sim.state, cid))
+	ok(sim.command(bo, "orders", {"key": "rush"}) == "", "anybody orders it, like any order")
+	ok(is_equal_approx(c.cash, 5000.0 - SimSiege.RUSH_COST) and int(c.stock.shell) == 32 and int(c.stock.ration) == 10 and int(c.stock.get("k_edge", 0)) == 0, "paid, and the goods left storage (%s)" % c.cash)
+	var seen := _run(sim, 0.1)
+	var sent := _events(seen, "rush", "sent")
+	ok(sent.size() == 1 and is_equal_approx(float(sent[0].t), SimSiege.RUSH_TIME) and sent[0].pid == bo and sent[0].has("from") and sent[0].has("to") and String(sent[0].text).length() <= SimSiege.TEXT_MOST, "everybody is told: %s" % sent.map(func(e: Dictionary) -> String: return e.text))
+	var spent := _events(seen, "spend")
+	ok(spent.size() == 1 and spent[0].text == "Bo spent $500 on an emergency delivery", "and who paid: %s" % spent.map(func(e: Dictionary) -> String: return e.text))
+	ok(sim.command(ann, "rush", {}).begins_with("The next emergency delivery is ready in") and is_equal_approx(c.cash, 5000.0 - SimSiege.RUSH_COST), "not again at once: " + sim.command(ann, "rush", {}))
+	seen = _run(sim, SimSiege.RUSH_TIME - 1.0)
+	ok(_events(seen, "rush", "landed").is_empty() and sim.state.builds[camp].store.is_empty(), "14 seconds: not there yet")
+	seen = _run(sim, 1.5)
+	var store: Dictionary = sim.state.builds[camp].store
+	ok(_events(seen, "rush", "landed").size() == 1 and int(store.get("shell", 0)) == 18 and int(store.get("ration", 0)) == 10 and int(store.get("k_edge", 0)) == 2, "15 seconds: at the camp (%s)" % store)
+	ok(SimSiege.RUSH_TIME <= 20.0 and SimSiege.RUSH_COST >= 300 and SimSiege.RUSH_COOL >= 45.0, "fast, costly, and not all the time")
+	_run(sim, SimSiege.RUSH_COOL - SimSiege.RUSH_TIME - 2.0)
+	ok(sim.command(ann, "rush", {"good": "shell"}) != "", "the cooldown is %d s" % int(SimSiege.RUSH_COOL))
+	_run(sim, 2.5)
+	ok(sim.command(ann, "rush", {"good": "wheat"}) == "The camp has no use for that", "only siege goods")
+	ok(sim.command(ann, "rush", {"good": "shell"}) == "" and int(c.stock.shell) == 32 - 22, "then again, shells only: what the camp has room for (%d left in storage)" % int(c.stock.shell))
+	# the camp is gone when it arrives: nothing is lost but the money
+	sim.command(ann, "demolish", {"bid": camp})
+	var had := int(c.stock.shell)
+	seen = _run(sim, SimSiege.RUSH_TIME + 0.5)
+	var landed := _events(seen, "rush", "landed")
+	ok(landed.size() == 1 and landed[0].lost and int(c.stock.shell) == had + 22, "no camp when it lands: the load goes back to storage (%d)" % int(c.stock.shell))
+	# nothing to bring
+	camp = _build(sim, ann, "camp")
+	c.stock["shell"] = 0
+	c.stock["ration"] = 0
+	c.stock["k_edge"] = 0
+	_run(sim, SimSiege.RUSH_COOL)
+	ok(sim.command(ann, "rush", {}) == "Storage holds nothing the camp is missing", "nothing in storage: " + sim.command(ann, "rush", {}))
+	var versus := Sim.new(3)
+	var solo := versus.add_company("Solo", false, "engineer")
+	ok(versus.command(solo, "orders", {"key": "rush"}) == "Not in this mode" and versus.command(solo, "rush", {}) == "Not in this mode", "not in versus")
+
+
+## One mortar per camp, with three levels. A game saved with several keeps the best and gets the others paid back.
+func _one_mortar() -> void:
+	var a := _alone()
+	var sim: Sim = a[0]
+	var cid: int = a[1]
+	var ann: int = a[2]
+	var c: Dictionary = sim.state.companies[cid]
+	c.orders.supply = false
+	var camp := _build(sim, ann, "camp")
+	var mortar := _build(sim, ann, "mortar")
+	var spot := _spot(sim, cid, "mortar")
+	ok(mortar != 0 and spot.x < 0, "after the first mortar the rules offer no spot for a second")
+	var at := Vector2i(int(sim.state.builds[mortar].x) + 3, int(sim.state.builds[mortar].y))
+	var free := Vector2i(-1, -1)
+	for dy in range(-6, 7):
+		for dx in range(-6, 7):
+			var p := Vector2i(int(sim.state.builds[camp].x) + dx, int(sim.state.builds[camp].y) + dy)
+			if free.x < 0 and sim.spot_ok(cid, "mortar", p.x, p.y) == "One mortar per camp. Upgrade the one you have":
+				free = p
+	ok(free.x >= 0 and sim.command(ann, "build", {"kind": "mortar", "x": free.x, "y": free.y}) == "One mortar per camp. Upgrade the one you have", "a second one is refused with the reason (near %s)" % at)
+	# levels
+	ok(is_equal_approx(SimSiege.mortar_every(0), 4.0) and SimSiege.mortar_every(1) < 3.0 and SimSiege.mortar_every(2) < 2.3 and SimSiege.mortar_every(9) == SimSiege.mortar_every(2), "a shell every 4.0, %.1f and %.1f s by level" % [SimSiege.mortar_every(1), SimSiege.mortar_every(2)])
+	ok(SimSiege.mortar_next(0) != "" and SimSiege.mortar_next(2) == "", "the next level in one line: " + SimSiege.mortar_next(0))
+	var f := _begin(sim, ann)
+	var fired := []
+	for level in 3:
+		if level > 0:
+			var cash: float = c.cash
+			ok(Sim.upgrade_cost(sim.state.builds[mortar]) == SimSiege.MORTAR_UP[level - 1] and sim.command(ann, "upgrade", {"bid": mortar}) == "" and is_equal_approx(c.cash, cash - SimSiege.MORTAR_UP[level - 1]),
+				"level %d costs $%d, through the upgrade every building has" % [level + 1, SimSiege.MORTAR_UP[level - 1]])
+		sim.state.builds[camp].store.shell = 40
+		sim.state.builds[mortar].t = 0.0
+		f.hp = f.max
+		var n := 0
+		for i in 40:
+			_stand(sim, ann, World.lair("hills") + Vector2(6, 0))
+			n += _events(_run(sim, 1.0), "shell").size()
+			f.hp = f.max
+		fired.append(n)
+	ok(fired[0] >= 9 and fired[0] <= 10 and fired[1] >= 13 and fired[1] <= 14 and fired[2] >= 17 and fired[2] <= 18, "shells in 40 s by level: %s" % str(fired))
+	ok(sim.command(ann, "upgrade", {"bid": mortar}) == "Already as good as it gets" and int(sim.state.builds[mortar].level) == SimSiege.MORTAR_TOP, "level 3 is the top")
+	ok(is_equal_approx(Sim.invested(sim.state.builds[mortar]), 600.0 + SimSiege.MORTAR_UP[0] + SimSiege.MORTAR_UP[1]), "what went into it is remembered for the scrap price")
+	sim.command(ann, "siege", {"do": "retreat"})
+	# a game from before the limit: three mortars, one of them upgraded
+	var b := _alone()
+	var old: Sim = b[0]
+	var ocid: int = b[1]
+	var oc: Dictionary = old.state.companies[ocid]
+	oc.orders.supply = false
+	var ocamp := _build(old, b[2], "camp")
+	var first := _build(old, b[2], "mortar")
+	var more := []
+	for dy in range(-7, 8, 2):
+		for dx in range(-7, 8, 2):
+			var p := Vector2i(int(old.state.builds[ocamp].x) + dx, int(old.state.builds[ocamp].y) + dy)
+			var open := true                  # all four squares free: a tower may stand on each
+			for q: Vector2i in [p, p + Vector2i(1, 0), p + Vector2i(0, 1), p + Vector2i(1, 1)]:
+				open = open and old.spot_ok(ocid, "tower", q.x, q.y) == ""
+			if more.size() < 2 and open and old.spot_ok(ocid, "mortar", p.x, p.y) == "One mortar per camp. Upgrade the one you have":
+				more.append(old._place(ocid, "mortar", p.x, p.y))
+				old._index()
+	ok(more.size() == 2, "the old game has three mortars")
+	if more.size() < 2:
+		return
+	old.state.builds[more[1]].level = 1
+	var cash: float = oc.cash
+	var again := Sim.new(1)
+	ok(again.from_save(JSON.parse_string(JSON.stringify(old.to_save()))), "a save with three mortars loads")
+	var left := []
+	for bid: int in again.state.builds:
+		if again.state.builds[bid].kind == "mortar":
+			left.append(bid)
+	ok(left == [more[1]] and int(again.state.builds[more[1]].level) == 1, "one is left: the upgraded one (%s)" % str(left))
+	ok(is_equal_approx(again.state.companies[ocid].cash, cash + 1200.0), "the other two are paid back in full ($%d)" % roundi(again.state.companies[ocid].cash - cash))
+	var told := _events(again.drain_events(), "siege", "one_mortar")
+	ok(told.size() == 1 and String(told[0].text).length() <= SimSiege.TEXT_MOST, "and the player is told: %s" % told.map(func(e: Dictionary) -> String: return e.text))
+	lines["One mortar per camp. Spares paid back"] = true
+	again.add_player(ocid, "Ann", "engineer")
+	again.state.builds[again._camps[ocid]].store.shell = 12
+	var wf2 := _begin(again, b[2])
+	ok(not wf2.is_empty() and not _events(_run(again, 9.0), "shell").is_empty(), "and it fires in the loaded game")
+	var twice := Sim.new(1)
+	ok(twice.from_save(JSON.parse_string(JSON.stringify(again.to_save()))) and is_equal_approx(twice.state.companies[ocid].cash, again.state.companies[ocid].cash), "loading again pays nothing more")
+	# the same three in a game that is running (nothing was loaded): only the best one fires
+	old.state.builds[ocamp].store.shell = 40
+	var wf := _begin(old, b[2])
+	var shells := 0
+	for i in 13:
+		_stand(old, b[2], World.lair("hills") + Vector2(6, 0))
+		shells += _events(_run(old, 1.0), "shell").size()
+		wf.hp = wf.max
+	ok(shells >= 3 and shells <= 6 and old.state.builds[first].short == "One mortar per camp" and old.state.builds[more[1]].short == "", "while it runs only the best of them fires (%d shells in 13 s)" % shells)
+
+
+## Alone: one death must not end the siege while the camp has rations for getting up.
+func _solo() -> void:
+	var lair := World.lair("hills")
+	for fed: bool in [true, false]:
+		var a := _alone()
+		var sim: Sim = a[0]
+		var cid: int = a[1]
+		var ann: int = a[2]
+		sim.state.companies[cid].orders.supply = false
+		var camp := _build(sim, ann, "camp")
+		sim.state.builds[camp].store.ration = 12 if fed else 4
+		_begin(sim, ann)
+		sim.hid.siege.pack_at = 1.0e9     # no pack comes for the camp in this one
+		_stand(sim, ann, lair + Vector2(5, 0), true)
+		sim.fighter_event(ann, {"kind": "down"})
+		var seen := _run(sim, 14.0)
+		ok(_events(seen, "warp").is_empty() and SimSiege.on(sim.state), "alone and down for 14 s: the siege is still on")
+		ok(sim.state.builds.has(camp) and is_equal_approx(sim.state.builds[camp].hp, Defs.BUILDS.camp.hp), "and the Warden leaves the camp alone while she lies there")
+		if fed:
+			ok(is_zero_approx(float(sim.state.siege.empty)), "with rations at the camp the 20 seconds don't run while she lies there (%.1f)" % float(sim.state.siege.empty))
+			seen = _run(sim, 5.0)
+			ok(_events(seen, "warp").is_empty() and SimSiege.on(sim.state), "19 s: still down, still on")
+			seen = _run(sim, 2.0)
+			var warp := _events(seen, "warp")
+			ok(warp.size() == 1 and warp[0].pid == ann and warp[0].at.distance_to(Sim.build_pos(sim.state.builds[camp])) < 5.0 and int(sim.state.builds[camp].store.ration) == 12 - SimSiege.WAKE_COST, "after 20 s she wakes at the camp for 5 rations")
+			ok(SimSiege.on(sim.state) and _events(seen, "siege", "lost").is_empty(), "and the siege goes on")
+			_stand(sim, ann, warp[0].at if warp.size() == 1 else lair)
+			seen = _run(sim, 30.0)
+			ok(SimSiege.on(sim.state) and is_zero_approx(float(sim.state.siege.empty)), "catching her breath at the camp for 30 s does not give it up")
+			# twice more: the rations run out, and then it is lost as before
+			_stand(sim, ann, lair + Vector2(5, 0))
+			_run(sim, 0.3)
+			_stand(sim, ann, lair + Vector2(5, 0), true)
+			sim.fighter_event(ann, {"kind": "down"})
+			seen = _run(sim, 21.0)
+			ok(_events(seen, "warp").size() == 1 and SimSiege.on(sim.state) and int(sim.state.builds[camp].store.ration) == 2, "a second time, for the next 5 rations (%d left)" % int(sim.state.builds[camp].store.ration))
+			_stand(sim, ann, lair + Vector2(5, 0))
+			_run(sim, 0.3)
+			_stand(sim, ann, lair + Vector2(5, 0), true)
+			sim.fighter_event(ann, {"kind": "down"})
+			seen = _run(sim, 22.0)
+			ok(_events(seen, "siege", "lost").size() == 1 and sim.state.siege.phase == "lost", "the third time 2 rations are not enough: lost")
+		else:
+			seen = _run(sim, 2.0)
+			var warp := _events(seen, "warp")
+			ok(warp.size() == 1 and warp[0].at.distance_to(sim.hq_pos(cid)) < 6.0 and SimSiege.on(sim.state), "too few rations: she wakes at headquarters after 15 s")
+			_stand(sim, ann, warp[0].at if warp.size() == 1 else sim.hq_pos(cid))
+			seen = _run(sim, 5.0)
+			var lost := _events(seen, "siege", "lost")
+			ok(lost.size() == 1 and lost[0].why == "left" and sim.state.siege.phase == "lost", "and 20 s after she fell the siege is lost, as before")
+	# with a friend standing in the lair nothing changes
+	var b := _fresh()
+	var two: Sim = b[0]
+	var camp2 := _build(two, b[2], "camp")
+	two.state.builds[camp2].store.ration = 0
+	_begin(two, b[2])
+	_stand(two, b[3], lair + Vector2(-9, 4), true)
+	two.fighter_event(b[3], {"kind": "down"})
+	for i in 25:
+		_stand(two, b[2], lair + Vector2(6, 0))
+		_run(two, 1.0)
+	ok(SimSiege.on(two.state), "one of two down and no rations: the one standing holds the siege")
+
+
+## The second hardening always lands on something the team uses.
+func _second() -> void:
+	# [what they fight with in stage 0, in stage 1 as [how, damage] pairs, what he resists after the first and after the second hardening, does he keep it]
+	var cases := [
+		["sword only", [["melee", 300.0]], [["melee", 200.0], ["heavy", 100.0]], "blade", "blade", true],
+		["gun only", [["gun", 300.0]], [["gun", 300.0]], "gun", "gun", true],
+		["sword, and a few stray bullets", [["melee", 300.0]], [["melee", 400.0], ["gun", 30.0]], "blade", "blade", true],
+		["sword and gun", [["melee", 300.0], ["gun", 200.0]], [["melee", 300.0], ["gun", 200.0]], "blade", "gun", false],
+		["sword and mortar", [["melee", 300.0], ["blast", 100.0]], [["melee", 300.0], ["blast", 150.0]], "blade", "blast", false],
+		["a team that swaps swords for guns", [["melee", 300.0]], [["gun", 300.0]], "blade", "gun", false]]
+	for c: Array in cases:
+		var a := _alone()
+		var sim: Sim = a[0]
+		var ann: int = a[2]
+		var f := _begin(sim, ann)
+		var fid: int = sim.state.siege.fid
+		var g: Dictionary = sim.state.siege
+		for hit: Array in c[1]:
+			_hit(sim, fid, hit[1], ann, hit[0])
+		var how1: String = c[1][0][0]
+		var warn := _cross(sim, f, 0.66, ann, how1)
+		ok(warn.get("family", "") == c[3] and g.hard == c[3] and g.stage == 1 and not warn.get("keeps", true), "%s: first he hardens against %s" % [c[0], c[3]])
+		_stand(sim, ann, World.lair("hills") + Vector2(6, 0))
+		var used := {}
+		for hit: Array in c[2]:
+			_hit(sim, fid, hit[1], ann, hit[0])
+			used[SimSiege.HOW[hit[0]]] = true
+		var how2: String = c[2][0][0]
+		warn = _cross(sim, f, 0.33, ann, how2)
+		ok(warn.get("family", "") == c[4] and g.hard == c[4] and g.stage == 2, "%s: the second time %s (%s)" % [c[0], c[4], g.hard])
+		ok(g.hard != "" and used.has(g.hard), "%s: he ends up resisting something the team uses" % c[0])
+		ok(warn.get("keeps", not c[5]) == c[5] and warn.get("text", "") == (SimSiege.KEEPS[c[4]] if c[5] else SimSiege.LINES[c[4]]), "%s: and says so: %s" % [c[0], warn.get("text", "")])
+		_stand(sim, ann, World.lair("hills") + Vector2(6, 0))
+		_run(sim, 1.0)
+		var hard_how: String = {"blade": "melee", "gun": "gun", "blast": "blast"}[g.hard]
+		var soft_how: String = "spell"
+		f.hp = f.max * 0.3
+		var soft := _hit(sim, fid, 20.0, ann, soft_how)
+		var dull := _hit(sim, fid, 20.0, ann, hard_how)
+		ok(soft > 0.0 and absf(dull / maxf(soft, 0.001) - SimSiege.HARD) < 0.01, "%s: in stage 2 that does 45%% (%.1f against %.1f)" % [c[0], dull, soft])
+	for family: String in SimSiege.KEEPS:
+		lines[SimSiege.KEEPS[family]] = true
+		lines["The Warden still shrugs off %s" % SimSiege.SHRUGS[family]] = true
+
+
+## Four blade items: the parry's own sweep may stagger the creature. The parry still counts and nothing fails (5.2 read the attack after the sweep cleared it).
+func _parry() -> void:
+	var a := _alone()
+	var sim: Sim = a[0]
+	var ann: int = a[2]
+	sim.state.players[ann].kit = ["edge", "edge", "guard", "guard"]
+	_run(sim, 0.2)
+	var at: Vector2 = sim.hq_pos(a[1]) + Vector2(0, 8)
+	_stand(sim, ann, at)
+	ok(Gear.kit_stats(sim.state.players[ann].kit).sweep, "four blade items make a parry sweep")
+	for start: float in [0.0, 99.0]:
+		var fid: int = sim.foes.spawn("brute", at + Vector2(2, 0), 0)
+		var f: Dictionary = sim.state.foes[fid]
+		f.hp = 5000.0
+		f.max = 5000.0
+		f.posture = start
+		f.act = "attack"
+		f.act_t = 0.5
+		f.atk = Attacks.make("swipe", Vector2(f.x, f.y), PI, 7)
+		sim.fighter_event(ann, {"kind": "parry", "fid": fid, "seq": 7})
+		var seen := sim.drain_events()
+		ok(_events(seen, "kit", "sweep").size() == 1 and f.hp < 5000.0, "a parry at %d posture sweeps" % int(start))
+		ok(f.act == "stagger" or f.posture >= minf(99.0, start + Attacks.FOES.brute.parry), "and throws the creature off balance (%s, posture %.0f)" % [f.act, f.posture])
+		sim.state.foes.erase(fid)
 
 
 ## Every line a siege event shows fits the top of the screen.
