@@ -30,6 +30,16 @@ The tool prints `LOOK AT` when a picture is cut off at the edge or the feet slid
 - `clips`: each move. `move` is one from `moves.npz`; `from`, `to` and `hit` are seconds in it, `hit` being when the blow lands. `lead` and `home` are pictures added to get there from standing and back. `loop` is for idle and walk, `stay` takes out the steps of a blow, `arms` borrows the arms of another moment (outside `clips` it counts for every move that does not say `false`), `breath` lifts the shoulders a few degrees once a round.
 - `keys`: a move made by hand, for free, when the hero has none that fits. Each key gives the picture it is `at` and the `turn` of some joints in degrees: forward, turned, sideways, measured from the way the creature faces. A leg goes up in front with less than 0. `fast` is for the blow itself. See `stomp` in `brute.json`; `n` and `hit` are pictures here, not seconds.
 
+## Things in its hands
+
+Ask for the picture with empty hands: a weapon in it gets melted into the body. `held.py` builds the weapon from the settings, for free, as `held` in `guard.json` (baton), `needler.json` (bow and arrow) and `bulwark.json` (stone shield).
+
+- A long thing has a `path` down its middle, each point [left, up, ahead, how thick] from the joint that holds it, and `flat` for blades. A flat thing has an `outline`, `thick` and `bevel`.
+- `color` and `plates` make its skin. `glow` is what shines: the part between `lit`, or the biggest `cracks`.
+- `at` shifts it from the joint, `rest` is how it is held [tip down, turned left, sideways] whatever the hand does. In a clip with `"swing": {"baton": "back"}` it goes with the hand and returns to rest; `"go"` never returns, for dying.
+- `hidden` things only appear in a clip that has `show`, such as the arrow. In `keys` a thing can be turned like a joint.
+- `recolor` swaps a bright colour of the older pictures for another, since teal now only means the player.
+
 ## A creature on many legs
 
 The crawler has six legs, so the hero's moves do not fit it. `legs.py` gives its body bones and moves it; `creatures/crawler.json` is the example.

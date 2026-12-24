@@ -13,9 +13,10 @@ import tempfile
 
 import bpy
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageChops, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import held
 import legs
 from rig import Model, add_tail, bend, copy_move, mix, turn
 
@@ -91,7 +92,10 @@ def poses(model, body, clip, moves, spec):
     last = [(mix(turns[-1], stand, ease((k + 1) / home)), hips[-1] + (foot - hips[-1]) * ease((k + 1) / home)) for k in range(home)]
     turns = np.array([f[0] for f in first] + list(turns) + [f[0] for f in last])
     hips = np.array([f[1] for f in first] + list(hips) + [f[1] for f in last])
-    q, p = copy_move(model, turns, hips, names, moves["rest"].astype(float), {**spec.get("spread", {}), **clip.get("spread", {})}, {**spec.get("nod", {}), **clip.get("nod", {})}, [{j: np.add(e.get(j, 0), spec.get("always", {}).get(j, 0)) for j in {**spec.get("always", {}), **e}} for e in (bones(clip, k - lead) for k in range(len(turns)))])
+    always, things = clip.get("always", spec.get("always", {})), spec.get("held", {})
+    extra = [{j: np.add(e.get(j, 0), always.get(j, 0)) for j in {**always, **e}} for e in (bones(clip, k - lead) for k in range(len(turns)))]
+    q, p = copy_move(model, turns, hips, names, moves["rest"].astype(float), {**spec.get("spread", {}), **clip.get("spread", {})}, {**spec.get("nod", {}), **clip.get("nod", {})}, [{j: v for j, v in e.items() if j not in things} for e in extra])
+    q, p = held.carry(model, things, q, p, spec["height"] / np.ptp(body["p"][:body.get("bare"), 1]), extra, clip)
     points = []
     for t in range(len(turns)):
         now = body
@@ -104,8 +108,9 @@ def poses(model, body, clip, moves, spec):
             now["p"][which] = root + np.stack([back[:, 0] * np.cos(swing) + back[:, 2] * np.sin(swing), back[:, 1], back[:, 2] * np.cos(swing) - back[:, 0] * np.sin(swing)], 1)
         points.append(bend(now, model.rest, q[t], p[t]))
     points = np.array(points)
-    trunk = points[:, :body["tail"][0][0]] if "tail" in body else points
+    trunk = points[:, :body["tail"][0][0] if "tail" in body else body.get("bare")]
     points[:, :, 1] -= trunk[:, :, 1].min(1, keepdims=True)      # never floats, never sinks
+    points[:, :, 1] = np.maximum(points[:, :, 1], 0)             # and what it carries rests on the ground
     return points, p, None if hit is None else hit + lead
 
 
@@ -124,10 +129,6 @@ def film_set(body, picture, spec, tmp):
     s = bpy.context.scene
     mesh = bpy.data.meshes.new("body")
     mesh.from_pydata(np.zeros_like(body["p"]).tolist(), [], body["f"].tolist())
-    uv = mesh.uv_layers.new()
-    places = body["uv"][body["f"].reshape(-1)].copy()
-    places[:, 1] = 1 - places[:, 1]
-    uv.data.foreach_set("uv", places.astype(np.float32).ravel())
     mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
     s.collection.objects.link(bpy.data.objects.new("body", mesh))
 
@@ -143,8 +144,17 @@ def film_set(body, picture, spec, tmp):
     shine = Image.fromarray((shine * 255).astype(np.uint8))
     if glow and glow.get("wide"):                           # thin cracks would vanish at this size
         shine = shine.filter(ImageFilter.MaxFilter(glow["wide"]))
+    if "held" in spec:
+        picture, more = held.paint(body, picture, spec["held"])
+        whole = Image.new("RGB", picture.size)
+        whole.paste(shine, (0, 0))
+        shine = ImageChops.lighter(whole, more)
     shine.save(tmp + "/glow.png")
     picture.save(tmp + "/skin.png")
+    uv = mesh.uv_layers.new()
+    places = body["uv"][body["f"].reshape(-1)].copy()
+    places[:, 1] = 1 - places[:, 1]
+    uv.data.foreach_set("uv", places.astype(np.float32).ravel())
     mat = bpy.data.materials.new("skin")
     mat.use_nodes = True
     tree = mat.node_tree
@@ -233,9 +243,15 @@ def lab(rgb):
     return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], -1)
 
 
-def palette(files, n):
+def palette(files, n, swap=None):
     """The colours of the creature's older pictures, so the new ones belong to the same world. The first one is the outline."""
     seen = np.concatenate([(lambda a: a[a[..., 3] > 127][:, :3])(np.asarray(Image.open(os.path.join(ART, f)).convert("RGBA"))) for f in files])
+    if swap:                                                # its bright colour has got another meaning since those were drawn
+        old, new = (np.array([int(c[i:i + 2], 16) for i in (0, 2, 4)], float) for c in swap)
+        rich = np.ptp(seen.astype(float), axis=1) / np.maximum(seen.max(1), 1)
+        same = lab(seen)[:, 1:] @ (lab(old)[1:] / np.linalg.norm(lab(old)[1:])) > 6
+        bright = seen.max(1, keepdims=True) / 255
+        seen = np.where((same & (rich > 0.25))[:, None], new * bright + (255 - new) * np.clip(bright - 0.75, 0, 1), seen).astype(np.uint8)
     colours, count = np.unique(seen // 4 * 4 + 2, axis=0, return_counts=True)
     here, weight = lab(colours), np.sqrt(count)
     chosen = [int(np.argmin(here[:, 0]))]
@@ -334,7 +350,9 @@ def main():
     metre = spec["height"] / np.ptp(body["p"][:, 1])            # the model's units to metres
     if "tail" in spec:
         body["tail"] = add_tail(body, model, [[v / metre for v in m] for m in spec["tail"]["path"]])
-    pal = palette(spec["colors_from"], spec.get("colors", 40))
+    if "held" in spec:
+        held.give(body, model, spec["held"], metre)
+    pal = palette(spec["colors_from"], spec.get("colors", 40), spec.get("recolor"))
     shots, clips, trouble, walks, hits, keep = [], {}, [], {}, {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         mesh = film_set(body, model.picture(), spec, tmp)

@@ -1,0 +1,48 @@
+{
+	"kind": "bulwark",
+	"height": 2.95,
+	"wide": 380,
+	"tall": 385,
+	"per": 0.0155,
+	"feet": 310,
+	"thin": 2,
+	"front": 42,
+	"back": 138,
+	"colors_from": ["foe_bulwark_idle.png", "foe_bulwark_walk.png", "foe_bulwark_windup.png", "foe_bulwark_strike.png", "foe_bulwark_stagger.png", "foe_bulwark_hurt.png"],
+	"glow": {"color": "8a3cff", "strength": 1.5, "rich": 0.2, "wide": 5, "eyes": 3},
+	"light": 0.8,
+	"gamma": 0.85,
+	"crisp": 3.0,
+	"bright": 0.95,
+	"hue": 2.0,
+	"nod": {"Spine": 4, "neck": -26, "Head": -26},
+	"spread": {"RightArm": -16, "LeftArm": -10},
+	"arms": {"move": "down", "at": 0.8},
+	"always": {"LeftArm": [-46, -20, 0], "LeftForeArm": [-40, -10, 0], "RightArm": [-6, 0, 0]},
+	"held": {"slab": {"joint": "LeftHand", "at": [-0.24, -0.05, 0.52], "outline": [[-0.72, -1.15], [0.66, -1.2], [0.74, -0.3], [0.7, 0.75], [0.5, 1.12], [0.28, 0.95], [0.08, 1.22], [-0.2, 0.98], [-0.42, 1.08], [-0.7, 0.72], [-0.76, -0.2]], "thick": 0.34, "bevel": 0.12, "color": "3c3843", "plates": 46, "glow": "8a3cff", "cracks": 5, "wide": 0.009}},
+	"clips": {
+		"idle": {"move": "idle", "loop": true, "n": 20, "breath": 3},
+		"walk": {"move": "walk", "loop": true, "n": 30, "steps": true, "arms": {"move": "down", "at": 0.8, "swing": 14}},
+		"run": {"move": "run", "loop": true, "n": 16, "steps": true},
+		"bash": {"move": "idle", "n": 34, "hit": 15, "keys": [
+			{"at": 0, "turn": {}},
+			{"at": 10, "turn": {"Spine01": [-12, 20, 0], "LeftArm": [24, 0, 0], "LeftForeArm": [-30, 0, 0], "slab": [-10, 14, 0], "LeftUpLeg": [4, 0, 0], "RightUpLeg": [8, 0, 0], "RightArm": [-30, -6, 30], "RightForeArm": [-3, -60, -8]}},
+			{"at": 15, "fast": true, "turn": {"Spine01": [18, -12, 0], "LeftArm": [-40, 0, 0], "LeftForeArm": [34, 0, 0], "LeftUpLeg": [-34, 0, 0], "LeftLeg": [30, 0, 0], "RightUpLeg": [22, 0, 0], "RightArm": [-51, -14, 60], "RightForeArm": [-3, -107, -15], "slab": [14, -10, 0]}},
+			{"at": 20, "turn": {"Spine01": [21, -13, 0], "LeftArm": [-40, 0, 0], "LeftForeArm": [34, 0, 0], "LeftUpLeg": [-34, 0, 0], "LeftLeg": [30, 0, 0], "RightUpLeg": [22, 0, 0], "RightArm": [-51, -14, 60], "RightForeArm": [-3, -107, -15], "slab": [16, -10, 0]}},
+			{"at": 33, "turn": {}}]},
+		"crush": {"move": "idle", "n": 52, "hit": 28, "keys": [
+			{"at": 0, "turn": {}},
+			{"at": 18, "turn": {"Spine01": [-20, 0, 0], "LeftUpLeg": [-10, 0, 0], "RightUpLeg": [10, 0, 0], "LeftArm": [-104, 6, -2], "LeftForeArm": [0, -20, 59], "RightArm": [-108, 17, 98], "RightForeArm": [3, -90, 24], "slab": [-26, 0, 0]}},
+			{"at": 24, "turn": {"Spine01": [-25, 0, 0], "LeftUpLeg": [-10, 0, 0], "RightUpLeg": [10, 0, 0], "LeftArm": [-104, 6, -2], "LeftForeArm": [0, -20, 59], "RightArm": [-108, 17, 98], "RightForeArm": [3, -90, 24], "slab": [-34, 0, 0]}},
+			{"at": 28, "fast": true, "turn": {"Spine01": [34, 0, 0], "LeftUpLeg": [-40, 0, 0], "LeftLeg": [46, 0, 0], "RightLeg": [24, 0, 0], "RightUpLeg": [10, 0, 0], "Head": [-20, 0, 0], "LeftArm": [-17, -18, 43], "LeftForeArm": [51, -24, -33], "RightArm": [-76, -2, 1], "RightForeArm": [-79, -4, 36], "slab": [60, 0, 0]}},
+			{"at": 36, "turn": {"Spine01": [36, 0, 0], "LeftUpLeg": [-40, 0, 0], "LeftLeg": [46, 0, 0], "RightLeg": [24, 0, 0], "RightUpLeg": [10, 0, 0], "Head": [-20, 0, 0], "LeftArm": [-17, -18, 43], "LeftForeArm": [51, -24, -33], "RightArm": [-76, -2, 1], "RightForeArm": [-79, -4, 36], "slab": [64, 0, 0]}},
+			{"at": 51, "turn": {}}]},
+		"ram": {"move": "idle", "n": 44, "hit": 18, "keys": [
+			{"at": 0, "turn": {}},
+			{"at": 13, "turn": {"Spine01": [14, 0, 0], "LeftUpLeg": [-40, 0, 0], "LeftLeg": [56, 0, 0], "RightUpLeg": [8, 0, 0], "RightLeg": [40, 0, 0], "Head": [-18, 0, 0], "RightArm": [-79, 24, -7], "RightForeArm": [-36, -46, 101], "slab": [-6, 0, 0]}},
+			{"at": 18, "turn": {"Spine01": [26, 0, 0], "LeftUpLeg": [-40, 0, 0], "LeftLeg": [56, 0, 0], "RightUpLeg": [8, 0, 0], "RightLeg": [40, 0, 0], "Head": [-18, 0, 0], "RightArm": [-79, 24, -7], "RightForeArm": [-36, -46, 101], "slab": [8, 0, 0]}},
+			{"at": 43, "turn": {}}]},
+		"stagger": {"arms": false, "move": "down", "from": 1.33, "to": 1.73, "stay": true, "lead": 5, "always": {"LeftArm": [-30, 0, 0], "slab": [24, 0, 0]}},
+		"down": {"arms": false, "move": "down", "from": 1.5, "to": 2.5, "n": 20, "stay": true, "always": {"slab": [0, 0, 0]}, "swing": {"slab": "go"}}
+	}
+}
