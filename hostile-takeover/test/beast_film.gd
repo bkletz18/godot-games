@@ -9,6 +9,7 @@ var folder := ""
 var shot := 0
 var tick := 0
 var stop := 99999
+var start := 0
 var state := {}
 var f := {}
 var spot := Vector2(27, 27)
@@ -20,6 +21,7 @@ func _initialize() -> void:
 	folder = a[1]
 	var only := int(OS.get_environment("STOP")) if OS.has_environment("STOP") else 99999      # stop after this many pictures
 	stop = only
+	start = int(OS.get_environment("START"))      # and draw nothing before this one
 	if "--stills" in a:
 		Beast._all[kind] = {}
 	view = WorldView.new()
@@ -84,9 +86,11 @@ func _tick(film: bool) -> void:
 	state.t += 1.0 / 60.0
 	view.set_local_fighter({"x": spot.x + 3.6, "y": spot.y + 0.8, "dir": 3.1, "hp": 100.0, "max": 100.0, "sta": 100.0, "mana": 100.0, "flasks": 3, "act": "idle", "act_t": 0.2, "combo": 0, "down": false, "weapon": "sabre", "armor": "suit"})
 	view.show_state(state, 1.0 / 60.0)
-	RenderingServer.render_loop_enabled = film and tick % 2 == 0      # only what is filmed gets drawn
+	RenderingServer.render_loop_enabled = film and tick % 2 == 0 and shot >= start      # only what is filmed gets drawn
 	await process_frame
-	if film and tick % 2 == 0:
+	if film and tick % 2 == 0 and shot < start:
+		shot += 1
+	elif film and tick % 2 == 0:
 		await RenderingServer.frame_post_draw
 		var im := root.get_texture().get_image()
 		im.convert(Image.FORMAT_RGB8)

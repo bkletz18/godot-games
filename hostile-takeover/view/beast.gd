@@ -8,7 +8,7 @@ const BLOWS := {                        # which move an attack uses
 	"brute": {"swipe": "swipe", "slam": "heavy", "haymaker": "haymaker", "stomp": "heavy"},
 }
 const SNAP := 0.13                      # seconds before a blow lands in which the arm comes down at full speed
-const FALL := 0.55                      # seconds a dying creature falls before it starts to dissolve
+const FALL := 0.55                      # seconds a dying creature takes to fall
 const DROP := 0.35                      # seconds to go down on a knee when staggered, and to get up again
 
 static var _all := {}

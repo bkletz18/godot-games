@@ -1746,7 +1746,7 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 		sq = Vector2.ONE
 		lift = (lift if act in ["held", "spawn"] else 0.0) - Beast.sole(v.kind) * v.scale
 		if act == "dead":
-			melt = clampf((v.t - Beast.FALL) / (1.0 - Beast.FALL), 0, 1)
+			melt = 0.0                               # it falls and lies there; it dissolves once the rules have let go of it
 	else:
 		_dress(v.node, "foe_%s_%s" % [v.kind, pose])
 	v.node.scale *= Vector3(sq.x * v.scale, sq.y * v.scale, 1)
