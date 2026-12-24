@@ -8,6 +8,13 @@ var through := 0
 
 
 func _initialize() -> void:
+	if DisplayServer.get_name() == "headless":       # no pointer to move and no clipboard there: it used to hang half way instead of saying so
+		print("FAIL this test needs a window. Run it under xvfb-run, as the first lines of the file say")
+		quit(2)
+		return
+	create_timer(170.0).timeout.connect(func() -> void:       # a broken step must end the run, not hang it
+		print("FAIL ran out of time: a step above never came back")
+		quit(3))
 	_go()
 
 
@@ -501,6 +508,8 @@ func _every_button() -> void:
 				if before == [sent.size(), pan._sig, ui.picked, ui.crop, 0 if ui._stack.is_empty() else ui._stack[-1].get_instance_id(), ui.free_right()] and ui._toast.get_child_count() == 0 and not on:
 					dead.append("%s/%s: %s" % [p, tb, name_])
 	sim.state = keep
+	if not Sim.together(keep):
+		keep.players = keep.companies     # a deep copy tears these two apart: versus has ONE table for both (CONTRACT, "Versus trap"). Orders went to one, the checks below read the other
 	ui.show_state(sim.state)
 	ok(dead.is_empty(), "all %d buttons on all pages do something %s" % [pressed_, dead])
 	ok(odd.is_empty(), "no button is smaller than 28 px %s" % [odd.keys()])

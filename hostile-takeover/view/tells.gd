@@ -85,7 +85,7 @@ func foe(v: Object, f: Dictionary, delta: float, tint: Vector4) -> Vector4:
 			fx.spark(Vector3(at.x + _rng.randf_range(-wide, wide), top * _rng.randf(), at.y + 0.1), Vector3(0, -0.4, 0), 0.8, 0.12, Color(0.75, 0.95, 1.0), 0)
 		if not danger:
 			tint = Vector4(0.45, 0.82, 1.0, 0.7)
-	if float(f.get("mark", 0.0)) > 0.0:           # papers have been served
+	if float(f.get("mark", 0.0)) > 0.0 and String(_view._state.get("mode", "")) != "together":      # papers have been served (together "mark" is a blade's mark: siege.gd)
 		fx.spark(Vector3(at.x + v.flip * wide * 0.3, top * 0.62, at.y + 0.3), Vector3.ZERO, 0.09, 0.6, PAPER, 4)
 	if v.elite:
 		var c := tone(v)

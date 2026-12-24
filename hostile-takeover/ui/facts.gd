@@ -96,6 +96,8 @@ func beaten_n() -> int:
 
 ## The chapter that opens a building, or 0 when it is open now.
 func locked(kind: String) -> int:
+	if ui.together():
+		return 0                          # no chapters together: everything the rules allow is open
 	var at := int(_defs.get("BUILD_CHAPTER", LOCKS).get(kind, 1))
 	return at if at > int(ui.me().get("chapter", 99)) else 0      # no chapter at all: an older game, nothing is locked
 
@@ -283,7 +285,7 @@ func team() -> Array:
 		var f: Dictionary = ui.net if p == ui.pid else ui.state.get("fighters", {}).get(p, {})
 		var row := {"pid": p, "name": UiSkin.pl_name(ui.state, p), "color": UiSkin.pl_color(ui.state, p), "me": p == ui.pid,
 			"hp": clampf(float(f.get("hp", 0.0)) / maxf(1.0, float(f.get("max", 1.0))), 0.0, 1.0) if f.has("hp") else -1.0,
-			"down": bool(f.get("down", false)), "klass": ""}
+			"down": bool(f.get("down", false)), "klass": String(Gear.klass(ui.state.get("players", {}).get(p, {}).get("kit", [])).get("title", ""))}
 		if p == ui.pid:
 			out.push_front(row)
 		else:

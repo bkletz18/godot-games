@@ -48,6 +48,10 @@ static func mark(sim: Sim) -> void:
 	sim._marked = sim._depots.duplicate(true)
 	for bid: int in sim.state.builds:
 		var b: Dictionary = sim.state.builds[bid]
+		if b.kind == "camp":                       # trucks always drive to a siege camp
+			b.far = false
+			sim._far.get_or_add(b.cid, []).append(bid)
+			continue
 		if same and b.has("far"):
 			if b.far and b.kind != "field":
 				sim._far.get_or_add(b.cid, []).append(bid)
@@ -160,6 +164,8 @@ static func _arrive(sim: Sim, id: int, tr: Dictionary, p: Dictionary) -> void:
 				if Defs.RECIPES[b.make]["in"].has(g):
 					b.feed[g] = int(b.feed.get(g, 0)) + tr.load[g]
 					tr.load.erase(g)
+		if b.has("store"):
+			SimSiege.unload(sim, b, tr)
 		if b.has("load"):
 			var space: int = HOLDS[sim.state.companies[tr.cid].truck_level] - total(tr.load)
 			for g: String in b.load.keys():
@@ -290,6 +296,12 @@ static func plan(sim: Sim, cid: int) -> void:
 		sim.state.trucks[id] = {"cid": cid, "x": at.x, "y": at.y, "dir": PI * 0.5, "load": {}, "to": 0, "state": "idle", "hp": HP}
 		mine.append(id)
 	var hold: int = HOLDS[c.truck_level]
+	var coming := {}                               # siege goods already on the road to the camp
+	for id: int in mine:
+		var tr: Dictionary = sim.state.trucks[id]
+		if tr.state == "go" and sim.state.builds.get(tr.to, {}).get("kind", "") == "camp":
+			for g: String in tr.load:
+				coming[g] = int(coming.get(g, 0)) + int(tr.load[g])
 	for id: int in mine:
 		var tr: Dictionary = sim.state.trucks[id]
 		if tr.state != "idle":
@@ -304,15 +316,15 @@ static func plan(sim: Sim, cid: int) -> void:
 		var top := 0.0
 		var bring := {}
 		for bid: int in far:
-			if busy.has(bid):
-				continue
 			var b: Dictionary = sim.state.builds[bid]
+			if busy.has(bid) and b.kind != "camp":       # a camp takes as many trucks as it has room for
+				continue
 			var n := total(b.load)
-			var goods := _wants(c, b, hold)
+			var goods := SimSiege.wants(c, b, hold, coming) if b.kind == "camp" else _wants(c, b, hold)
 			var f := total(goods)
 			if n < 8 and f == 0:
 				continue
-			var score: float = mini(n, hold) + f * 1.3 + (25.0 if f > 0 and b.short.begins_with("Needs") else 0.0) + (15.0 if n >= PILE - 6 else 0.0) - minf(30.0, here.distance_to(Sim.build_pos(b)) * 0.12)      # an outpost is far, but never too far
+			var score: float = (0.0 if b.kind != "camp" else 150.0 if SimSiege.on(sim.state) else 35.0) + mini(n, hold) + f * 1.3 + (25.0 if f > 0 and b.short.begins_with("Needs") else 0.0) + (15.0 if n >= PILE - 6 else 0.0) - minf(30.0, here.distance_to(Sim.build_pos(b)) * 0.12)      # an outpost is far, but never too far
 			if score > top:
 				top = score
 				best = bid
@@ -322,6 +334,8 @@ static func plan(sim: Sim, cid: int) -> void:
 		busy[best] = true
 		for g: String in bring:
 			sim.add_stock(cid, g, -bring[g])
+			if sim.state.builds[best].kind == "camp":
+				coming[g] = int(coming.get(g, 0)) + int(bring[g])
 		tr.load = bring
 		var p := {"path": PackedVector2Array(), "i": 0, "stops": [], "wait": 0.0}
 		var full := total(sim.state.builds[best].load)
@@ -431,7 +445,7 @@ static func command(sim: Sim, cid: int, args: Dictionary) -> String:
 	if what == "upgrade" or args.has("upgrade"):
 		if c.truck_level >= 2:
 			return "They can't get any better"
-		if SimStory.chapter(sim.state, cid) < 2:
+		if SimStory.chapter(sim.state, cid) < 2 and not Sim.together(sim.state):
 			return "Better trucks come with chapter 2"
 		var no := Checks.afford(sim.state, cid, UPGRADE[c.truck_level])
 		if no == "":

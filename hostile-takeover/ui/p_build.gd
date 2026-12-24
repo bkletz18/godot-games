@@ -6,8 +6,9 @@ const GROUPS := [
 	["farm", "Farm", "", ["farm"]],
 	["mine", "Mine", "Drills dig up ore. Sell it, or make steel and fuel from it.", ["drill"]],
 	["make", "Make", "Plants turn cheap goods into expensive ones.", ["kitchen", "refinery", "factory"]],
-	["defend", "Defend", "Creatures attack your buildings when the land is angry.", ["tower", "fence", "barracks", "armory", "shield"]],
+	["defend", "Defend", "Creatures come for what you build, harder the deeper into their land it stands.", ["tower", "fence", "barracks", "armory", "shield"]],
 	["power", "Power", "Power and storage. Short on power, everything slows down.", ["generator", "warehouse", "reactor", "exchange"]],
+	["siege", "Siege", "For taking the hills: a camp near the lair, mortars on its ground. Trucks keep both fed.", ["camp", "mortar"]],
 	["land", "Land", "You can only build on land you own.", ["claim"]]]
 ## Where each one goes. Also shown while you place it.
 const WHERE := {
@@ -26,6 +27,8 @@ const WHERE := {
 	"shield": "In the middle of your buildings. It covers 14 m around it.",
 	"reactor": "Any free ground on your land. It burns crystal from your storage.",
 	"exchange": "Any free ground on your land. One per company.",
+	"camp": "Open ground in the hills that nobody owns, 22 to 60 m from the Warden's lair. One at a time.",
+	"mortar": "On camp ground: within 16 m of your siege camp. It needs shells there to fire.",
 	"claim": "Click a plot that touches your land. One in the hills may stand alone: your outpost."}
 
 var look := "drill"      # the building the bottom part explains
@@ -51,10 +54,26 @@ func opened() -> void:
 	if tab == "" or g.has("tab"):
 		tab = g.get("tab", "mine")
 		look = _group()[3][0]
+	if _group()[0] != tab:                # a tab these rules don't have
+		tab = "mine"
+		look = "drill"
+
+
+## The groups these rules have something in: the siege tab only together, and only with what Defs already knows.
+func _groups() -> Array:
+	var out := []
+	for g: Array in GROUPS:
+		if g[0] != "siege":
+			out.append(g)
+			continue
+		var ids: Array = g[3].filter(func(id: String) -> bool: return Defs.BUILDS.has(id))
+		if ui.together() and not ids.is_empty():
+			out.append([g[0], g[1], g[2], ids])
+	return out
 
 
 func _group() -> Array:
-	for g: Array in GROUPS:
+	for g: Array in _groups():
 		if g[0] == tab:
 			return g
 	return GROUPS[1]
@@ -67,8 +86,10 @@ func sig() -> String:
 
 func build() -> void:
 	head("build", "Build")
+	if _group()[0] != tab:                # a tab these rules don't have
+		tab = "mine"
 	var list: Array = []
-	for g: Array in GROUPS:
+	for g: Array in _groups():
 		list.append([g[0], g[1]])
 	tabs(list)
 	var g := _group()
@@ -187,18 +208,22 @@ func _gets(id: String) -> String:
 		"kitchen", "refinery", "factory":
 			var top := ""
 			for g: String in Defs.RECIPES:
-				if Defs.RECIPES[g]["at"] == id and (top == "" or ui.rules.per_minute(g) > ui.rules.per_minute(top)):
+				if Defs.RECIPES[g]["at"] == id and Defs.trades(g) and (top == "" or ui.rules.per_minute(g) > ui.rules.per_minute(top)):
 					top = g
+			if top == "":
+				return "Nothing it makes is for sale"
 			var v := ui.rules.per_minute(top)
 			return "%s pays best today: about %s a minute" % [UiSkin.good(top), Defs.fmt(v)] if v > 0.0 else "Nothing it makes pays today"
 		"tower": return "Protects what stands near it"
 		"fence": return "Shocks and slows what touches it"
 		"barracks": return "Two guards. New ones cost $40 each"
 		"warehouse": return "Room for 200 more of every good"
-		"generator", "reactor": return "%s the land" % ["Angers" if float(Defs.BUILDS[id]["anger"]) < 1.0 else "Badly angers"]
+		"generator", "reactor": return "Keeps everything else running" if ui.together() else "%s the land" % ["Angers" if float(Defs.BUILDS[id]["anger"]) < 1.0 else "Badly angers"]
 		"armory": return "Better weapons, tougher guards"
 		"shield": return "Half damage to everything near it"
 		"exchange": return "12% more for everything you sell"
+		"camp": return "Holds shells and rations at the front. You get up there, and change kit"
+		"mortar": return "A shell every 4 s, at the Warden, his anchors or the nearest pack"
 		"claim":
 			var p := ui.rules.plot_prices()
 			return "Nothing next to your land is free" if p.is_empty() else ("%s now" % Defs.fmt(p[0]) if p[0] == p[1] else "%s to %s right now" % [Defs.fmt(p[0]), Defs.fmt(p[1])])

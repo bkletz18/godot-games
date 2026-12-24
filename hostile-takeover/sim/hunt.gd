@@ -49,6 +49,8 @@ static func can_call(state: Dictionary, cid: int) -> String:
 		return "Not in here"
 	if state.get("boss", 0) != 0:
 		return "Not while a boss is awake"
+	if SimSiege.on(state):
+		return "Not during a siege"
 	if state.foes.size() > 50:
 		return "There are plenty of creatures about already"
 	return ""
@@ -110,7 +112,7 @@ static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float,
 ## Open ground, away from every building, the portal and the edge of the land
 static func _fine(sim: Sim, p: Vector2) -> bool:
 	var c := Vector2i((p / Defs.CELL).floor())
-	if not Rect2i(Vector2i(3, 3), Defs.LAND - Vector2i(6, 6)).has_point(c) or p.distance_to(SimRift.gate()) < 24.0:
+	if not Rect2i(Vector2i(3, 3), Defs.LAND - Vector2i(6, 6)).has_point(c) or p.distance_to(SimRift.gate()) < 24.0 or World.in_lair(p, 8.0):
 		return false
 	for y in range(-1, 2):
 		for x in range(-1, 2):

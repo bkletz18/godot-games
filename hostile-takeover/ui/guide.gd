@@ -31,7 +31,10 @@ static func done(k: Dictionary, id: String) -> bool:
 		"skill": return not c.skills.is_empty() or int(c.points) == 0
 		"refinery": return k.n.has("refinery")
 		"weapon": return "sabre" in c.owned_gear or Sim.crew(k.state, k.cid).any(func(p: int) -> bool: return k.state.players[p].weapon != "pipe")
-		"boss": return int(c.get("chapter", 1)) > 1 or int(c.bosses) > 0 or int(c.relics) > 0
+		"boss":
+			if Sim.together(k.state):         # no chapters: the first steps end by handing over to the venture
+				return k.get("seen", false) or k.n.has("factory") or k.n.has("camp") or not k.state.get("siege", {}).is_empty() or k.state.get("regions", {}).get("hills", {}).get("held", "boss") == "ours"
+			return int(c.get("chapter", 1)) > 1 or int(c.bosses) > 0 or int(c.relics) > 0
 	return true
 
 
@@ -69,6 +72,8 @@ static func todo(k: Dictionary, id: String) -> Dictionary:
 				return {"id": id, "text": "Your refinery is making steel", "nav": "", "in": "You have %d of the %d steel a sabre takes. Nothing to press, just wait" % [steel, need], "cost": 0}
 			return {"id": id, "text": "Arm yourself", "nav": "gear", "in": "Pick the Steel sabre, then press Make", "cost": Defs.WEAPONS.sabre.cost}
 		"boss":
+			if Sim.together(k.state):
+				return {"id": id, "venture": true, "text": "You can stand on your own. Now the Iron Hills, east of here", "nav": "", "in": "The Warden holds them. The Venture panel says what taking them needs", "cost": 0}
 			for g: Dictionary in _goals(k.state, k.cid):
 				if not g.done:
 					return _goal(k, id, g)

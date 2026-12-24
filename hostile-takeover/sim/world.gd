@@ -7,6 +7,7 @@ const OLD := Vector2i(96, 72)         # cells of one region. The Lowlands are la
 const TILT := 0.33                    # metres the ground may rise across one claim
 const ARENA := 9.0                    # cells around the portal without rocks or water
 const NEEDED: Array[String] = ["iron_ore", "coal", "soil", "oil"]   # found around every headquarters
+const LAIR_R := 14.0                  # metres of open, flat arena round a lair
 
 var seed_value := 0
 var rift_key := ""                    # changes whenever the rocks of the Rift do. "" = never opened
@@ -135,6 +136,7 @@ func _raise() -> void:
 	var flats: Array[Vector3] = [Vector3(Defs.PORTAL_CLAIM.x * 8 + 4, Defs.PORTAL_CLAIM.y * 8 + 4, ARENA + 1.0)]
 	for hq in Defs.HQ_CLAIMS:
 		flats.append(Vector3(hq.x * 8 + 4, hq.y * 8 + 4, 5.7))
+	flats.append(Vector3(OLD.x + Hills.LAIR.x, Hills.LAIR.y, Hills.LAIR_R + 1.0))      # the Warden's arena
 	for y in OLD.y:
 		for x in w:
 			roll[y * w + x] = 0.5 + 0.34 * sin(x * 0.052 + y * 0.021 + a) + 0.24 * sin(y * 0.071 - x * 0.02 + b) + 0.1 * sin(x * 0.11 + y * 0.09 + c)
@@ -243,6 +245,21 @@ func follow(state: Dictionary) -> bool:
 	if not r.is_empty():
 		set_rift(int(r.seed), int(r.depth))
 	return rift_key != was
+
+
+## The middle of a region's lair in metres, where its boss sleeps. INF for a region without one. The same for every seed.
+static func lair(region: String) -> Vector2:
+	return Vector2(Hills.LAIR + Vector2i(OLD.x, 0)) * Defs.CELL if region == "hills" else Vector2.INF
+
+
+## The claim a lair lies in. Nobody can buy it.
+static func lair_claim(region: String) -> Vector2i:
+	return Hills.LAIR_CLAIM + Vector2i(Defs.REGION.x, 0) if region == "hills" else Vector2i(-1, -1)
+
+
+## Is this place (metres) inside a lair's arena? Nothing is built and nothing else spawns there.
+static func in_lair(at: Vector2, more := 0.0) -> bool:
+	return at.distance_to(lair("hills")) <= LAIR_R + more
 
 
 ## The smallest rectangle of cells that holds every open region. Whoever has to look at all the land looks only here.

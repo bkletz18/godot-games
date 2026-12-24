@@ -203,6 +203,8 @@ static func _dividend(sim: Sim, cid: int) -> void:
 
 
 static func _foreclose(sim: Sim, cid: int, l: Dictionary) -> void:
+	if Sim.together(sim.state):           # nobody to sell the land to: the debt just grows
+		return
 	for id: int in sim.hid.auct:
 		if sim.hid.auct[id].cid == cid:
 			return

@@ -8,6 +8,13 @@ var bad := 0
 
 
 func _initialize() -> void:
+	if DisplayServer.get_name() == "headless":       # no pointer to move and no clipboard there: it used to hang half way instead of saying so
+		print("FAIL this test needs a window. Run it under xvfb-run, as the first lines of the file say")
+		quit(2)
+		return
+	create_timer(170.0).timeout.connect(func() -> void:       # a broken step must end the run, not hang it
+		print("FAIL ran out of time: a step above never came back")
+		quit(3))
 	_go()
 
 

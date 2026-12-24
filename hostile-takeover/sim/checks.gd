@@ -7,6 +7,10 @@ const SIDES: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vect
 const HOME := "farm"                  # the region where companies start
 const OUTPOST_FROM := 4               # plots a company needs before it may buy one away from its own
 const OUTPOST_COST := 1.6
+const CAMP_NEAR := 22.0               # a siege camp stands this far from the lair at least, in metres
+const CAMP_FAR := 60.0                # and at most
+const CAMP_GROUND := 16.0             # round a camp the open ground counts as the company's for these:
+const ON_CAMP: Array[String] = ["tower", "fence", "barracks", "mortar"]
 
 
 ## "" = fine, otherwise the reason to show.
@@ -57,6 +61,8 @@ static func claim_free(state: Dictionary, cid: int, cx: int, cy: int) -> String:
 		return "That's off the map"
 	if Vector2i(cx, cy) == Defs.PORTAL_CLAIM:
 		return "Nobody can own the portal"
+	if Vector2i(cx, cy) == World.lair_claim("hills"):
+		return "Nobody can own the Warden's lair"
 	var region := Defs.region_of(Vector2i(cx, cy))
 	if not region.open:
 		return "Nobody can get into %s yet" % region.title.replace("The ", "the ")
@@ -132,10 +138,36 @@ static func spot(state: Dictionary, world: World, cid: int, kind: String, x: int
 		return SimStory.build_open(state, cid, kind)
 	if kind == "exchange" and SimGrowth.has_build(state, cid, kind):
 		return "One trading tower is all a company may have"
+	var mid := (Vector2(x, y) + Vector2(size) * 0.5) * Defs.CELL
+	if World.in_lair(mid, Defs.CELL):
+		return "That is the Warden's lair"
+	var camp := Vector2.INF               # where this company's siege camp stands
+	if (kind == "camp" or kind == "mortar") and not Sim.together(state):
+		return "You can't build that"
+	if Sim.together(state) and (kind == "camp" or kind in ON_CAMP):
+		camp = camp_at(state, cid)
+	if kind == "camp":
+		if camp != Vector2.INF:
+			return "One siege camp at a time"
+		if state.get("regions", {}).get("hills", {}).get("held", "") != "boss":
+			return "The Iron Hills are yours. There is nothing left to besiege"
+		var far := mid.distance_to(World.lair("hills"))
+		if far < CAMP_NEAR:
+			return "Too close to the lair. Stay %d m away" % int(CAMP_NEAR)
+		if far > CAMP_FAR:
+			return "Too far from the lair: within %d m of it" % int(CAMP_FAR)
+	elif kind == "mortar" and (camp == Vector2.INF or mid.distance_to(camp) > CAMP_GROUND):
+		return "Mortars stand within %d m of your siege camp" % int(CAMP_GROUND)
 	var ore := false
 	for j in range(y, y + size.y):
 		for i in range(x, x + size.x):
-			if land[(j / Defs.CLAIM) * Defs.CLAIMS.x + i / Defs.CLAIM] != cid:
+			var owner := land[(j / Defs.CLAIM) * Defs.CLAIMS.x + i / Defs.CLAIM]
+			if kind == "camp":
+				if owner != 0:
+					return "A camp goes on open ground that nobody owns"
+				if Defs.region_at(Vector2i(i, j)).get("id", "") != "hills":
+					return "Siege camps belong in the Iron Hills"
+			elif owner != cid and not (owner == 0 and camp != Vector2.INF and kind in ON_CAMP and mid.distance_to(camp) <= CAMP_GROUND):
 				return "You don't own this land"
 			if occ[j * w + i] != 0:
 				return "Something already stands here"
@@ -167,6 +199,21 @@ static func spot(state: Dictionary, world: World, cid: int, kind: String, x: int
 					return ""
 		return "Too far from your farm. Plant within %d squares of it, or of another field" % FARM_REACH
 	return ""
+
+
+## The middle of this company's siege camp in metres, INF without one. Works on a guest's state.
+static func camp_at(state: Dictionary, cid: int) -> Vector2:
+	for b: Dictionary in state.builds.values():
+		if b.kind == "camp" and b.cid == cid:
+			return Sim.build_pos(b)
+	return Vector2.INF
+
+
+static func camp_bid(state: Dictionary, cid: int) -> int:
+	for bid: int in state.builds:
+		if state.builds[bid].kind == "camp" and state.builds[bid].cid == cid:
+			return bid
+	return 0
 
 
 static func ore_left(state: Dictionary, world: World, x: int, y: int) -> int:
@@ -248,7 +295,7 @@ static func first_recipe(state: Dictionary, cid: int, kind: String) -> String:
 	var best := ""
 	var top := -INF
 	for good: String in Defs.RECIPES:
-		if Defs.RECIPES[good].at != kind or good == "ammo" or (needs_rift(good) and not has_rift_goods(state, cid, good)):       # ammo is for your own guns: its price drops fast
+		if Defs.RECIPES[good].at != kind or good == "ammo" or Defs.for_siege(good) or (needs_rift(good) and not has_rift_goods(state, cid, good)):       # ammo is for your own guns: its price drops fast
 			continue
 		var s: float = batch(state, cid, good) / Defs.RECIPES[good].time
 		var miss := 0
@@ -456,12 +503,20 @@ static func help_cells(state: Dictionary, world: World, cid: int, kind: String) 
 	if not state.companies.has(cid) or not Defs.BUILDS.has(kind) or kind == "hq":
 		return out
 	var f := _facts(state, world, cid, kind)
+	if kind == "camp" or kind == "mortar" or (kind in ON_CAMP and Sim.together(state)):
+		_help_camp(f, kind, out)
+		if kind == "camp" or kind == "mortar":
+			return out
 	var own: Array[Vector2i] = []
 	for i in f.land.size():
 		if f.land[i] == cid:
 			own.append(Vector2i(i % Defs.CLAIMS.x, i / Defs.CLAIMS.x))
 	if (not Defs.BUILD_CHAPTER.has(kind) or SimStory.build_open(state, cid, kind) == "") and not (kind == "exchange" and SimGrowth.has_build(state, cid, kind)):
 		_help_spots(f, kind, own, out)
+		var lair := World.lair_claim("hills")
+		if own.any(func(c: Vector2i) -> bool: return maxi(absi(c.x - lair.x), absi(c.y - lair.y)) <= 1):      # land beside the lair: the arena itself stays free
+			var half := Vector2(Defs.BUILDS[kind].size) * 0.5
+			out = out.filter(func(e: Dictionary) -> bool: return e.get("land", false) or not World.in_lair((Vector2(e.x, e.y) + half) * Defs.CELL, Defs.CELL))
 	var edge := {}
 	for claim in own:
 		for d in SIDES:
@@ -486,6 +541,29 @@ static func help_cells(state: Dictionary, world: World, cid: int, kind: String) 
 		elif s.soil >= 14:
 			out.append({"land": true, "cx": p.x, "cy": p.y, "good": clampf(s.soil / 44.0, 0.1, 1.0), "text": "Fertile soil for %d fields. %s" % [s.soil / 5, Defs.fmt(cost)]})
 	return out
+
+
+## Spots for a siege camp (the ring round the lair), or on the open ground round the camp for what may stand there.
+static func _help_camp(f: Dictionary, kind: String, out: Array) -> void:
+	if not Sim.together(f.state):
+		return
+	var camp := camp_at(f.state, f.cid)
+	var lair := World.lair("hills")
+	var mid := lair if kind == "camp" else camp
+	if mid == Vector2.INF:
+		return
+	var far := CAMP_FAR if kind == "camp" else CAMP_GROUND
+	var lo := Vector2i(((mid - Vector2.ONE * far) / Defs.CELL).floor()) - Vector2i.ONE
+	var hi := Vector2i(((mid + Vector2.ONE * far) / Defs.CELL).ceil())
+	for y in range(maxi(0, lo.y), mini(Defs.LAND.y, hi.y)):
+		for x in range(maxi(0, lo.x), mini(Defs.MAP.x, hi.x)):
+			if f.land[(y / Defs.CLAIM) * Defs.CLAIMS.x + x / Defs.CLAIM] != 0 or f.occ[y * Defs.MAP.x + x] != 0 or f.world.blocked(x, y):
+				continue                  # own land is listed by the caller
+			if spot(f.state, f.world, f.cid, kind, x, y, f.occ, f.land) != "":
+				continue
+			var at := (Vector2(x, y) + Vector2(Defs.BUILDS[kind].size) * 0.5) * Defs.CELL
+			# a camp: nearer the lair is a shorter walk back into the fight. The rest: nearer the lair covers more of it
+			out.append({"x": x, "y": y, "good": clampf(inverse_lerp(CAMP_FAR, CAMP_NEAR, at.distance_to(lair)), 0.1, 1.0)})
 
 
 static func _help_spots(f: Dictionary, kind: String, own: Array[Vector2i], out: Array) -> void:

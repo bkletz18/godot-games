@@ -5,6 +5,7 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shado
 #include "height.gdshaderinc"
 uniform int shape = 0;       // 0 circle 1 arc 2 line 3 ring | 4 zone 5 shockwave 6 slash 7 guard arc 9 rectangle
                              // 10 thrust 11 lock ring 12 range circle 13 void well 14 landing target 15 held in place 16 cracked ground
+                             // 17 a ring that fills from the far side round to p
 uniform float size = 1.0;    // metres from the middle of the card to its edge
 uniform float r = 1.0;
 uniform float half_a = 1.0;
@@ -145,6 +146,13 @@ void fragment() {
 		float k = smoothstep(0.14, 0.02, wob * min(d, 1.2)) * step(d, r * (0.55 + 0.45 * n)) * step(0.1, d);
 		rgb = col * k * (1.0 - p) * 1.4;
 		a = (k * 0.7 + smoothstep(r, 0.0, d) * 0.4) * (1.0 - p);
+	} else if (shape == 17) {
+		float turn = fract(atan(l.x, -l.y) / 6.28318 + 1.0);
+		float band = smoothstep(width * 0.5 + 0.05, width * 0.5, abs(d - r));
+		float on = step(turn, p);
+		float tip = on * smoothstep(0.03, 0.0, p - turn) * step(p, 0.995);
+		rgb = mix(col * 0.28, mix(col, vec3(1.0), 0.25 + 0.6 * tip), on) * band * 1.25;
+		a = band * (0.5 + 0.3 * on);
 	} else {
 		vec2 e = vec2(r, width) * 0.5 - abs(l);
 		float in_d = min(e.x, e.y);

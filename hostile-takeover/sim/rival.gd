@@ -141,7 +141,7 @@ static func margin(sim: Sim, info: Dictionary, good: String, speed: float) -> fl
 static func best_recipe(sim: Sim, info: Dictionary, kind: String, speed: float) -> Array:
 	var best := ["", -INF]
 	for g: String in Defs.RECIPES:
-		if Defs.RECIPES[g].at == kind and not Checks.needs_rift(g):       # rivals never enter the Rift; a player's plant set to it is left alone
+		if Defs.RECIPES[g].at == kind and not Checks.needs_rift(g) and not Defs.for_siege(g):       # rivals never enter the Rift; a player's plant set to it is left alone
 			var m := margin(sim, info, g, speed)
 			if m > best[1]:
 				best = [g, m]

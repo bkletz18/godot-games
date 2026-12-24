@@ -63,6 +63,8 @@ var _road_new := true                 # buildings have changed since
 var _road_builds: Array[Rect2i] = []  # what stands in it now
 var paths := 0                        # routes that may still be worked out in this step
 var _foes_tried := false
+var _mortars: Array = []              # bids, kept by _index
+var _camps := {}                      # cid -> its siege camp
 
 
 func _init(world_seed: int = 1) -> void:
@@ -71,7 +73,7 @@ func _init(world_seed: int = 1) -> void:
 		"market": {}, "news": [], "contracts": [], "vote": {}, "auctions": [], "foes": {}, "shots": [], "zones": [], "fighters": {},
 		"boss": 0, "boss_kind": "warden", "wake_at": 0.0, "graves": {}, "policy": {}, "wave": {},
 		"rift": {}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "board",
-		"nests": {}, "caches": {}, "seen": {}}
+		"nests": {}, "caches": {}, "seen": {}, "regions": {}, "siege": {}}
 	hid = {"next": 1, "rng": 0, "paid": {}, "led": {}, "fair": {}, "mood": {}, "brain": {}, "won": false,
 		"shocks": [], "news_at": 100.0, "deal_at": 45.0, "vote_at": 0.0, "wave_at": 170.0, "calm": 0.0, "wake_at": 0.0,
 		"boss_dmg": {}, "auct": {}, "gifts": {}, "heat": {}, "avg": {}, "down": {}, "tick": 0}
@@ -101,6 +103,7 @@ func new_id() -> int:
 func set_mode(mode: String) -> void:
 	state.mode = "together" if mode == "together" else "versus"
 	state.players = {} if state.mode == "together" else state.companies
+	state.regions = SimSiege.regions() if state.mode == "together" else {}
 
 
 static func together(st: Dictionary) -> bool:
@@ -282,6 +285,10 @@ func add_company(name: String, ai: bool, ceo: String) -> int:
 	if together(state):
 		for k: String in HELD:
 			state.companies[cid].erase(k)
+		state.companies[cid].orders.merge(SimSiege.ORDERS)
+		state.companies[cid].stock = SimSiege.SUPPLIES.duplicate()      # what the expedition landed with: enough for the first shells and a first kit item
+		state.companies[cid].keep.merge(SimSiege.SUPPLIES)
+		state.companies[cid].cash += SimSiege.START_MORE
 	else:
 		state.companies[cid].merge({"cid": cid, "on": true, "kit": [], "stats": {}})
 	hid.led[cid] = [0.0]
@@ -465,8 +472,10 @@ func _place(cid: int, kind: String, x: int, y: int, index := true) -> int:
 			if not hid.has("hq"):
 				hid.hq = {}
 			hid.hq[cid] = bid
-	if kind in SimTrucks.PRODUCERS:
+	if kind in SimTrucks.PRODUCERS or kind == "camp":
 		b.load = {}
+	if kind == "camp":
+		b.store = {}
 	if kind in ["kitchen", "refinery", "factory"]:
 		b.feed = {}
 	state.builds[bid] = b
@@ -563,6 +572,8 @@ func _demolish(cid: int, bid: int) -> String:
 	var back: float = invested(b) * 0.4 * b.hp / max_hp(b)
 	var at := build_pos(b)
 	_remove(bid)
+	if b.kind == "camp":
+		SimSiege.camp_gone(self, b, true)
 	_index()
 	_join_fields(cid)
 	_refresh(cid)
@@ -690,6 +701,8 @@ func hurt_build(bid: int, n: float) -> void:
 	var value := invested(b)
 	var kind: String = b.kind
 	_remove(bid)
+	if kind == "camp":
+		SimSiege.camp_gone(self, b, false)
 	_index()
 	if kind == "farm" or kind == "field":
 		_join_fields(cid)
@@ -710,6 +723,11 @@ func hurt_rival(cid: int, bid: int, n: float) -> void:
 ## A fighter's blow, shot or spell on a nest. The combat side has worked out n.
 func hurt_nest(id: int, n: float, cid: int, how: String) -> void:
 	SimNests.hurt(self, id, n, cid, how)
+
+
+## The same for one of the Warden's anchors in a siege (state.siege.anchors[].id).
+func hurt_anchor(id: int, n: float, pid: int, how: String) -> void:
+	SimSiege.hurt_anchor(self, id, n, pid, how)
 
 
 ## Anything that hits a truck calls this.
@@ -762,6 +780,8 @@ func _index() -> void:
 	_slot_dt.resize(SLOTS)
 	_fields = {}
 	_depots = {}
+	_mortars = []
+	_camps = {}
 	for cid: int in state.companies:
 		_fields[cid] = []
 	for bid: int in state.builds:
@@ -772,6 +792,10 @@ func _index() -> void:
 			_slots[bid % SLOTS].append(bid)
 		if b.kind in ["hq", "warehouse"]:
 			_depots.get_or_add(b.cid, []).append(bid)
+		elif b.kind == "mortar":
+			_mortars.append(bid)
+		elif b.kind == "camp":
+			_camps[b.cid] = bid
 	SimTrucks.mark(self)
 
 
@@ -829,6 +853,8 @@ func step(dt: float) -> void:
 		SimNests.step(self)
 	SimRival.step(self)
 	need_foes()
+	if together(state):
+		SimSiege.step(self, dt)
 	for pid in state.fighters.keys():
 		if not _sane(state.fighters[pid]) or not state.players.has(pid) or not state.players[pid].get("on", true):
 			state.fighters.erase(pid)
@@ -867,11 +893,12 @@ func _second(cid: int) -> void:
 	var c: Dictionary = state.companies[cid]
 	c.worth = SimFinance.worth(self, cid)
 	SimGrowth.milestones(self, cid)
-	SimStory.step(self, cid)
+	if not together(state):               # no chapters in a shared company
+		SimStory.step(self, cid)
 	if c.cash < 40.0 and state.t > 90.0 and c.profit < 80.0:
 		SimMail.on(self, cid, "broke", {"n": Defs.fmt(c.cash)})
 	SimMail.step(self, cid)
-	if state.win == "worth" and not hid.won and c.worth >= state.goal:
+	if state.win == "worth" and not together(state) and not hid.won and c.worth >= state.goal:
 		hid.won = true
 		_events.append({"kind": "won", "cid": cid})
 		news("%s is worth %s and has won. Business goes on" % [c.name, Defs.fmt(state.goal)])
@@ -1228,13 +1255,26 @@ func command(pid: int, what: String, args: Dictionary) -> String:
 		return "No such company"
 	var c: Dictionary = state.companies[cid]
 	var p: Dictionary = state.players[pid]
+	if together(state) and what in SimSiege.NOT_TOGETHER and not (what == "wake" and args.get("practice") is bool and args.practice):
+		return "Not in this venture"
 	match what:
 		"claim":
 			return _claim(cid, num(args, "cx"), num(args, "cy"))
+		"kit_take":
+			return SimSiege.kit_take(self, pid, word(args, "id"))
+		"kit_drop":
+			return SimSiege.kit_drop(self, pid, num(args, "slot"))
+		"siege":
+			return SimSiege.command(self, pid, args)
 		"build":
 			if word(args, "kind") == "fence" and args.get("cells") is Array:
-				return _fence(cid, args.cells)
+				var done := _fence(cid, args.cells)
+				if done == "":
+					SimSiege.built(self, pid, "fence", 0)
+				return done
 			var said := _build(cid, word(args, "kind"), num(args, "x"), num(args, "y"))
+			if said == "":
+				SimSiege.built(self, pid, word(args, "kind"), build_at(num(args, "x"), num(args, "y")))
 			if said == "" and word(args, "kind") == "field" and Defs.CROPS.has(word(args, "good")):
 				var made := build_at(num(args, "x"), num(args, "y"))      # planted with the crop you were holding
 				if made != 0:
@@ -1254,7 +1294,10 @@ func command(pid: int, what: String, args: Dictionary) -> String:
 				"upgrade":
 					return _upgrade(cid, bid)
 				"make":
-					return _make(cid, bid, word(args, "good"))
+					var made := _make(cid, bid, word(args, "good"))
+					if made == "":
+						state.builds[bid].set_by = pid
+					return made
 			if state.builds[bid].kind == "hq":
 				return "Headquarters never close"
 			state.builds[bid].on = not state.builds[bid].on
@@ -1315,7 +1358,13 @@ func command(pid: int, what: String, args: Dictionary) -> String:
 			return SimTrucks.command(self, cid, args)
 		"orders":
 			var key := word(args, "key")
-			if not c.orders.has(key) or not args.get("on") is bool:
+			if key == "escort" and c.orders.has(key):       # where the guards are to be: "camp", "road" or "me" (whoever says so)
+				if not word(args, "on") in SimSiege.ESCORTS:
+					return "Camp, road or me?"
+				c.orders.escort = word(args, "on")
+				c.orders.escort_pid = pid
+				return ""
+			if not c.orders.has(key) or not args.get("on") is bool or not c.orders[key] is bool:
 				return "No such order"
 			c.orders[key] = args.on
 			return ""
@@ -1369,12 +1418,16 @@ func fighter_event(pid: int, event: Dictionary) -> void:
 	if state.fighters.has(pid) and not _sane(state.fighters[pid]):
 		state.fighters.erase(pid)
 	if state.companies.has(firm(state, pid)) and pid > 0:
+		if together(state):
+			SimSiege.fighter_event(self, pid, event)
 		SimAnger.fighter_event(self, pid, event)
 
 
 func emit_event(e: Dictionary) -> void:
 	_events.append(e)
 	SimAnger.saw(self, e)
+	if together(state):
+		SimSiege.saw(self, e)
 
 
 func news(text: String) -> void:
@@ -1456,10 +1509,12 @@ func from_save(d: Dictionary) -> bool:
 
 ## Fills in whatever a save from an older version doesn't have.
 func _catch_up() -> void:
-	var fresh := {"boss_kind": "warden", "wake_at": float(hid.get("wake_at", 0.0)), "graves": {}, "policy": {}, "wave": {}, "goal": 100000, "rift": {}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "worth"}
+	var fresh := {"boss_kind": "warden", "wake_at": float(hid.get("wake_at", 0.0)), "graves": {}, "policy": {}, "wave": {}, "goal": 100000, "rift": {}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "worth", "regions": {}, "siege": {}}
 	state.merge(fresh)
+	if together(state) and state.regions.is_empty():
+		state.regions = SimSiege.regions()
 	for b: Dictionary in state.builds.values():
-		if b.kind in SimTrucks.PRODUCERS and not b.has("load"):
+		if (b.kind in SimTrucks.PRODUCERS or b.kind == "camp") and not b.has("load"):
 			b.load = {}
 		if b.kind in ["kitchen", "refinery", "factory"] and not b.has("feed"):
 			b.feed = {}
@@ -1480,6 +1535,7 @@ func _catch_up() -> void:
 		if together(state):
 			for k: String in HELD:
 				c.erase(k)
+			c.orders.merge(SimSiege.ORDERS)
 		else:
 			c.merge({"cid": cid, "on": true, "kit": [], "stats": {}})
 		if old:

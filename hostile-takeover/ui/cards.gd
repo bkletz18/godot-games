@@ -63,6 +63,10 @@ func close() -> bool:
 
 
 func event(e: Dictionary) -> void:
+	if e.get("kind", "") == "siege" and e.get("what", "") in ["won", "lost"]:      # everybody's, whoever struck the last blow
+		var stats: Variant = e.get("stats", ui.venture.siege().get("stats", {}))
+		push({"kind": "siege", "won": e["what"] == "won", "stats": (stats as Dictionary).duplicate(true) if stats is Dictionary else {}})
+		return
 	if not Sim.mine(e, ui.pid, ui.cid):
 		return
 	match String(e.get("kind", "")):
@@ -86,14 +90,17 @@ func tick() -> void:
 			now = {"kind": "choose"}
 	elif now.get("kind", "") == "choose":
 		_hide()
-	elif not now.is_empty() and not ui.facts.calm():
+	elif not now.is_empty() and not _fits(now):
 		_queue.push_front(now)
 		_hide()
-	if now.is_empty() and not _queue.is_empty() and ui.facts.calm():
+	if now.is_empty() and not _queue.is_empty() and _fits(_queue[0]):
 		now = _queue.pop_front()
 	visible = not now.is_empty()
 	if not visible:
 		return
+	if is_instance_valid(_clock) and now["kind"] == "siege":
+		var wait := ui.venture.regroup()
+		_clock.text = "Try again in %s" % UiSkin.clock(wait) if wait > 0.0 else "You can try again now"
 	if is_instance_valid(_clock) and now["kind"] == "choose":
 		_clock.text = "In %s you go home by yourself, with the bag" % UiSkin.clock(float(ui.facts.rift().get("ends", 0.0)) - float(ui.state["t"]))
 	var s := str(now)
@@ -103,6 +110,11 @@ func tick() -> void:
 	if s != _sig and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_sig = s
 		_lay()
+
+
+## The end of a siege is shown at once, also to somebody who is down. Everything else waits for a quiet moment.
+func _fits(card: Dictionary) -> bool:
+	return card.get("kind", "") == "siege" or ui.facts.calm()
 
 
 ## Remembers what is in your bag, so there is something to show when the trip ends.
@@ -139,6 +151,7 @@ func _lay() -> void:
 		"result": _result()
 		"chapter": _chapter()
 		"invite": _invite()
+		"siege": _siege()
 	_panel.reset_size()
 
 
@@ -278,6 +291,37 @@ func _chapter() -> void:
 		list.add_child(UiSkin.row([UiW.Glyph.new("ok", 20, UiSkin.TEAL), UiSkin.para(u, UiSkin.TEXT, 16)], 10))
 	kids.append(list)
 	_end(kids, "On with it", [["See the goals", func() -> void: ui.open("chapter", "goals")]])
+
+
+# ---- the end of a siege ----
+
+## Who did what, the builder first when shells landed. After a loss: what he took, and when the next try is.
+func _siege() -> void:
+	var won: bool = now["won"]
+	var deeds := ui.venture.deeds(now["stats"])
+	var kids: Array = [big("THE IRON HILLS ARE YOURS" if won else "THE WARDEN HOLDS THE HILLS", UiSkin.TEAL if won else UiSkin.RED, 32 if won else 30)]
+	if won:
+		kids.append(mid("He is down, and his nests go with him.", UiSkin.TEXT))
+	else:
+		kids.append(mid("He took the camp with everything on its ground, and your claim nearest his lair. The nests are back.", UiSkin.TEXT))
+		_clock = mid("", UiSkin.AMBER, 20)
+		_clock.add_theme_font_override("font", UiSkin.font("b"))
+		kids.append(_clock)
+		kids.append(mid("Nothing else is lost. He is %d%% weaker for the next try." % roundi(ui.venture.weaker() * 100.0) if ui.venture.fails() > 0 else "Nothing else is lost. Losing only pushes you back.", UiSkin.DIM, 15))
+	if not deeds.is_empty() and deeds[0]["builder"]:
+		var top := mid(String(deeds[0]["lines"][0]), UiSkin.AMBER, 21)
+		top.add_theme_font_override("font", UiSkin.font("b"))
+		kids.append(top)
+	if not deeds.is_empty():
+		kids.append(UiSkin.head("What you did" if deeds.size() == 1 else "What each of you did"))
+	for d: Dictionary in deeds:
+		var lines: Array = d["lines"].slice(1) if d == deeds[0] and d["builder"] and d["lines"].size() > 1 else d["lines"]
+		var name_ := UiSkin.lab(String(d["name"]), d["color"], 16, true)
+		name_.custom_minimum_size.x = 110
+		var text := UiSkin.para(". ".join(lines) + ".", UiSkin.TEXT, 15)
+		kids.append(UiSkin.row([name_, text], 12))
+		name_.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_end(kids, "Carry on", [])
 
 
 # ---- playing with friends ----

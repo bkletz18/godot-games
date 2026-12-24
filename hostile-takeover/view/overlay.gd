@@ -152,6 +152,7 @@ func _draw() -> void:
 	view.help.paint(self)
 	view.freight.paint(self)
 	view.tells.paint(self)
+	view.siege.paint(self)
 	if not view.inside:
 		_graves()
 	if not view.ring.is_empty() and Settings.v("parry_ring"):

@@ -6,7 +6,8 @@ extends RefCounted
 const Kit := preload("model_kit.gd")
 const TILES := "res://test/models_tiles.json"
 const TURNED := {"hq": 35.0, "farm": 35.0, "drill": 32.0, "generator": 35.0, "refinery": 24.0, "kitchen": 33.0, "tower": 45.0, "factory": 33.0, "warehouse": 28.0,
-	"barracks": 32.0, "armory": 30.0, "shield": 45.0, "reactor": 45.0, "exchange": 38.0, "fence": 45.0}
+	"barracks": 32.0, "armory": 30.0, "shield": 45.0, "reactor": 45.0, "exchange": 38.0, "fence": 45.0,
+	"camp": 30.0, "camp_store": 30.0, "mortar": 30.0, "mortar_tube": 30.0}
 const WARM := Color(1.0, 0.50, 0.14)
 const COLD := Color(0.72, 0.84, 1.0)
 const TEAL := Color(0.2, 1.0, 0.85)
@@ -35,6 +36,10 @@ static func build(kind: String, level: int = 0) -> ArrayMesh:
 		"reactor": _reactor(k, level, real)
 		"exchange": _exchange(k, level, real)
 		"fence": _fence(k)
+		"camp": _camp(k, real)
+		"camp_store": _camp_store(k, level)
+		"mortar": _mortar(k, real)
+		"mortar_tube": _mortar_tube(k)
 	var mesh := k.bake()
 	var lamps := []
 	for l: Array in real:
@@ -1206,3 +1211,114 @@ static func _fence(k: Kit) -> void:
 	k.at = keep
 	k.amber(Vector3(-0.27, 0.64, 0.27), 0.7)
 	k.lamp(Vector3(0, 1.6, 0.3), TEAL, 0.8, 1.3)
+
+
+# ---------------------------------------------------------------- the siege camp and its mortar
+
+## A ridge tent standing on p, its way in at the front. s = width, height of the ridge, depth; wall = height of the low side walls
+static func _tent(k: Kit, p: Vector3, s: Vector3, wall: float, yaw: float, lit: bool) -> void:
+	var keep := k.at
+	k.at = k.on(p, yaw)
+	var w := s.x * 0.5
+	var d := s.z * 0.5
+	var over := 0.08                      # the cloth hangs over the walls a little
+	k.quad(Vector3(-w, wall, -d), Vector3(-w, wall, d), Vector3(-w, 0, d), Vector3(-w, 0, -d), "sandbag")
+	k.quad(Vector3(w, wall, d), Vector3(w, wall, -d), Vector3(w, 0, -d), Vector3(w, 0, d), "sandbag")
+	k.quad(Vector3(0, s.y, -d - over), Vector3(0, s.y, d + over), Vector3(-w - over, wall - 0.04, d + over), Vector3(-w - over, wall - 0.04, -d - over), "sandbag", false, false)
+	k.quad(Vector3(0, s.y, d + over), Vector3(0, s.y, -d - over), Vector3(w + over, wall - 0.04, -d - over), Vector3(w + over, wall - 0.04, d + over), "sandbag", false, false)
+	# the gable at the front: two wings of cloth and the dark way in between them
+	k.quad(Vector3(-w, wall, d), Vector3(-w * 0.3, wall, d), Vector3(-w * 0.3, 0, d), Vector3(-w, 0, d), "sandbag", false, false)
+	k.quad(Vector3(w * 0.3, wall, d), Vector3(w, wall, d), Vector3(w, 0, d), Vector3(w * 0.3, 0, d), "sandbag", false, false)
+	k.tri(Vector3(-w, wall, d), Vector3(0, s.y, d), Vector3(w, wall, d), "sandbag")
+	k.quad(Vector3(-w * 0.3, wall, d - 0.01), Vector3(w * 0.3, wall, d - 0.01), Vector3(w * 0.3, 0, d - 0.01), Vector3(-w * 0.3, 0, d - 0.01), "doorwarm" if lit else "dark", lit, false)
+	k.bar(Vector3(0, s.y + 0.03, -d - over), Vector3(0, s.y + 0.03, d + over), 0.05, "paint")      # the ridge in the company's colour
+	k.bar(Vector3(0, 0, d + 0.02), Vector3(0, s.y + 0.12, d + 0.02), 0.05, "beam")
+	k.block(Vector3(0, s.y * 0.4, 0), Vector3(w * 0.8, s.y * 0.4, d))
+	if lit:
+		k.halo(Vector3(0, wall * 0.7, d + 0.1), 0.6, Color(WARM, 0.7))
+		k.lamp(Vector3(0, wall * 0.6, d + 0.35), WARM, 0.9, 1.5)
+	k.at = keep
+
+
+static func _camp(k: Kit, real: Array) -> void:
+	_tent(k, Vector3(-0.75, 0, -0.55), Vector3(1.7, 1.3, 1.6), 0.5, 0.0, true)
+	_tent(k, Vector3(0.95, 0, -1.0), Vector3(1.2, 0.95, 1.2), 0.36, -0.35, false)
+	# the flag in the company's colour
+	k.can(Vector3(-1.55, 0, 1.0), 0.04, 3.0, "tank", "", 5)
+	k.both(Vector3(-1.52, 2.98, 1.0), Vector3(-0.62, 2.9, 1.06), Vector3(-0.62, 2.36, 1.06), Vector3(-1.52, 2.4, 1.0), "paint", true)
+	k.both(Vector3(-1.52, 2.4, 1.0), Vector3(-0.95, 2.37, 1.04), Vector3(-0.95, 2.22, 1.04), Vector3(-1.52, 2.25, 1.0), "chevron", true)
+	# a lantern on a post between the tents and the store
+	k.can(Vector3(0.2, 0, 0.55), 0.045, 1.75, "stack", "", 5)
+	k.bar(Vector3(0.2, 1.72, 0.55), Vector3(0.52, 1.72, 0.55), 0.05, "beam")
+	k.box(Vector3(0.5, 1.42, 0.55), Vector3(0.16, 0.24, 0.16), "amber", "steelflat", {"noshade": 1})
+	k.halo(Vector3(0.5, 1.52, 0.6), 1.1, Color(WARM, 0.75))
+	k.lamp(Vector3(0.5, 1.4, 0.75), WARM, 1.5, 2.6)
+	k.pool(Vector3(0.5, 0.02, 0.75), Vector2(2.2, 1.8), Color(WARM, 0.22))
+	# a table with a radio, a barrel, bags along the side the hills are on
+	k.box(Vector3(-0.55, 0.32, 0.95), Vector3(0.7, 0.06, 0.4), "wood", "wood", {"low": true})
+	for x: float in [-0.82, -0.28]:
+		k.box(Vector3(x, 0, 0.95), Vector3(0.06, 0.32, 0.3), "beam", "", {"noshade": 1})
+	k.box(Vector3(-0.68, 0.38, 0.95), Vector3(0.24, 0.17, 0.16), "ribdark", "steelflat", {"front": "controls", "fit": true, "noshade": 1})
+	k.can(Vector3(-0.62, 0.55, 0.9), 0.012, 0.55, "pipe", "", 4)
+	_barrel(k, Vector3(-1.2, 0, 0.35))
+	_barrel(k, Vector3(1.75, 0, -0.25), "drum")
+	_bags(k, Vector3(-1.85, 0, -1.3), Vector3(-1.85, 0, 0.1), 0.42)
+	_bags(k, Vector3(1.0, 0, 1.75), Vector3(1.85, 0, 1.2), 0.42)
+	k.amber(Vector3(-1.85, 0.5, 0.1), 0.9)
+	real.append([Vector3(0.5, 1.6, 0.9), Color(1.0, 0.72, 0.4), 2.2, 9.0])
+	real.append([Vector3(-0.75, 0.7, 0.7), WARM, 1.2, 5.0])
+
+
+## What the camp holds, as a pile beside the lantern: 0 an empty pallet .. 3 stacked high
+static func _camp_store(k: Kit, level: int) -> void:
+	var o := Vector3(1.0, 0, 0.55)
+	k.box(o, Vector3(1.3, 0.07, 1.0), "wood", "wood", {"noshade": 1})
+	var low := [Vector3(-0.38, 0.07, -0.2), Vector3(0.1, 0.07, -0.24), Vector3(-0.36, 0.07, 0.24), Vector3(0.42, 0.07, 0.2), Vector3(0.06, 0.07, 0.22)]
+	var high := [Vector3(-0.3, 0.44, -0.16), Vector3(0.14, 0.44, -0.06), Vector3(-0.08, 0.81, -0.12)]
+	var n: int = [0, 2, 5, 5][level]
+	for i in n:
+		_crate(k, o + low[i], 0.42 - 0.03 * (i % 2), 0.15 * i - 0.2)
+	for i: int in [0, 0, 1, 3][level]:
+		_crate(k, o + high[i], 0.4 - 0.04 * (i % 2), 0.4 - 0.3 * i)
+	if level >= 1:                        # shells in their box
+		k.box(o + Vector3(0.5, 0.07, -0.28), Vector3(0.34, 0.26, 0.3), "hazbox", "dark", {"fits": true})
+		for i in mini(level, 3):
+			k.can(o + Vector3(0.42 + 0.08 * i, 0.3, -0.28), 0.045, 0.2, "stack", "amber", 5, 0.02)
+
+
+static func _mortar(k: Kit, real: Array) -> void:
+	k.can(Vector3.ZERO, 1.0, 0.1, "slab", "concrete", 12)
+	k.can(Vector3(0, 0.1, 0), 0.62, 0.08, "piperust", "platefine", 12)
+	# bags in a horseshoe, open to the front
+	var ring := []
+	for i in 8:
+		var a := -2.2 + 4.4 * i / 7.0
+		ring.append(Vector3(sin(a) * 1.5, 0, -cos(a) * 1.5))
+	for i in 7:
+		_bags(k, ring[i], ring[i + 1], 0.5 if i % 2 == 0 else 0.62)
+	# shells standing ready, and their box
+	k.box(Vector3(-1.2, 0, 1.2), Vector3(0.5, 0.34, 0.4), "hazbox", "dark", {"fits": true})
+	for i in 3:
+		k.can(Vector3(-1.34 + 0.14 * i, 0.3, 1.2), 0.05, 0.24, "stack", "amber", 5, 0.02)
+	_crate(k, Vector3(1.25, 0, 1.15), 0.4, 0.3)
+	k.can(Vector3(1.3, 0, 0.55), 0.035, 1.1, "stack", "", 5)
+	k.amber(Vector3(1.3, 1.14, 0.55), 1.3)
+	real.append([Vector3(1.2, 1.2, 0.8), Color(1.0, 0.6, 0.25), 1.2, 6.0])
+
+
+## The part of the mortar that turns: its table, legs and barrel. Points along +x of the map until i_aim turns it
+static func _mortar_tube(k: Kit) -> void:
+	k.at = Transform3D(Basis(), Vector3(0, 0.18, 0))
+	k.move = Kit.AIM
+	k.pivot = Vector3.ZERO
+	k.can(Vector3.ZERO, 0.5, 0.12, "tankband", "steelflat", 10)
+	k.box(Vector3(-0.28, 0.12, 0), Vector3(0.4, 0.2, 0.5), "platefine", "plateroof", {"in": Vector2(0.03, 0.03)})
+	var foot := Vector3(-0.3, 0.26, 0)
+	var mouth := Vector3(0.62, 1.42, 0)
+	k.pipe([foot, mouth], 0.17, "stack", 7)
+	k.pipe([foot.lerp(mouth, 0.86), foot.lerp(mouth, 1.04)], 0.215, "piperust", 7)
+	k.pipe([foot.lerp(mouth, 0.3), foot.lerp(mouth, 0.4)], 0.2, "beamrust", 7)
+	for z: float in [-1.0, 1.0]:          # two legs
+		k.bar(foot.lerp(mouth, 0.62), Vector3(0.5, 0.1, z * 0.42), 0.06, "beam")
+	k.box(Vector3(0.05, 0.12, 0.3), Vector3(0.16, 0.3, 0.1), "controls", "steelflat", {"fits": true})
+	k.move = Kit.STILL

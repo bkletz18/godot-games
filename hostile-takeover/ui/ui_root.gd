@@ -26,6 +26,7 @@ var ledger: Array = []  # [time, what for, amount] of recent cash changes
 var rules: UiRules
 var goals: UiGoals
 var facts: UiFacts
+var venture: UiVenture
 var raid := {}         # the last warning about a raid, see show_event
 var land := UiMapLand.new()      # the ground both maps draw
 var mark: Variant = null         # the place you marked on the map, in metres
@@ -71,6 +72,7 @@ func _ready() -> void:
 	rules = UiRules.new(self)
 	goals = UiGoals.new(self)
 	facts = UiFacts.new(self)
+	venture = UiVenture.new(self)
 	ensure_keys()
 	_hud = UiHud.new(self)
 	add_child(_hud)
@@ -84,7 +86,7 @@ func _ready() -> void:
 	add_child(_notes)
 	for p: Array in [["build", UiBuild.new(self, 412)], ["market", UiMarket.new(self, 480)], ["bank", UiBank.new(self, 480)],
 			["stocks", UiStocks.new(self, 480)], ["assets", UiAssets.new(self, 480)], ["company", UiCompany.new(self, 480)], ["gear", UiGear.new(self, 480)], ["skills", UiSkills.new(self, 480)], ["target", UiTarget.new(self, 340)],
-			["chapter", UiChapter.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)]]:
+			["chapter", UiChapter.new(self, 480)], ["venture", UiVenturePanel.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)]]:
 		var n: UiPanel = p[1]
 		_panels[p[0]] = n
 		add_child(n)
@@ -286,6 +288,8 @@ func show_event(e: Dictionary) -> void:
 				show_reply("In the crate: %s" % (", ".join(got) if not got.is_empty() else "nothing but dust"), true)
 		"raid":
 			_raid(e)
+		"siege":
+			_siege(e)
 		"rift":
 			if mine or facts.inside():
 				match String(e.get("what", "")):
@@ -294,6 +298,26 @@ func show_event(e: Dictionary) -> void:
 	goals.event(e)
 	_cards.event(e)
 	_notes.event(e)
+
+
+## The turns of a siege, across the screen. Won and lost get a card of their own (UiCards).
+func _siege(e: Dictionary) -> void:
+	var fam := String(e.get("family", ""))
+	match String(e.get("what", "")):
+		"start": _hud.banner("THE SIEGE BEGINS", UiSkin.VIOLET, "He hardens against whatever hurts him most")
+		"harden":
+			if UiVenture.FAM.has(fam):
+				_hud.warn_hard(fam, float(e.get("in", e.get("left", UiVenture.rule("WARN", 4.0)))))
+		"stage":
+			if int(e.get("stage", 0)) >= 2:
+				_hud.banner("HE TAKES ROOT", UiSkin.VIOLET, "Three anchors. He regrows while one stands")
+		"anchor":
+			if not e.get("up", false):          # one fell. Rising ones come with the stage
+				var left := int(e.get("left", venture.anchors().size()))
+				_hud.banner("ANCHOR DOWN", UiSkin.TEAL, "%d left" % left if left > 0 else "He regrows no more")
+		"retreat": show_reply(String(e.get("text", "Retreat. Everybody out")))
+		"ready", "auto_shells": show_reply(String(e.get("text", "")), true)
+		"pack": show_reply(String(e.get("text", "")))
 
 
 func _raid(e: Dictionary) -> void:
@@ -532,13 +556,18 @@ func toggle(id: String) -> void:
 		else:
 			open_map()
 		return
-	var p: UiPanel = _panels[id]
+	var p: UiPanel = _panels[_panel_id(id)]
 	if id == "build" and holding() and p in _stack:
 		stop_building()
 	elif p.visible:
 		close_panel(p)
 	else:
 		open_panel(p)
+
+
+## Together has no chapters and no stock market: the chapter key opens the venture, and Stocks is not there.
+func _panel_id(id: String) -> String:
+	return "venture" if id == "chapter" and together() else id
 
 
 func _stage_clear() -> bool:
@@ -568,6 +597,9 @@ func prompt() -> Array:
 func open(id: String, tab := "") -> void:
 	if id == "map":
 		open_map()
+		return
+	id = _panel_id(id)
+	if id == "stocks" and together():
 		return
 	open_panel(_panels[id])
 	if tab != "":
@@ -687,12 +719,12 @@ func _walk() -> void:
 func _badges() -> void:
 	var m := me()
 	var vote: Dictionary = state.get("vote", {})
-	var n := {"skills": int(m.get("points", 0)), "bank": rules.offers().size(), "company": 1 if not vote.is_empty() and not vote.get("yes", {}).has(cid) else 0}
+	var n := {"skills": int(m.get("points", 0)), "bank": rules.offers().size(), "company": 1 if not together() and not vote.is_empty() and not vote.get("yes", {}).has(cid) else 0}
 	var want := goals.want()
 	for id: String in _nav_btns:
 		var b: UiW.Nav = _nav_btns[id]
 		var hint: bool = want.get("nav", "") == id and not _panels[id].visible
-		b.visible = (not practice or id in ["gear", "skills"]) and not (id == "build" and facts.inside())
+		b.visible = (not practice or id in ["gear", "skills"]) and not (id == "build" and facts.inside()) and not (id == "stocks" and together())
 		if b.badge != int(n.get(id, 0)) or b.hint != hint:
 			b.badge = int(n.get(id, 0))
 			b.hint = hint
@@ -772,7 +804,7 @@ func _fill_menu() -> void:
 	p.custom_minimum_size.x = 460 if hosting else 340
 	var t := UiSkin.lab("Menu", UiSkin.TEXT, 28)
 	t.add_theme_font_override("font", UiSkin.font("t"))
-	p.add_child(UiSkin.col([t, UiSkin.para("The market keeps running, and so do your rivals.", UiSkin.DIM, 15), UiTitle.gap(4),
+	p.add_child(UiSkin.col([t, UiSkin.para("The land keeps moving while this is open." if together() else "The market keeps running, and so do your rivals.", UiSkin.DIM, 15), UiTitle.gap(4),
 		UiW.Btn.new("Back to work", func() -> void: right_click(), "go").big(0, 46),
 		UiW.Btn.new("Settings", func() -> void: open_settings("play")).big(0, 46),
 		UiW.Btn.new("Keys", func() -> void: open_settings("keys")).big(0, 46),

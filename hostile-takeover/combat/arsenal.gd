@@ -13,7 +13,8 @@ const REST := 8.0                     # seconds between the end of one ultimate 
 
 ## What a company's skills and honing give. Works for a company without those fields too
 static func stat(h: Foes, cid: int, what: String) -> float:
-	return Gear.stat(h.company(cid).get("skills", {}), what)
+	var c := h.company(cid)
+	return Gear.stat(c.get("skills", {}), what) + Gear.kit_stat(c.get("kit", []), what)
 
 
 static func hone(h: Foes, cid: int, id: String) -> float:
@@ -34,7 +35,7 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 		var kept: Dictionary = m.get("kept", {})
 		if m.has("gun"):
 			kept[m.gun] = m.n
-		m = {"gun": id, "n": kept.get(id, Fighter.mag_of(id, c.get("skills", {}))), "t": -9.0, "kept": kept}
+		m = {"gun": id, "n": kept.get(id, Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))), "t": -9.0, "kept": kept}
 		h.mags[cid] = m
 	# a guest's messages can bunch up, so shots are counted against time rather than spaced exactly
 	m.t = maxf(m.t, h.t - g.wait * 1.5)
@@ -44,7 +45,8 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 	if (m.n <= 0 and not perks.has("overdrawn")) or m.t + g.wait * 0.9 > h.t + 0.05:
 		return
 	m.t += g.wait * 0.9
-	var last: bool = perks.has("final") and m.n == 1 and not free
+	var kit := h.kit(cid)
+	var last: bool = (perks.has("final") or kit.burst) and m.n == 1 and not free
 	m.n = maxi(0, m.n - (0 if free else 1))
 	at = h.near_me(at, e, 3.0)
 	var info := {"perks": perks, "of": g.shots}
@@ -69,8 +71,12 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 	for i: int in g.shots:
 		var way: float = dir + (h.rng.randf_range(-0.5, 0.5) + (i - (g.shots - 1) * 0.5)) * g.spread / maxf(1.0, g.shots - 1) if g.shots > 1 else dir + h.rng.randf_range(-1.0, 1.0) * g.spread
 		var mine := info.duplicate()
+		if kit.pin:
+			mine.pin = true
 		if last and i == g.shots / 2:
-			mine.last = g.dmg * g.shots * power * Gear.TUNE.last
+			mine.last = g.dmg * g.shots * power * (Gear.TUNE.last if perks.has("final") else Gear.KIT_TUNE.last)
+			mine.last_r = Gear.TUNE.last_r if perks.has("final") else Gear.KIT_TUNE.last_r
+			mine.last_earned = not perks.has("final")      # the kit's burst is no trait: a boss feels it without a parry first
 		mine.merge({"spd": g.speed, "left": g.range / g.speed, "dmg": g.dmg * power, "posture": g.posture,
 			"pierce": 0 if g.has("blast") else pierce, "blast": g.get("blast", 0.0), "how": "gun"})
 		add_shot(h, Attacks.GUN_SHOT[id], at + Vector2.from_angle(dir) * 0.5, way, cid, 0, mine)
@@ -91,7 +97,7 @@ static func take_ammo(h: Foes, cid: int, me: Dictionary, e: Dictionary) -> void:
 	var id: String = h.owned(cid, "gun", me.get("gun", ""))
 	if not Gear.GUNS.has(id) or e.get("gun", id) != id:
 		return
-	var most := Fighter.mag_of(id, c.get("skills", {}))
+	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))
 	var m: Dictionary = h.mags.get(cid, {})
 	if m.get("gun", "") != id:
 		return                        # it hasn't fired yet, so it's still full
@@ -196,18 +202,27 @@ static func earned(h: Foes, cid: int, f: Dictionary) -> bool:
 	return not Attacks.FOES[f.kind].get("boss", false) or h.t - h.parried.get(cid, -99.0) < Gear.TUNE.earned
 
 
-## Everything hostile in the circle is hit once. flown: how far a gun's shell came
+## Everything hostile in the circle is hit once, nests and anchors too. flown: how far a gun's shell came
 ## extra: how much of dmg comes from a gun's traits, as a factor
+## how: "gun" = a blast out of a gun (bosses shrug it off like bullets), "blast" = any other explosion, "spell" = a meteor. The first two count as "blast" damage.
+## Two blast items in the kit of whoever set it off: it cracks what it hits
 static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid: int, how: String, flown := 0.0, extra := 1.0) -> void:
 	h.emit({"kind": "boom", "at": at, "r": r})
+	var gun := how == "gun"
+	var kind := "blast" if how in ["gun", "blast"] else how
+	var cracks: bool = kind == "blast" and h.kit(cid).burst
 	for fid: int in h.near(at, r):
 		var f: Dictionary = h.st.foes[fid]
-		var part: float = gun_part(h, cid, f, flown) if how == "gun" else 1.0
-		if how == "gun" and Attacks.FOES[f.kind].has("opens") and h.shielded(f, at):
+		var part: float = gun_part(h, cid, f, flown) if gun else 1.0
+		if gun and Attacks.FOES[f.kind].has("opens") and h.shielded(f, at):
 			part *= LIGHT
-		if how == "gun" and not earned(h, cid, f):
+		if gun and not earned(h, cid, f):
 			part /= extra
-		h.damage(fid, dmg * part, cid, posture, how)
+		h.damage(fid, dmg * part, cid, posture * (Attacks.FOES[f.kind].get("gun_sway", 1.0) if gun else 1.0), kind)
+		if cracks:
+			h.brand(fid, "crack", cid)
+	if kind == "blast":
+		h.blast_stones(at, r, dmg, cid)
 
 
 # ---- shots ----
@@ -270,7 +285,7 @@ static func step_shots(h: Foes, dt: float) -> void:
 			if info.get("blast", 0.0) > 0.0:
 				boom(h, Vector2(s.x, s.y), info.blast, info.dmg, info.posture, s.cid, "gun", info.flown, info.get("extra", 1.0))
 			if info.has("last"):
-				boom(h, Vector2(s.x, s.y), Gear.TUNE.last_r, info.last, 10.0, s.cid, "gun", info.flown, 1e6)
+				boom(h, Vector2(s.x, s.y), info.get("last_r", Gear.TUNE.last_r), info.last, 10.0, s.cid, "gun", info.flown, 1.0 if info.get("last_earned", false) else 1e6)
 			h.shot_info.erase(s.id)
 			shots.remove_at(i)
 
@@ -379,6 +394,8 @@ static func _touch(h: Foes, s: Dictionary, info: Dictionary, from: Vector2, to: 
 		if k.has("slow") and h.st.foes.has(fid):
 			f.slow = maxf(f.slow, k.slow)
 		if how == "gun" and not blocked:
+			if info.get("pin", false):
+				h.brand(fid, "pin", s.cid)
 			_gun_traits(h, s, info, fid, f, n)
 		if how == "gun" and f.hp <= 0.0 and stat(h, s.cid, "gun_blast") > 0.0:
 			boom(h, p, 2.6, BLAST_SKILL, 20.0, s.cid, "gun")
@@ -446,6 +463,9 @@ static func step_zones(h: Foes, dt: float) -> void:
 			"meteor":
 				if z.left <= 0.0:
 					boom(h, at, z.r, 125.0 * z.power, 70.0, z.cid, "spell")
+			"charge":
+				if z.left <= 0.0:
+					boom(h, at, z.r, z.dmg, z.get("posture", 0.0), z.cid, "blast")
 		if z.left <= 0.0:
 			zones.remove_at(i)
 	if not spiky:

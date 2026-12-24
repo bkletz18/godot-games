@@ -5,13 +5,23 @@ extends UiPanel
 
 func sig() -> String:
 	var m := ui.me()
-	return "%s|%d|%s|%s|%s|%d" % [tab, m["hq_level"], m["research"], m["orders"], [ui.state["vote"].get("id", 0), ui.state["vote"].get("yes", {})], ui.state["companies"].size()] + str(ui.state.get("policy", {}).keys())
+	var vote: Dictionary = ui.state.get("vote", {})
+	var crew := str(Sim.crew(ui.state, ui.cid).map(func(p: int) -> Array: return [p, ui.state.get("players", {}).get(p, {}).get("kit", [])])) if ui.together() else ""
+	return "%s|%d|%s|%s|%s|%d" % [tab, m["hq_level"], m["research"], m["orders"], [vote.get("id", 0), vote.get("yes", {})], ui.state["companies"].size()] + str(ui.state.get("policy", {}).keys()) + crew
 
 
 func build() -> void:
 	head("company", "Company")
-	tabs([["hq", "Upgrades"], ["orders", "Orders"], ["numbers", "Money"], ["council", "Council" + (" (1)" if not ui.state["vote"].is_empty() else "")], ["players", "Ranking"]])
+	if ui.together():                     # no council and no race: one company, and who is in it
+		tabs([["hq", "Upgrades"], ["orders", "Orders"], ["numbers", "Money"], ["crew", "Crew"]])
+		if tab in ["council", "players"]:
+			tab = "hq"
+	else:
+		tabs([["hq", "Upgrades"], ["orders", "Orders"], ["numbers", "Money"], ["council", "Council" + (" (1)" if not ui.state["vote"].is_empty() else "")], ["players", "Ranking"]])
+		if tab == "crew":
+			tab = "hq"
 	match tab:
+		"crew": _crew()
 		"orders": _orders()
 		"numbers": _numbers()
 		"council": _council()
@@ -50,6 +60,8 @@ func _orders() -> void:
 	for o: Array in [["sell", "Sell goods", "Sells what you don't keep. Choose how much to keep in the Market"], ["repair", "Repair buildings", "Damage mends slowly, for about 30% of the price"], ["guard", "Hire guards", "Guard posts replace fallen guards for $40 each"]]:
 		var on: bool = ui.me()["orders"].get(o[0], false)
 		body.add_child(UiW.Line.new([words(o[1], o[2]), UiW.Switch.new(on, func(yes: bool) -> void: ui.cmd("orders", {"key": o[0], "on": yes}))], Callable(), 10, 8))
+	if ui.together():
+		_siege_orders()
 	body.add_child(UiTitle.gap(6))
 	var go := UiW.Btn.new("Choose what to keep", func() -> void: ui.open("market", "goods"))
 	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -87,8 +99,10 @@ func _numbers() -> void:
 			lines[i][1].text = UiSkin.signed(sums[ks[i]]) if on else ""
 			if on:
 				lines[i][1].add_theme_color_override("font_color", UiSkin.updown(sums[ks[i]])))
-	body.add_child(UiSkin.head("What you are worth"))
-	body.add_child(fact("Company worth", func() -> String: return "%s of %s to win" % [Defs.fmt(ui.me()["worth"]), Defs.fmt(ui.state["goal"])]))
+	var race := not ui.together()
+	body.add_child(UiSkin.head("What you are worth" if race else "What you have"))
+	if race:
+		body.add_child(fact("Company worth", func() -> String: return "%s of %s to win" % [Defs.fmt(ui.me()["worth"]), Defs.fmt(ui.state["goal"])]))
 	body.add_child(fact("Goods in storage", func() -> String:
 		var t := 0.0
 		for g: String in ui.me()["stock"]:
@@ -100,6 +114,8 @@ func _numbers() -> void:
 			t += float(l["left"])
 		return Defs.fmt(t)))
 	body.add_child(fact("Insurance", func() -> String: return "%s a minute" % Defs.fmt(ui.rules.premium()) if ui.me()["insured"] else "None"))
+	if not race:
+		return
 	body.add_child(fact("Your share of the land's anger", func() -> String: return "+%.1f" % float(ui.me().get("anger", 0.0))))
 	body.add_child(UiSkin.head("Your share price"))
 	var ch := UiW.Chart.new(100, 100, true)
@@ -178,3 +194,37 @@ func _players() -> void:
 		var text := UiSkin.col([UiSkin.row([UiSkin.grow(k["name"], UiSkin.TEXT, 15, true), UiSkin.lab(state_, UiSkin.TEAL if c == ui.cid else (UiSkin.RED if int(k["owner"]) != 0 else UiSkin.DIM)), worth], 10), bar, info], 3)
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		body.add_child(UiW.Line.new([num_, text], Callable(), 10, 5))
+
+
+## Together: the orders that keep a siege fed. The same three are on the screen during one, for a player alone.
+func _siege_orders() -> void:
+	var o: Dictionary = ui.me().get("orders", {})
+	body.add_child(UiSkin.head("For the siege"))
+	body.add_child(UiW.Line.new([words("Supply the camp", "Trucks carry shells and rations from storage to the siege camp"),
+		UiW.Switch.new(bool(o.get("supply", true)), func(yes: bool) -> void: ui.cmd("orders", {"key": "supply", "on": yes}))], Callable(), 10, 8))
+	var now := String(o.get("escort", "camp"))
+	var where := UiSkin.row([], 4)
+	for e: Array in [["camp", "Camp"], ["road", "Road"], ["me", "Me"]]:
+		var id: String = e[0]
+		where.add_child(UiW.Btn.new(e[1], func() -> void: ui.cmd("orders", {"key": "escort", "on": id, "value": id}), "on" if id == now else ""))
+	body.add_child(UiW.Line.new([words("Guards", "Where your hired guards stand: at the camp, along the road, or with you"), where], Callable(), 10, 8))
+	var robots := bool(ui.me().get("robots", false))
+	var auto := UiW.Switch.new(bool(o.get("auto_shells", true)) and robots, func(yes: bool) -> void:
+		if robots:
+			ui.cmd("orders", {"key": "auto_shells", "on": yes})
+		else:
+			ui.show_reply("That takes robots. Build menu, Farm"))
+	body.add_child(UiW.Line.new([words("Shells by themselves", "A factory switches to shells when he hardens against anything but blasts" + ("" if robots else ". Takes robots")), auto], Callable(), 10, 8))
+
+
+## Who is in the company, and what class their kit makes them.
+func _crew() -> void:
+	body.add_child(UiSkin.para("One company. Anybody in it may build, buy and sell. What you carry is your own."))
+	for m: Dictionary in ui.facts.team():
+		var klass := String(m["klass"])
+		var kit: Array = ui.state.get("players", {}).get(m["pid"], {}).get("kit", [])
+		var text := UiSkin.col([UiSkin.grow(String(m["name"]) + (" (you)" if m["me"] else ""), m["color"], 15, true),
+			UiSkin.grow(klass if klass != "" else ("No class yet, %d of 6 kit items" % kit.size()), UiSkin.TEXT if klass != "" else UiSkin.DIM)], 0)
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		body.add_child(UiW.Line.new([UiW.Glyph.new("people", 22, m["color"]), text, UiSkin.lab("Down" if m["down"] else "", UiSkin.RED, 14, true)], Callable(), 10, 6))
+	body.add_child(note("info", "Friends join with the code in the menu (%s). Up to 4 of you." % UiSkin.key("close")))

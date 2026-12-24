@@ -278,21 +278,72 @@ static func elite_traits() -> Array:
 
 ## The factory makes these (good "k_" + id, recipe "in"). "stat" is the small thing one of them does on its own; the combat agent owns the numbers.
 const KIT := {
-	"edge": {"title": "Whetted edge", "family": "blade", "about": "", "in": {"steel": 6}, "stat": {}},
-	"guard": {"title": "Parrying guard", "family": "blade", "about": "", "in": {"steel": 6}, "stat": {}},
-	"plate": {"title": "Braced plate", "family": "blade", "about": "", "in": {"steel": 8}, "stat": {}},
-	"sight": {"title": "Long sight", "family": "gun", "about": "", "in": {"parts": 2}, "stat": {}},
-	"drum": {"title": "Drum magazine", "family": "gun", "about": "", "in": {"parts": 2}, "stat": {}},
-	"spring": {"title": "Quick spring", "family": "gun", "about": "", "in": {"parts": 2}, "stat": {}},
-	"fuse": {"title": "Short fuse", "family": "blast", "about": "", "in": {"fuel": 6}, "stat": {}},
-	"satchel": {"title": "Satchel", "family": "blast", "about": "", "in": {"fuel": 6}, "stat": {}},
-	"powder": {"title": "Black powder", "family": "blast", "about": "", "in": {"fuel": 8}, "stat": {}},
+	"edge": {"title": "Whetted edge", "family": "blade", "about": "+6% melee damage", "in": {"steel": 6}, "stat": {"melee": 0.06}},
+	"guard": {"title": "Parrying guard", "family": "blade", "about": "A parry gives back 10 more stamina", "in": {"steel": 6}, "stat": {"parry_sta": 10.0}},
+	"plate": {"title": "Braced plate", "family": "blade", "about": "+12 health", "in": {"steel": 8}, "stat": {"hp": 12.0}},
+	"sight": {"title": "Long sight", "family": "gun", "about": "+8% gun damage", "in": {"parts": 2}, "stat": {"gun": 0.08}},
+	"drum": {"title": "Drum magazine", "family": "gun", "about": "+25% shots before a reload, at least one", "in": {"parts": 2}, "stat": {"mag": 0.25, "mag_n": 1.0}},
+	"spring": {"title": "Quick spring", "family": "gun", "about": "Reload 12% faster", "in": {"parts": 2}, "stat": {"reload": 0.12}},
+	"fuse": {"title": "Short fuse", "family": "blast", "about": "Your blasts reach 15% further", "in": {"fuel": 6}, "stat": {"blast_r": 0.15}},
+	"satchel": {"title": "Satchel", "family": "blast", "about": "A new roll charge is ready 1 second sooner", "in": {"fuel": 6}, "stat": {"charge_wait": -1.0}},
+	"powder": {"title": "Black powder", "family": "blast", "about": "+10% blast damage", "in": {"fuel": 8}, "stat": {"blast": 0.10}},
 }
+## "one": what a single item of the family already does, where it does anything. "two" and "four": with that many of the family
 const FAMILIES := {
-	"blade": {"title": "Swordsman", "two": "", "four": ""},
-	"gun": {"title": "Gunner", "two": "", "four": ""},
-	"blast": {"title": "Explosives expert", "two": "", "four": ""},
+	"blade": {"title": "Swordsman", "two": "A parry marks the creature for 6 s. Marked: +25% from everyone's bullets and blasts", "four": "A parry strikes everything within 4 m"},
+	"gun": {"title": "Gunner", "two": "Bullets pin for 2 s. Pinned: 30% slower, +25% from everyone's blasts and heavy blows", "four": "Every parry or roll reloads your gun"},
+	"blast": {"title": "Explosives expert", "one": "A roll leaves a charge that goes off after a second",
+		"two": "Heavy blows and the last bullet of a magazine burst. Your blasts crack for 5 s. Cracked: +25% from everyone's blades", "four": "What you kill explodes, and the chain keeps going"},
 }
+## The numbers behind kits. Fighter, Foes and Arsenal read these
+const KIT_TUNE := {
+	"mark_time": 6.0, "pin_time": 2.0, "crack_time": 5.0, "bonus": 0.25, "pin_slow": 0.3,
+	"sweep_r": 4.0, "sweep": 1.0, "sweep_posture": 20.0,                # blade four: share of the weapon's damage
+	"charge_wait": 3.0, "charge_least": 1.0, "charge_fuse": 1.0, "charge_dmg": 32.0, "charge_r": 2.6, "charge_posture": 30.0,
+	"burst": 0.4, "burst_r": 2.2, "burst_posture": 10.0, "burst_wait": 0.35,      # blast two: share of the heavy blow's damage
+	"last": 0.6, "last_r": 2.4,                                         # the last bullet: share of a whole pull of the trigger
+	"chain_dmg": 30.0, "chain_r": 2.8, "chain_fuse": 0.3, "chain_posture": 20.0}
+## Which marks help which kinds of damage ("how"), for anybody who deals it
+const HELPS := {"mark": ["gun", "blast"], "pin": ["blast", "heavy"], "crack": ["melee", "heavy", "ult"]}
+## The family a kind of damage belongs to, for the Warden's hardening. Anything else ("bleed", "burn", "tower", "fence") belongs to none
+const FAMILY_OF := {"melee": "blade", "heavy": "blade", "ult": "blade", "gun": "gun", "blast": "blast", "spell": "spell"}
+## What the Warden takes from the family he has hardened against
+const HARD := 0.45
+
+
+## Everything a kit gives, in one place: {"n": {family: count}, "klass": family or "",
+##  "mark","sweep" (blade two, four), "pin","quick" (gun two, four), "charge","burst","chain" (blast one, two, four): bool,
+##  and every "stat" of the items added up: melee, parry_sta, hp, gun, mag, mag_n, reload, blast_r, charge_wait, blast}
+static func kit_stats(kit: Array) -> Dictionary:
+	var k := klass(kit)
+	var n: Dictionary = k.n
+	var out := {"n": n, "klass": k.id,
+		"mark": n.get("blade", 0) >= 2, "sweep": n.get("blade", 0) >= 4,
+		"pin": n.get("gun", 0) >= 2, "quick": n.get("gun", 0) >= 4,
+		"charge": n.get("blast", 0) >= 1, "burst": n.get("blast", 0) >= 2, "chain": n.get("blast", 0) >= 4}
+	for id: Variant in kit:
+		if KIT.has(id):
+			for what: String in KIT[id].stat:
+				out[what] = float(out.get(what, 0.0)) + float(KIT[id].stat[what])
+	return out
+
+
+## One number of a kit, e.g. kit_stat(look.kit, "melee")
+static func kit_stat(kit: Array, what: String) -> float:
+	var n := 0.0
+	for id: Variant in kit:
+		if KIT.has(id):
+			n += float(KIT[id].stat.get(what, 0.0))
+	return n
+
+
+## How much more a hit of this kind does to a creature that carries marks: 1.0, or more
+static func marked(f: Dictionary, how: String) -> float:
+	var n := 1.0
+	for m: String in HELPS:
+		if float(f.get(m, 0.0)) > 0.0 and how in HELPS[m]:
+			n *= 1.0 + KIT_TUNE.bonus
+	return n
 
 
 ## What six carried items make you: four of a family names you.

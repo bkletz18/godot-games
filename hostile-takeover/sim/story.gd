@@ -52,6 +52,8 @@ static func boss_open(state: Dictionary, cid: int, boss: String) -> String:
 ## "" = this company may build it, chapters aside.
 static func build_open(state: Dictionary, cid: int, kind: String) -> String:
 	var need: int = Defs.BUILD_CHAPTER.get(kind, 1)
+	if Sim.together(state):               # no chapters there: the armory is open, the grand buildings come later
+		return "" if need <= 2 else "Not in this venture yet"
 	return "" if chapter(state, cid) >= need else "Opens in chapter %d, %s" % [need, Defs.CHAPTERS[need - 1].title]
 
 

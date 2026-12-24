@@ -22,7 +22,10 @@ func _init() -> void:
 
 func _game(who: String, s: int) -> void:
 	var sim := Sim.new(s)
+	if opt.has("together"):               # one shared company, no rivals: how soon is a siege within reach?
+		sim.set_mode("together")
 	var me := sim.add_company("Player", false, opt.ceo)
+	sim.add_player(me, "Player", opt.ceo)
 	for i in int(opt.rivals):
 		sim.add_company("", true, Defs.CEOS.keys()[i % 3])
 	var c: Dictionary = sim.state.companies[me]

@@ -178,6 +178,8 @@ static func died(sim: Sim, pid: int) -> void:
 		return
 	var cid := Sim.firm(sim.state, pid)
 	var c: Dictionary = sim.state.companies[cid]
+	if SimSiege.on(sim.state):            # down in a siege costs time, not money
+		return
 	SimMail.on(sim, cid, "death")
 	var at := _where(sim, pid)
 	if at == Vector2.INF:

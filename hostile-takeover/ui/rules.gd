@@ -93,7 +93,7 @@ func spot(kind: String, at: Vector2i) -> Dictionary:
 	else:
 		var no := Checks.can_build(ui.state, w, ui.cid, kind, at.x, at.y)
 		_spot = {"ok": no == "", "why": no, "line": "Fits here", "good": 1.0}
-	if kind != "claim" and not _spot["ok"]:
+	if kind != "claim" and not _spot["ok"] and not _camp_ground(kind, at):
 		# someone else's land and land you could simply buy are different problems
 		var c := at / Defs.CLAIM
 		var price := Checks.claim_cost(ui.state, w, ui.cid, c.x, c.y) if at.x >= 0 and at.y >= 0 else -1
@@ -102,6 +102,20 @@ func spot(kind: String, at: Vector2i) -> Dictionary:
 			_spot["why"] = "Not your land yet. Buy this plot first, for %s" % Defs.fmt(price)
 			_spot["buy"] = true
 	return _spot
+
+
+## The camp, and what may stand round it, go on ground nobody owns: "buy this plot first" would be the wrong advice there.
+func _camp_ground(kind: String, at: Vector2i) -> bool:
+	if kind == "camp":
+		return true
+	var consts := _checks.get_script_constant_map()
+	if kind not in consts.get("ON_CAMP", ["mortar"]):
+		return false
+	var camp := ui.venture.camp()
+	if camp.is_empty():
+		return kind == "mortar"
+	var mid := (Vector2(at) + Vector2(Defs.BUILDS[kind]["size"]) * 0.5) * Defs.CELL
+	return mid.distance_to(Sim.build_pos(camp)) <= float(consts.get("CAMP_GROUND", 16.0)) + 8.0
 
 
 func has_farm() -> bool:
@@ -154,6 +168,8 @@ func has_ore() -> bool:
 
 ## Dollars a minute at today's prices for a plant running this recipe without a break.
 func per_minute(good: String) -> float:
+	if not Defs.trades(good):
+		return 0.0                        # shells, rations and kit are for us, not for the market
 	var r: Dictionary = Defs.RECIPES[good]
 	var pace: Dictionary = num("sim", "PACE", {})
 	return margin(good) * 60.0 / float(r["time"]) * float(pace.get(r["at"], 1.0))
@@ -375,7 +391,7 @@ func upgrade(b: Dictionary) -> Dictionary:
 		return {"cost": 0, "text": "Can't be upgraded"}
 	var gain: String = {"generator": "+40% power", "warehouse": "Room for 100 more of each good", "tower": "+50% damage, 2 m more range",
 		"barracks": "Guards 40% tougher and hired faster", "farm": "Sturdier"}.get(b["kind"], "Works 40% faster")
-	return {"cost": Sim.upgrade_cost(b), "needs": rare, "text": "%s, +35%% health%s" % [gain, ", +25% anger" if float(Defs.BUILDS[b["kind"]]["anger"]) > 0.0 else ""]}
+	return {"cost": Sim.upgrade_cost(b), "needs": rare, "text": "%s, +35%% health%s" % [gain, ", +25% anger" if not ui.together() and float(Defs.BUILDS[b["kind"]]["anger"]) > 0.0 else ""]}
 
 
 func ore_left(b: Dictionary) -> int:
@@ -417,7 +433,8 @@ static func foe(kind: String) -> String:
 
 
 func boss_awake() -> bool:
-	return int(ui.state.get("boss", 0)) != 0
+	var id := int(ui.state.get("boss", 0))
+	return id != 0 and ui.state.get("foes", {}).get(id, {}).get("act", "") != "sleep"      # the Warden asleep in his lair is no fight yet
 
 
 func wake_cost(boss: String) -> float:

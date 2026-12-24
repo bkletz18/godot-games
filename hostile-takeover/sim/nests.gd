@@ -60,6 +60,8 @@ static func step(sim: Sim) -> void:
 	var t: float = sim.state.t
 	for id: int in sim.state.nests:
 		var n: Dictionary = sim.state.nests[id]
+		if n.get("gone", false):          # dead for good: the region is the company's
+			continue
 		var at := Vector2(n.x, n.y)
 		var near := INF
 		var who := 0

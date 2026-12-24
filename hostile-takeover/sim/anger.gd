@@ -25,7 +25,7 @@ static func step(sim: Sim, dt: float) -> void:
 	var t: float = s.t
 	if s.companies.is_empty():
 		return
-	if not sim.hid.get("practice", false):
+	if not sim.hid.get("practice", false) and not Sim.together(s):      # a shared company is in danger where it goes, never by the clock
 		_anger(sim, t, dt)
 		_waves(sim, t)
 	_towers(sim)
@@ -355,7 +355,7 @@ static func fences(sim: Sim) -> void:
 	var knows: bool = sim.foes.has_method("raids")
 	for fid: int in sim.state.foes.keys():
 		var f = sim.state.foes.get(fid)
-		if f == null or f.cid != 0 or f.act in ["dead", "spawn", "held"] or t < sim.shocked.get(-fid, 0.0):
+		if f == null or f.cid != 0 or f.act in ["dead", "spawn", "held", "sleep"] or t < sim.shocked.get(-fid, 0.0):
 			continue
 		var bid := 0
 		if knows and f.act == "attack":       # long arms bite from further off
@@ -406,7 +406,7 @@ static func _towers(sim: Sim) -> void:
 		var near: float = RANGE + 2.0 * b.level
 		for fid: int in sim.state.foes:
 			var f: Dictionary = sim.state.foes[fid]
-			if f.cid == 0 and f.act != "dead" and f.act != "spawn" and Vector2(f.x, f.y).distance_to(at) < near:
+			if f.cid == 0 and f.act != "dead" and f.act != "spawn" and f.act != "sleep" and Vector2(f.x, f.y).distance_to(at) < near:
 				near = Vector2(f.x, f.y).distance_to(at)
 				best = fid
 		if best == 0:

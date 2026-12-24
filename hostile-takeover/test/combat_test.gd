@@ -1,5 +1,5 @@
 extends SceneTree
-## Combat checks. Run: godot --headless --path . -s test/combat_test.gd -- [all|units|sweep|cues|arms|ult|foes|fence|duel|table|soak]
+## Combat checks. Run: godot --headless --path . -s test/combat_test.gd -- [all|units|sweep|cues|arms|ult|foes|fence|duel|table|clicks|kits|soak]
 
 const DT := 1.0 / 30.0
 
@@ -161,7 +161,7 @@ class Bot:
 		elif heavy and hold > 0.0:
 			hold -= dt
 			i.attack = true
-		elif heavy and near < maxf(2.0, Gear.WEAPONS[f.weapon].reach - 0.7) and f._free() and f.stamina > 35.0 and (e.act == "stagger" and e.stag > 0.9 or e.get("mark", 0.0) > 0.0 and e.act != "attack"):
+		elif heavy and near < maxf(2.0, Gear.WEAPONS[f.weapon].reach - 0.7) and f._free() and f.stamina > 35.0 and (e.act == "stagger" and e.stag > 0.9 or e.get("served", 0.0) > 0.0 and e.act != "attack"):
 			hold = 0.45
 			i.attack = true
 			i.attack_hit = true
@@ -228,6 +228,10 @@ func _init() -> void:
 		rings()
 	if what in ["all", "combos"]:
 		combos(8 if args.size() < 2 else int(args[1]), "" if args.size() < 3 else args[2], "" if args.size() < 4 else args[3])
+	if what in ["all", "clicks"]:
+		clicks()
+	if what in ["all", "kits"]:
+		kits()
 	if what in ["all", "soak"]:
 		soak()
 	print("FAILED %d" % bad if bad else "ALL OK")
@@ -2026,3 +2030,412 @@ func combos(most: int, only := "", mix := "") -> void:
 				line += " | %s %d/2 %3.0f%% %3.0fs" % [gun, r.wins, r.left * 100, r.time]
 				ok(r.wins == 0, "%s: only shooting the %s with %s never wins" % [boss, gun, traits])
 			print(line)
+
+
+# ---------------------------------------------------------------- version 5: clicks, kits, the siege
+
+## Starts a blow (hold: the weapon's heavy), presses `what` at `at` seconds into it, and says whether it ever happened and how long it took.
+func press(weapon: String, hold: bool, what: String, at: float) -> Dictionary:
+	var f := Fighter.new(1, {"weapon": weapon, "armor": "suit"})
+	var first := ""
+	var t := 0.0
+	var into := -1.0
+	var done := false
+	var pressed := false
+	var wait := -1.0
+	var n := 0
+	while t < 5.0 and not done and wait < 2.5:
+		f.stamina = 100.0
+		var i := {"move": Vector2.ZERO, "aim": f.pos + Vector2(3, 0), "attack": false, "attack_hit": false, "guard": false, "guard_hit": false, "roll_hit": false}
+		if first == "":
+			i.attack = n < 2 or hold
+			i.attack_hit = n == 0
+		elif not pressed and into >= at:
+			pressed = true
+			wait = 0.0
+			i.attack = what == "attack"
+			i.attack_hit = what == "attack"
+			i.roll_hit = what == "roll"
+			i.guard_hit = what == "guard"
+		f.step(1.0 / 60.0, i, {}, Callable())
+		n += 1
+		t += 1.0 / 60.0
+		if first == "" and Fighter.SWINGS.has(f.act) and (not hold or Fighter.is_heavy(f.act)):
+			first = f.act
+			into = f.act_t
+		elif first != "":
+			into += 1.0 / 60.0
+			if pressed:
+				wait += 1.0 / 60.0
+				match what:
+					"attack": done = Fighter.SWINGS.has(f.act) and f.act_t < 0.05 and wait > 0.03
+					"roll": done = f.act == "roll"
+					"guard": done = f.act == "guard"
+	return {"done": done, "wait": wait}
+
+
+## Clicks at a steady pace for a while: how many blows were light, how many heavy
+func rattle(weapon: String, down: float, up: float) -> Dictionary:
+	var f := Fighter.new(1, {"weapon": weapon, "armor": "suit"})
+	var n := {"light": 0, "heavy": 0}
+	var was := false
+	var act := ""
+	var t := 0.0
+	while t < 4.0:
+		var on := fmod(t, down + up) < down
+		f.stamina = 100.0
+		f.step(1.0 / 60.0, {"move": Vector2.ZERO, "aim": f.pos + Vector2(3, 0), "attack": on, "attack_hit": on and not was}, {}, Callable())
+		was = on
+		t += 1.0 / 60.0
+		if f.act != act:
+			act = f.act
+			n["heavy" if Fighter.is_heavy(act) else "light"] += 1 if Fighter.SWINGS.has(act) else 0
+	return n
+
+
+## Nothing pressed in the middle of a swing may be lost, on any weapon, and a roll or guard in the wind-up comes at once
+func clicks() -> void:
+	ok(Fighter.BUFFER >= 0.6, "a press is remembered for %.2f s" % Fighter.BUFFER)
+	var lost := {"attack": 0, "roll": 0, "guard": 0}
+	var slow := {"roll": 0.0, "guard": 0.0}
+	var late := {"roll": 0.0, "guard": 0.0}
+	var all := 0
+	for w: String in Gear.WEAPONS:
+		for hold: bool in [false, true]:
+			if hold and Gear.WEAPONS[w].heavy == "saw":
+				continue              # the saw runs for as long as the button is down: there is no second click
+			var s := Fighter.swing_of(Fighter.HEAVY_ACT[Gear.WEAPONS[w].heavy] if hold else "swing1", w)
+			for what: String in lost:
+				var at := 0.0
+				while at < s.end:
+					var r := press(w, hold, what, at)
+					all += 1
+					lost[what] += 0 if r.done else 1
+					if r.done and what != "attack":
+						if at < s.w - 0.04:
+							slow[what] = maxf(slow[what], r.wait)
+						else:
+							late[what] = maxf(late[what], r.wait)
+					at += 1.0 / 60.0
+	print("clicks: %d presses in the middle of a swing, lost %s. In the wind-up a roll takes %.2f s and a guard %.2f s at most, after it %.2f s and %.2f s" % [all, lost, slow.roll, slow.guard, late.roll, late.guard])
+	ok(lost.attack == 0, "no click in the middle of a swing is lost on any weapon (%d lost)" % lost.attack)
+	ok(lost.roll == 0 and lost.guard == 0, "no roll or guard in the middle of a swing is lost (%d and %d lost)" % [lost.roll, lost.guard])
+	ok(slow.roll <= 0.05 and slow.guard <= 0.05, "a roll or a guard leaves a swing's wind-up at once")
+	var heavies := 0
+	var least := 99
+	for w: String in Gear.WEAPONS:
+		for down: float in [0.03, 0.1, 0.18, 0.25]:
+			for up: float in [0.03, 0.1, 0.2]:
+				var n := rattle(w, down, up)
+				heavies += n.heavy
+				least = mini(least, n.light)
+	ok(heavies == 0, "fast clicking never charges a heavy blow (%d did), fewest blows in 4 s: %d" % [heavies, least])
+	var f := Fighter.new(1, {"weapon": "hammer"})
+	f.step(1.0 / 60.0, {"attack": true, "attack_hit": true, "aim": Vector2(3, 0)}, {}, Callable())
+	var sta := f.stamina
+	f.step(1.0 / 60.0, {"guard_hit": true, "guard": true, "aim": Vector2(3, 0)}, {}, Callable())
+	ok(f.act == "guard" and f.guard_t <= 0.02 and f.stamina <= sta + 1.0, "a guard out of a wind-up is a fresh guard, and the swing's stamina is gone")
+
+
+func two(kit1: Array, kit2: Array, gear := {}) -> Dictionary:
+	var with_kit := gear.duplicate()
+	with_kit.kit = kit1
+	var g := ring(with_kit)
+	var c := COMPANY.duplicate(true)
+	c.kit = kit2
+	g.sim.state.companies[2] = c
+	var mate := Fighter.new(2, c)
+	mate.pos = Vector2(50, 53)
+	g.sim.state.fighters[2] = mate.to_net()
+	g.mate = mate
+	return g
+
+
+## What a hit of 100 really takes off
+func took(g: Dictionary, fid: int, how: String, by: int) -> float:
+	var f: Dictionary = g.sim.state.foes[fid]
+	f.hp = f.max
+	return g.sim.foes.damage(fid, 100.0, by, 0.0, how)
+
+
+func sieged(hardened := "", stage := 0, anchors: Array = []) -> Dictionary:
+	return {"region": "hills", "phase": "fight", "t0": 0.0, "stage": stage, "hard": hardened, "anchors": anchors, "stats": {}}
+
+
+func kits() -> void:
+	var BLADE := ["edge", "guard"]
+	var GUN := ["sight", "drum"]
+	var BLAST := ["fuse", "powder"]
+	var told := true
+	for id: String in Gear.KIT:
+		told = told and Gear.KIT[id].about != "" and not Gear.KIT[id].stat.is_empty() and not Gear.KIT[id].in.is_empty()
+	for id: String in Gear.FAMILIES:
+		told = told and Gear.FAMILIES[id].two != "" and Gear.FAMILIES[id].four != ""
+	ok(told and Gear.KIT.size() == 9, "nine kit items, each with a text, a cost and something it does alone")
+	var ks := Gear.kit_stats(["edge", "edge", "guard", "plate", "fuse"])
+	ok(ks.klass == "blade" and ks.sweep and ks.mark and ks.charge and not ks.burst and is_equal_approx(ks.melee, 0.12) and Gear.klass(["edge"]).id == "", "kit_stats: four of a family names you, numbers add up")
+	var plain := Fighter.new(1, {"gun": "pistol"})
+	var kitted := Fighter.new(1, {"gun": "pistol", "kit": ["plate", "drum", "spring", "edge"]})
+	ok(kitted.max_hp == plain.max_hp + 12.0 and kitted.mag_max == plain.mag_max + 2 and kitted.reload_time < plain.reload_time and kitted._stats.melee > plain._stats.melee, "single items: health, magazine, reload, melee")
+
+	# blade: player 2 parries and marks, player 1's bullets and blasts bite harder
+	var g := two([], BLADE, {"gun": "pistol"})
+	var d := dummy(g, "brute", Vector2(54, 50))
+	d.hp = 5000.0
+	d.max = 5000.0
+	var fid: int = g.sim.state.foes.keys()[0]
+	var base := took(g, fid, "gun", 1)
+	d.act = "attack"
+	d.act_t = 0.5
+	d.atk = Attacks.make("swipe", Vector2(d.x, d.y), PI, 7)
+	g.sim.foes.from_fighter(2, {"kind": "parry", "fid": fid, "seq": 7})
+	d.act = "roar"
+	d.atk = {}
+	ok(d.get("mark", 0.0) > 5.0 and g.sim.log.get("kit:mark", 0) == 1, "two blade items: a parry marks the creature for 6 s")
+	ok(is_equal_approx(took(g, fid, "gun", 1), base * 1.25) and is_equal_approx(took(g, fid, "blast", 1), base * 1.25) and is_equal_approx(took(g, fid, "melee", 1), base), "player 2's mark: +25% for player 1's bullets and blasts, nothing for blades")
+	d.hp = d.max
+	var before: float = d.hp
+	tick(g, {"shoot_hit": true, "aim": Vector2(d.x, d.y)})
+	for k in 20:
+		tick(g, {"aim": Vector2(d.x, d.y)})
+	var shot: float = before - d.hp
+	d.mark = 0.0
+	d.hp = d.max
+	g.f._gun_wait = 0.0
+	tick(g, {"shoot_hit": true, "aim": Vector2(d.x, d.y)})
+	for k in 20:
+		tick(g, {"aim": Vector2(d.x, d.y)})
+	ok(shot > 0.0 and is_equal_approx(shot, (d.max - d.hp) * 1.25), "a real bullet from player 1 into player 2's mark: %.1f against %.1f" % [shot, d.max - d.hp])
+	g.sim.foes.step(DT)
+	d.mark = 0.2
+	for k in 10:
+		g.sim.foes.step(DT)
+	ok(d.mark == 0.0, "marks run out")
+
+	# four blade items: a parry strikes everything near
+	g = two(["edge", "edge", "guard", "guard"], [])
+	g.d = dummy(g, "brute", Vector2(52, 50))
+	var other := dummy(g, "crawler", Vector2(50, 53))
+	var far := dummy(g, "crawler", Vector2(50, 58))
+	other.hp = 500.0
+	far.hp = 500.0
+	turn(g)
+	ok(other.hp < 500.0 and far.hp == 500.0 and g.sim.log.get("kit:sweep", 0) == 1, "four blade items: a parry strikes all within 4 m (%.0f taken)" % (500.0 - other.hp))
+
+	# gun: bullets pin, the pinned are slow and soft for blasts and heavies
+	g = two(GUN, [], {"gun": "pistol"})
+	d = dummy(g, "brute", Vector2(54, 50))
+	d.hp = 5000.0
+	fid = g.sim.state.foes.keys()[0]
+	tick(g, {"shoot_hit": true, "aim": Vector2(d.x, d.y)})
+	for k in 12:
+		tick(g, {"aim": Vector2(d.x, d.y)})
+	ok(d.get("pin", 0.0) > 1.0, "two gun items: a bullet pins for 2 s")
+	d.pin = 0.0
+	base = took(g, fid, "heavy", 2)
+	d.pin = 2.0
+	ok(is_equal_approx(took(g, fid, "heavy", 2), base * 1.25) and is_equal_approx(took(g, fid, "blast", 2), base * 1.25) and is_equal_approx(took(g, fid, "gun", 2), base), "pinned: +25% from another player's heavy blows and blasts")
+	var walked := []
+	for pinned: bool in [false, true]:
+		var s := setup()
+		s.state.fighters[1] = {"x": 60.0, "y": 50.0, "dir": 0.0, "hp": 100.0, "max": 100.0, "act": "idle", "act_t": 0.0, "down": false}
+		var c := s.foes.spawn("brute", Vector2(50, 50), 0)
+		for k in 45:
+			if pinned:
+				s.state.foes[c].pin = 1.0
+			s.foes.step(DT)
+		walked.append(s.state.foes[c].x - 50.0)
+	ok(walked[1] > 0.5 and walked[1] < walked[0] * 0.8 and walked[1] > walked[0] * 0.6, "pinned: 30%% slower (%.1f m against %.1f m)" % [walked[1], walked[0]])
+
+	# four gun items: a roll or a parry reloads
+	g = two(["sight", "drum", "spring", "spring"], [], {"gun": "pistol"})
+	for k in 3:
+		g.f._gun_wait = 0.0
+		tick(g, {"shoot_hit": true})
+		for j in 30:
+			tick(g)
+	var left: int = g.c.stock.ammo
+	var fired: int = g.f.mag_max - g.f.mag
+	tick(g, {"roll_hit": true, "move": Vector2.UP})
+	ok(fired == 3 and g.f.mag == g.f.mag_max and g.c.stock.ammo == left - 3, "four gun items: a roll reloads, out of the company's ammo")
+	for j in 60:
+		tick(g)
+	g.f._gun_wait = 0.0
+	tick(g, {"shoot_hit": true})
+	for j in 30:
+		tick(g)
+	g.d = dummy(g, "brute", Vector2(52, 50))
+	turn(g)
+	ok(g.f.mag == g.f.mag_max, "and so does a parry")
+
+	# blast
+	g = two(["fuse"], [])
+	d = dummy(g, "brute", Vector2(51.5, 50))
+	d.hp = 5000.0
+	tick(g, {"roll_hit": true, "move": Vector2.LEFT})
+	tick(g)
+	tick(g)
+	var charges: Array = g.sim.state.zones.filter(func(z: Dictionary) -> bool: return z.kind == "charge")
+	for k in 80:
+		tick(g)
+	ok(charges.size() == 1 and d.hp < 5000.0 and g.sim.log.get("boom", 0) == 1 and d.get("crack", 0.0) == 0.0, "one blast item: a roll leaves a charge that goes off a second later (%.0f)" % (5000.0 - d.hp))
+	g = two(BLAST, [], {"gun": "pistol"})
+	g.d = dummy(g, "brute", Vector2(52, 50))
+	g.d.hp = 5000.0
+	g.d.act = "idle"
+	fid = g.sim.state.foes.keys()[0]
+	var light := hit_for(g)
+	var booms: int = g.sim.log.get("boom", 0)
+	var heavy := hit_for(g, true)
+	ok(booms == 0 and g.sim.log.get("boom", 0) == 1 and g.d.get("crack", 0.0) > 4.0 and heavy > light * 2.3, "two blast items: a heavy blow bursts and cracks")
+	g.d.act = "roar"
+	g.d.crack = 0.0
+	base = took(g, fid, "melee", 2)
+	g.d.crack = 5.0
+	ok(is_equal_approx(took(g, fid, "melee", 2), base * 1.25) and is_equal_approx(took(g, fid, "heavy", 2), base * 1.25) and is_equal_approx(took(g, fid, "gun", 2), base), "cracked: +25% from another player's blade")
+	booms = g.sim.log.get("boom", 0)
+	for k in g.f.mag_max:
+		g.f._gun_wait = 0.0
+		tick(g, {"shoot_hit": true, "aim": Vector2(g.d.x, g.d.y)})
+		for j in 24:
+			tick(g, {"aim": Vector2(g.d.x, g.d.y)})
+	ok(g.f.mag == 0 and g.sim.log.get("boom", 0) == booms + 1, "the last bullet of the magazine bursts")
+	g = two(["fuse", "fuse", "powder", "powder"], [])
+	var pack := []
+	for k in 4:
+		var c: Dictionary = dummy(g, "crawler", Vector2(54 + k * 2.2, 50))
+		c.hp = 10.0
+		pack.append(c)
+	var lone := dummy(g, "crawler", Vector2(54, 62))
+	g.sim.foes.damage(g.sim.state.foes.keys()[0], 99.0, 1, 0.0, "melee")
+	for k in 90:
+		tick(g, {"aim": Vector2(40, 50)})
+	ok(pack.all(func(c: Dictionary) -> bool: return c.act == "dead" or c.hp <= 0.0) and lone.hp > 0.0 and g.sim.log.get("boom", 0) == 4, "four blast items: a kill explodes, and the chain runs through the pack")
+
+	# the Warden asleep
+	var s := setup()
+	s.state.fighters[1] = {"x": 53.0, "y": 50.0, "dir": PI, "hp": 100.0, "max": 100.0, "act": "idle", "act_t": 0.0, "down": false, "weapon": "sabre"}
+	s.state.companies[1] = COMPANY.duplicate(true)
+	var w := s.foes.sleep_boss("warden", Vector2(50, 50))
+	var boss: Dictionary = s.state.foes[w]
+	for k in 120:
+		s.foes.step(DT)
+	ok(boss.act == "sleep" and s.state.boss == 0 and boss.x == 50.0 and s.foes._ai[w].what == "", "a sleeping Warden notices nobody and does nothing")
+	var runner := Fighter.new(1, {})
+	runner.pos = Vector2(53, 50)
+	ok(runner._calm(s.state.foes), "and nobody slows to a walk for him")
+	s.foes.from_fighter(1, {"kind": "strike", "fid": w, "dmg": 24.0, "posture": 12.0, "heavy": false, "act": "swing1"})
+	ok(boss.act == "roar" and s.state.boss == w and s.log.get("boss:wake", 0) == 1 and boss.hp < boss.max, "struck, he wakes")
+	s = setup()
+	w = s.foes.sleep_boss("warden", Vector2(50, 50), 0.84)
+	boss = s.state.foes[w]
+	ok(is_equal_approx(boss.max, 4000.0 * 0.84), "after two failed sieges he has 84% of his health")
+	s.foes.step(DT)
+	s.state.siege = sieged()
+	s.foes.step(DT)
+	ok(boss.act == "roar" and s.state.boss == w, "he wakes when the siege starts")
+
+	# hardening
+	for k in 80:
+		s.foes.step(DT)
+	boss.act = "idle"
+	var by_how := {}
+	for hardened: String in ["", "blade", "gun", "blast", "spell"]:
+		s.state.siege.hard = hardened
+		for how: String in ["melee", "heavy", "gun", "blast", "spell"]:
+			boss.hp = boss.max
+			boss.posture = 0.0
+			boss.act = "idle"
+			by_how[hardened + "/" + how] = s.foes.damage(w, 100.0, 1 if how != "blast" else -1, 0.0, how)
+	var right := true
+	for key: String in by_how:
+		var parts := key.split("/")
+		var want := 45.0 if Gear.FAMILY_OF[parts[1]] == parts[0] else 100.0
+		right = right and is_equal_approx(by_how[key], want)
+	ok(right and Gear.HARD == 0.45, "hardened: 45%% for that family, also a mortar's blast, and 100%% for every other (%s)" % [by_how.values().slice(5, 10)])
+	s.state.siege.hard = "gun"
+	var crawler := s.foes.spawn("brute", Vector2(70, 50), 0)
+	ok(is_equal_approx(s.foes.damage(crawler, 100.0, 1, 0.0, "gun"), 100.0), "only he is hardened, not his creatures")
+	s.state.siege.hard = ""
+	var roars: int = 0
+	boss.act = "idle"
+	s.foes._ai[w].roar_t = -99.0
+	s.state.siege.warn = {"family": "blade", "at": s.foes.t + 4.0}
+	s.foes.step(DT)
+	roars += 1 if boss.act == "roar" else 0
+	boss.act = "idle"
+	s.foes.step(DT)
+	ok(roars == 1 and boss.act != "roar", "he roars once when the hardening is announced")
+	boss.act = "idle"
+	boss.hp = boss.max
+	var dealt: float = s.foes.damage(w, 3000.0, 1, 0.0, "melee")
+	ok(is_equal_approx(boss.hp / boss.max, 0.66), "in a siege his second phase begins at 66%%, with the stage (%.0f dealt)" % dealt)
+
+	# rooted: stage 2 while an anchor stands
+	s = setup()
+	s.state.companies[1] = COMPANY.duplicate(true)
+	var me := Fighter.new(1, COMPANY)
+	me.pos = Vector2(62, 50)
+	s.state.fighters[1] = me.to_net()
+	w = s.foes.sleep_boss("warden", Vector2(50, 50))
+	boss = s.state.foes[w]
+	s.state.siege = sieged("", 2, [{"id": 1, "x": 63.5, "y": 50.0, "hp": 300.0, "max": 300.0}, {"id": 2, "x": 20.0, "y": 20.0, "hp": 0.0, "max": 300.0}])
+	boss.hp = boss.max * 0.3
+	var used := {}
+	var strayed := 0.0
+	for k in 900:
+		s.foes.step(DT)
+		strayed = maxf(strayed, Vector2(boss.x, boss.y).distance_to(Vector2(50, 50)))
+		if boss.act == "attack":
+			used[boss.atk.name] = true
+	ok(boss.get("rooted", false) and strayed < 0.5 and (used.has("rocks") or used.has("quake")) and not used.has("charge") and is_equal_approx(boss.hp, boss.max * 0.3), "rooted: he stays put, rains rocks and rings on those out of reach, and doesn't heal by himself (%s, strayed %.2f m, health %.3f)" % [used.keys(), strayed, boss.hp / boss.max])
+	for k in 40:
+		me.step(1.0 / 60.0, {"attack_hit": k == 0, "aim": Vector2(63.5, 50)}, s.state.foes, Callable())
+		s.state.fighters[1] = me.to_net()
+		if k % 2 == 0:
+			s.foes.step(DT)
+	ok(s.state.siege.anchors[0].hp < 300.0, "an anchor is struck like a nest (%.0f left)" % s.state.siege.anchors[0].hp)
+	var anchor_hp: float = s.state.siege.anchors[0].hp
+	Arsenal.boom(s.foes, Vector2(63.5, 51), 2.5, 50.0, 0.0, -1, "blast")
+	ok(is_equal_approx(s.state.siege.anchors[0].hp, anchor_hp - 50.0), "and by a mortar's blast")
+	s.state.siege.anchors[0].hp = 0.0
+	for k in 300:
+		s.foes.step(DT)
+		strayed = maxf(strayed, Vector2(boss.x, boss.y).distance_to(Vector2(50, 50)))
+	ok(not boss.get("rooted", true) and strayed > 2.0, "the last anchor broken, he walks again")
+
+	# down in a siege
+	g = two([], [])
+	var cr := dummy(g, "crawler", Vector2(53, 50))
+	cr.act = "idle"
+	cr.act_t = 0.0
+	g.sim.state.fighters.erase(2)
+	g.sim.state.siege = sieged()
+	var state: Dictionary = g.sim.state
+	var ev := []
+	g.f._state = state
+	g.f._harm(999.0, 0, {}, ev)
+	g.sim.state.fighters[1] = g.f.to_net()
+	g.f.respawn(Vector2(10, 10))
+	var hurt := 0
+	for k in 240:
+		for e: Dictionary in g.f.step(1.0 / 60.0, {"state": state}, state.foes, Callable(), state.zones, state.shots):
+			hurt += 1 if e.kind == "hurt" else 0
+		state.fighters[1] = g.f.to_net()
+		if k % 2 == 0:
+			g.sim.foes.step(DT)
+	var cid_: int = state.foes.keys()[0]
+	ok(g.f.down and g.f.act == "down" and g.f.stays_down() and g.f.pos == Vector2(50, 50), "down in a siege: nobody gets up by themselves")
+	ok(hurt == 0 and g.sim.foes._ai[cid_].what != "fighter" and cr.act != "attack", "creatures leave a downed fighter alone")
+	g.f.revive()
+	ok(not g.f.down and is_equal_approx(g.f.hp, g.f.max_hp * 0.4) and g.f.pos == Vector2(50, 50) and g.f.act == "idle" and g.f.iframes > 0.0, "a revive gets them up where they lie, at 40% health")
+	g.f._harm(999.0, 0, {}, ev)
+	g.f.warp(Vector2(20, 20))
+	ok(not g.f.down and g.f.pos == Vector2(20, 20) and g.f.hp == g.f.max_hp, "the host's warp wakes them at the camp, whole")
+	state.siege = {}
+	g.f._harm(999.0, 0, {}, ev)
+	g.f.step(1.0 / 60.0, {"state": state}, state.foes, Callable())
+	g.f.warp(Vector2(30, 30))
+	ok(g.f.down and not g.f.stays_down() and g.f.pos == Vector2(30, 30), "outside a siege a warp only moves the body, as before")
+	g.f.respawn(Vector2(10, 10))
+	ok(not g.f.down and g.f.pos == Vector2(10, 10), "and death works as before")

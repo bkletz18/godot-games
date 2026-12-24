@@ -1,6 +1,6 @@
 shader_type spatial;
 // Glowing things that hang in the air, one draw for all: beams, bubbles, flashes, bullets, cuts and the wires between fence posts.
-// custom: kind, p, seed, extra. Kinds under 10 stand upright like sprites, the rest are lines from one end of the card to the other.
+// custom: kind, p, seed, extra. Kinds under 10 stand upright like sprites (0 beam 1 bubble 2 glow 3 burning rock 4 hard shell), the rest are lines from one end of the card to the other.
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, skip_vertex_transform, fog_disabled;
 #include "height.gdshaderinc"
 uniform float stretch = 1.555;
@@ -69,6 +69,35 @@ void fragment() {
 		float hot = step(0.55, noise(floor(q * 6.0) + floor(TIME * 9.0)));
 		rgb = mix(vec3(0.16, 0.05, 0.03), co.rgb * 1.6, max(hot, smoothstep(0.35, 0.8, d))) * k + co.rgb * max(0.0, 1.0 - length(q)) * 0.7;
 		a = k;
+	} else if (kind == 4) {                // a hard shell of plates round a body: thin seams that fade towards the middle. p: how far it has grown up from the ground
+		vec2 g = (floor(q * 72.0) + 0.5) / 72.0;
+		float d = length(g);
+		float up = 1.0 - UV.y;
+		float on = step(d, 1.0) * step(up, p * 1.04);
+		vec2 c = vec2(g.x * 1.25 + g.y, g.x * 1.25 - g.y) * 2.7;      // scales, set on their points
+		vec2 f = abs(fract(c) - 0.5);
+		float id = noise(floor(c) + cu.z);
+		float seam = step(0.455, max(f.x, f.y));
+		float rim = smoothstep(0.45, 1.0, d);
+		float edge = step(0.955, d);
+		float front = smoothstep(0.08, 0.0, p * 1.04 - up) * step(p, 0.99);
+		float plate = step(0.72, id) * rim * rim * (0.6 + 0.4 * sin(TIME * 1.6 + id * 40.0));
+		float k = on * (seam * rim * rim * rim * 0.5 + edge * 0.55 + plate * 0.07 + front * 0.8);
+		rgb = mix(co.rgb, vec3(1.0), edge * 0.2 + front * 0.5) * k;
+		a = 0.0;
+	} else if (kind == 16) {               // a root over the ground with his light running down it. seed: metres from where the whole root starts
+		float m = cu.z + UV.x * ln;
+		float y = q.y - 0.36 * sin(m * 1.1) - 0.13 * sin(m * 3.7 + 1.0);
+		float thick = 0.24 + 0.07 * sin(m * 5.0) + 0.05 * sin(m * 13.0);
+		float wood = step(abs(y), thick);
+		float skin = wood * step(thick - 0.09, abs(y));
+		float vein = step(abs(y + 0.05 * sin(m * 8.0)), 0.06);
+		float run = smoothstep(0.75, 1.0, fract(m * 0.09 + TIME * 0.7));
+		float bark = 0.7 + 0.3 * step(0.5, noise(floor(vec2(m * 6.0, y * 9.0))));
+		vec3 brown = vec3(0.030, 0.019, 0.015) * bark * (1.0 - 0.75 * skin) * (0.6 + 0.4 * step(y, 0.0));
+		rgb = brown * wood * (1.0 - vein) + co.rgb * co.rgb * vein * (0.45 + 1.3 * run) * p;
+		rgb += co.rgb * pow(max(0.0, 1.0 - abs(y) * 1.4), 2.0) * 0.07 * p * (0.4 + run) * (1.0 - wood);
+		a = wood;
 	} else if (kind == 10) {               // fence wire. p: 1 powered, 0 dead. extra: just shocked something
 		float run = fract(UV.x * ln * 0.25 - TIME * (0.9 + cu.z) + cu.z * 7.0);
 		float flick = 0.62 + 0.38 * step(0.12, noise(vec2(floor(TIME * 14.0), cu.z * 91.0)));

@@ -27,7 +27,8 @@ const START_CASH := 2400
 const GOAL := 250000                  # worth that wins a game saved by an older version. New games are won by beating the Chairman
 
 ## base = normal price. tier: 0 raw, 1 processed, 2 advanced. "traded": false = the market won't touch it (use trades(good)). "rift": true = made from things found in the Rift
-const GOODS := {
+## GOODS is this plus the siege goods and one "k_<id>" for every Gear.KIT item (see _goods). Read GOODS, not this
+const GOODS_PLAIN := {
 	"wheat": {"title": "Wheat", "base": 6, "kind": "crop", "tier": 0}, "tomato": {"title": "Tomatoes", "base": 9, "kind": "crop", "tier": 0},
 	"emberroot": {"title": "Emberroot", "base": 16, "kind": "crop", "tier": 0},
 	"iron_ore": {"title": "Iron ore", "base": 10, "kind": "ore", "tier": 0}, "coal": {"title": "Coal", "base": 8, "kind": "ore", "tier": 0},
@@ -44,8 +45,8 @@ const GOODS := {
 ## Auto-sell leaves this many of each good in a player's storage until they choose otherwise.
 const KEEP := {"steel": 40, "fuel": 25, "crystal": 30, "parts": 20, "arms": 10, "golem": 10, "ammo": 120}
 const CROPS := {"wheat": 24.0, "tomato": 32.0, "emberroot": 44.0}      # seconds to grow
-## makes n of the good from "in" in "time" seconds
-const RECIPES := {
+## makes n of the good from "in" in "time" seconds. RECIPES is this plus shells, rations and the kit items (see _recipes)
+const RECIPES_PLAIN := {
 	"bread": {"at": "kitchen", "in": {"wheat": 2}, "n": 2, "time": 8.0}, "pizza": {"at": "kitchen", "in": {"wheat": 1, "tomato": 2}, "n": 2, "time": 10.0},
 	"steel": {"at": "refinery", "in": {"iron_ore": 2, "coal": 1}, "n": 2, "time": 10.0}, "fuel": {"at": "refinery", "in": {"oil": 2, "emberroot": 1}, "n": 2, "time": 11.0},
 	"parts": {"at": "factory", "in": {"steel": 2, "fuel": 1}, "n": 1, "time": 12.0}, "arms": {"at": "factory", "in": {"steel": 2, "crystal": 1}, "n": 1, "time": 15.0},
@@ -53,6 +54,16 @@ const RECIPES := {
 	"ammo": {"at": "factory", "in": {"steel": 1, "coal": 1}, "n": 15, "time": 10.0},
 	"relicware": {"at": "factory", "in": {"voidglass": 2, "steel": 2}, "n": 1, "time": 16.0}, "tonic": {"at": "kitchen", "in": {"essence": 1, "bread": 2}, "n": 1, "time": 6.0},
 }
+## Goods of a siege: kind "siege" (shells, rations) and "kit" (what fighters carry). Never traded; trucks take them to the siege camp
+const SIEGE_GOODS := {
+	"shell": {"title": "Mortar shells", "base": 20, "kind": "siege", "tier": 1, "traded": false},
+	"ration": {"title": "Rations", "base": 14, "kind": "siege", "tier": 1, "traded": false}}
+const SIEGE_RECIPES := {
+	"shell": {"at": "factory", "in": {"steel": 1, "fuel": 1}, "n": 4, "time": 8.0},
+	"ration": {"at": "kitchen", "in": {"bread": 2}, "n": 3, "time": 6.0}}
+const KIT_TIME := 9.0                 # seconds for one kit item in the factory. What it takes is Gear.KIT[id].in
+static var GOODS: Dictionary = _goods()
+static var RECIPES: Dictionary = _recipes()
 ## size in cells. power: made (+) or used (-). anger: added per minute. on: "soil", "deposit" or "" for any dry ground
 const BUILDS := {
 	"hq": {"title": "Headquarters", "size": Vector2i(3, 3), "cost": 0, "hp": 1200, "power": 6, "anger": 0.0, "on": "", "about": "Store goods, change gear and recover here"},
@@ -70,6 +81,8 @@ const BUILDS := {
 	"armory": {"title": "Armory", "size": Vector2i(2, 2), "cost": 1500, "hp": 340, "power": -2, "anger": 0.2, "on": "", "about": "Lets you hone weapons past the second step. Your guards get 40% tougher"},
 	"shield": {"title": "Shield dome", "size": Vector2i(2, 2), "cost": 9000, "hp": 500, "power": -10, "anger": 0.3, "on": "", "about": "Buildings within 14 m take half damage and slowly repair"},
 	"reactor": {"title": "Crystal reactor", "size": Vector2i(3, 3), "cost": 12000, "hp": 700, "power": 70, "anger": 2.0, "on": "", "about": "Enormous power, and everything you own works 15% faster. Burns 10 crystal a minute from your storage and nearly stops without it. The land hates it"},
+	"camp": {"title": "Siege camp", "size": Vector2i(2, 2), "cost": 300, "hp": 520, "power": 0, "anger": 0.0, "on": "", "about": "One at a time, on open ground in the hills 22 to 60 m from the lair. Trucks bring it shells, rations and kit; towers, fences, guard posts and mortars may stand within 16 m of it"},
+	"mortar": {"title": "Siege mortar", "size": Vector2i(2, 2), "cost": 600, "hp": 300, "power": 0, "anger": 0.0, "on": "", "about": "Stands by a siege camp. Every 4 seconds it lobs one of the camp's shells at the Warden, his anchors or the nearest pack"},
 	"exchange": {"title": "Trading tower", "size": Vector2i(3, 3), "cost": 25000, "hp": 900, "power": -14, "anger": 0.4, "on": "", "about": "All your goods sell for 12% more. One per company"},
 }
 ## The story. "need" is how much of each goal. "boss" may be woken when all goals are met (SimStory.progress says how far a company is), and beating it opens the next chapter.
@@ -109,6 +122,32 @@ const WEAPONS := Gear.WEAPONS
 const GUNS := Gear.GUNS
 const ARMOR := Gear.ARMOR
 const SPELLS := Gear.SPELLS
+
+
+static func _goods() -> Dictionary:
+	var out: Dictionary = GOODS_PLAIN.duplicate(true)
+	out.merge(SIEGE_GOODS.duplicate(true))
+	for id: String in Gear.KIT:
+		out[kit_good(id)] = {"title": Gear.KIT[id].title, "base": 60, "kind": "kit", "tier": 2, "traded": false, "kit": id}
+	return out
+
+
+static func _recipes() -> Dictionary:
+	var out: Dictionary = RECIPES_PLAIN.duplicate(true)
+	out.merge(SIEGE_RECIPES.duplicate(true))
+	for id: String in Gear.KIT:
+		out[kit_good(id)] = {"at": "factory", "in": Gear.KIT[id]["in"].duplicate(), "n": 1, "time": KIT_TIME}
+	return out
+
+
+## The good a kit item is while it lies in storage.
+static func kit_good(id: String) -> String:
+	return "k_" + id
+
+
+## Shells, rations and kit: what a siege camp stores.
+static func for_siege(good: String) -> bool:
+	return GOODS.has(good) and GOODS[good].kind in ["siege", "kit"]
 
 
 ## Can this good be bought and sold on the market?

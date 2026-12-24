@@ -9,13 +9,15 @@ const DIR := "res://assets/art/"
 const BUILD_SIZE := {
 	"hq": Vector2(6.0, 8.0), "farm": Vector2(4.0, 4.2), "field": Vector2(4.0, 2.6), "claim": Vector2(4.0, 2.0), "drill": Vector2(4.0, 6.0), "generator": Vector2(4.0, 3.8), "kitchen": Vector2(4.0, 4.0),
 	"refinery": Vector2(6.0, 5.6), "factory": Vector2(6.0, 6.0), "tower": Vector2(2.0, 4.6), "barracks": Vector2(4.0, 3.0), "warehouse": Vector2(4.0, 3.2),
-	"fence": Vector2(1.1, 2.0), "armory": Vector2(4.0, 4.4), "shield": Vector2(4.0, 5.2), "reactor": Vector2(6.0, 7.0), "exchange": Vector2(6.0, 9.5)}
+	"fence": Vector2(1.1, 2.0), "armory": Vector2(4.0, 4.4), "shield": Vector2(4.0, 5.2), "reactor": Vector2(6.0, 7.0), "exchange": Vector2(6.0, 9.5),
+	"camp": Vector2(4.0, 3.6), "mortar": Vector2(4.0, 3.0)}
 ## Everything else is scaled by HEIGHT in metres.
 const HEIGHT := {
 	"ceo": 1.9, "foe_crawler": 1.15, "foe_spitter": 2.1, "foe_brute": 3.1, "foe_guard": 1.95, "foe_warden": 6.5, "foe_bulwark": 3.0, "foe_stalker": 1.9, "foe_needler": 2.4, "foe_foreman": 6.8, "grave": 0.9, "nest": 3.6, "nest_dead": 1.9, "cache": 1.25, "cache_open": 1.25,
 	"deposit": 1.5, "crop_wheat": 1.3, "crop_tomato": 1.3, "crop_emberroot": 1.2, "tree_0": 4.6, "tree_1": 3.8, "tree_2": 5.4,
 	"rock_0": 0.9, "rock_1": 1.3, "rock_2": 1.8, "portal": 8.0,
 	"foe_repo": 4.7, "foe_board": 7.4, "foe_thug": 1.9, "foe_enforcer": 2.5, "truck_side": 2.3, "truck_front": 2.4, "truck_back": 2.4, "rift_rock_0": 4.0, "rift_rock_1": 4.0, "rift_rock_2": 3.6, "rift_stone_0": 1.7, "rift_stone_1": 3.4, "rift_stone_2": 2.1, "rift_crystal": 2.6,
+	"lair_stone_0": 6.8, "lair_stone_1": 5.6, "lair_stone_2": 2.3, "anchor": 3.3, "anchor_dead": 1.25,
 	"gate_door": 4.6, "gate_home": 5.0, "gate_deeper": 5.0, "chest_0": 1.35, "chest_1": 1.35, "vehicle_tractor": 1.9, "vehicle_combine": 2.5, "vehicle_drone": 1.2}
 ## A copy of assets/art/sizes.json (height in metres of the whole canvas), in case an exported game leaves the json out.
 const SIZES := {
@@ -260,6 +262,8 @@ static func _draw(id: String) -> Image:
 		"trait": return _trait(id.substr(6))
 		"face": return _face(id.substr(5))
 		"title": return _title()
+		"lair": return _lair_stone(int(parts[2]))
+		"anchor": return _anchor(parts.size() == 1)
 	var p := Px.new(32, 32)
 	p.box(4, 4, 24, 24, VIOLET)
 	return p.done()
@@ -526,9 +530,179 @@ static func _build(k: String) -> Image:
 			p.line(Vector2(92, 42), Vector2(128, 30), 3, Color("4dffa6"))
 			p.line(Vector2(86, 0), Vector2(86, 20), 3, AMBER)
 			return p.done()
+		"camp":
+			var p := Px.new(120, 104, 31)
+			var cloth := Color("4a4a3c")
+			p.line(Vector2(16, 6), Vector2(16, 100), 3, STEEL_L)      # the flag
+			p.poly([Vector2(18, 6), Vector2(46, 10), Vector2(44, 26), Vector2(18, 24)], TEAL)
+			p.poly([Vector2(26, 100), Vector2(58, 44), Vector2(90, 100)], cloth)      # the big tent
+			p.poly([Vector2(58, 44), Vector2(90, 100), Vector2(72, 100)], cloth.darkened(0.45))
+			p.poly([Vector2(50, 100), Vector2(58, 68), Vector2(66, 100)], Color("ff9a3a"))
+			p.line(Vector2(26, 100), Vector2(58, 44), 2, cloth.lightened(0.3))
+			p.poly([Vector2(84, 100), Vector2(100, 66), Vector2(116, 100)], cloth.darkened(0.15))      # the small one
+			p.poly([Vector2(100, 66), Vector2(116, 100), Vector2(106, 100)], cloth.darkened(0.5))
+			p.box(2, 84, 18, 16, Color("6a5236"))                # crates
+			p.box(8, 70, 14, 14, Color("5a4630"))
+			p.line(Vector2(78, 100), Vector2(78, 58), 2, STEEL_L)      # the lantern
+			p.r(74, 54, 9, 9, AMBER)
+			return p.done()
+		"mortar":
+			var p := Px.new(120, 88, 32)
+			for i in 6:                               # bags
+				p.ell(14 + i * 18, 76 - (5 if i in [0, 5] else 0), 11, 8, Color("5a5646"), 0.4)
+			for i in 5:
+				p.ell(23 + i * 18, 64, 10, 7, Color("4c483b"), 0.4)
+			p.ell(60, 60, 26, 8, Color("2b3446"), 0.2)
+			p.seg(Vector2(52, 58), Vector2(78, 14), 8, 8, Color("3b4a66"))      # the barrel
+			p.ell(79, 12, 9, 6, Color("0c0f16"), 0.1)
+			p.line(Vector2(68, 30), Vector2(88, 60), 3, STEEL_L)
+			p.line(Vector2(68, 30), Vector2(40, 60), 3, STEEL_L)
+			p.box(96, 70, 18, 14, Color("6a5236"))
+			p.r(100, 62, 4, 9, AMBER)
+			p.r(106, 62, 4, 9, AMBER)
+			return p.done()
 	var q := Px.new(64, 64)
 	q.box(2, 2, 60, 60, STEEL)
 	return q.done()
+
+
+## Roots that come out of the ground beside a stone and climb across it. half = half the stone's width at its foot
+static func _roots(p: Px, mid: float, base: float, half: float, high: float, sides: Array) -> void:
+	var wood := Color("3a2d24")
+	for s: float in sides:
+		var a := Vector2(mid + s * (half + 17.0), base + 7.0)
+		var b := Vector2(mid + s * (half + 3.0), base - 16.0)
+		var e := Vector2(mid + s * half * 0.42, base - high * (0.6 + 0.4 * absf(s)))
+		var last := a
+		for k in range(1, 17):
+			var t := k / 16.0
+			var q := a.lerp(b, t).lerp(b.lerp(e, t), t) + Vector2(sin(t * 9.0 + s * 4.0) * 2.2, 0)
+			p.seg(last, q, lerpf(3.2, 1.0, t), lerpf(3.2, 1.0, t), wood.lightened(0.08).darkened(0.25 * t))
+			if k % 5 == 2:                        # a side shoot
+				p.line(q, q + Vector2(-s * p.rng.randf_range(5, 9), -p.rng.randf_range(4, 9)), 1, wood.darkened(0.1))
+			last = q
+
+
+## A standing stone of the Warden's lair: 0 whole, 1 its top broken off, 2 a stump. Veins of his light, his roots at the foot
+static func _lair_stone(i: int) -> Image:
+	var w: int = [96, 100, 108][i]
+	var h: int = [292, 242, 104][i]
+	var p := Px.new(w, h, 71 + i)
+	var c := Color("2b2e3b")
+	var mid := w * 0.5
+	var base := h - 14.0
+	var half: float = [25.0, 27.0, 31.0][i]
+	var top: float = [30.0, 34.0, 26.0][i]
+	var lean: float = [5.0, -8.0, 2.0][i]
+	var left := []
+	var right := []
+	var n := maxi(2, int((base - top) / 15.0))
+	for k in n + 1:
+		var t := float(k) / n
+		var y := lerpf(base, top, t)
+		var wide := half * lerpf(1.0, 0.76, t)
+		var cx := mid + lean * t
+		left.append(Vector2(cx - wide + p.rng.randf_range(-2.5, 2.0), y))
+		right.append(Vector2(cx + wide + p.rng.randf_range(-2.0, 2.5), y))
+	var tl: Vector2 = left[n]
+	var tr: Vector2 = right[n]
+	var crown: Array = [[Vector2(0.3, -24), Vector2(0.72, -13)], [Vector2(0.16, -9), Vector2(0.3, -25), Vector2(0.5, -4), Vector2(0.7, -17), Vector2(0.86, 3)], [Vector2(0.25, -14), Vector2(0.5, 3), Vector2(0.74, -18)]][i]
+	var face := left.duplicate()
+	for q: Vector2 in crown:
+		face.append(Vector2(lerpf(tl.x, tr.x, q.x), top + q.y))
+	var back := right.duplicate()
+	back.reverse()
+	face.append_array(back)
+	p.poly(face, c)
+	var dark := right.duplicate()               # its side away from the moon
+	dark.append(Vector2(lerpf(tl.x, tr.x, crown[crown.size() - 1].x), top + crown[crown.size() - 1].y))
+	for k in range(n, -1, -1):
+		dark.append(Vector2(lerpf(left[k].x, right[k].x, 0.66) + (3.0 if k % 2 else -2.0), left[k].y))
+	p.poly(dark, c.darkened(0.48))
+	var lit := left.duplicate()                 # and the edge towards it
+	for k in range(n, -1, -1):
+		lit.append(Vector2(lerpf(left[k].x, right[k].x, 0.2) + (2.0 if k % 2 else -2.0), left[k].y - 3.0))
+	p.poly(lit, c.lightened(0.13))
+	for k in 10 + 5 * (2 - i):                  # weathered planes, chips and seams
+		var t := p.rng.randf_range(0.06, 0.9)
+		var y := lerpf(base, top, t)
+		var x := lerpf(left[0].x, right[0].x, p.rng.randf_range(0.24, 0.6)) + lean * t
+		var sx := p.rng.randf_range(4, 9)
+		var sy := p.rng.randf_range(5, 12)
+		p.poly([Vector2(x - sx, y), Vector2(x - sx * 0.3, y - sy), Vector2(x + sx, y - sy * 0.6), Vector2(x + sx * 0.5, y + sy * 0.5)], c.lightened(p.rng.randf_range(-0.16, 0.12)))
+		p.line(Vector2(x - sx * 0.3, y - sy), Vector2(x + sx, y - sy * 0.6), 1, c.lightened(0.24))
+		if k % 3 == 0:
+			p.line(Vector2(x - sx, y + 2), Vector2(x + sx * 1.6, y + p.rng.randf_range(-4, 6)), 1, c.darkened(0.6))
+	var at := Vector2(mid - half * 0.2, base - 8.0)           # a vein of his light climbing it
+	var vein := Color("8a3cf0")
+	for k in int((base - top) / 20.0):
+		var to := at + Vector2(p.rng.randf_range(-8, 8), -p.rng.randf_range(14, 22))
+		var t := 1.0 - (to.y - top) / (base - top)
+		to.x = clampf(to.x, mid + lean * t - half * 0.5, mid + lean * t + half * 0.1)
+		if to.y < top + 30.0:
+			break
+		p.line(at, to, 2, vein)
+		p.line(at, to, 1, Color("d7a8ff"))
+		if k % 2 == 1:
+			p.line(to, to + Vector2(p.rng.randf_range(5, 10) * (1.0 if k % 4 == 1 else -1.0), -5), 1, vein)
+		at = to
+	if i < 2:                                   # his sign, cut into the face
+		var g := Vector2(mid - half * 0.12 + lean * 0.8, top + 46.0)
+		for q: Array in [[Vector2(-7, 0), Vector2(0, -11)], [Vector2(0, -11), Vector2(7, 0)], [Vector2(7, 0), Vector2(0, 11)], [Vector2(0, 11), Vector2(-7, 0)], [Vector2(0, -4), Vector2(0, 4)]]:
+			p.line(g + q[0], g + q[1], 2, vein)
+			p.line(g + q[0], g + q[1], 1, Color("c79aff"))
+	for k in 9:                                 # rubble at the foot
+		var x := mid + p.rng.randf_range(-half - 12.0, half + 12.0)
+		var r := p.rng.randf_range(4, 9)
+		p.poly([Vector2(x - r, base + 6), Vector2(x - r * 0.5, base + 5 - r), Vector2(x + r * 0.6, base + 6 - r * 0.8), Vector2(x + r, base + 6)], c.darkened(p.rng.randf_range(0.0, 0.3)))
+		p.line(Vector2(x - r * 0.5, base + 5 - r), Vector2(x + r * 0.6, base + 6 - r * 0.8), 1, c.lightened(0.2))
+	_roots(p, mid, base, half, 80.0 if i < 2 else 44.0, [-1.0, 1.0, -0.55, 0.7])
+	return p.done()
+
+
+## What holds the Warden to the land in his last stage: a split stone with his light in it, rooted deep. Broken: what is left of it
+static func _anchor(alive: bool) -> Image:
+	var p := Px.new(132, 150 if alive else 86, 74)
+	var c := Color("2b2836")
+	var base := (150.0 if alive else 86.0) - 14.0
+	if not alive:
+		p.poly([Vector2(34, base), Vector2(38, base - 34), Vector2(47, base - 44), Vector2(55, base - 22), Vector2(62, base)], c.darkened(0.15))
+		p.poly([Vector2(38, base - 34), Vector2(47, base - 44), Vector2(50, base - 30), Vector2(44, base)], c.lightened(0.06))
+		p.poly([Vector2(72, base), Vector2(76, base - 20), Vector2(86, base - 36), Vector2(96, base - 12), Vector2(100, base)], c.darkened(0.35))
+		for k in 11:
+			var x := p.rng.randf_range(20, 112)
+			var s := p.rng.randf_range(5, 12)
+			p.poly([Vector2(x - s, base + 5), Vector2(x - s * 0.5, base + 4 - s), Vector2(x + s * 0.6, base + 5 - s * 0.8), Vector2(x + s, base + 5)], c.darkened(p.rng.randf_range(0.0, 0.35)))
+			p.line(Vector2(x - s * 0.5, base + 4 - s), Vector2(x + s * 0.6, base + 5 - s * 0.8), 1, c.lightened(0.2))
+		_roots(p, 66.0, base, 30.0, 22.0, [-1.0, 1.0])
+		return p.done()
+	# two halves of a stone, leaning apart, and what burns between them
+	p.poly([Vector2(28, base), Vector2(31, 66), Vector2(38, 40), Vector2(47, 16), Vector2(60, 36), Vector2(62, base)], c)
+	p.poly([Vector2(31, 66), Vector2(38, 40), Vector2(47, 16), Vector2(52, 44), Vector2(42, base), Vector2(28, base)], c.lightened(0.13))
+	p.poly([Vector2(70, base), Vector2(72, 32), Vector2(88, 6), Vector2(98, 30), Vector2(103, 60), Vector2(106, base)], c)
+	p.poly([Vector2(88, 6), Vector2(98, 30), Vector2(103, 60), Vector2(106, base), Vector2(91, base), Vector2(89, 50)], c.darkened(0.5))
+	for k in 12:
+		var left := k % 2 == 0
+		var x := p.rng.randf_range(34, 50) if left else p.rng.randf_range(74, 88)
+		var y := p.rng.randf_range(50, base - 12)
+		var sx := p.rng.randf_range(3, 7)
+		var sy := p.rng.randf_range(5, 10)
+		p.poly([Vector2(x - sx, y), Vector2(x - sx * 0.3, y - sy), Vector2(x + sx, y - sy * 0.6), Vector2(x + sx * 0.5, y + sy * 0.5)], c.lightened(p.rng.randf_range(-0.15, 0.1)))
+		p.line(Vector2(x - sx * 0.3, y - sy), Vector2(x + sx, y - sy * 0.6), 1, c.lightened(0.22))
+	p.poly([Vector2(57, base), Vector2(60, 34), Vector2(66, 22), Vector2(72, 34), Vector2(75, base)], Color("1a0c2a"))
+	p.ell(66, 76, 9, 40, Color("6a1fb8"), 0.15)
+	p.ell(66, 76, 6, 32, Color("b45cff"), 0.1)
+	p.ell(66, 76, 3, 22, Color("f2d6ff"), 0.0)
+	for q: Array in [[Vector2(46, 114), Vector2(38, 88), Vector2(44, 64)], [Vector2(87, 116), Vector2(93, 84), Vector2(85, 54)], [Vector2(50, 62), Vector2(44, 42)], [Vector2(83, 46), Vector2(89, 26)]]:      # veins
+		for k in q.size() - 1:
+			p.line(q[k], q[k + 1], 2, Color("8a3cf0"))
+			p.line(q[k], q[k + 1], 1, Color("d7a8ff"))
+	for k in 9:
+		var x := p.rng.randf_range(14, 118)
+		var r := p.rng.randf_range(4, 9)
+		p.poly([Vector2(x - r, base + 6), Vector2(x - r * 0.5, base + 5 - r), Vector2(x + r * 0.6, base + 6 - r * 0.8), Vector2(x + r, base + 6)], c.darkened(p.rng.randf_range(0.0, 0.3)))
+	_roots(p, 66.0, base, 38.0, 70.0, [-1.0, 1.0, -0.5, 0.62])
+	return p.done()
 
 
 # ---- people. Canvas 112x100, feet at y 94, facing right.

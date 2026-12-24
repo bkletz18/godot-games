@@ -33,6 +33,7 @@ var _ult_was := 0.0
 var _ready_was: Array[bool] = [true, true, true, true]
 var _ready_at: Array[float] = [-9.0, -9.0, -9.0, -9.0]
 var _flags: Array[Rect2] = []       # pointers drawn this frame, so they never cover each other
+var siege: UiSiege
 
 
 func _init(ui_: UiRoot) -> void:
@@ -80,9 +81,11 @@ func _ready() -> void:
 		_goal_x.visible = false
 		slow(), "Hide the first steps", 30.0)
 	add_child(_goal_x)
+	siege = UiSiege.new(self)
 
 
 func fresh() -> void:
+	siege.fresh()
 	_pops.clear()
 	_banner_at = -99.0
 	_place_at = -99.0
@@ -91,7 +94,17 @@ func fresh() -> void:
 
 
 func over(m: Vector2) -> bool:
-	return m.y < BAR or (_chap.visible and _chap.get_global_rect().has_point(m)) or (_goal_x.visible and _goal_x.get_global_rect().has_point(m))
+	return m.y < BAR or (_chap.visible and _chap.get_global_rect().has_point(m)) or (_goal_x.visible and _goal_x.get_global_rect().has_point(m)) or siege.over(m)
+
+
+## Something is written across the screen right now.
+func loud() -> bool:
+	return _now() - _banner_at < 3.6 or not siege.warning().is_empty()
+
+
+## He is about to harden against a family: the warning across the screen.
+func warn_hard(family: String, left: float) -> void:
+	siege.warned(family, left)
 
 
 func slow() -> void:
@@ -174,8 +187,9 @@ func _draw_top() -> void:
 	c.draw_rect(Rect2(0, BAR, w, 1), Color("39435a"))
 	c.draw_rect(Rect2(0, 0, 5, BAR), UiSkin.co_color(st, ui.cid))
 	_menu_x.position = Vector2(w - 42, 7)
-	for t in _tips:
-		t.visible = not ui.practice
+	var race := not ui.together()         # anger, worth and rank belong to the game against other companies
+	for i in _tips.size():
+		_tips[i].visible = not ui.practice and (i < 2 or race)
 	_mail_x.visible = not ui.practice
 	_map_x.visible = not ui.practice and w >= 1000.0      # with very big menus the key has to do
 	var tools := 140.0 if _map_x.visible else 100.0
@@ -208,6 +222,15 @@ func _draw_top() -> void:
 	if low:
 		x += 8.0 + _t(c, Vector2(x + 8, 31), "Slow!" if slim else "Everything runs at %d%%" % roundi(100.0 * made / maxf(used, 1)), UiSkin.RED)
 	_hover(1, px, x, "Power used, of the power you make.\nUse more than you make and everything you own slows down. Build a generator.")
+	_mail_x.position = Vector2(w - 82, 7)
+	var new_ := ui.facts.unread()
+	if new_ > 0:                # behind the button's own drawing, so it sits at its corner
+		UiSkin.plate(c, Rect2(w - 82, 7, 34, 34), Color(UiSkin.AMBER, 0.16), UiSkin.AMBER.darkened(0.3), 6)
+	_mail_x.badge = new_
+	_mail_x.tooltip_text = "Mail (%s)%s" % [UiSkin.key("mail"), ". %d unread" % new_ if new_ > 0 else ""]
+	if not race:
+		_draw_goals(c)
+		return
 	# anger
 	x = maxf(x + 26.0, 420.0 if slim else 500.0)
 	px = x
@@ -232,12 +255,6 @@ func _draw_top() -> void:
 	var goal := maxf(story if story > 0.0 else float(st.get("goal", 1.0)), 1.0)
 	var gw := 110.0 if slim else 170.0
 	var gx := w - tools - gw
-	_mail_x.position = Vector2(w - 82, 7)
-	var new_ := ui.facts.unread()
-	if new_ > 0:                # behind the button's own drawing, so it sits at its corner
-		UiSkin.plate(c, Rect2(w - 82, 7, 34, 34), Color(UiSkin.AMBER, 0.16), UiSkin.AMBER.darkened(0.3), 6)
-	_mail_x.badge = new_
-	_mail_x.tooltip_text = "Mail (%s)%s" % [UiSkin.key("mail"), ". %d unread" % new_ if new_ > 0 else ""]
 	var gt := "%s of %s" % [UiSkin.money(m["worth"]), UiSkin.money(goal)]
 	_t(c, Vector2(gx - 40, 21), gt if not slim else UiSkin.money(m["worth"]), UiSkin.TEXT, 14, "b", gw + 40, HORIZONTAL_ALIGNMENT_RIGHT)
 	c.draw_rect(Rect2(gx, 29, gw, 8), Color("242a37"))
@@ -262,9 +279,12 @@ func _draw_chapter() -> void:
 	var c := _chap
 	if ui.me().is_empty():
 		return
+	var hot := _chap.get_global_rect().has_point(get_global_mouse_position())
+	if ui.together():
+		_draw_venture(c, hot)
+		return
 	var list := ui.facts.progress()
 	var left := list.filter(func(g: Dictionary) -> bool: return not g["done"])
-	var hot := _chap.get_global_rect().has_point(get_global_mouse_position())
 	var ready := left.is_empty() and not list.is_empty()
 	UiSkin.plate(c, Rect2(Vector2.ZERO, c.size), UiSkin.CELL_HI if hot else UiSkin.PANEL, UiSkin.AMBER.darkened(0.2) if ready else (Color("5a667f") if hot else Color("39435a")), 8)
 	var kw := UiW.Key.paint(c, Vector2(8, 5), UiSkin.cap("chapter"), 13, UiSkin.DIM)
@@ -283,6 +303,18 @@ func _draw_chapter() -> void:
 	var nw := _wide(num, 14, "b")
 	_t(c, Vector2(x, 22), _fit(text, c.size.x - x - nw - 20.0, 14, "b"), UiSkin.AMBER if ready else UiSkin.TEXT, 14, "b")
 	_t(c, Vector2(c.size.x - nw - 10.0, 22), num, UiSkin.DIM, 14, "b")
+
+
+## Together: the next step for the hills, always in sight. A click opens the Venture panel.
+func _draw_venture(c: Control, hot: bool) -> void:
+	var st := ui.venture.step()
+	if ui.goals.active() and not ui.goals.to_hills() and st["id"] in UiVenture.STEPS:      # one piece of advice at a time: the first steps come first
+		st = {"id": "later", "line": "The Warden holds them. Later"}
+	var hotc := UiSkin.DIM if st["id"] == "later" else UiSkin.AMBER if st["id"] in ["fight", "regroup"] else (UiSkin.TEAL if st["id"] == "won" else UiSkin.TEXT)
+	UiSkin.plate(c, Rect2(Vector2.ZERO, c.size), UiSkin.CELL_HI if hot else UiSkin.PANEL, Color("5a667f") if hot else Color("39435a"), 8)
+	var x := UiW.Key.paint(c, Vector2(8, 5), UiSkin.cap("chapter"), 13, UiSkin.DIM) + 16.0
+	x += _t(c, Vector2(x, 22), "Hills", UiSkin.DIM, 14, "b") + 8.0
+	_t(c, Vector2(x, 22), _fit(String(st["line"]), c.size.x - x - 10.0, 14, "b"), hotc, 14, "b")
 
 
 ## In the Rift: how deep, how many are left, and what is in the bag.
@@ -414,7 +446,8 @@ func _draw_middle(c: Control) -> void:
 	var y := BAR + 10.0
 	if ui.holding() and _card_on_top():
 		y += 112.0
-	y = _draw_boss(c, span, y)
+	var sy := siege.draw(c, span, y)
+	y = sy if sy >= 0.0 else _draw_boss(c, span, y)
 	var wave := ui.rules.wave()
 	if not wave.is_empty() and not ui.practice:
 		var mine: bool = wave["mine"]
@@ -472,7 +505,7 @@ func _draw_team(c: Control) -> void:
 	var team: Array = ui.facts.team() if ui.together() and not ui.practice else []
 	if team.size() < 2 or ui.left_taken() or ui.on_stage():
 		return
-	var r := Rect2(8, _goals_end, 216, 10.0 + 22.0 * team.size())
+	var r := Rect2(8, _goals_end, 316, 10.0 + 22.0 * team.size())
 	UiSkin.plate(c, r, Color(UiSkin.PANEL, 0.88), Color("39435a"), 8)
 	for i in team.size():
 		var m: Dictionary = team[i]
@@ -482,7 +515,8 @@ func _draw_team(c: Control) -> void:
 		if m["down"]:
 			_t(c, Vector2(r.position.x + 130, y + 13), "Down", UiSkin.RED, 13, "b")
 		elif float(m["hp"]) >= 0.0:
-			_bar(c, Rect2(r.position.x + 130, y + 4, 74, 8), float(m["hp"]), UiSkin.RED.lerp(UiSkin.TEAL, float(m["hp"])))
+			_bar(c, Rect2(r.position.x + 130, y + 4, 62, 8), float(m["hp"]), UiSkin.RED.lerp(UiSkin.TEAL, float(m["hp"])))
+		_t(c, Vector2(r.position.x + 202, y + 13), _fit(String(m["klass"]) if m["klass"] != "" else "No class", 106.0, 13), UiSkin.TEXT if m["klass"] != "" else UiSkin.DEAD, 13)
 	_team_end = r.end.y + 8.0
 
 
@@ -503,11 +537,13 @@ func _draw_pops(c: Control) -> void:
 
 
 func _draw_banner(c: Control) -> void:
+	if siege.draw_warning(c):
+		return
 	var age := _now() - _banner_at
 	if age > 3.6 or ui.in_hospital():
 		return
 	var al := minf(age * 5.0, 1.0) * clampf((3.6 - age) * 1.6, 0.0, 1.0)
-	var y := size.y * 0.3
+	var y := maxf(size.y * 0.3, siege.low + 54.0)      # never over the Warden's bars
 	var w := ui.free_right()
 	if w < 460.0:
 		return
@@ -523,7 +559,7 @@ func _draw_banner(c: Control) -> void:
 ## Walking into another region: its name and what to expect, without the bar across the screen that a boss gets.
 func _draw_place_name(c: Control) -> void:
 	var age := _now() - _place_at
-	if age > 5.0 or ui.in_hospital() or _now() - _banner_at < 3.6:
+	if age > 5.0 or ui.in_hospital() or loud():
 		return
 	var span := _middle()
 	if span == Vector2.ZERO:
@@ -755,6 +791,10 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 			_pointer(c, (Vector2(b["x"], b["y"]) + Vector2(Defs.BUILDS[b["kind"]]["size"]) * 0.5) * Defs.CELL, me, "defend", String(Defs.BUILDS[b["kind"]]["title"]), "they want this", UiSkin.AMBER)
 	if ui.goals.to_portal():
 		_pointer(c, UiFacts.portal(), me, "portal", "The portal", "%d m" % roundi(UiFacts.portal().distance_to(me)), UiSkin.VIOLET)
+	if ui.together() and (ui.goals.to_hills() or ui.venture.step()["id"] in ["camp", "mortar", "start"]) and not ui.venture.on():
+		var hills := ui.venture.hills_at()
+		if hills != Vector2.ZERO and hills.distance_to(me) > 24.0 and not (ui.mark is Vector2 and hills.distance_to(ui.mark) < 4.0):
+			_pointer(c, hills, me, "boss", "The Warden's lair" if ui.venture.lair() is Vector2 else "The Iron Hills", "%d m, %s" % [roundi(hills.distance_to(me)), UiFacts.walk(hills.distance_to(me))], UiSkin.RED)
 
 
 func _pointer(c: Control, at: Vector2, me: Vector2, icon: String, top: String, low: String, col: Color) -> void:
@@ -805,7 +845,7 @@ func _label(c: Control, r: Rect2, icon: String, top: String, low: String, col: C
 func _draw_boss(c: Control, span: Vector2, y: float) -> float:
 	var id := int(ui.state.get("boss", 0))
 	var b: Dictionary = ui.state.get("foes", {}).get(id, {})
-	if b.is_empty() or b.get("act", "") == "dead":
+	if b.is_empty() or b.get("act", "") in ["dead", "sleep"]:
 		_boss_slow = 1.0
 		return y
 	var w := minf(span.y - span.x - 24.0, 580.0)
@@ -854,7 +894,7 @@ func _draw_down(c: Control) -> void:
 	c.draw_rect(Rect2(0, BAR, size.x, size.y - BAR), Color(0.06, 0.0, 0.02, 0.6))
 	var y := size.y * 0.42
 	c.draw_rect(Rect2(0, y - 66, size.x, 146), Color(UiSkin.BG, 0.88))
-	_t(c, Vector2(0, y), "LET GO", UiSkin.RED, 60, "t", w, HORIZONTAL_ALIGNMENT_CENTER)
+	_t(c, Vector2(0, y), "DOWN" if ui.venture.fighting() else "LET GO", UiSkin.RED, 60, "t", w, HORIZONTAL_ALIGNMENT_CENTER)
 	var g: Dictionary = ui.state.get("graves", {}).get(ui.pid, {})
 	var s := "The board is reviewing your performance"
 	var low := "You'll be back at headquarters shortly."
@@ -866,6 +906,10 @@ func _draw_down(c: Control) -> void:
 	elif not g.is_empty():
 		s = "You dropped %s where you fell" % Defs.fmt(float(g.get("cash", 0.0)))
 		low = "Walk back and pick it up. Fall again first and it is gone."
+	elif ui.venture.fighting():
+		var fed := int(ui.venture.store().get("ration", 0)) >= 5
+		s = "Down, in the middle of a siege"
+		low = "You wake at %s shortly." % ("the camp" if fed else "headquarters") if ui.venture.alone() else "A team mate who stands by you for 3 s gets you up. Otherwise you wake at %s." % ("the camp" if fed else "headquarters")
 	elif _now() - ui.bill_at < 8.0:
 		s = "Hospital bill: %s" % Defs.fmt(ui.bill)
 	_t(c, Vector2(0, y + 34), s, UiSkin.TEXT, 19, "b", w, HORIZONTAL_ALIGNMENT_CENTER)

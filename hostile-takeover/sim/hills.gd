@@ -14,6 +14,9 @@ const NESTS := 7
 const CACHES := 12
 const SIDES: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 const WALL := 2.6                     # how high the ridge towards the Lowlands stands
+const LAIR_CLAIM := Vector2i(8, 4)    # the Warden's lair: the middle of this claim, deep in the valley between the peaks. The same for every seed
+const LAIR := Vector2i(68, 36)        # its middle, in cells from the region's corner
+const LAIR_R := 7.6                   # cells kept open and flat round it (14 m and a little)
 
 var soil := PackedFloat32Array()
 var dep := PackedByteArray()
@@ -75,6 +78,20 @@ func _shape() -> void:
 			if not _level[y * CW + x] in near and _rng.randf() < 0.6:
 				near.sort()
 				_level[y * CW + x] = near[near.size() / 2]
+	_settle()
+	# the lair and the eight claims round it lie on one level, so the arena is flat and no ramp runs into it
+	var low := TOP
+	for y in range(LAIR_CLAIM.y - 1, LAIR_CLAIM.y + 2):
+		for x in range(LAIR_CLAIM.x - 1, LAIR_CLAIM.x + 2):
+			low = mini(low, _level[y * CW + x])
+	for y in range(LAIR_CLAIM.y - 1, LAIR_CLAIM.y + 2):
+		for x in range(LAIR_CLAIM.x - 1, LAIR_CLAIM.x + 2):
+			_level[y * CW + x] = low
+	_settle()
+
+
+## No claim lies more than two terraces above a neighbour.
+func _settle() -> void:
 	for i in 6:
 		for y in CH:
 			for x in CW:
@@ -157,6 +174,7 @@ func _cliffs(ramps: Array) -> void:
 			var free := 1.0
 			for m in ways:
 				free = minf(free, (m.distance_to(here) - 5.0) / 3.0)
+			free = minf(free, (Vector2(LAIR).distance_to(here) - LAIR_R - 1.5) / 3.0)      # the edge of the arena doesn't wander
 			var q := here
 			if free > 0.0:
 				q += Vector2(1.5 * sin(y * 0.55 + p[0]) + 0.9 * sin(y * 0.21 + x * 0.33 + p[1]), 1.5 * sin(x * 0.5 + p[2]) + 0.9 * sin(x * 0.24 - y * 0.3 + p[3])) * free
@@ -193,6 +211,20 @@ func _cliffs(ramps: Array) -> void:
 				foot.append(i)
 	for i: int in foot:                   # the foot of a cliff leans against it
 		lift[i] += STEP * 0.4
+	# the arena itself: open, level, and nothing may grow or lie in it
+	for y in range(LAIR.y - 9, LAIR.y + 9):
+		for x in range(LAIR.x - 9, LAIR.x + 9):
+			if in_lair(x, y):
+				var i := y * W + x
+				block[i] = 0
+				steep[i] = 0
+				_keep[i] = 1
+				lift[i] = _level[LAIR_CLAIM.y * CW + LAIR_CLAIM.x] * STEP
+
+
+## Is this cell (counted from the region's corner) part of the Warden's arena?
+static func in_lair(x: int, y: int) -> bool:
+	return Vector2(x + 0.5, y + 0.5).distance_to(Vector2(LAIR)) <= LAIR_R
 
 
 # ---------------------------------------------------------------- the way in
@@ -282,8 +314,21 @@ func _reach() -> void:
 				while i >= 0:
 					path.append(i)
 					i = back[i]
-				for k in path.size():
-					if block[path[k]] > 0:
+				# a short cut between two terraces far apart would be a wall: the ramp runs on into the level ground at both ends
+				var need := ceili(absf(lift[path[0]] - lift[path[-1]]) / 0.9) + 1
+				for go in 12:
+					if path.size() >= need or path.size() < 2:
+						break
+					for front: bool in [true, false]:
+						var end: int = path[0] if front else path[-1]
+						var next: int = end * 2 - (path[1] if front else path[-2])
+						if next >= 0 and next < W * H and (absi(next - end) == W or next / W == end / W) and block[next] == 0 and steep[next] == 0 and _keep[next] == 0 and absf(lift[next] - lift[end]) < 0.1:
+							if front:
+								path.insert(0, next)
+							else:
+								path.append(next)
+				for k in range(1, path.size() - 1):
+					if block[path[k]] > 0 or path.size() > 3:
 						block[path[k]] = 0
 						steep[path[k]] = 1
 						_keep[path[k]] = 1
@@ -405,6 +450,8 @@ func _live() -> void:
 	var best := []
 	for y in CH:
 		for x in range(2, CW):
+			if maxi(absi(x - LAIR_CLAIM.x), absi(y - LAIR_CLAIM.y)) <= 1:
+				continue                  # nothing nests on the Warden's doorstep
 			var worth := 0.0
 			for j in range(y * C, y * C + C):
 				for i in range(x * C, x * C + C):
@@ -426,7 +473,7 @@ func _live() -> void:
 	var corners: Array[Vector2i] = []
 	for y in range(1, H - 1):
 		for x in range(8, W - 1):
-			if block[y * W + x] == 0 and steep[y * W + x] == 0 and block[y * W + x - 1] + block[y * W + x + 1] + block[(y - 1) * W + x] + block[(y + 1) * W + x] >= 2:
+			if block[y * W + x] == 0 and steep[y * W + x] == 0 and Vector2(x, y).distance_to(Vector2(LAIR)) > LAIR_R + 4.0 and block[y * W + x - 1] + block[y * W + x + 1] + block[(y - 1) * W + x] + block[(y + 1) * W + x] >= 2:
 				corners.append(Vector2i(x, y))
 	var put: Array[Vector2i] = []
 	for i in 400:

@@ -51,6 +51,8 @@ static func can_enter(state: Dictionary, pid: int) -> String:
 		return "You are already inside"
 	if state.get("boss", 0) != 0:
 		return "Not while %s stands in the way" % SimAnger.BOSSES.get(state.get("boss_kind", "warden"), "The Warden").replace("The", "the")
+	if SimSiege.on(state):
+		return "Not during a siege"
 	var r: Dictionary = state.get("rift", {})
 	if not r.is_empty() and int(r.depth) > DEEP_FREE and SimStory.chapter(state, cid) < 2:
 		return "They are too deep for a startup. That takes chapter 2"

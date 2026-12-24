@@ -33,6 +33,7 @@ var _spots: Array = []                # [where in cells, name] of everything you
 var _over := ""
 var _hp := 0.0
 var _hurt := -9.0
+var _box: PanelContainer              # what a plant of yours should make, after a click on it
 
 
 func _init(ui_: UiRoot) -> void:
@@ -88,6 +89,11 @@ func _ready() -> void:
 	_legend.size_flags_vertical = Control.SIZE_SHRINK_END
 	add_child(low)
 	UiRoot._place(low, 0, 0, 1, 1, 10, 10, -10, -10)
+	_box = _plate()
+	_box.visible = false
+	_box.mouse_filter = Control.MOUSE_FILTER_STOP
+	_box.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	add_child(_box)
 	resized.connect(func() -> void:
 		if visible:
 			_view())
@@ -117,6 +123,7 @@ func open() -> void:
 
 
 func close() -> void:
+	_box.visible = false
 	if visible:
 		get_viewport().disable_3d = false
 	visible = false
@@ -217,6 +224,13 @@ func _gui_input(e: InputEvent) -> void:
 
 ## A click puts your marker there, on the thing you pointed at when there is one. On the marker itself it takes it away.
 func _pick(p: Vector2) -> void:
+	if _box.visible:                      # a click beside the choices puts them away
+		_box.visible = false
+		return
+	var plant := _plant(p)
+	if plant != 0:
+		_ask(plant, p)
+		return
 	if ui.mark is Vector2 and pixel(ui.mark / Defs.CELL).distance_to(p + Vector2(0, 14)) < 20.0:
 		ui.set_mark(null)
 		return
@@ -231,6 +245,33 @@ func _pick(p: Vector2) -> void:
 	else:
 		ui.set_mark(at * Defs.CELL)
 	_live.queue_redraw()
+
+
+## A refinery, food plant or factory of yours under this point, or 0.
+func _plant(p: Vector2) -> int:
+	var builds: Dictionary = ui.state.get("builds", {})
+	for bid: int in builds:
+		var b: Dictionary = builds[bid]
+		if int(b.get("cid", 0)) != ui.cid or UiAssets.goods_at(String(b["kind"])).is_empty():
+			continue
+		var r := Rect2(pixel(Vector2(b["x"], b["y"])), Vector2(Defs.BUILDS[b["kind"]]["size"]) * k)
+		if r.grow(maxf(0.0, 9.0 - r.size.x * 0.5)).has_point(p):      # far out it is a few pixels: a near miss counts
+			return bid
+	return 0
+
+
+## What should it make? One more click and it is done, from wherever you stand.
+func _ask(bid: int, p: Vector2) -> void:
+	var b: Dictionary = ui.state["builds"][bid]
+	for n in _box.get_children():
+		_box.remove_child(n)
+		n.queue_free()
+	var grid := UiAssets.recipes(ui, String(b["kind"]), [bid], func() -> void: _box.visible = false)
+	grid.custom_minimum_size.x = minf(470.0, size.x - 40.0)
+	_box.add_child(UiSkin.col([UiSkin.lab("%s: what should it make?" % Defs.BUILDS[b["kind"]]["title"], UiSkin.TEXT, 15, true), grid], 6))
+	_box.visible = true
+	_box.reset_size()
+	_box.position = Vector2(clampf(p.x + 14.0, 8.0, maxf(8.0, size.x - _box.size.x - 8.0)), clampf(p.y - 20.0, 60.0, maxf(60.0, size.y - _box.size.y - 8.0)))
 
 
 func _near(p: Vector2) -> Array:
@@ -281,7 +322,8 @@ func _under() -> void:
 	if thing.size() == 2 and Vector2i((thing[0] / Defs.CLAIM).floor()) != c:
 		thing = []                        # a building next door says nothing about this plot
 	var reg := ui.facts.region_at(at * Defs.CELL)
-	var key := "%s|%s|%s|%s|%s" % [c, thing, ui.state["claims"].size(), int(float(ui.me()["cash"]) / 50.0), ui.facts.seen(at * Defs.CELL)]
+	var plant := _plant(p)
+	var key := "%s|%s|%s|%s|%s|%d" % [c, thing, ui.state["claims"].size(), int(float(ui.me()["cash"]) / 50.0), ui.facts.seen(at * Defs.CELL), plant]
 	if key == _over:
 		return
 	_over = key
@@ -313,6 +355,10 @@ func _under() -> void:
 				bc = UiSkin.TEAL if o["ok"] else UiSkin.DIM
 		if far > 8:
 			b += ("\n" if b != "" else "") + "%d m away, about %s on foot" % [far, UiFacts.walk(far)]
+		if plant != 0:
+			var made := String(ui.state["builds"][plant].get("make", ""))
+			b = "Makes %s. Click to change it" % (UiSkin.good(made).to_lower() if made != "" else "nothing")
+			bc = UiSkin.TEAL
 	_info_t.text = t
 	_info_a.text = a
 	_info_b.text = b
@@ -500,6 +546,13 @@ func _draw_live() -> void:
 	_sign(c, UiFacts.portal() + Vector2(0, 8), "portal", UiSkin.VIOLET, "The portal", 13.0)
 	if ui.rules.boss_awake():
 		c.draw_arc(pixel((UiFacts.portal() + Vector2(0, 8)) / Defs.CELL), 18.0 + 4.0 * sin(now * 5.0), 0, TAU, 32, UiSkin.VIOLET, 2.0, true)
+	var lair: Variant = ui.venture.lair() if ui.together() and ui.venture.held("hills") != "ours" else null
+	if lair is Vector2:
+		if ui.venture.step()["id"] == "camp":      # where a camp may stand: between the two rings
+			for rad: float in [22.0, 60.0]:
+				c.draw_arc(pixel(lair / Defs.CELL), rad / Defs.CELL * k, 0, TAU, 64, Color(UiSkin.AMBER, 0.7), 1.5, true)
+			UiSkin.on_map(c, pixel(lair / Defs.CELL) + Vector2(0, -41.0 / Defs.CELL * k), "A camp fits between the rings", UiSkin.AMBER, 13)
+		_sign(c, lair, "boss", UiSkin.RED, "The Warden's lair", 13.0)
 	var pack: Dictionary = st.get("hunt", {}).get(ui.cid, {})
 	if not pack.is_empty():
 		_sign(c, UiFacts.spot(pack), "melee", UiSkin.AMBER, "Pack worth %s" % UiSkin.money(float(pack.get("pay", 0.0))))

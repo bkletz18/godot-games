@@ -179,14 +179,13 @@ func _recipe(t: Dictionary, kind: String) -> void:
 		body.add_child(needs(Defs.RECIPES[made]["in"]))
 		body.add_child(UiSkin.row([UiSkin.lab("%s, %d a batch" % [UiSkin.good(made), Defs.RECIPES[made]["n"]], UiSkin.TEXT, 14, true), UiSkin.grow(""), _stock(made)], 8))
 	body.add_child(UiSkin.head("What to make, and profit a minute"))
-	for g: String in Defs.RECIPES:
-		if Defs.RECIPES[g]["at"] != kind:
-			continue
+	for g: String in UiAssets.goods_at(kind):
 		var gain := UiSkin.num("", 64, UiSkin.TEXT, true)
+		var ours := not Defs.trades(g)          # shells, rations, kit: made to be used
 		live(func() -> void:
 			var v := ui.rules.per_minute(g)
-			gain.text = UiSkin.signed(v)
-			gain.add_theme_color_override("font_color", UiSkin.updown(v)))
+			gain.text = "For us" if ours else UiSkin.signed(v)
+			gain.add_theme_color_override("font_color", UiSkin.AMBER if ours else UiSkin.updown(v)))
 		var l := UiW.Line.new([UiSkin.icon("icon_" + g, 26), _pair(UiSkin.good(g), "from " + UiSkin.goods_list(Defs.RECIPES[g]["in"])), gain],
 			func() -> void: ui.cmd("make", {"bid": ui.target, "good": g}), 8, 2)
 		l.on = made == g

@@ -10,17 +10,21 @@ extends RefCounted
 ## aim(n, dir)                                a tower's guns: direction on the map in radians (without it they look around)
 ## set_ghost(n, color, much)                  the preview while placing, much 0 = a real building again
 ## set_edge(n, color, much)                   glowing edges: marked as prey
+## set_store(n, full)                         a camp: how full its store is, 0..1 (the pile of crates grows)
+## fire(n, dir)                               a mortar: turns that way and recoils. aim(n, dir) only turns it, slowly
 ## lamps(kind, level) -> [{"at","color","energy","range"}]     places for real lights, best first
 ## smoke(kind, level) -> [{"at": Vector3, "kind": "smoke" | "steam" | "fire" | "sparks" | "dig"}]
 ## top(kind, level) -> float                  height in real metres of the highest solid point
 ## mesh(kind, level)                          for many at once (fences in a MultiMesh). Its materials are already on it: don't set material_override
 
-const KINDS: Array[String] = ["hq", "farm", "drill", "generator", "refinery", "kitchen", "tower", "factory", "warehouse", "barracks", "armory", "shield", "reactor", "exchange", "fence"]
-const MOST := {"hq": 3, "armory": 1, "shield": 1, "reactor": 1, "exchange": 0, "fence": 0}      # how often it can be upgraded; every other kind 2
+const KINDS: Array[String] = ["hq", "farm", "drill", "generator", "refinery", "kitchen", "tower", "factory", "warehouse", "barracks", "armory", "shield", "reactor", "exchange", "fence", "camp", "mortar",
+	"camp_store", "mortar_tube"]      # the last two are parts: what a camp holds, and the half of a mortar that turns
+const PARTS := {"camp": "camp_store", "mortar": "mortar_tube"}
+const MOST := {"hq": 3, "armory": 1, "shield": 1, "reactor": 1, "exchange": 0, "fence": 0, "camp": 0, "mortar": 0, "camp_store": 3, "mortar_tube": 0}      # how often it can be upgraded; every other kind 2
 const DIR := "res://assets/models/"
 ## Heights in real metres where a fence post holds its wires
 const WIRES := [1.4, 2.4]
-const RUNS := ["hq", "warehouse", "barracks", "armory", "exchange", "tower"]      # lit even when they have nothing to do
+const RUNS := ["hq", "warehouse", "barracks", "armory", "exchange", "tower", "camp", "mortar"]      # lit even when they have nothing to do
 const Shapes := preload("model_shapes.gd")
 
 static var _mesh: Dictionary = {}
@@ -29,7 +33,7 @@ static var _air: ShaderMaterial
 
 
 static func has(kind: String) -> bool:
-	return kind in KINDS
+	return kind in KINDS and kind not in PARTS.values()
 
 
 static func _level(kind: String, level: int) -> int:
@@ -98,7 +102,36 @@ static func make(kind: String, level: int = 0, color: Color = Color("2ff3d6")) -
 	n.set_meta("on", 1.0)
 	n.set_meta("seen", -1.0)
 	n.set_meta("way", INF)
+	if PARTS.has(kind):
+		var part := MeshInstance3D.new()
+		part.name = "part"
+		part.mesh = mesh(PARTS[kind], 0)
+		part.cast_shadow = n.cast_shadow
+		part.extra_cull_margin = 1.0
+		part.set_instance_shader_parameter("i_color", color)
+		n.add_child(part)
+		n.set_meta("part", part)
+		n.set_meta("store", 0)
+		n.set_meta("kick", -9.0)
+		n.set_meta("aim", PI * 0.5)
 	return n
+
+
+## How full a camp's store is, 0..1
+static func set_store(n: Node3D, full: float) -> void:
+	var level := 0 if full <= 0.0 else clampi(1 + int(full * 2.999), 1, 3)
+	if n.get_meta("kind") == "camp" and n.get_meta("store") != level:
+		n.set_meta("store", level)
+		(n.get_meta("part") as MeshInstance3D).mesh = mesh("camp_store", level)
+
+
+## A mortar lobs a shell that way
+static func fire(n: Node3D, dir: float) -> void:
+	if n.get_meta("kind") != "mortar":
+		return
+	n.set_meta("way", dir)
+	n.set_meta("aim", dir)
+	n.set_meta("kick", n.get_meta("seen"))
 
 
 static func set_state(n: Node3D, on: bool, hurt: float = 0.0, flash: float = 0.0) -> void:
@@ -110,7 +143,13 @@ static func set_state(n: Node3D, on: bool, hurt: float = 0.0, flash: float = 0.0
 	fx.z = clampf(hurt, 0.0, 1.0)
 	if fx != n.get_meta("fx"):
 		n.set_meta("fx", fx)
-		(n as MeshInstance3D).set_instance_shader_parameter("i_fx", fx)
+		_all(n, "i_fx", fx)
+
+
+static func _all(n: Node3D, param: StringName, value: Variant) -> void:
+	(n as MeshInstance3D).set_instance_shader_parameter(param, value)
+	if n.has_meta("part"):
+		(n.get_meta("part") as MeshInstance3D).set_instance_shader_parameter(param, value)
 
 
 static func _lit(n: Node3D) -> float:
@@ -128,7 +167,16 @@ static func step(n: Node3D, now: float) -> void:
 		fx.w = fmod(fx.w + gone, 4000.0)
 	if fx != was:
 		n.set_meta("fx", fx)
-		(n as MeshInstance3D).set_instance_shader_parameter("i_fx", fx)
+		_all(n, "i_fx", fx)
+	if n.get_meta("kind") == "mortar":
+		var part: MeshInstance3D = n.get_meta("part")
+		var way: float = n.get_meta("way")
+		var aim: float = lerp_angle(n.get_meta("aim"), way, 1.0 - exp(-gone * 4.0)) if way != INF else n.get_meta("aim")
+		n.set_meta("aim", aim)
+		part.set_instance_shader_parameter("i_aim", aim)
+		var t: float = now - n.get_meta("kick")
+		var back := (exp(-t * 7.0) * minf(1.0, t * 40.0) if t >= 0.0 and t < 1.2 else 0.0) * 0.34      # down its own barrel and back up
+		part.position = Vector3(-cos(aim) * 0.55, -0.83 * Shapes.Kit.UP, -sin(aim) * 0.55) * back
 	if n.get_meta("kind") == "tower" and n.get_meta("way") == INF:
 		(n as MeshInstance3D).set_instance_shader_parameter("i_aim", PI * 0.5 + 0.9 * sin(now * 0.45 + n.position.x))
 
@@ -141,12 +189,12 @@ static func aim(n: Node3D, dir: float) -> void:
 
 
 static func set_ghost(n: Node3D, color: Color, much: float) -> void:
-	(n as MeshInstance3D).set_instance_shader_parameter("i_tint", Vector4(color.r, color.g, color.b, much))
+	_all(n, "i_tint", Vector4(color.r, color.g, color.b, much))
 	set_edge(n, color, 0.9 if much > 0.0 else 0.0)
 
 
 static func set_edge(n: Node3D, color: Color, much: float) -> void:
-	(n as MeshInstance3D).set_instance_shader_parameter("i_edge", Vector4(color.r, color.g, color.b, much))
+	_all(n, "i_edge", Vector4(color.r, color.g, color.b, much))
 
 
 static func lamps(kind: String, level: int = 0) -> Array:

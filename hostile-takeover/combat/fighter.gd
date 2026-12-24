@@ -9,7 +9,10 @@ const STAMINA := 100.0
 const MANA := 100.0
 const FLASKS := 3
 const CHARGE := 0.28                  # hold a click this long and it becomes the heavy attack
-const BUFFER := 0.15
+const BUFFER := 0.6                   # a press is remembered this long, until the body is free to do it
+const BUFFER_SWING := 1.5             # pressed in the middle of a swing, it is kept until that swing lets go: at most this long
+const CANCEL := ["roll", "guard"]     # what may leave a swing while it still winds up, and once its blow has landed
+const REVIVE_HP := 0.4                # share of health a team mate gets you up with
 ## How hard fights are, chosen on each player's own machine. "boss" is the health of bosses and counts on the host's
 const EASE := {"easy": {"hurt": 0.5, "parry": 1.75, "flasks": 5, "boss": 0.55}, "normal": {"hurt": 0.8, "parry": 1.3, "flasks": 4, "boss": 0.85}, "hard": {"hurt": 1.0, "parry": 1.0, "flasks": 3, "boss": 1.0}}
 const RUN := 1.65                     # with nothing hostile near, walking turns into a run by itself
@@ -112,6 +115,8 @@ var shield := 0.0                     # damage the ward still soaks up
 var lock := 0
 var hone := {}
 var skills := {}
+var kit: Array = []                   # Gear.KIT ids carried
+var perks := {}                       # Gear.kit_stats(kit): what the kit gives
 
 var traits := {}                      # trait id -> true, from the items in hand
 var insured := true                   # the golden parachute hasn't been used since the last rest
@@ -129,7 +134,8 @@ var _reeling := {}
 var _jammed := false
 var _chill := 0.0
 var _yank := Vector2.INF              # where a chain is dragging us
-var _state := {}                      # what the lead passes as input.state: buildings and feuds
+var _state := {}                      # what the lead passes as input.state: buildings, feuds and the siege
+var _last_input := {}
 var _stats := {}
 var _mags := {}                       # gun -> shots left in it
 var _gun_wait := 0.0
@@ -192,8 +198,11 @@ func set_gear(gear: Dictionary) -> void:
 	skills = gear.get("skills", skills).duplicate()
 	if gear.get("spells") is Array:
 		spells = gear.spells.duplicate()
+	if gear.get("kit") is Array:
+		kit = gear.kit.duplicate()
+	perks = Gear.kit_stats(kit)
 	for what: String in ["stamina", "regen", "hp", "melee", "roll_cost", "speed", "riposte", "leech", "mag", "reload", "mana", "mana_regen", "spell_cost", "heal", "ult"]:
-		_stats[what] = Gear.stat(skills, what)
+		_stats[what] = Gear.stat(skills, what) + float(perks.get(what, 0.0))
 	max_hp = HP + Defs.ARMOR[armor].hp + _stats.hp
 	max_stamina = STAMINA + _stats.stamina
 	max_mana = MANA + _stats.mana
@@ -208,17 +217,17 @@ func set_gear(gear: Dictionary) -> void:
 	if g != gun:
 		reload_left = 0.0
 	gun = g
-	mag_max = mag_of(gun, skills)
+	mag_max = mag_of(gun, skills, kit)
 	mag = mini(_mags.get(gun, mag_max), mag_max)
 	reload_time = Gear.GUNS[gun].reload / (1.0 + _stats.reload) if gun != "" else 1.0
 
 
-## Shots before a reload: +25% a rank, and at least one more for each
-static func mag_of(id: String, with: Dictionary) -> int:
+## Shots before a reload: +25% a rank of the skill or a drum magazine, and at least one more for each
+static func mag_of(id: String, with: Dictionary, carried: Array = []) -> int:
 	if not Gear.GUNS.has(id):
 		return 0
 	var base: int = Gear.GUNS[id].mag
-	return base + maxi(roundi(base * Gear.stat(with, "mag")), int(with.get("mag", 0)))
+	return base + maxi(roundi(base * (Gear.stat(with, "mag") + Gear.kit_stat(carried, "mag"))), int(with.get("mag", 0)) + int(Gear.kit_stat(carried, "mag_n")))
 
 
 static func is_heavy(a: String) -> bool:
@@ -262,7 +271,27 @@ func refill(delta: float) -> void:
 		insured = true
 
 
+## In a siege nobody gets up by themselves: this does nothing while stays_down() (see revive and warp)
 func respawn(at: Vector2) -> void:
+	if stays_down():
+		return
+	_rise(at)
+
+
+## Down in a siege: only a team mate (revive) or the host's warp gets us up
+func stays_down() -> bool:
+	return down and _state.get("siege", {}).get("phase", "") == "fight"
+
+
+## The host's {"kind": "revive", "pid": me}: up where we lie, with part of our health
+func revive(part := REVIVE_HP) -> void:
+	if not down:
+		return
+	_rise(pos)
+	hp = maxf(1.0, max_hp * part)
+
+
+func _rise(at: Vector2) -> void:
 	pos = at
 	down = false
 	hp = max_hp
@@ -278,6 +307,9 @@ func respawn(at: Vector2) -> void:
 
 ## Moved somewhere else by the rules: nothing from the old place follows, and nothing hits for a moment
 func warp(at: Vector2) -> void:
+	if stays_down():
+		_rise(at)                     # woken at the camp or at headquarters
+		return
 	pos = at
 	if down:
 		return
@@ -290,8 +322,7 @@ func _settle() -> void:
 	combo = 0
 	lock = 0
 	stacks = 0
-	_buf = ""
-	_buf_left = 0.0
+	_take()
 	_charge = -1.0
 	_held = false
 	_shove = Vector2.ZERO
@@ -335,6 +366,10 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	if not _resting:
 		_rest = 0.0
 	_resting = false
+	_state = input.get("state", _state)
+	var me: Variant = _state.get("players", {}).get(pid)
+	if me is Dictionary and me.get("kit") is Array and me.kit != kit:
+		set_gear({"kit": me.kit})     # picked up or dropped a kit item
 	if down:
 		return ev
 	guard_t += dt
@@ -354,7 +389,6 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_claw_left -= dt
 	if _claw_left <= 0.0:
 		_claw = 0.0
-	_state = input.get("state", _state)
 	lock = int(input.get("lock", 0))
 	_foes = foes
 	_blocked = blocked
@@ -373,6 +407,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	var move: Vector2 = input.get("move", Vector2.ZERO)
 	move = move.limit_length(1.0)
 	var aim: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
+	_last_input = input
 	_read(input, ev)
 	_advance(dt, input, ev)
 	_reload(dt, input, ev)
@@ -493,15 +528,41 @@ func _read(input: Dictionary, ev: Array) -> void:
 		_buf_left = 0.4
 
 
+## Every press ends up here. One thing is remembered at a time: the last one pressed
 func _queue(what: String) -> void:
 	_buf = what
 	_buf_left = BUFFER
+	if SWINGS.has(act) and act != "saw":
+		_buf_left = clampf(_swing().end - act_t + 0.05, BUFFER, BUFFER_SWING)
+
+
+## The remembered press has been used
+func _take() -> void:
+	_buf = ""
+	_buf_left = 0.0
+
+
+## A remembered roll or guard is waiting
+func _wants_out() -> bool:
+	return _buf_left > 0.0 and _buf in CANCEL and stamina > (10.0 if _buf == "roll" else 0.0)
+
+
+## Leaves a swing before its blow: the stamina is spent, the combo stays where it was
+func _abort() -> void:
+	combo = maxi(0, combo - 1)
+	_combo_left = 0.4
+	_next_blow = 0.0
+	_charge = -1.0
+	_go("idle")
 
 
 func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 	match act:
 		"swing1", "swing2", "swing3", "rush", "counter":
 			var s := _swing()
+			if act_t < s.w and _wants_out():
+				_abort()
+				return
 			if not input.get("attack", false) or input.get("attack_hit", false) and _charge > 0.0:
 				_charge = -1.0        # let go, or a new click: this one stays a normal attack
 			elif _charge >= 0.0:
@@ -521,9 +582,12 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 				_go("idle")
 		"heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush":
 			var s := _swing()
+			if act_t < s.w and _wants_out():
+				_abort()
+				return
 			if act == "saw" and _hit_i >= 2 and act_t < s.w + s.a and (not _held or stamina <= 0.0):
 				act_t = s.w + s.a     # let go, or out of breath: wind down
-			if act_t >= s.end or (act_t >= s.w + s.a + 0.14 and _buf_left > 0.0 and _buf == "roll"):
+			if act_t >= s.end or (act_t >= s.w + s.a + 0.14 and _wants_out()):
 				_next_blow = s.end - act_t
 				combo = 0
 				_go("idle")
@@ -563,7 +627,7 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 ## After a swing has landed you can already roll, guard or walk away.
 func _breaks_off(input: Dictionary) -> bool:
 	if _buf_left > 0.0:
-		return _buf == "roll" or _buf == "guard"
+		return _buf in CANCEL
 	return input.get("move", Vector2.ZERO).length() > 0.3
 
 
@@ -574,16 +638,18 @@ func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 		want = ""
 	match want:
 		"roll":
-			_buf = ""
+			_take()
 			if _pay(ROLL_COST * maxf(0.2, 1.0 + _stats.roll_cost), ev):
 				_roll = move.normalized() if move.length() > 0.2 else -Vector2.from_angle(dir)
 				iframes = maxf(iframes, ROLL_SAFE)
 				combo = 0
 				_go("roll")
 				ev.append({"kind": "fx", "what": "roll", "at": pos})
+				if perks.quick:
+					_top_up(input, ev)
 				return
 		"attack":
-			_buf = ""
+			_take()
 			var next := combo % 3 + 1 if _combo_left > 0.0 else 1
 			var blow := "swing%d" % next
 			if _parried < COUNTER_TIME:
@@ -604,12 +670,12 @@ func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 				ev.append({"kind": "fx", "what": "swing", "at": pos})
 				return
 		"flask":
-			_buf = ""
+			_take()
 			if flasks > 0:
 				_go("flask")
 				return
 		"spell":
-			_buf = ""
+			_take()
 			if _spell <= spells.size() and Gear.SPELLS.has(spells[_spell - 1]):
 				var cost: float = Gear.SPELLS[spells[_spell - 1]].mana * maxf(0.2, 1.0 + _stats.spell_cost)
 				if traits.has("spellbound") and _parried <= Gear.TUNE.spell_time:
@@ -621,15 +687,15 @@ func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 				ev.append({"kind": "fx", "what": "no_mana", "at": pos})
 		"shoot":
 			if _gun_wait <= 0.0:
-				_buf = ""
+				_take()
 				if _shoot(input, ev):
 					return
 		"ult":
-			_buf = ""
+			_take()
 			if _begin_ult(ev):
 				return
 		"guard":
-			_buf = ""
+			_take()
 			if stamina > 0.0:
 				guard_t = 0.0
 				_go("guard")
@@ -742,7 +808,7 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 
 func _calm(foes: Dictionary) -> bool:
 	for f: Dictionary in foes.values():
-		if f.act != "dead" and not Attacks.on_side(f, cid) and pos.distance_squared_to(Vector2(f.x, f.y)) < RUN_CLEAR * RUN_CLEAR:
+		if f.act != "dead" and f.act != "sleep" and not Attacks.on_side(f, cid) and pos.distance_squared_to(Vector2(f.x, f.y)) < RUN_CLEAR * RUN_CLEAR:
 			return false
 	return true
 
@@ -881,6 +947,17 @@ func at_reeling(way: float) -> bool:
 		if f.act == "stagger" and not Attacks.on_side(f, cid) and to.length() < Gear.GUNS[gun].range and absf(angle_difference(way, to.angle())) < 0.1 + atan2(Attacks.radius_of(f), to.length()):
 			return true
 	return false
+
+
+## Four gun items: a parry or a roll fills the magazine at once, from the same stock a reload uses
+func _top_up(input: Dictionary, ev: Array) -> void:
+	var n := mini(mag_max - mag, int(input.get("ammo", 0)))
+	if gun == "" or n <= 0:
+		return
+	mag += n
+	reload_left = 0.0
+	ev.append({"kind": "reload", "n": n, "gun": gun, "hot": false})
+	ev.append({"kind": "fx", "what": "reloaded", "at": pos, "gun": gun})
 
 
 func _start_reload(input: Dictionary, ev: Array) -> void:
@@ -1142,7 +1219,7 @@ func _incoming(from: Vector2, atk: Dictionary, by: int, extra: Dictionary, ev: A
 	var front := from.distance_to(pos) < 0.05 or absf(angle_difference(dir, (from - pos).angle())) <= FRONT
 	if (act == "guard" or act == "parry") and front and not atk.red:
 		if guard_t <= _window(_spam):
-			stamina = minf(max_stamina, stamina + 22.0)
+			stamina = minf(max_stamina, stamina + 22.0 + float(perks.get("parry_sta", 0.0)))
 			mana = minf(max_mana, mana + 12.0)
 			_spam = 0
 			_press = 99.0             # a clean parry never counts as spam
@@ -1159,6 +1236,8 @@ func _incoming(from: Vector2, atk: Dictionary, by: int, extra: Dictionary, ev: A
 				_show("fasttracked", ev)
 			if traits.has("rearming") and gun != "" and mag < mag_max:
 				mag += 1
+			if perks.quick:
+				_top_up(_last_input, ev)
 			_go("parry")
 			var e := {"kind": "parry", "fid": by, "perfect": perfect}
 			e.merge(extra)
@@ -1191,7 +1270,7 @@ func _incoming(from: Vector2, atk: Dictionary, by: int, extra: Dictionary, ev: A
 		_yank = from + (pos - from).normalized() * 2.3 if atk.get("drag", false) and from.distance_to(pos) > 2.6 else Vector2.INF
 		iframes = maxf(iframes, _stun)
 		combo = 0
-		_buf = ""
+		_take()
 		_go("hurt")
 	return true
 

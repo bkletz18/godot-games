@@ -8,6 +8,7 @@ var hidden := false
 var list: Array[Dictionary]
 var _now := {}
 var _wait := 0
+var seen_venture := false          # the Venture panel has been open: the first steps are over
 
 
 func _init(ui_: UiRoot) -> void:
@@ -21,6 +22,7 @@ func reset() -> void:
 	hidden = false
 	_now = {}
 	_wait = 0
+	seen_venture = false
 
 
 ## Kept for the settings screen: the words are built when they are drawn, so new keys show at once.
@@ -56,6 +58,8 @@ func how() -> Array:
 	var g := now()
 	if g.is_empty():
 		return ["", ""]
+	if g.has("venture"):
+		return ["It names the next step for the hills. Follow it, one line at a time", ""] if ui._panels["venture"].visible else ["Open the Venture panel", "chapter"]
 	var miss := short()
 	if miss > 0.0:
 		var name_: String = "land" if g.get("pick", "") == "claim" else String(g.get("name", "this")).to_lower()
@@ -93,7 +97,12 @@ func hint(goal: String) -> String:
 ## The guide is sending you to the portal, so the screen should point there.
 func to_portal() -> bool:
 	var g := now()
-	return not g.is_empty() and g["id"] == "boss" and not g.has("goal") and short() <= 0.0 and not ui.facts.at_portal()
+	return not g.is_empty() and g["id"] == "boss" and not g.has("goal") and not g.has("venture") and short() <= 0.0 and not ui.facts.at_portal()
+
+
+## The guide has handed over to the venture: the screen points at the hills.
+func to_hills() -> bool:
+	return now().has("venture")
 
 
 ## The plot to mark on the map, or (-1, -1).
@@ -117,6 +126,9 @@ func tick() -> void:
 		return
 	_wait = 5
 	var k := Guide.look(ui.state, ui.rules.sim().world, ui.cid)
+	if ui._panels["venture"].visible:
+		seen_venture = true
+	k["seen"] = seen_venture
 	for id in Guide.STEPS:
 		if Guide.done(k, id):
 			done[id] = true

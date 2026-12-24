@@ -112,12 +112,12 @@ func set_stretch(s: float) -> void:
 
 # ---- things in the air
 
-## An upright glow this frame, y = its middle. kind: 0 beam 1 bubble 2 round glow 3 burning rock
+## An upright glow this frame, y = its middle. kind: 0 beam 1 bubble 2 round glow 3 burning rock 4 hard shell
 func glow(kind: int, at: Vector3, w: float, h: float, c: Color, p: float = 0.0, seed_n: float = 0.0) -> void:
 	_air_write(kind, at, Vector3(w, 0, 0), Vector3(0, h, 0), c, p, seed_n)
 
 
-## A line this frame. kind: 10 wire 11 bullet (head at b) 12 cut 13 rail beam 14 stone spike (root at a) 15 chain
+## A line this frame. kind: 10 wire 11 bullet (head at b) 12 cut 13 rail beam 14 stone spike (root at a) 15 chain 16 root (seed_n: metres along it)
 func line(kind: int, a: Vector3, b: Vector3, w: float, c: Color, p: float = 0.0, seed_n: float = 0.0) -> void:
 	_air_write(kind, (a + b) * 0.5, b - a, Vector3(0, w, 0), c, p, seed_n)
 

@@ -19,6 +19,11 @@ const FENCE := 3
 const DETOUR := 16.0                  # metres further than the straight line that a creature walks round a fence before it breaks through
 const ULT_PAST := 0.1                 # an ultimate may carry on this far into a boss's next phase, never through it
 const LATE := 4.0                     # metres of slack for a guest whose position is up to 150 ms old
+## The Warden in a siege (state.siege, written by the business agent)
+const SIEGE_PHASES := [1.0, 0.66, 0.33]      # his phases begin where the siege's stages do
+const ROAR_REST := 6.0                # a second reason to roar within this long passes without one
+const ROOT_MORE := 3.0                # rooted: how much more often he picks a ring or a rain of rocks
+const ROOT_SOON := 0.5                # and how much sooner those are ready again
 
 var st: Dictionary
 var t := 0.0
@@ -125,7 +130,7 @@ func _fresh() -> void:
 
 
 ## Events about what a fighter did carry "pid" (who) and "cid" (their company).
-const BY_FIGHTER := ["foe_hit", "shot", "cast", "ult", "trait", "build_hit"]
+const BY_FIGHTER := ["foe_hit", "shot", "cast", "ult", "trait", "build_hit", "kit"]
 
 
 func emit(e: Dictionary) -> void:
@@ -222,6 +227,96 @@ func wake_boss(kind := "warden") -> int:
 	return fid
 
 
+## A boss asleep in its lair: harmless and blind until a siege begins (state.siege.phase == "fight") or somebody strikes it.
+## tough: share of its normal health (a failed siege makes him weaker). state.boss stays 0 until it wakes.
+func sleep_boss(kind: String, at: Vector2, tough := 1.0) -> int:
+	_fresh()
+	if not Attacks.FOES.get(kind, {}).get("boss", false):
+		kind = "warden"
+	var fid := spawn(kind, at, 0)
+	var f: Dictionary = st.foes[fid]
+	f.lair = true
+	f.tough = tough
+	f.max = _boss_max(f)
+	f.hp = f.max
+	f.dir = PI * 0.5
+	_act(f, "sleep")
+	return fid
+
+
+## A boss's health before more fighters join in
+func _boss_max(f: Dictionary) -> float:
+	return float(Attacks.FOES[f.kind].hp) * boss_hp * float(f.get("tough", 1.0))
+
+
+func _wake(fid: int, f: Dictionary) -> void:
+	if not Attacks.FOES[f.kind].get("boss", false):
+		_act(f, "idle")
+		return
+	st.boss = fid
+	st.boss_kind = f.kind
+	_roar(f, _mind(fid, f), true)
+	emit({"kind": "boss", "what": "wake", "fid": fid, "boss": f.kind})
+
+
+## must: a new phase always roars. Anything else waits its turn: never twice in a row, never out of a stagger
+func _roar(f: Dictionary, a: Dictionary, must := false) -> void:
+	if not must and (t - float(a.roar_t) < ROAR_REST or f.act in ["stagger", "held"]):
+		return
+	a.roar_t = t
+	f.atk = {}
+	f.stag = 0.0
+	_act(f, "roar")
+
+
+## state.siege while it is being fought, else {}
+func siege() -> Dictionary:
+	var s: Dictionary = st.get("siege", {})
+	return s if s.get("phase", "") == "fight" else {}
+
+
+## The family the boss of the siege is hardened against right now, or ""
+func hard() -> String:
+	return String(siege().get("hard", ""))
+
+
+## Stage 2 with an anchor standing: he stays where he is
+func rooted() -> bool:
+	var s := siege()
+	if int(s.get("stage", 0)) < 2:
+		return false
+	for x: Dictionary in s.get("anchors", []):
+		if float(x.get("hp", 0.0)) > 0.0:
+			return true
+	return false
+
+
+func _phases(f: Dictionary) -> Array:
+	return SIEGE_PHASES if f.kind == "warden" and not siege().is_empty() else Attacks.phases_of(f.kind)
+
+
+## What a player carries: Gear.kit_stats of their kit. Nothing for anything that isn't a player
+func kit(pid: int) -> Dictionary:
+	return Gear.kit_stats(company(pid).get("kit", []) if pid > 0 else [])
+
+
+## Sets a mark on a creature and tells the view. what: "mark", "pin" or "crack"
+func brand(fid: int, what: String, pid: int) -> void:
+	var f: Dictionary = st.foes.get(fid, {})
+	if f.is_empty() or f.act == "dead" or f.cid != 0:
+		return
+	if float(f.get(what, 0.0)) <= 0.0:
+		emit({"kind": "kit", "what": what, "fid": fid, "at": Vector2(f.x, f.y), "cid": pid})
+	f[what] = Gear.KIT_TUNE[what + "_time"]
+
+
+## A charge on the ground that goes off by itself: a roll's, or a kill's
+func charge(at: Vector2, pid: int, fuse: float, dmg: float, r: float, posture: float) -> void:
+	var k := kit(pid)
+	st.zones.append({"kind": "charge", "x": at.x, "y": at.y, "r": r * (1.0 + float(k.get("blast_r", 0.0))), "left": fuse, "cid": pid,
+		"dmg": dmg * (1.0 + float(k.get("blast", 0.0))), "posture": posture})
+
+
 ## Turns a creature into a friend of that company
 func tame(fid: int, cid: int) -> void:
 	_fresh()
@@ -278,6 +373,8 @@ func firm(pid: int) -> int:
 ## Holds a creature still for an ultimate
 func hold(fid: int) -> void:
 	var f: Dictionary = st.foes[fid]
+	if f.act == "sleep":
+		_wake(fid, f)
 	if f.act == "stagger":
 		f.posture = 0.0
 	f.stag = 0.0
@@ -362,6 +459,10 @@ func _watch(dt: float) -> void:
 		var at := Vector2(p.x, p.y)
 		if act == "roll":
 			rolled[cid] = t
+			if _was.get(cid, "") != "roll":
+				var k := kit(cid)
+				if k.charge and _now_and_then("charge%d" % cid, maxf(Gear.KIT_TUNE.charge_least, Gear.KIT_TUNE.charge_wait + float(k.get("charge_wait", 0.0)))):
+					charge(at, cid, Gear.KIT_TUNE.charge_fuse, Gear.KIT_TUNE.charge_dmg, Gear.KIT_TUNE.charge_r, Gear.KIT_TUNE.charge_posture)
 			if _was.get(cid, "") != "roll" and perk(cid, "coldcalling"):
 				st.zones.append({"kind": "frost", "x": at.x, "y": at.y, "r": Gear.TUNE.frost_r, "left": Gear.TUNE.frost_time, "soft": true})
 		elif Fighter.is_heavy(act) and perk(cid, "acquisitive"):
@@ -385,7 +486,7 @@ func _watch(dt: float) -> void:
 
 ## What fighters do to creature nests. Nests stand still and never strike, so the host works it out from the swings, shots and zones it sees anyway.
 func _nests(dt: float) -> void:
-	var all: Dictionary = st.get("nests", {})
+	var all := _stones()
 	if all.is_empty() or st.fighters.is_empty():
 		return
 	for cid: int in st.fighters:
@@ -396,14 +497,15 @@ func _nests(dt: float) -> void:
 		var info: Dictionary = shot_info.get(s.id, {})
 		var from := Vector2(s.x, s.y)
 		var to := from + Arsenal.way_of(s) * float(s.get("spd", Attacks.SHOTS[s.kind].spd)) * minf(dt, maxf(0.0, s.left))
-		for id: int in all:
+		for id: Variant in all:
 			var at := Vector2(all[id].x, all[id].y)
 			var by := Geometry2D.get_closest_point_to_segment(at, from, to)
-			if all[id].hp <= 0.0 or info.is_empty() or info.hit.has("nest%d" % id) or by.distance_to(at) > SimNests.SIZE + Attacks.SHOTS[s.kind].rad:
+			if all[id].hp <= 0.0 or info.is_empty() or info.hit.has("nest%s" % id) or by.distance_to(at) > SimNests.SIZE + Attacks.SHOTS[s.kind].rad:
 				continue
-			info.hit["nest%d" % id] = true
+			info.hit["nest%s" % id] = true
 			var how: String = info.get("how", "spell")
-			_hurt_nest(id, info.get("dmg", Attacks.SHOTS[s.kind].dmg * info.get("power", 1.0)), s.cid, how)
+			if info.get("blast", 0.0) <= 0.0:      # a shell's blast does it instead
+				_hurt_nest(id, info.get("dmg", Attacks.SHOTS[s.kind].dmg * info.get("power", 1.0)), s.cid, how)
 			if info.get("blast", 0.0) > 0.0 or info.hit.size() > info.get("pierce", Attacks.SHOTS[s.kind].get("pierce", 0)):
 				s.x = by.x                # it ends here, and a shell goes off
 				s.y = by.y
@@ -416,8 +518,8 @@ func _nests(dt: float) -> void:
 			"void": n = 7.0 if z.tick <= dt else 0.0
 			"meteor": n = 125.0 if z.left <= dt else 0.0
 		if n > 0.0 and int(z.get("cid", 0)) != 0:
-			for id: int in _nests_near(Vector2(z.x, z.y), z.r):
-				var key := "spikes%d/%d" % [z.get("n", 0), id]
+			for id: Variant in _nests_near(Vector2(z.x, z.y), z.r):
+				var key := "spikes%d/%s" % [z.get("n", 0), id]
 				if z.kind != "spikes" or _now_and_then(key, 1.5):
 					_hurt_nest(id, n * z.get("power", 1.0), z.cid, "spell")
 
@@ -444,7 +546,7 @@ func _nest_blow(cid: int, p: Dictionary, all: Dictionary) -> void:
 	if cuts <= 0:
 		return
 	var at := Vector2(p.x, p.y)
-	for id: int in all:
+	for id: Variant in all:
 		if all[id].hp > 0.0 and Fighter.reaches(s, at, p.get("dir", 0.0), Vector2(all[id].x, all[id].y), SimNests.SIZE):
 			_hurt_nest(id, cuts * s.dmg * Defs.WEAPONS.get(weapon, Defs.WEAPONS.pipe).dmg * (1.0 + Arsenal.stat(self, cid, "melee")) * Arsenal.hone(self, cid, weapon), cid, "heavy" if Fighter.is_heavy(act) else "melee")
 
@@ -454,21 +556,47 @@ func _nest_spell(cid: int, spell: String, at: Vector2, dir: float) -> void:
 	var power := (1.25 if company(cid).get("ceo", "") == "mage" else 1.0) * (1.0 + Arsenal.stat(self, cid, "spell"))
 	match spell:
 		"frost":
-			for id: int in _nests_near(at, 5.0):
+			for id: Variant in _nests_near(at, 5.0):
 				_hurt_nest(id, 8.0 * power, cid, "spell")
 		"chain":
-			for id: int in _nests_near(at + Vector2.from_angle(dir) * 3.0, 8.0):
+			for id: Variant in _nests_near(at + Vector2.from_angle(dir) * 3.0, 8.0):
 				_hurt_nest(id, 30.0 * power, cid, "spell")
 
 
 func _nests_near(at: Vector2, r: float) -> Array:
-	var all: Dictionary = st.get("nests", {})
-	return all.keys().filter(func(id: int) -> bool: return all[id].hp > 0.0 and at.distance_to(Vector2(all[id].x, all[id].y)) <= r + SimNests.SIZE)
+	var all := _stones()
+	return all.keys().filter(func(id: Variant) -> bool: return all[id].hp > 0.0 and at.distance_to(Vector2(all[id].x, all[id].y)) <= r + SimNests.SIZE)
 
 
-func _hurt_nest(id: int, n: float, cid: int, how: String) -> void:
+## Everything that stands still and can be struck: nests by their id, a siege's anchors as "a<id>"
+func _stones() -> Dictionary:
+	var anchors: Array = siege().get("anchors", [])
+	if anchors.is_empty():
+		return st.get("nests", {})
+	var all: Dictionary = st.get("nests", {}).duplicate()
+	for x: Dictionary in anchors:
+		all["a%d" % int(x.get("id", 0))] = x
+	return all
+
+
+## Blasts reach nests and anchors too
+func blast_stones(at: Vector2, r: float, n: float, cid: int) -> void:
+	for id: Variant in _nests_near(at, r):
+		_hurt_nest(id, n, cid, "blast")
+
+
+## id: a nest's id, or "a<id>" for an anchor. The sim decides what it loses: hurt_nest, hurt_anchor(id, n, pid, how)
+func _hurt_nest(id: Variant, n: float, cid: int, how: String) -> void:
 	var sim: Object = _sim.get_ref()
-	if sim != null and sim.has_method("hurt_nest"):
+	if id is String:
+		var aid := int(String(id).substr(1))
+		if sim != null and sim.has_method("hurt_anchor"):
+			sim.hurt_anchor(aid, n, cid, how)
+		else:
+			for x: Dictionary in siege().get("anchors", []):
+				if int(x.get("id", 0)) == aid:
+					x.hp = maxf(0.0, float(x.hp) - n)
+	elif sim != null and sim.has_method("hurt_nest"):
 		sim.hurt_nest(id, n, cid, how)
 
 
@@ -482,7 +610,7 @@ func _mind(fid: int, f: Dictionary) -> Dictionary:
 			f.dealt = {}
 		_ai[fid] = {"what": "", "id": 0, "key": "", "look": rng.randf() * 0.4, "gap": rng.randf_range(0.3, 1.2), "cd": {}, "side": 1.0 if rng.randf() < 0.5 else -1.0, "tilt": 0,
 			"push": Vector2.ZERO, "path": PackedVector2Array(), "pi": 0, "path_left": 0.0, "mark": Vector2(f.x, f.y), "mark_t": 0.0, "landed": false, "done": {}, "heat": {}, "last": "",
-			"poise": -9.0, "flinch": -9.0, "alone": 0.0, "shot": 0, "parried": {}, "met": {}, "at": Vector2.ZERO, "trad": 0.0, "swap": 0.0, "roam": Vector2(f.x, f.y), "summoned": false, "strafe": 0.0, "bleed_t": 0.0, "bleed_by": 0, "fence": 0, "wall": 0, "wall_until": 0.0, "tries": 0, "held": 0.0, "hop": 0.0, "hop_at": -9.0, "hop_way": Vector2.ZERO, "burn_t": 0.0, "burn_by": 0, "hit_by": 0, "echo": false}
+			"poise": -9.0, "flinch": -9.0, "alone": 0.0, "roar_t": -99.0, "warned": -1.0, "shot": 0, "parried": {}, "met": {}, "at": Vector2.ZERO, "trad": 0.0, "swap": 0.0, "roam": Vector2(f.x, f.y), "summoned": false, "strafe": 0.0, "bleed_t": 0.0, "bleed_by": 0, "fence": 0, "wall": 0, "wall_until": 0.0, "tries": 0, "held": 0.0, "hop": 0.0, "hop_at": -9.0, "hop_way": Vector2.ZERO, "burn_t": 0.0, "burn_by": 0, "hit_by": 0, "echo": false}
 	return _ai[fid]
 
 
@@ -494,10 +622,14 @@ func _act(f: Dictionary, a: String) -> void:
 func _step_foe(fid: int, f: Dictionary, dt: float) -> void:
 	var a := _mind(fid, f)
 	var d: Dictionary = Attacks.FOES[f.kind]
-	if f.get("mark", 0.0) > 0.0:
-		f.mark = maxf(0.0, f.mark - dt)
-	if f.get("open", 0.0) > 0.0:
-		f.open = maxf(0.0, f.open - dt)
+	for k: String in ["mark", "pin", "crack", "served", "open"]:
+		if f.get(k, 0.0) > 0.0:
+			f[k] = maxf(0.0, f[k] - dt)
+	if f.act == "sleep":
+		f.act_t += dt
+		if d.get("boss", false) and not siege().is_empty():
+			_wake(fid, f)
+		return
 	if f.get("burst", false) and f.act == "attack":
 		# already beaten, about to blow up
 		f.act_t += dt
@@ -574,6 +706,11 @@ func _think(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, sd: float, dt
 	if (_tick + fid) % 3 == 0:
 		a.push = _crowd(here, d.rad)
 	var speed: float = d.speed * (1.2 if f.phase == 3 else 1.0) * (1.25 if has(f, "fasttracked") else 1.0)
+	if f.get("pin", 0.0) > 0.0 and not d.get("boss", false):
+		speed *= 1.0 - Gear.KIT_TUNE.pin_slow
+	if f.get("rooted", false):
+		speed = 0.0
+		a.push = Vector2.ZERO         # nothing shoves him either
 	if d.has("hop") and a.what == "fighter" and _hops(f, a, d, here):
 		a.hop -= dt
 		_move(f, a, here, a.hop_way * 11.0, sd, d.rad)
@@ -586,6 +723,12 @@ func _think(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, sd: float, dt
 			a.roam = f.home + (Vector2.ZERO if d.get("boss", false) else Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.0, 6.0))
 		if here.distance_to(a.roam) > 0.8:
 			go = _way(a, here, a.roam, dt) * speed * 0.6
+		elif f.get("lair", false) and f.hp >= f.max and siege().is_empty():
+			if st.get("boss", 0) == fid:
+				st.boss = 0
+			f.posture = 0.0
+			_act(f, "sleep")
+			return
 	else:
 		var to: Vector2 = a.at - here
 		var dist: float = maxf(0.0, to.length() - a.trad - d.rad)
@@ -846,18 +989,26 @@ func _boss_sense(fid: int, f: Dictionary, a: Dictionary, dt: float) -> void:
 		if not p.get("down", false) and Vector2(p.x, p.y).distance_to(f.home) < ARENA:
 			a.met[cid] = true
 			# counted from max, so loading a save mid-fight doesn't add the same people twice
-			var want: float = Attacks.FOES[f.kind].hp * boss_hp * (1.0 + 0.7 * (a.met.size() - 1))
+			var want: float = _boss_max(f) * (1.0 + 0.7 * (a.met.size() - 1))
 			if want > f.max:
 				f.hp *= want / f.max
 				f.max = want
-	if a.what == "":
+	var sg := siege()
+	var warn: Dictionary = sg.get("warn", {})
+	if not warn.is_empty() and float(warn.get("at", 0.0)) != float(a.warned):
+		a.warned = float(warn.get("at", 0.0))      # he is about to harden against something
+		_roar(f, a)
+	var root := rooted()
+	if root != f.get("rooted", false):
+		f.rooted = root
+	if a.what == "" and sg.is_empty():
 		a.alone += dt
 		if a.alone > 9.0 and f.hp < f.max:
 			f.hp = minf(f.max, f.hp + f.max * 0.03 * dt)
 			f.posture = 0.0
 			if f.hp >= f.max:
 				# everyone gave up: the next attempt starts from scratch
-				f.max = float(Attacks.FOES[f.kind].hp)
+				f.max = _boss_max(f)
 				f.hp = f.max
 				a.met = {}
 				a.heat = {}
@@ -865,18 +1016,21 @@ func _boss_sense(fid: int, f: Dictionary, a: Dictionary, dt: float) -> void:
 				f.dealt = {}
 	else:
 		a.alone = 0.0
-	var phases := Attacks.phases_of(f.kind)
+	var phases := _phases(f)
 	if f.phase < phases.size() and f.act != "held" and f.hp / f.max <= phases[f.phase] + 0.0001 and f.act != "dead":
 		f.phase += 1
 		f.stag = 0.0
 		f.posture = 0.0
 		f.atk = {}
 		a.cd = {"quake": t + 4.0, "whirl": t + 4.0, "clause": t + 4.0, "chain": t + 3.0}
-		_act(f, "roar")
+		_roar(f, a, true)
 		emit({"kind": "boss", "what": "phase", "fid": fid, "phase": f.phase, "boss": f.kind})
 
 
 func _boss_target(f: Dictionary, a: Dictionary, here: Vector2) -> void:
+	if st.get("siege", {}).get("phase", "") == "lost" and f.get("lair", false):
+		_set_target(a, "", 0)         # the siege is lost: he walks home
+		return
 	var who := 0
 	var best := -INF
 	var now_ok := false
@@ -935,6 +1089,10 @@ func _pick(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, dist: float) -
 		if v.has("brings") and _adds() >= mini(4, v.most):
 			continue
 		var w: float = v.w * (0.35 if a.last == m else 1.0)
+		if f.get("rooted", false):
+			if v.get("travel", false):
+				continue              # no charging off while his roots hold
+			w *= ROOT_MORE if _far_move(v) else 1.0
 		total += w
 		can.append([m, w])
 	var r := rng.randf() * total
@@ -943,6 +1101,11 @@ func _pick(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, dist: float) -
 		if r <= 0.0:
 			return c[0]
 	return ""
+
+
+## A ring or a rain of rocks: what reaches people he can't walk to
+func _far_move(v: Dictionary) -> bool:
+	return v.shape == "ring" or v.get("spots", false) or v.get("ranged", false)
 
 
 func _adds() -> int:
@@ -964,11 +1127,13 @@ func _start(f: Dictionary, a: Dictionary, m: String, here: Vector2) -> void:
 		f.atk.active = v.every * (f.atk.shots - 1) + 0.05
 	if has(f, "leveraged"):
 		f.atk.dmg *= 1.3
+	if f.get("rooted", false):
+		f.atk.erase("lunge")          # his feet stay where they are
 	a.echo = false
 	a.last = m
 	a.landed = false
 	a.done = {}
-	a.cd[m] = t + v.cd + v.windup
+	a.cd[m] = t + v.cd * (ROOT_SOON if f.get("rooted", false) and _far_move(v) else 1.0) + v.windup
 	_tokens[a.key] = _tokens.get(a.key, 0) + 1
 	if v.get("spots", false):
 		var spots := []
@@ -999,7 +1164,7 @@ func _swing(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, sd: float) ->
 	if left > 0.0:
 		if left > Attacks.LOCK and there:
 			f.dir = rotate_toward(f.dir, to.angle(), d.turn * sd)
-		if v.has("lunge") and left < Attacks.LOCK and to.length() > d.rad + a.trad + 0.3:
+		if atk.has("lunge") and left < Attacks.LOCK and to.length() > d.rad + a.trad + 0.3:
 			here = _slide(here, here + Vector2.from_angle(f.dir) * v.lunge * minf(sd, left) / Attacks.LOCK, d.rad, f.cid)
 			f.x = here.x
 			f.y = here.y
@@ -1154,7 +1319,9 @@ func raze(cid: int, bid: int, n: float) -> void:
 		hurt_build(bid, n)
 
 
-## how: "burn" (fire, treated like bleeding) "melee" "heavy" "gun" "spell" "ult" "tower" "fence" "bleed"
+## how: "burn" (fire, treated like bleeding) "melee" "heavy" "gun" "blast" "spell" "ult" "tower" "fence" "bleed"
+## cid: who gets the credit: a pid, -cid for a company's towers, fences and mortars, 0 for nobody.
+## Marks (Gear.marked) and the Warden's hardening (Gear.HARD) are applied here, whoever deals the damage.
 func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more := {}) -> float:
 	if not st.foes.has(fid):
 		return 0.0
@@ -1163,8 +1330,23 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 		return 0.0
 	var a := _mind(fid, f)
 	var d: Dictionary = Attacks.FOES[f.kind]
+	var boss: bool = d.get("boss", false)
+	if f.get("lair", false) and st.get("siege", {}).get("phase", "") == "lost":
+		emit({"kind": "foe_hit", "fid": fid, "n": 0.0, "at": Vector2(f.x, f.y), "how": how, "cid": cid, "crit": false, "blocked": true})
+		return 0.0                    # nothing bites until the siege can be tried again
+	if f.act == "sleep":
+		_wake(fid, f)
 	if how == "gun":
 		posture *= d.get("gun_sway", 1.0)
+	var boost := Gear.marked(f, how)
+	if boost > 1.0:
+		n *= boost
+		more = _with(more, "boost", true)
+	var family: String = Gear.FAMILY_OF.get(how, "")
+	if boss and family != "" and family == hard():
+		n *= Gear.HARD
+		posture *= Gear.HARD
+		more = _with(_with(more, "blocked", true), "hard", family)
 	var crit: bool = f.act == "stagger" and how != "bleed" and how != "burn"
 	if crit:
 		n *= Attacks.CRIT
@@ -1172,8 +1354,8 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 		n *= 0.4
 	if has(f, "leveraged"):
 		n *= 1.25
-	var phases := Attacks.phases_of(f.kind)
-	if d.get("boss", false) and f.phase < phases.size():
+	var phases := _phases(f)
+	if boss and f.phase < phases.size():
 		# a big burst can't skip a phase
 		n = minf(n, maxf(0.0, f.hp - f.max * (phases[f.phase] - (ULT_PAST if how == "ult" else 0.0))))
 	n = minf(n, f.hp)
@@ -1183,6 +1365,8 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 		a.heat[cid] = a.heat.get(cid, 0.0) + n
 		a.hit_by = cid
 	var e := {"kind": "foe_hit", "fid": fid, "n": n, "at": Vector2(f.x, f.y), "how": how, "cid": cid, "crit": crit}
+	if family != "":
+		e.family = family
 	e.merge(more)
 	emit(e)
 	if f.hp <= 0.0:
@@ -1196,6 +1380,13 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 			f.atk = {}
 			_act(f, "flinch")
 	return n
+
+
+## A copy of d with one more key, so the caller's dictionary stays as it was
+func _with(d: Dictionary, key: String, value: Variant) -> Dictionary:
+	var out := d.duplicate()
+	out[key] = value
+	return out
 
 
 ## Once a second it loses part of what its cuts still hold
@@ -1248,7 +1439,7 @@ func _answer(cid: int, fid: int, f: Dictionary, e: Dictionary, heavy: bool, n: f
 		var fire: float = f.burn * Gear.TUNE.blow_up
 		f.burn = 0.0
 		_tell("combustible", there, cid, fid)
-		Arsenal.boom(self, there, 3.0, fire, 8.0, cid, "spell")
+		Arsenal.boom(self, there, 3.0, fire, 8.0, cid, "blast")
 	if e.get("act", "") == "swing3":
 		if perks.has("shocking") and _now_and_then("shock%d" % cid, 0.5):
 			var pts := [there]
@@ -1321,6 +1512,9 @@ func _die(fid: int, f: Dictionary) -> void:
 	f.atk = {}
 	f.stag = 0.0
 	_act(f, "dead")
+	if f.cid == 0 and _ai.has(fid) and _ai[fid].hit_by > 0 and kit(_ai[fid].hit_by).chain:
+		# four blast items: what you kill goes off a moment later, and whatever that kills does too
+		charge(Vector2(f.x, f.y), _ai[fid].hit_by, Gear.KIT_TUNE.chain_fuse, Gear.KIT_TUNE.chain_dmg, Gear.KIT_TUNE.chain_r, Gear.KIT_TUNE.chain_posture)
 	emit({"kind": "foe_dead", "fid": fid, "at": Vector2(f.x, f.y), "foe": f.kind, "cid": f.cid, "dealt": f.get("dealt", {}).duplicate()})
 	if Attacks.FOES[f.kind].get("boss", false):
 		if st.get("boss", 0) == fid:
@@ -1377,9 +1571,9 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			if perks.has("backdated"):
 				var side := absf(angle_difference(f.dir, (at - Vector2(f.x, f.y)).angle()))
 				n *= 1.0 + (Gear.TUNE.behind if side > 1.9 else Gear.TUNE.front if side < 1.2 else 0.0)
-			if heavy and perks.has("litigious") and f.get("mark", 0.0) > 0.0:
+			if heavy and perks.has("litigious") and f.get("served", 0.0) > 0.0:
 				n *= 1.0 + Gear.TUNE.mark
-				f.mark = minf(f.mark, 0.6)      # all the cuts of one blow count
+				f.served = minf(f.served, 0.6)      # all the cuts of one blow count
 				_tell("litigious", Vector2(f.x, f.y), cid, fid)
 			if heavy and perks.has("disruptive") and f.act == "attack" and not f.atk.is_empty() and f.act_t < f.atk.windup:
 				posture *= Gear.TUNE.disrupt
@@ -1398,17 +1592,22 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 				f.bleed = minf(w.bleed * 14.0, f.get("bleed", 0.0) + w.bleed * part)
 				_mind(fid, f).bleed_by = cid
 			damage(fid, n, cid, posture, "heavy" if heavy else "melee", more)
+			if heavy and kit(cid).burst and _now_and_then("burst%d" % cid, Gear.KIT_TUNE.burst_wait):
+				Arsenal.boom(self, Vector2(f.x, f.y), Gear.KIT_TUNE.burst_r, n * Gear.KIT_TUNE.burst, Gear.KIT_TUNE.burst_posture, cid, "blast")
 			if not perks.is_empty() and st.foes.has(fid):
 				_answer(cid, fid, f, e, heavy, n, perks, at)
 		"parry":
 			var perks: Dictionary = Gear.held(company(cid)).traits
 			if t - parried.get(cid, -9.0) > 0.12 and perks.has("rearming") and mags.has(cid):
-				mags[cid].n = mini(mags[cid].n + 1, Fighter.mag_of(mags[cid].gun, company(cid).get("skills", {})))
+				mags[cid].n = mini(mags[cid].n + 1, Fighter.mag_of(mags[cid].gun, company(cid).get("skills", {}), company(cid).get("kit", [])))
+			var again: bool = t - parried.get(cid, -9.0) > 0.12
 			parried[cid] = t
 			if e.has("shot"):
 				for s: Dictionary in st.shots:
 					if s.id == e.shot and s.cid == 0 and at.distance_to(Vector2(s.x, s.y)) < 5.0:
 						Arsenal.reflect(self, s, cid, at, float(e.get("dir", s.dir + PI)))
+						if again:
+							_sweep(cid, at)
 						return
 				return
 			var fid: int = e.get("fid", 0)
@@ -1426,7 +1625,10 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			if d.has("opens"):
 				f.open = d.opens
 			if perks.has("litigious"):
-				f.mark = Gear.TUNE.mark_time
+				f.served = Gear.TUNE.mark_time
+			if kit(cid).mark:
+				brand(fid, "mark", cid)
+			_sweep(cid, at)
 			if perks.has("inflammatory"):
 				ignite(fid, Gear.TUNE.burn + Gear.TUNE.burn_part * Gear.WEAPONS.get(owned(cid, "weapon", "pipe"), Gear.WEAPONS.pipe).dmg, cid)
 			# the slow, heavy blows cost it more when they're turned
@@ -1455,6 +1657,17 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 		"down":
 			for a: Dictionary in _ai.values():
 				a.heat.erase(cid)
+
+
+## Four blade items: a parry strikes everything around the one who parried
+func _sweep(pid: int, at: Vector2) -> void:
+	if not kit(pid).sweep:
+		return
+	var weapon := owned(pid, "weapon", "pipe")
+	var n: float = Defs.WEAPONS.get(weapon, Defs.WEAPONS.pipe).dmg * (1.0 + Arsenal.stat(self, pid, "melee")) * Arsenal.hone(self, pid, weapon) * Gear.KIT_TUNE.sweep
+	emit({"kind": "kit", "what": "sweep", "at": at, "r": Gear.KIT_TUNE.sweep_r, "cid": pid})
+	for o: int in near(at, Gear.KIT_TUNE.sweep_r):
+		damage(o, n, pid, Gear.KIT_TUNE.sweep_posture, "melee")
 
 
 func owned(cid: int, key: String, fallback: String) -> String:

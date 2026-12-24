@@ -12,13 +12,16 @@ const NAMES: Array[String] = ["swing", "heavy", "charge", "clash", "block", "bro
 	"alarm", "cue", "cue_red", "foe_swing", "foe_heavy", "slam", "stomp", "spit", "spawn", "die", "stagger", "roar", "down", "tower", "win",
 	"perfect", "early", "equip", "thrust", "saw", "clang", "gun_pistol", "gun_shotgun", "gun_rail", "gun_cannon", "dry", "reload", "reloaded", "boom", "ult_ready", "ult_start", "ult_beat", "finisher", "zap", "fence",
 	"lance", "blink", "ward", "spikes", "void", "meteor", "level", "coins", "grave", "lock", "foe_draw", "foe_shot",
-	"warp", "gate", "chest", "pickup", "item_0", "item_1", "item_2", "item_3", "truck", "truck_lost", "crate", "raid", "wall_hit", "elite_die", "chain_slam", "phase", "chapter", "mail", "rift_wave"]
+	"warp", "gate", "chest", "pickup", "item_0", "item_1", "item_2", "item_3", "truck", "truck_lost", "crate", "raid", "wall_hit", "elite_die", "chain_slam", "phase", "chapter", "mail", "rift_wave",
+	"siege_start", "harden_warn", "hardened", "blocked", "shell_fire", "shell_land", "anchor_break", "siege_lost", "siege_won", "revive"]
 const LOUD := {"clash": 2.0, "cue": -1.0, "cue_red": -1.5, "step": -22.0, "swing": -8.0, "cash": -17.0, "tower": -13.0, "roar": 3.0, "no": -12.0, "spawn": -8.0, "roll": -8.0, "hit": -5.0, "stomp": -5.0,
 	"charge": -13.0, "foe_swing": -7.0, "flask": -7.0, "heal": -7.0, "build": -6.0, "spit": -7.0, "alarm": -7.0,
 	"perfect": 0.0, "early": -9.0, "equip": -8.0, "thrust": -7.0, "saw": -12.0, "clang": -8.0, "gun_pistol": -5.0, "gun_shotgun": -1.0, "gun_rail": -1.0, "gun_cannon": 0.0, "dry": -9.0, "reload": -9.0, "reloaded": -7.0,
 	"ult_ready": -5.0, "ult_beat": -4.0, "finisher": 2.0, "zap": -8.0, "fence": -10.0, "lance": -5.0, "blink": -5.0, "ward": -7.0, "void": -4.0, "coins": -6.0, "grave": -7.0, "lock": -14.0, "foe_draw": -10.0, "foe_shot": -5.0,
+	"siege_start": -2.0, "harden_warn": -3.0, "hardened": 0.0, "blocked": -5.0, "shell_fire": -5.0, "shell_land": -1.0, "anchor_break": 0.0, "siege_lost": -2.0, "siege_won": 0.0, "revive": -3.0,
 	"warp": 1.0, "gate": -5.0, "chest": -4.0, "pickup": -13.0, "item_0": -10.0, "item_1": -8.0, "item_2": -6.0, "item_3": -4.0, "truck": -15.0, "truck_lost": -4.0, "crate": -8.0, "raid": -6.0, "wall_hit": -5.0, "elite_die": -4.0, "chain_slam": 1.0, "phase": 0.0, "chapter": -3.0, "mail": -14.0, "rift_wave": -7.0}
-const STEADY: Array[String] = ["cue", "cue_red", "win", "alarm", "ult_beat", "ult_ready", "level", "perfect", "item_0", "item_1", "item_2", "item_3", "chapter", "mail", "raid"]      # always the same pitch, so the ear can trust them
+const STEADY: Array[String] = ["cue", "cue_red", "win", "alarm", "ult_beat", "ult_ready", "level", "perfect", "item_0", "item_1", "item_2", "item_3", "chapter", "mail", "raid",
+	"siege_start", "harden_warn", "hardened", "siege_lost", "siege_won", "revive"]      # always the same pitch, so the ear can trust them
 const SFX_DB := -5.0
 const MUSIC_DB := -11.0
 
@@ -140,7 +143,7 @@ func on_event(e: Dictionary, my_cid: int = 0, my_pid: int = -1) -> void:
 		"foe_hit":
 			match e.get("how", "melee"):
 				"tower", "fence", "bleed", "burn", "ult": pass   # they have sounds of their own
-				_: play("crit" if e.get("crit", e.get("n", 0) >= 40) else "hit", at)
+				_: play("blocked" if e.get("blocked", false) else ("crit" if e.get("crit", e.get("n", 0) >= 40) else "hit"), at)
 		"foe_dead": play("die", at)
 		"stagger": play("stagger", at)
 		"cast":
@@ -212,6 +215,14 @@ func on_event(e: Dictionary, my_cid: int = 0, my_pid: int = -1) -> void:
 			if Sim.mine(e, my_pid, my_cid):
 				play("mail")
 		"down": play("down", at)
+		"siege":                                   # the hardening taking hold, an anchor breaking and a shell landing are played by the view, when they show
+			match e.get("what", ""):
+				"start": play("siege_start")
+				"harden": play("harden_warn")
+				"lost", "retreat": play("siege_lost")
+				"won": play("siege_won")
+		"shell": play("shell_fire", e.get("from"))
+		"revive": play("revive", at)
 
 
 ## The layers for this moment. Where you are and which boss is awake come from the view (rift and boss above).
@@ -348,7 +359,8 @@ func _make_sounds() -> void:
 func _sound(id: String) -> PackedFloat32Array:
 	var b := _new({"clash": 1.5, "roar": 2.4, "wreck": 1.5, "win": 2.2, "alarm": 1.4, "down": 1.6, "stagger": 0.9, "slam": 0.8, "frost": 0.8, "heal": 0.9, "die": 0.7, "broken": 0.8, "chain": 0.5, "build": 0.6, "perfect": 1.3, "gun_shotgun": 0.7, "gun_rail": 1.0, "gun_cannon": 1.0, "boom": 1.3, "ult_ready": 1.0, "ult_start": 1.4, "ult_beat": 0.6, "finisher": 2.2,
 		"ward": 0.8, "spikes": 0.8, "void": 1.8, "meteor": 1.3, "level": 1.6, "coins": 0.8, "grave": 0.8, "reload": 0.5, "lance": 0.7, "cue_red": 0.45,
-		"warp": 1.6, "gate": 1.5, "chest": 1.3, "item_1": 0.7, "item_2": 1.0, "item_3": 1.7, "truck": 0.7, "truck_lost": 1.2, "crate": 0.45, "raid": 1.3, "elite_die": 1.4, "chain_slam": 1.6, "phase": 1.8, "chapter": 2.4, "mail": 0.5, "rift_wave": 1.4}.get(id, 0.4))
+		"warp": 1.6, "gate": 1.5, "chest": 1.3, "item_1": 0.7, "item_2": 1.0, "item_3": 1.7, "truck": 0.7, "truck_lost": 1.2, "crate": 0.45, "raid": 1.3, "elite_die": 1.4, "chain_slam": 1.6, "phase": 1.8, "chapter": 2.4, "mail": 0.5, "rift_wave": 1.4,
+		"siege_start": 2.6, "harden_warn": 1.5, "hardened": 1.1, "blocked": 0.3, "shell_fire": 1.0, "shell_land": 1.7, "anchor_break": 1.5, "siege_lost": 2.8, "siege_won": 3.0, "revive": 1.0}.get(id, 0.4))
 	match id:
 		"swing":
 			_hiss(b, 0, 0.24, 900, 5200, 1.0, 9, 0.05, 500)
@@ -599,6 +611,66 @@ func _sound(id: String) -> PackedFloat32Array:
 			for i in b.size():
 				low += (b[i] - low) * 0.22
 				b[i] = low
+		"siege_start":                         # a horn over the hills, twice, and something heavy stirring under it
+			for i in 2:
+				for f: float in [98.0, 146.8, 196.0]:
+					_tone(b, i * 1.05, 1.5, f * 0.94, f, 0.5, 1.5, 1, 0.22)
+					_tone(b, i * 1.05, 1.5, f * 0.944, f * 1.006, 0.35, 1.5, 1, 0.22)
+			_tone(b, 0, 1.4, 60, 30, 1.3, 2.5)
+			_hiss(b, 0.1, 2.3, 300, 900, 0.5, 1.2, 0.8)
+			_soften(b, 0.3)
+		"harden_warn":                         # stone grinding shut, rising
+			_hiss(b, 0, 1.4, 180, 1300, 1.3, 0.4, 0.9, 80, 3)
+			_tone(b, 0, 1.4, 55, 150, 0.6, 0.5, 2, 0.6)
+			for i in 5:
+				_hiss(b, 0.25 + i * 0.22, 0.05, 2600, 900, 0.7, 50, 0.001, 0, 5 + i)
+		"hardened":                            # it locks
+			_tone(b, 0, 0.7, 150, 36, 1.7, 5)
+			_hiss(b, 0, 0.3, 2200, 300, 1.2, 16)
+			_metal(b, 0.03, 1.0, 196, 0.4, 3.5)
+			_hiss(b, 0.12, 0.08, 3000, 1200, 0.5, 40, 0.001, 0, 4)
+		"blocked":                             # dull: nothing rings
+			_tone(b, 0, 0.2, 170, 80, 1.1, 24)
+			_hiss(b, 0, 0.16, 1100, 250, 1.2, 26)
+		"shell_fire":                          # the thump out of the tube and the shell going up
+			_tone(b, 0, 0.35, 190, 42, 1.7, 11)
+			_hiss(b, 0, 0.3, 2200, 260, 1.3, 13, 0.001)
+			_metal(b, 0.01, 0.3, 410, 0.18, 14)
+			_tone(b, 0.12, 0.85, 1250, 520, 0.11, 2.4, 0, 0.1)
+		"shell_land":
+			_hiss(b, 0, 1.5, 3600, 90, 1.9, 3.6)
+			_tone(b, 0, 1.1, 105, 23, 2.1, 4.2)
+			_tone(b, 0.02, 0.5, 300, 70, 0.6, 9, 1)
+			for i in 6:                        # what it threw up comes down again
+				_hiss(b, 0.42 + i * 0.13, 0.07, 1500 - i * 150, 500, 0.32, 36, 0.001, 0, 9 + i)
+		"anchor_break":                        # stone splits, and what was in it goes out
+			_hiss(b, 0, 0.5, 6500, 700, 1.5, 9, 0.0005)
+			_tone(b, 0, 0.5, 120, 34, 1.6, 7)
+			_metal(b, 0.02, 1.3, 523, 0.45, 3.2)
+			_tone(b, 0.08, 1.3, 440, 62, 0.5, 2.6, 1, 0.03)
+			for i in 4:
+				_hiss(b, 0.2 + i * 0.1, 0.05, 5000, 2000, 0.5, 50, 0.0005, 500, 14 + i)
+		"siege_lost":                          # the horn again, going down
+			for i in 3:
+				var f: float = [146.8, 130.8, 98.0][i]
+				_tone(b, i * 0.62, 1.4, f, f * 0.97, 0.55, 1.7, 1, 0.12)
+				_tone(b, i * 0.62, 1.4, f * 1.5, f * 1.455, 0.3, 1.9, 1, 0.12)
+			_tone(b, 1.24, 1.5, 49, 30, 1.2, 1.8)
+			_soften(b, 0.3)
+		"siege_won":                           # and up, with the hills ringing
+			for i in 5:
+				var f: float = [146.8, 196.0, 220.0, 293.7, 392.0][i]
+				_tone(b, i * 0.2, 2.0, f, f, 0.5, 1.5, 1, 0.03)
+				_tone(b, i * 0.2, 2.0, f * 1.005, f * 1.005, 0.4, 1.5, 1, 0.03)
+			_metal(b, 0.8, 2.1, 392, 0.3, 1.6)
+			_tone(b, 0.8, 1.6, 73.4, 73.4, 0.9, 1.6)
+			_soften(b, 0.25)
+		"revive":                              # a breath in, and two notes up
+			_hiss(b, 0, 0.4, 500, 4200, 0.5, 0.5, 0.3, 300)
+			_tone(b, 0.25, 0.7, 330, 330, 0.6, 4.5, 0, 0.01)
+			_tone(b, 0.25, 0.7, 660, 660, 0.25, 5, 0, 0.01)
+			_tone(b, 0.42, 0.55, 494, 494, 0.7, 4.5, 0, 0.01)
+			_tone(b, 0.42, 0.55, 988, 988, 0.3, 5, 0, 0.01)
 		"down":
 			_tone(b, 0, 1.5, 220, 55, 0.8, 2.2, 1, 0.01)
 			_tone(b, 0, 1.5, 233, 52, 0.6, 2.2, 1, 0.01)

@@ -3,6 +3,7 @@ extends Node
 
 const RESPAWN := 6.0
 
+var _flask_top := 0                    # the most flasks this fighter has carried
 var session := Session.new()
 var world: World
 var view: WorldView
@@ -99,6 +100,7 @@ func _on_started(pid: int, seed_number: int) -> void:
 	_rift = ""
 	_sync_rift()
 	fighter = Fighter.new(pid, look)
+	_flask_top = fighter.flasks
 	fighter.pos = _home() + Vector2.from_angle(pid * 2.4) * (1.2 if pid > 1 else 0.0)
 	_down_for = 0.0
 	view.setup(world, pid, cid)
@@ -132,14 +134,33 @@ func _on_events(list: Array) -> void:
 			_sync_rift()
 			_lock = 0
 			fighter.warp(e.at)
+		elif e.kind == "revive" and int(e.get("pid", 0)) == session.my_pid and fighter:      # a team mate got me up
+			fighter.revive(float(e.hp)) if e.has("hp") else fighter.revive()
+		elif e.kind == "camp" and e.get("what", "") == "mend" and int(e.get("pid", 0)) == session.my_pid and fighter and not fighter.down:
+			fighter.heal(float(e.get("heal", 0.0)))
+			fighter.flasks = mini(fighter.flasks + int(e.get("flask", 0)), _most_flasks())
 		view.play_event(e)
 		audio.on_event(e, session.my_cid, session.my_pid)
 		ui.show_event(e)
 
 
+## A full belt: what the fighter woke with, which already counts the difficulty and skills.
+func _most_flasks() -> int:
+	_flask_top = maxi(_flask_top, fighter.flasks)
+	return _flask_top
+
+
+## Close enough to the sleeping Warden to start the siege, and nothing in the way? "" = yes
+func _siege_here() -> bool:
+	var st: Dictionary = session.state
+	if not Sim.together(st) or not st.get("siege", {}).is_empty() and st.siege.get("phase", "") == "fight":
+		return false
+	return SimSiege.can_start(st, session.my_pid) == ""
+
+
 ## Changes whenever something the fighter carries or knows changes. c: Sim.look
 func _gear_key(c: Dictionary) -> String:
-	return "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [c.weapon, c.armor, c.get("gun", ""), c.get("spells", []), c.get("hone", {}), c.get("skills", {}), c.get("item", 0), c.get("gun_item", 0), hash(c.get("items", []))]
+	return "%s|" % [c.get("kit", [])] + "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [c.weapon, c.armor, c.get("gun", ""), c.get("spells", []), c.get("hone", {}), c.get("skills", {}), c.get("item", 0), c.get("gun_item", 0), hash(c.get("items", []))]
 
 
 ## The rocks inside the Rift depend on its seed and depth, so this machine lays them out itself.
@@ -214,7 +235,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"attack"):
 		_click()
 	elif event.is_action_pressed(&"use"):
-		_open_nearest()
+		if _siege_here() and _nearest(5.0) <= 0:
+			session.command("siege", {"do": "start"})
+		else:
+			_open_nearest()
 	elif event.is_action_pressed(&"hunt"):
 		if not _practice:
 			session.command("hunt", {})
@@ -320,7 +344,9 @@ func _show_prompt() -> void:
 			text = "%s   %s" % [UiSkin.key(at_portal[0]), at_portal[1]]
 		else:
 			var bid := _nearest(5.0)
-			if bid > 0:
+			if bid <= 0 and _siege_here():
+				text = "%s   Wake the Warden and start the siege" % UiSkin.key("use")
+			elif bid > 0:
 				text = "%s   %s" % [UiSkin.key("use"), Defs.BUILDS[session.state.builds[bid].kind].title]
 	_prompt.visible = text != ""
 	if text != "":

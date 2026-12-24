@@ -115,8 +115,8 @@ func _main() -> void:
 		var open := UiW.Btn.new("With friends", func() -> void: choose("continue", true)).big(150, 62, 16)
 		open.tooltip_text = "Opens your saved game, so friends can join it with a code"
 		_box.add_child(UiSkin.row([_choice("play", "Continue", "Back to the company you left", func() -> void: choose("continue"), "go"), open], 8))
-	_box.add_child(_choice("company", "New game", "You against computer-run companies", func() -> void: page("solo"), "" if saved else "go"))
-	_box.add_child(_choice("people", "Play with friends", "Host a game, or join one", func() -> void: page("join")))
+	_box.add_child(_choice("company", "New game", "Alone, against what holds the land", func() -> void: page("solo"), "" if saved else "go"))
+	_box.add_child(_choice("people", "Play with friends", "Host or join: one company, up to 4 of you", func() -> void: page("join")))
 	_box.add_child(_choice("boss", "Fight a boss", "Practice for free, straight away", func() -> void: page("practice")))
 	_box.add_child(gap(2))
 	_box.add_child(UiSkin.row([_small("settings", "Settings", func() -> void: ui.open_settings("play")), _small("gear", "Keys", func() -> void: ui.open_settings("keys")), _small("quit", "Quit", func() -> void: choose("quit"))], 8))
@@ -199,24 +199,16 @@ func _you(company := true) -> void:
 
 func _setup(what: String) -> void:
 	if what == "solo":
-		_title("New game", "Build a company and take over the others.")
+		_title("New game", "One company in a land that is already taken. Take it back, region by region.")
 	else:
-		_title("Host a game", "You get a short code. Friends type it to join you.")
+		_title("Host a game", "You get a short code. Up to 3 friends type it and join your company.")
 	_you()
-	_box.add_child(gap(4))
-	var c := UiSkin.lab(str(_rivals), UiSkin.TEXT, 22, true)
-	c.custom_minimum_size.x = 40
-	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var set_ := func(d: int) -> void:
-		_rivals = clampi(_rivals + d, 1, 7)
-		c.text = str(_rivals)
-	_box.add_child(UiSkin.row([UiSkin.lab("Computer-run rivals", UiSkin.DIM, 15), UiW.Btn.new("-", func() -> void: set_.call(-1)).big(44, 40, 20), c, UiW.Btn.new("+", func() -> void: set_.call(1)).big(44, 40, 20)], 10))
 	_buttons(UiW.Btn.new("Start solo" if what == "solo" else "Start hosting", func() -> void: choose(what), "go").big(220, 48, 18), "main" if what == "solo" else "join")
 
 
 func _join_page() -> void:
-	_title("Play with friends", "One of you hosts and reads out a code. The others type it here.")
-	_box.add_child(_choice("people", "Host a game", "Your friends join you", func() -> void: page("host")))
+	_title("Play with friends", "One company, up to 4 of you. One hosts and reads out a code, the others type it here.")
+	_box.add_child(_choice("people", "Host a game", "Your friends join your company", func() -> void: page("host")))
 	_box.add_child(gap(8))
 	_box.add_child(UiSkin.lab("Or join a game", UiSkin.DIM, 15))
 	_box.add_child(UiSkin.row([_addr, UiW.Btn.new("Paste", _paste).big(90, 42), UiW.Btn.new("Join", _join, "go").big(110, 42)], 8))

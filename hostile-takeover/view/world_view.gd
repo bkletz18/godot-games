@@ -26,6 +26,7 @@ const DANGER := Color(1.0, 0.03, 0.08)
 const TEAL := Color("2ff3d6")
 const VIOLET := Color("9a4dff")
 const LAMP := {"hq": Color(1.0, 0.83, 0.58), "farm": Color(0.25, 1.0, 0.8), "drill": Color(0.2, 1.0, 0.88), "generator": Color(1.0, 0.62, 0.25), "kitchen": Color(0.85, 0.92, 1.0),
+	"camp": Color(1.0, 0.72, 0.4), "mortar": Color(1.0, 0.6, 0.25),
 	"refinery": Color(1.0, 0.5, 0.16), "factory": Color(1.0, 0.66, 0.3), "tower": Color(0.2, 1.0, 0.88), "barracks": Color(0.8, 0.9, 1.0), "warehouse": Color(0.8, 0.9, 1.0),
 	"armory": Color(1.0, 0.55, 0.22), "shield": Color(0.35, 0.65, 1.0), "reactor": Color(0.2, 1.0, 0.9), "exchange": Color(0.75, 0.5, 1.0)}
 ## Where smoke or sparks leave a building, in metres from its middle and up
@@ -35,6 +36,7 @@ const Hero := preload("hero.gd")
 const Help := preload("help.gd")
 const Tells := preload("tells.gd")
 const Freight := preload("freight.gd")
+const Siege := preload("siege.gd")
 const HEAVY: Array[String] = ["heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush"]
 const BIG: Array[String] = ["warden", "foreman", "repo", "board"]
 const BULKY: Array[String] = ["brute", "bulwark", "warden", "foreman", "repo", "board"]
@@ -188,6 +190,7 @@ class BuildView:
 	var worked := 0.0
 	var ripe := false
 	var load: Dictionary = {}          # goods waiting for a truck
+	var store: Dictionary = {}         # what a siege camp holds
 	var marked := 0.0
 	var prey := false                  # a rival's, and you are at war: hit it
 
@@ -211,6 +214,7 @@ var rift: ViewRift
 var inside := false                    # you stand in the Rift
 var tells: Tells                       # elites, traits, raids, loot beams
 var freight: Freight                   # trucks and crates
+var siege: Siege                       # the lair, the Warden's hardening, anchors, shells, marks, a mate who is down
 var foes: Dictionary = {}              # fid -> FoeView
 var fighters: Dictionary = {}          # cid -> FighterView
 var builds: Dictionary = {}            # bid -> BuildView
@@ -376,6 +380,7 @@ func _ready() -> void:
 	help = Help.new(self)
 	tells = Tells.new(self)
 	freight = Freight.new(self)
+	siege = Siege.new(self)
 	_card.size = Vector2.ONE
 	_card.center_offset = Vector3(0, 0.5, 0)
 	_card.custom_aabb = AABB(Vector3(-0.6, -0.1, -0.6), Vector3(1.2, 2.6, 1.2))
@@ -482,6 +487,7 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 		if id.begins_with("rock_") or id.begins_with("tree_") or id.begins_with("deposit_") or id.begins_with("r:rift"):
 			_see_through.append(_mats[id])
 	freight.build()
+	siege.build(world)
 	var p := _stand("portal", _home)
 	p.position = Vector3(_gate_at.x, 0, _gate_at.y)
 	_spots = [{"id": "portal", "at": _gate_at + Vector2(0, 2.2), "h": 3.5, "c": VIOLET, "e": 3.2, "r": 15.0, "w": 3.0},
@@ -530,6 +536,7 @@ func clear() -> void:
 	help.clear()
 	tells.clear()
 	freight.clear()
+	siege.clear()
 	rift = null
 	_home = null
 	inside = false
@@ -817,6 +824,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 		_draw_ghost()
 		help.step(real)
 	_draw_foes(state, delta)
+	siege.step(state, delta, real)
 	_draw_shots(state, real)
 	_draw_zones(state)
 	_draw_cues(real)
@@ -1702,6 +1710,15 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 		edge = had.edge
 		push = had.push
 		sq = had.sq
+		had = siege.foe(fid, v, f, delta, {"pose": pose, "lift": lift, "tilt": tilt, "glow": glow, "edge": edge, "push": push, "sq": sq, "tint": tint})
+		pose = had.pose
+		lift = had.lift
+		tilt = had.tilt
+		glow = had.glow
+		edge = had.edge
+		push = had.push
+		sq = had.sq
+		tint = had.tint
 	if Art.info("foe_%s_idle" % v.kind).real and pose in ["hurt", "slam"] and not Art.is_real("foe_%s_%s" % [v.kind, pose]):
 		pose = "stagger" if pose == "hurt" else "windup"
 	elif pose == "hurt" and not Art.is_real("foe_%s_hurt" % v.kind):
@@ -1735,8 +1752,9 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 	var w := v.top * (0.62 if v.kind != "crawler" else 1.6)
 	fx.decal(v.at, Vector2(w * 1.5, w * 0.85), Color(0, 0, 0, 0.8 * (1.0 - melt)), 0)
 	if big:
-		fx.decal(v.at + Vector2(0, 1.0), Vector2(12, 10), Color(hot, 0.34), 5)
-		fx.decal(v.at + Vector2(0, 3.0), Vector2(4.0, 6.0), Color(hot, 0.3), 6)
+		var lit := 0.3 if act == "sleep" else 1.0
+		fx.decal(v.at + Vector2(0, 1.0), Vector2(12, 10), Color(hot, 0.34 * lit), 5)
+		fx.decal(v.at + Vector2(0, 3.0), Vector2(4.0, 6.0), Color(hot, 0.3 * lit), 6)
 		_wants.append({"id": "boss", "at": v.at + Vector2(0, 1.6), "h": 4.0, "c": hot.lerp(Color(1, 0.2, 0.4), 0.25 * (v.phase - 1)), "e": 3.6 * minf(glow, 2.0), "r": 15.0, "w": 9.0})
 	elif v.friend or v.from:
 		fx.decal(v.at, Vector2(1.2, 1.2) * (1.0 if v.kind != "enforcer" else 1.5), Color(_color(v.from if v.from else v.cid), 0.6 if v.friend else 0.9), 4, 0.0, 0.06)
@@ -2110,7 +2128,7 @@ func _scan_builds(state: Dictionary, at_once := false) -> void:
 			v.id = bid
 			v.kind = b.kind
 			v.cell = Vector2i(b.x, b.y)
-			v.size = Vector2(Defs.BUILDS[b.kind].size) * Defs.CELL
+			v.size = Vector2(_def(b.kind).size) * Defs.CELL
 			v.mid = Vector2(v.cell) * Defs.CELL + v.size * 0.5
 			v.front = v.cell.y * Defs.CELL + v.size.y
 			v.smoke = _rng.randf()
@@ -2140,11 +2158,12 @@ func _scan_builds(state: Dictionary, at_once := false) -> void:
 			fx.dust(Vector2(v.mid.x, v.front), 5, 1.2)
 		v.cid = b.cid
 		v.hp = b.hp
-		v.full = Defs.BUILDS[b.kind].hp * (1.0 + 0.35 * b.level)
+		v.full = _def(b.kind).hp * (1.0 + 0.35 * b.level)
 		v.short = b.short
 		v.busy = b.on and b.short == ""
 		v.mine = v.cid == firm
 		v.load = b.get("load", {})
+		v.store = b.get("store", {}) if b.get("store") is Dictionary else {}
 		if b.get("feed") is Dictionary and not b.feed.is_empty():      # and what it still has to work with
 			v.load = v.load.duplicate()
 			for good: String in b.feed:
@@ -2190,6 +2209,11 @@ func _scan_builds(state: Dictionary, at_once := false) -> void:
 	if _look_t <= 0.0:
 		_look_t = 0.6
 		terrain.set_left(state.get("left", {}))
+
+
+## What the rules say about a kind of building. One they don't know yet stands on four cells
+static func _def(kind: String) -> Dictionary:
+	return Defs.BUILDS.get(kind, {"size": Vector2i(2, 2), "hp": 400})
 
 
 ## The plates and fields of the whole map: a small picture, made again only when a building comes, goes or changes
@@ -2626,6 +2650,8 @@ func _draw_ghost() -> void:
 	fx.mark(ghost_rect.get_center(), maxf(ghost_rect.size.x, ghost_rect.size.y) * 0.5 + 0.5, 0.0, 0.1, {"shape": 9, "r": ghost_rect.size.x, "width": ghost_rect.size.y, "col": c, "red": not ghost_ok, "p": 1.0})
 	if ghost_kind in ["tower", "shield"]:   # how far it reaches
 		fx.mark(ghost_rect.get_center(), 14.5, 0.0, 0.08, {"shape": 12, "r": 14.0, "col": c})
+	elif ghost_kind == "camp":              # the ground that becomes the company's around it
+		fx.mark(ghost_rect.get_center(), 16.5, 0.0, 0.08, {"shape": 12, "r": 16.0, "col": c})
 	if _ghost_model:
 		models.set_ghost(_ghost_model, c, 0.75 if not ghost_ok else 0.35)
 		return
@@ -2736,6 +2762,7 @@ func play_event(e: Dictionary) -> void:
 	if not live:
 		return
 	var at := _at(e)
+	siege.event(e)                             # it looks for itself where things are
 	if not here_too(at) and e.get("kind", "") not in ["boss", "warp", "takeover", "won", "raid", "chapter", "item"]:
 		return                                 # it happened on the other side of the portal, or far away
 	var near := clampf(1.0 - at.distance_to(me_at) / 24.0, 0, 1)
@@ -2969,16 +2996,17 @@ func _foe_hit(e: Dictionary, at: Vector2) -> void:
 	var by := _who(e)
 	var crit: bool = e.get("crit", v != null and v.act == "stagger")
 	var big := crit or how == "heavy" or (how == "melee" and n >= 40.0)
+	var blocked: bool = e.get("blocked", false)       # he is hardened against this
 	var feel: Array = FEEL.get("heavy" if big and how == "melee" else how, FEEL.melee)
 	if v:
 		at = v.at
 		if how not in ["bleed", "burn"]:
 			v.flash = 0.22 if v.kind in BIG else 0.55
 	if by == me or (by == 0 and at.distance_to(me_at) < 6.0):
-		hitstop(feel[2] * (1.5 if crit else 1.0))
-		if feel[3] > 0.0 or crit:
+		hitstop(feel[2] * (0.4 if blocked else (1.5 if crit else 1.0)))
+		if (feel[3] > 0.0 or crit) and not blocked:
 			shake(maxf(feel[3], 0.32 if crit else 0.0))
-	var shielded: bool = v != null and (v.kind == "bulwark" and n < 6.0 or v.kind == "repo" and not v.open and n < 9.0) and not crit and how in ["melee", "gun"]
+	var shielded: bool = blocked or v != null and (v.kind == "bulwark" and n < 6.0 or v.kind == "repo" and not v.open and n < 9.0) and not crit and how in ["melee", "gun"]
 	if n > 0.0 and Settings.v("numbers"):
 		var c: Color = Color(1, 0.85, 0.35) if crit else feel[1]
 		overlay.number(at, (v.top if v else 1.5) * (0.85 if how not in ["bleed", "burn"] else 0.55), str(maxi(1, roundi(n))), c if not shielded else Color(0.6, 0.65, 0.75), int(feel[0] * (1.35 if crit else 1.0)), 0.8 if how not in ["bleed", "burn"] else 0.55)
@@ -2996,6 +3024,9 @@ func _foe_hit(e: Dictionary, at: Vector2) -> void:
 			return
 		"ult":
 			return                                 # the ultimate draws its own
+	if blocked:
+		siege.blocked(v, at, out)
+		return
 	if shielded:
 		fx.burst(at - out * 0.8, 1.2, 8, 6.0, 0.3, 0.1, Color(0.85, 0.9, 1.0), 2, 8.0, -out)
 		Audio.cue("clang", at)

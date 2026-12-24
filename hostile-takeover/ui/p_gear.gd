@@ -8,7 +8,8 @@ var item := 0              # the picked thing with traits
 var _sure := 0             # the item you are asked about before it is scrapped
 var _swap := -1            # the trait you are asked about before it is changed
 
-const TABS := [["melee", "Melee"], ["guns", "Guns"], ["items", "Loot"], ["armor", "Armor"], ["spells", "Spells"]]
+const TABS := [["melee", "Melee"], ["guns", "Guns"], ["items", "Loot"], ["armor", "Armor"], ["spells", "Spells"], ["kit", "Kit"]]
+const FAM_COL := {"blade": Color("e8ecf4"), "gun": Color("ffb938"), "blast": Color("ff8a4a")}
 const KINDS := {"melee": "weapon", "guns": "gun", "armor": "armor"}
 
 
@@ -49,6 +50,12 @@ func sig() -> String:
 	if tab in ["melee", "guns"]:
 		for b: Dictionary in ui.state["builds"].values():
 			armory = armory or (int(b["cid"]) == ui.cid and b["kind"] == "armory")
+	if tab == "kit":
+		var have := {}
+		for g: String in m.get("stock", {}):
+			if g.begins_with("k_"):
+				have[g] = int(m["stock"][g])
+		return "kit|%s|%s|%s|%s" % [p.get("kit", []), have, ui.venture.kit_place()[0], ui.venture.store()]
 	if tab == "items":
 		return "items|%s|%d|%d|%d|%s|%s|%s" % [ui.facts.items(), item, _sure, _swap, p.get("item", 0), p.get("gun_item", 0), [p["weapon"], p.get("gun", ""), m.get("hone", {})]]
 	return "%s|%s|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [tab, pick, slot, p["weapon"], p["armor"], p.get("gun", ""), m["owned_gear"], m.get("hone", {}), _spells(), m.get("known_spells", []), armory, [p.get("item", 0), p.get("gun_item", 0), ui.facts.chapter()]]
@@ -59,6 +66,9 @@ func build() -> void:
 	tabs(TABS)
 	if tab == "items":
 		_items()
+		return
+	if tab == "kit":
+		_kit()
 		return
 	if tab == "guns":
 		body.add_child(UiSkin.para("Shoot with %s while you hold any weapon. Reload with %s." % [UiSkin.key("shoot"), UiSkin.key("reload")]))
@@ -362,3 +372,121 @@ func _trait_row(i: Dictionary, n: int) -> Control:
 		_swap = n
 		_sure = 0
 		_redo_soon())], 10)
+
+
+# ---- the kit: six carried items that make your class ----
+
+func _carried() -> Array:
+	var k: Variant = ui.my().get("kit", [])
+	return k if k is Array else []
+
+
+## Why nothing can be taken here, "" when you stand where a pile is.
+func _kit_far() -> String:
+	return "" if ui.venture.kit_place()[0] != "" else "Kit is handed out at headquarters and at the siege camp"
+
+
+## "2 more blade items make you a Swordsman"
+func _kit_next(n: Dictionary) -> String:
+	var best := ""
+	for f: String in Gear.FAMILIES:
+		if int(n.get(f, 0)) > int(n.get(best, 0)):
+			best = f
+	if best == "":
+		return "Four items of one family make you a class. Two already wake its first trick."
+	var have := int(n[best])
+	var name_ := String(Gear.FAMILIES[best]["title"])
+	var kind := {"blade": "blade", "gun": "gun", "blast": "blast"}.get(best, best) as String
+	if have >= 4:
+		return "Both %s tricks are yours." % kind
+	var miss := 4 - have
+	var s := "%d more %s item%s make%s you %s %s." % [miss, kind, "" if miss == 1 else "s", "s" if miss == 1 else "", "an" if name_.left(1) in ["A", "E", "I", "O", "U"] else "a", name_]
+	return s if have >= 2 else "%d more for its first trick. %s" % [2 - have, s]
+
+
+func _kit() -> void:
+	var kit := _carried()
+	var k := Gear.klass(kit)
+	var n: Dictionary = k.get("n", {})
+	var far := _kit_far()
+	var is_ := String(k.get("title", ""))
+	pinned.add_child(UiSkin.row([UiW.Glyph.new("people", 22, UiSkin.TEAL if is_ != "" else UiSkin.DIM),
+		words("You are %s %s" % ["an" if is_.left(1) in ["A", "E", "I", "O", "U"] else "a", is_] if is_ != "" else "No class yet", _kit_next(n), UiSkin.TEAL if is_ != "" else UiSkin.TEXT)], 10))
+	# six slots
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 4)
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in 6:
+		var id := String(kit[i]) if i < kit.size() else ""
+		var d: Dictionary = Gear.KIT.get(id, {})
+		var l: UiW.Btn
+		if d.is_empty():
+			l = UiW.Btn.new("%d   Empty" % (i + 1), Callable())
+			l.add_theme_color_override("font_color", UiSkin.DEAD)
+			l.add_theme_color_override("font_hover_color", UiSkin.DEAD)
+			l.mouse_default_cursor_shape = Control.CURSOR_ARROW
+		else:
+			l = UiW.Btn.new("%d   %s" % [i + 1, d["title"]], func() -> void: ui.cmd("kit_drop", {"slot": i}))
+			l.add_theme_color_override("font_color", FAM_COL.get(d["family"], UiSkin.TEXT))
+			l.tooltip_text = "Click to put it back in storage"
+		l.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		l.clip_text = true
+		l.custom_minimum_size = Vector2(0, 32)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(l)
+	pinned.add_child(grid)
+	var place := String(ui.venture.kit_place()[0])
+	if far != "":
+		pinned.add_child(note("warn", "%s. Walk there to take more. Putting one back works anywhere." % far, UiSkin.AMBER))
+	else:
+		pinned.add_child(note("ok", "You are at %s: take what its pile holds." % ("the camp" if place == "camp" else "headquarters"), UiSkin.TEAL))
+	for f: String in Gear.FAMILIES:
+		_family(f, int(n.get(f, 0)), kit, far)
+	body.add_child(UiTitle.gap(2))
+	var go := UiW.Btn.new("Set a factory to a kit item", func() -> void: ui.open("assets", "work"))
+	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	body.add_child(go)
+
+
+## One family: how many you carry, its two tricks, and its three items with what is in stock and what the factory needs.
+func _family(f: String, have: int, kit: Array, far: String) -> void:
+	var fam: Dictionary = Gear.FAMILIES[f]
+	var col: Color = FAM_COL.get(f, UiSkin.TEXT)
+	var kids: Array = [UiSkin.row([UiW.Glyph.new(UiSiege.SIGNS.get(f, "gear"), 18, col), UiSkin.grow(String(fam["title"]), col, 16, true), UiSkin.lab("%d of 4 carried" % mini(have, 4), UiSkin.TEAL if have >= 4 else UiSkin.DIM, 14, true)], 8)]
+	for t: Array in [[1, "one"], [2, "two"], [4, "four"]]:
+		var text := String(fam.get(t[1], ""))
+		if text != "":
+			var on: bool = have >= int(t[0])
+			var mark := UiSkin.num("%d item%s" % [t[0], "" if t[0] == 1 else "s"], 58, UiSkin.TEAL if on else UiSkin.DEAD, true)
+			mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			kids.append(UiSkin.row([mark, UiSkin.para(text + ".", UiSkin.TEXT if on else UiSkin.DIM)], 8))
+	for id: String in Gear.KIT:
+		var d: Dictionary = Gear.KIT[id]
+		if d.get("family", "") != f:
+			continue
+		var good := "k_" + id
+		var cost: Dictionary = d.get("in", {})
+		var about := String(d.get("about", ""))
+		var text := UiSkin.col([UiSkin.grow(String(d["title"]), UiSkin.TEXT, 14, true)], 0)
+		if about != "":
+			text.add_child(UiSkin.para(about))
+		text.add_child(UiSkin.para("Factory: %s" % UiSkin.goods_list(cost), UiSkin.DEAD))
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var stock := UiSkin.num("", 64, UiSkin.TEXT, true)
+		var take := UiW.Btn.new("Take", func() -> void: ui.cmd("kit_take", {"id": id}), "go")
+		take.custom_minimum_size.x = 64
+		var held := kit.count(id)
+		live(func() -> void:
+			var at: Array = ui.venture.kit_place()
+			var home := int(ui.me().get("stock", {}).get(good, 0))
+			var got := int(at[1].get(good, 0)) if at[0] == "camp" else home
+			stock.text = ("%d here" if at[0] == "camp" else "%d stored") % got if got > 0 else "None"
+			stock.add_theme_color_override("font_color", UiSkin.TEXT if got > 0 else UiSkin.DEAD)
+			var none := "The camp has none. Trucks bring what the factory makes" if at[0] == "camp" else "None in storage. A factory makes it from %s" % UiSkin.goods_list(cost)
+			take.put("Take", first([far, none if got <= 0 else "", "Your six slots are full. Put one back first" if kit.size() >= 6 else "", "Two of one item is the most you can carry" if held >= 2 else ""])))
+		var mine := UiSkin.lab("x%d" % held if held > 0 else "", col, 14, true)
+		mine.custom_minimum_size.x = 22
+		kids.append(UiW.Line.new([UiSkin.icon("icon_" + good, 30), text, mine, stock, take], Callable(), 8, 3))
+	body.add_child(UiSkin.card(kids, 5, col.darkened(0.6)))

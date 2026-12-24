@@ -173,7 +173,7 @@ static func _do(sim: Sim, cid: int, c: Dictionary, e: Dictionary) -> String:
 			return no
 	if e.has("cash"):
 		sim.pay(cid, e.cash, "Mail", false)
-	if e.has("anger") and sim.state.boss == 0:
+	if e.has("anger") and sim.state.boss == 0 and not Sim.together(sim.state):
 		sim.state.anger = clampf(sim.state.anger + e.anger, 0.0, 99.0)
 	if e.has("xp"):
 		SimGrowth.add_xp(sim, cid, e.xp, "Mail")
