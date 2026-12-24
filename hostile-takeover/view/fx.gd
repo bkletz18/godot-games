@@ -219,11 +219,11 @@ func mark(at: Vector2, radius: float, dir: float, y: float, set: Dictionary) -> 
 	mm.set_shader_parameter("travel", set.get("travel", false))
 	mm.set_shader_parameter("style", set.get("style", 0))
 	for k: String in set:
-		if k != "q" and k != "fade" and k != "red" and k != "travel" and k != "style":
+		if k != "q" and k != "fade" and k != "red" and k != "travel" and k != "style" and k != "soft":
 			mm.set_shader_parameter(k, set[k])
 
 
-## A mark that plays by itself, p running from 0 to 1
+## A mark that plays by itself, p running from 0 to 1. "soft" in set: how strong it is at most
 func play(at: Vector2, radius: float, dir: float, y: float, life: float, set: Dictionary, hold: float = 0.0) -> void:
 	_timed.append({"born": now, "life": life, "hold": hold, "at": at, "radius": radius, "dir": dir, "y": y, "set": set})
 
@@ -281,7 +281,7 @@ func finish(delta: float) -> void:
 			continue
 		if age >= 0.0:
 			e.set.p = minf(1.0, age / e.life)
-			e.set.fade = 1.0 - maxf(0.0, age - e.life) / maxf(e.hold, 0.001)
+			e.set.fade = (1.0 - maxf(0.0, age - e.life) / maxf(e.hold, 0.001)) * e.set.get("soft", 1.0)
 			mark(e.at, e.radius, e.dir, e.y, e.set)
 		i += 1
 	i = 0

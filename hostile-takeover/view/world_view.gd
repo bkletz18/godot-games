@@ -31,6 +31,7 @@ const LAMP := {"hq": Color(1.0, 0.83, 0.58), "farm": Color(0.25, 1.0, 0.8), "dri
 ## Where smoke or sparks leave a building, in metres from its middle and up
 const STACK := {"generator": Vector2(0.3, 4.3), "refinery": Vector2(1.2, 6.6), "factory": Vector2(-1.6, 5.4), "kitchen": Vector2(0.9, 5.2), "drill": Vector2(0.9, 0.5), "farm": Vector2(0.4, 4.8), "armory": Vector2(1.2, 4.4), "reactor": Vector2(0.0, 6.0)}
 const Held := preload("held.gd")
+const Hero := preload("hero.gd")
 const Help := preload("help.gd")
 const Tells := preload("tells.gd")
 const Freight := preload("freight.gd")
@@ -144,7 +145,6 @@ class FighterView:
 	var gun := ""
 	var grip := 0.0                    # its angle in the hand, radians, as if facing right
 	var arm := INF                     # map direction it points along during a cut or a shot, INF = as the pose says
-	var turn := INF                    # an angle the act wants in the hand instead
 	var kick := 0.0
 	var charge := 0.0                  # how far a heavy blow has been drawn, shows on the weapon
 	var fire := INF                    # a shot to show as soon as the gun is up: its direction
@@ -152,6 +152,13 @@ class FighterView:
 	var ending := 9.0
 	var foe_side := 1.0
 	var away := false                  # on the other side of the portal
+	var clip := ""                     # the drawn move and the number of its picture
+	var frame := 0.0
+	var pace := 0.0                    # metres a second, smoothed
+	var foot := Vector3.ZERO
+	var cut_t := INF                   # how far into the blow the trail of the blade has been drawn
+	var path: Array[Array] = []        # [born, hand, tip, metres travelled] along that trail
+	var way := 0.0
 
 
 class BuildView:
@@ -223,6 +230,7 @@ var frame_ms := 0.0                    # script time of the last show_state
 var _mode := "play"
 var _root: Node3D
 var _home: Node3D                      # everything that belongs to the land, hidden while you are in the Rift
+var _trails: MeshInstance3D
 var _mats: Dictionary = {}             # art name -> ShaderMaterial
 var _sprite: Shader = preload("sprite.gdshader")
 var _grade := ShaderMaterial.new()
@@ -479,9 +487,7 @@ func setup(w: Object, my_cid: int) -> void:
 			if pose not in ["hurt", "slam"] or (pose == "slam") == (kind in BIG):
 				_mat("foe_%s_%s" % [kind, pose])
 	for look in 4:
-		for side: String in ["front", "back"]:
-			for pose: String in ["idle", "walk", "windup", "swing", "heavy", "guard", "roll", "down"]:
-				_mat("ceo_%d_%s_%s" % [look, side, pose])
+		_mat("hero_%d" % look)
 	if models:                               # the first of each kind costs up to 0.2 s
 		for kind: String in Defs.BUILDS:
 			if models.has(kind):
@@ -548,6 +554,9 @@ func clear() -> void:
 # ---------------------------------------------------------------- sprites
 
 func _mat(id: String) -> ShaderMaterial:
+	if not _mats.has(id) and id.begins_with("hero_"):
+		_mats[id] = Hero.material(Defs.COLORS[int(id.right(1))])
+		_mats[id].set_shader_parameter("stretch", _stretch)
 	if not _mats.has(id):
 		var m := ShaderMaterial.new()
 		m.shader = _sprite
@@ -559,6 +568,7 @@ func _mat(id: String) -> ShaderMaterial:
 			m.set_shader_parameter("lift", 0.5)
 		elif id.begins_with("held_"):
 			m.set_shader_parameter("lift", 0.35)
+			m.set_shader_parameter("dip", true)
 		elif id.begins_with("crop_"):
 			m.set_shader_parameter("sway", 0.05)
 		if id.begins_with("build_") and id != "build_fence" or id == "portal" or id.begins_with("gate_") or (id.begins_with("foe_") and id.get_slice("_", 1) in BULKY):
@@ -920,6 +930,7 @@ func _draw_fighters(state: Dictionary, delta: float, real: float) -> void:
 			_fighter(state, cid, all[cid], delta, real, false)
 	if not _local.is_empty():
 		_fighter(state, me, _local, delta, real, true)
+	_draw_trails()
 	for cid: int in fighters.keys():
 		if not all.has(cid) and (cid != me or _local.is_empty()):
 			fighters[cid].node.queue_free()
@@ -935,7 +946,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	if v == null:
 		v = FighterView.new()
 		v.cid = cid
-		v.node = _stand("ceo_0_front_idle")
+		v.node = _stand("held_pipe")          # any card, _wear sets the rest
 		var c: Dictionary = state.get("companies", {}).get(cid, {})
 		var n := int(c.get("color", cid - 1)) % Defs.COLORS.size()
 		v.color = Defs.COLORS[n]
@@ -989,12 +1000,13 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	v.beat += delta
 	v.ending += delta
 	v.arm = INF
-	v.turn = INF
 	v.charge = 0.0
 	v.dir = net.dir if own else lerp_angle(v.dir, net.dir, 1.0 - exp(-real * 25.0))
 	v.flash = maxf(0.0, v.flash - delta * 7.0)
 	v.red = maxf(0.0, v.red - delta * 3.5)
 	var moved := v.at.distance_to(was)
+	if delta > 0.0:
+		v.pace = lerpf(v.pace, minf(moved / delta, 12.0), 1.0 - exp(-delta * 10.0))
 	var look := Vector2.from_angle(v.dir)
 	if absf(look.x) > 0.12:
 		v.flip = signf(look.x)
@@ -1006,13 +1018,16 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	var push := Vector2.ZERO
 	match act:
 		"walk":
-			v.steps += moved * 1.15
-			pose = "walk" if fmod(v.steps, 2.0) < 1.0 else "idle"
-			lift = absf(sin(v.steps * PI)) * 0.07
-			tilt = 0.04 * v.flip
-			if fmod(v.steps, 1.0) < fmod(v.steps - moved * 1.15, 1.0):
-				fx.dust(v.at, 1, 0.35)
+			var before := v.steps
+			v.steps += moved * 2.0 / (Hero.RUN_LONG if v.pace > 7.0 else Hero.WALK_LONG)
+			pose = "walk"
+			if floorf(v.steps) != floorf(before):
+				fx.dust(v.at, 1 if v.pace < 7.0 else 3, 0.35 if v.pace < 7.0 else 0.6)
 				Audio.cue("step", v.at)
+			if v.pace > 7.0 and _rng.randf() < delta * 16.0:      # wind of a full run
+				var h := _rng.randf_range(0.4, 1.7)
+				var from := Vector3(v.at.x - look.x * 0.7, h, v.at.y - look.y * 0.7 + 0.05)
+				fx.cut(12, from, from - Vector3(look.x, 0, look.y) * _rng.randf_range(0.8, 1.5), 0.05, 0.16, Color(0.75, 0.85, 1.0, 0.35))
 		"swing1", "swing2", "swing3", "rush", "counter", "heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush":
 			pose = _swing_pose(v, act, delta)
 			var s := _swing(act, v.weapon)
@@ -1022,14 +1037,8 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 				push = look * 0.75 * maxf(0.0, 1.0 - (v.t - s.w) * 3.0)
 			elif act == "saw":
 				push = look * 0.25 + Vector2(sin(v.t * 70.0), 0) * 0.03
-			elif act == "spin":
-				lift = 0.12
 			else:
 				push = look * 0.28 * maxf(0.0, 1.0 - (v.t - s.w) * 5.0)
-			if v.arm != INF and act == "spin":
-				look = Vector2.from_angle(v.arm)
-				v.flip = signf(look.x) if absf(look.x) > 0.05 else v.flip
-				back = look.y < -0.5
 		"shoot":
 			pose = "swing"
 			v.arm = v.dir
@@ -1047,11 +1056,9 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 				var k := clampf(v.ending / 0.16, 0, 1)
 				pose = "heavy" if k < 1.0 else "swing"
 				lift = (1.0 - k) * 1.6
-				v.turn = deg_to_rad(lerpf(-120.0, 40.0, k))
 			elif v.beat < 0.2:
 				pose = "swing"
 				push -= Vector2(v.foe_side, 0) * 0.35 * maxf(0.0, 1.0 - v.beat * 8.0)
-				v.turn = deg_to_rad(lerpf(-100.0, 60.0, clampf(v.beat / 0.09, 0, 1)) * v.side)
 			else:
 				sq = Vector2(1.0 + 0.015 * sin(v.t * 9.0), 1.0 - 0.015 * sin(v.t * 9.0))
 			v.trail -= delta
@@ -1068,9 +1075,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 		"roll":
 			pose = "roll"
 			var k := clampf(v.t / Fighter.ROLL, 0, 1)
-			lift = sin(k * PI) * 0.28
-			sq = Vector2(1.06, 0.94)
-			tilt = 0.25 * v.flip * sin(k * PI)
+			lift = sin(k * PI) * 0.12
 			v.trail -= delta
 			if v.trail <= 0.0 and v.t < Fighter.ROLL_SAFE:
 				v.trail = 0.04
@@ -1088,7 +1093,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 			fx.decal(v.at + look * 0.6, Vector2.ONE * 4.0, Color(v.color, 0.6), 1)
 		"hurt":
 			pose = "windup"
-			tilt = -0.28 * v.flip * maxf(0.0, 1.0 - v.t * 2.0)
+			tilt = -0.12 * v.flip * maxf(0.0, 1.0 - v.t * 3.0)
 			push = -look * 0.25 * maxf(0.0, 1.0 - v.t * 4.0)
 		"broken":
 			pose = "roll"
@@ -1099,15 +1104,23 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 			pose = "down"
 	if v.down:
 		pose = "down"
-	v.pose = "ceo_%d_%s_%s" % [v.look, "back" if back else "front", pose]
-	_dress(v.node, v.pose)
-	v.node.scale *= Vector3(sq.x, sq.y, 1)
+	v.pose = pose
+	var got := Hero.move("down", maxf(v.t, 9.0 if act != "down" else 0.0), 0, 0, 0) if v.down else (_ult_move(v) if act == "ult" else (Hero.blow(act, v.t, _swing(act, v.weapon)) if Fighter.SWINGS.has(act) else Hero.move(act, v.t, v.steps, v.pace, fx.now + v.cid * 0.37)))
+	var side := "b_" if back else "f_"
+	v.clip = side + String(got[0])
+	v.frame = got[1]
+	v.node.material_override = _mat("hero_%d" % v.look)
+	Hero.show(v.node, v.clip, v.frame)
+	v.node.scale = Vector3(Hero.WIDE * Hero.PER * sq.x, Hero.TALL * Hero.PER * sq.y, 1)
+	lift -= (Hero.TALL - Hero.FEET) * Hero.PER
 	var q := v.at + push
 	v.node.transform.basis = Basis(Vector3.BACK, -tilt) * Basis.from_scale(v.node.scale)
 	v.node.position = Vector3(q.x, lift, q.y + 0.02)
 	v.node.set_instance_shader_parameter("i_flip", v.flip)
 	v.node.set_instance_shader_parameter("i_fx", Vector4(v.flash, 1.1, 0.0, 0.3))
-	_draw_held(v, net, pose, back, Vector3(q.x, lift, q.y + 0.02), tilt, sq, delta)
+	v.foot = Vector3(q.x, lift + (Hero.TALL - Hero.FEET) * Hero.PER, q.y + 0.02)
+	_draw_held(v, net, pose, v.foot, tilt, sq, delta)
+	_trace(v, act, side, tilt)
 	if float(net.get("shield", 0.0)) > 0.0:                    # the ward
 		var left := clampf(float(net.shield) / 40.0, 0, 1)
 		fx.glow(1, Vector3(q.x, 1.3, q.y + 0.5), 2.7, 2.6, Color(0.45, 0.72, 1.0, 0.65 + 0.35 * left), left)
@@ -1174,8 +1187,6 @@ func _swing_pose(v: FighterView, act: String, delta: float) -> String:
 			v.cuts = n + 1
 			v.side = 1.0 if n % 2 == 0 else -1.0
 			_slash(v, s, act, minf(gap, 0.1))
-		var k := clampf((past - n * gap) / minf(gap, 0.1), 0, 1)
-		v.arm = v.dir + v.side * lerpf(-s.half, s.half, k)
 		return "swing" if past < a + 0.16 else "walk"
 	match act:
 		"thrust":
@@ -1188,7 +1199,6 @@ func _swing_pose(v: FighterView, act: String, delta: float) -> String:
 			return "swing" if past < a + 0.22 else "walk"
 		"slam", "crush":
 			var k := clampf(past / 0.07, 0, 1)
-			v.turn = deg_to_rad(lerpf(-140.0, 52.0, k))
 			if not v.slashed:
 				v.slashed = true
 				var spot: Vector2 = v.at + look * float(s.get("ahead", 1.6))
@@ -1207,7 +1217,7 @@ func _swing_pose(v: FighterView, act: String, delta: float) -> String:
 			if not v.slashed:
 				v.slashed = true
 				v.side = 1.0
-				fx.play(v.at, s.reach + 0.4, v.dir, SOLID, maxf(a, 0.05), {"shape": 6, "r": s.reach + 0.1, "half_a": PI, "col": _trail_color(v), "style": 3}, 0.16)
+				fx.play(v.at, s.reach + 0.4, v.dir, SOLID, maxf(a, 0.05), {"shape": 6, "r": s.reach + 0.1, "half_a": PI, "col": _trail_color(v), "style": 3, "soft": 0.3}, 0.16)
 				fx.dust(v.at, 10, 1.3)
 				_swung(v, act)
 			if k < 1.0:
@@ -1238,18 +1248,12 @@ func _swing_pose(v: FighterView, act: String, delta: float) -> String:
 			fx.dust(v.at + look, 4)
 			if v.cid == me:
 				shake(0.3 if heavy else 0.16)
-	var k := clampf(past / (a + 0.05), 0, 1)
-	k = 1.0 - (1.0 - k) * (1.0 - k)
-	v.arm = v.dir + v.side * lerpf(-s.half, s.half * 0.9, k)
-	if past < a + 0.16:
-		return "swing"
-	v.arm = INF
-	return "walk"
+	return "swing" if past < a + 0.16 else "walk"
 
 
 func _slash(v: FighterView, s: Dictionary, act: String, life: float) -> void:
 	var t: Dictionary = TRAIL.get(v.weapon, TRAIL.pipe)
-	fx.play(v.at + Vector2.from_angle(v.dir) * 0.15, s.reach + 0.3, v.dir, SOLID, life, {"shape": 6, "r": s.reach + 0.1, "half_a": s.half, "col": _trail_color(v), "style": t.style, "travel": v.side < 0.0},
+	fx.play(v.at + Vector2.from_angle(v.dir) * 0.15, s.reach + 0.3, v.dir, SOLID, life, {"shape": 6, "r": s.reach + 0.1, "half_a": s.half, "col": _trail_color(v), "style": t.style, "travel": v.side < 0.0, "soft": 0.16},      # only a hint of the ground it covers: the blade draws its own trail
 		0.22 if act == "heavy" else 0.1)
 	_swung(v, act)
 
@@ -1260,7 +1264,7 @@ func _swung(v: FighterView, act: String) -> void:
 
 ## The weapon is its own card. It hangs on the hand's place in the current picture and gets the same flip, tilt, squash and lift,
 ## so the two can't drift apart. In a cut it points along the ground arc the cut really covers.
-func _draw_held(v: FighterView, net: Dictionary, pose: String, back: bool, foot: Vector3, tilt: float, sq: Vector2, delta: float) -> void:
+func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, tilt: float, sq: Vector2, delta: float) -> void:
 	if not Held.ready():
 		return
 	if v.hold == null:
@@ -1272,35 +1276,35 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, back: bool, foot:
 	if gun:
 		id = v.gun
 	v.hold.visible = v.act != "flask"
-	var h := Held.hand("back" if back else "front", pose)
+	var h := Hero.hand(v.clip, floorf(v.frame))
 	var item := Held.item(id)
 	var art := Art.info("held_" + id)
 	var size: Vector2 = Vector2(item.m, item.m * art.h / art.w)
-	var body := Art.info(v.pose)
-	var per: float = body.h / (body.tex as Texture2D).get_height()
-	var at := Vector2(float(h.get("x", 0)) * per, float(h.get("y", 60)) * per)
-	var want := deg_to_rad(float(h.get("a", 0)))
-	var long := 1.0
-	var behind: bool = h.get("behind", false)
+	var at: Vector2 = h.at
+	var want: float = h.a
+	var long := lerpf(0.3, 1.0, h.long)        # pointing at you or away from you it looks shorter
+	var behind: bool = h.behind
 	if v.arm != INF:
+		if v.clip == "f_s2":                # the arm he holds out in this picture is a little above the weapon's
+			at.y += 0.3
 		var g := Vector2.from_angle(v.arm)
 		var on := Vector2(g.x * v.flip, g.y * SEEN_FLAT)
 		want = on.angle()
 		long = lerpf(1.0, on.length(), 0.7)
 		behind = g.y < -0.25
-	elif v.turn != INF:
-		want = v.turn
 	elif gun:                              # reloading: muzzle up, rocking with each round
 		want = -1.0 + 0.12 * sin(reload * 28.0)
-	elif pose in ["idle", "walk"]:
+	elif v.act in ["idle", "walk"] and not v.down:
 		if id in Held.POLES:
 			want = deg_to_rad(-78.0)
+		elif v.act == "idle" and v.clip.begins_with("f_"):      # low and behind him
+			want = PI - asin(clampf((at.y - 0.06) / maxf(0.1, size.x * long * (1.0 - item.x)), 0.0, 0.6))
 		else:                              # never through the ground
 			var room := (at.y - 0.04) / maxf(0.1, size.x * (1.0 - item.x))
 			if sin(want) > room:
 				want = asin(clampf(room, -1, 1)) if cos(want) >= 0.0 else PI - asin(clampf(room, -1, 1))
 	want -= v.kick * float(GUN_KICK.get(v.gun, 0.5)) if shooting else 0.0
-	v.grip = want if v.arm != INF or v.turn != INF or v.t < 0.02 and v.act in ["roll", "down"] else lerp_angle(v.grip, want, 1.0 - exp(-delta * 24.0))
+	v.grip = want if v.arm != INF or Fighter.SWINGS.has(v.act) or v.act in ["roll", "down", "ult"] else lerp_angle(v.grip, want, 1.0 - exp(-delta * 24.0))
 	var side_up := 1.0 if cos(v.grip) >= 0.0 else -1.0      # guards and heads stay the right way up when it points backwards
 	var lean := Basis(Vector3.BACK, -tilt)
 	var basis := lean * Basis.from_scale(Vector3(v.flip * sq.x, sq.y, 1)) * Basis(Vector3.BACK, -v.grip) * Basis.from_scale(Vector3(size.x * long, size.y * side_up, 1))
@@ -1324,6 +1328,98 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, back: bool, foot:
 	if shine > 0.0 and _rng.randf() < delta * 5.0 * shine:
 		var p := v.hold.transform * Vector3(_rng.randf_range(-0.2, 0.5), 0.5, 0)
 		fx.spark(p, Vector3(0, 0.6, 0), 0.6, 0.07, c, 0, -0.5)
+
+
+## An ultimate goes by its beats: a cut left and right on each, and one from above at the end
+func _ult_move(v: FighterView) -> Array:
+	if v.ending < 0.75:
+		return ["wh", 23.0, false] if v.ending < 0.06 else ["sh", minf((v.ending - 0.06) / 0.1 * 7.0, 10.0), v.ending < 0.2]
+	if v.beat < 0.2:
+		return ["s2" if v.side < 0.0 else "s1", minf(v.beat / 0.14, 1.0) * 13.0, v.beat < 0.16]
+	return ["w1", 6.0 + sin(v.t * 5.0), false]
+
+
+## Follows the blade through a cut in steps finer than the screen's, so its trail is round at any frame rate
+func _trace(v: FighterView, act: String, side: String, tilt: float) -> void:
+	var now := fx.now
+	while not v.path.is_empty() and now - float(v.path[0][0]) > Hero.TRAIL:
+		v.path.pop_front()
+	var ult := act == "ult"
+	if v.down or not (ult or Fighter.SWINGS.has(act)) or not v.hold:
+		v.cut_t = INF
+		return
+	var t := v.t
+	if ult:
+		t = v.ending if v.ending < 0.75 else v.beat
+	if t < v.cut_t:                        # a new blow: a gap in the trail
+		v.cut_t = maxf(0.0, t - 0.02)
+		v.path.append([now, Vector3.INF, Vector3.INF, 0.0])
+	var s := {} if ult else _swing(act, v.weapon)
+	var item := Held.item(v.weapon)
+	var tip: float = float(item.m) * (1.0 - float(item.x)) * (1.12 if act in HEAVY or ult else 1.0)
+	var lean := Basis(Vector3.BACK, -tilt)
+	var n := clampi(ceili((t - v.cut_t) * 360.0), 1, 24)
+	if t <= v.cut_t:
+		return
+	for i in range(1, n + 1):
+		var at := lerpf(v.cut_t, t, float(i) / n)
+		var got: Array = _ult_move(v) if ult else Hero.blow(act, at, s)
+		if not got[2]:
+			if not v.path.is_empty() and v.path[-1][1] != Vector3.INF:
+				v.path.append([now, Vector3.INF, Vector3.INF, 0.0])
+			continue
+		var h := Hero.hand(side + String(got[0]), got[1])
+		var way := Vector2.from_angle(h.a) * lerpf(0.3, 1.0, h.long)
+		var z := -0.06 if h.behind else 0.08
+		var a := v.foot + lean * Vector3(h.at.x * v.flip, h.at.y, 0)
+		var b := a + lean * Vector3(way.x * v.flip, -way.y, 0) * tip
+		a.z += z
+		b.z += z
+		var last: Array = v.path[-1] if not v.path.is_empty() else []
+		if not last.is_empty() and last[1] != Vector3.INF:
+			v.way += b.distance_to(last[2])
+		v.path.append([now - (t - at), a, b, v.way])
+		if v.way > 0.0 and _rng.randf() < 0.16 and not last.is_empty() and last[1] != Vector3.INF:
+			fx.spark(b, (b - last[2]).normalized() * 3.0, 0.2, 0.045, _trail_color(v).lightened(0.25), 2, 3.0)
+	v.cut_t = t
+
+
+## All trails of blades in one mesh, rebuilt each frame
+func _draw_trails() -> void:
+	if _trails == null:
+		_trails = MeshInstance3D.new()
+		_trails.mesh = ImmediateMesh.new()
+		_trails.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m := ShaderMaterial.new()
+		m.shader = preload("slash.gdshader")
+		m.render_priority = 3
+		_trails.material_override = m
+		_trails.extra_cull_margin = 14.0
+		add_child(_trails)
+	(_trails.material_override as ShaderMaterial).set_shader_parameter("stretch", _stretch)
+	var mesh: ImmediateMesh = _trails.mesh
+	mesh.clear_surfaces()
+	var open := false
+	for v: FighterView in fighters.values():
+		if v.away or v.path.size() < 2:
+			continue
+		var c := _trail_color(v)
+		for i in range(1, v.path.size()):
+			var p: Array = v.path[i - 1]
+			var q: Array = v.path[i]
+			if p[1] == Vector3.INF or q[1] == Vector3.INF:
+				continue
+			if not open:
+				open = true
+				mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+			for k: Array in [[p, 0.3], [p, 1.25], [q, 1.25], [p, 0.3], [q, 1.25], [q, 0.3]]:
+				var e: Array = k[0]
+				mesh.surface_set_color(c)
+				mesh.surface_set_uv(Vector2(clampf((fx.now - float(e[0])) / Hero.TRAIL, 0, 1), k[1]))
+				mesh.surface_set_uv2(Vector2(e[3], 0))
+				mesh.surface_add_vertex((e[1] as Vector3).lerp(e[2], k[1]))
+	if open:
+		mesh.surface_end()
 
 
 ## The flash, the case and the recoil. from = the end of the barrel

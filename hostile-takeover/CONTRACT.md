@@ -178,3 +178,10 @@ Greed: a company strips a living land and the land fights back. Take more, get r
 # VERSION 4.1
 - Combos: acts rush, counter, rise, crush in Fighter.SWINGS (`Fighter.MOVES` names them), `chain` in the fighter's net data. test/combos.gd
 - ui/p_assets.gd, action "assets" (U): every building, its level, state, switch and upgrade.
+
+# VERSION 4.2
+- The hero is drawn from 740 pictures: assets/art/hero.png (places in a palette, not colours) and hero.json: clips {move: [first, count]}, at (place in hero.png), box (kept part of a 240 x 192 picture), hand ([x, y, angle, length, behind]).
+- view/hero.gd turns an act and its seconds into a picture (`blow`, `move`), so Fighter.SWINGS stays the only place for timing. A new act needs a line there. The four looks are one set of pictures with different palettes.
+- WorldView._trace follows the blade in fine steps and _draw_trails draws it (view/slash.gdshader), at the screen's own rate.
+- test/hero_sheet.gd shows any move with any weapon as a strip. test/film.tscn films real play.
+- The ceo_* pictures are still used for faces and hired people.
