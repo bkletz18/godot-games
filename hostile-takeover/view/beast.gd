@@ -5,7 +5,7 @@ extends RefCounted
 ## Moves, each with f_ or b_ in front (seen from the front or the back): idle, walk, stagger, down, hurt, and one for each kind of blow.
 
 const BLOWS := {                        # which move an attack uses
-	"brute": {"swipe": "swipe", "slam": "heavy", "haymaker": "haymaker", "stomp": "heavy"},
+	"brute": {"swipe": "swipe", "slam": "heavy", "haymaker": "haymaker", "stomp": "stomp"},
 }
 const SNAP := 0.13                      # seconds before a blow lands in which the arm comes down at full speed
 const FALL := 0.55                      # seconds a dying creature takes to fall

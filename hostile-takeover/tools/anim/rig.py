@@ -139,10 +139,11 @@ class Model:
         return v / np.linalg.norm(v) if spin else v
 
 
-def copy_move(model, turns, hips, names, rest, spread=None, nod=None):
+def copy_move(model, turns, hips, names, rest, spread=None, nod=None, extra=None):
     """Makes `model` do a move that was made for another body.
     turns, hips: the move, as Model.move gives it. names, rest: the joints of the body it was made for. spread: {joint: degrees away from the trunk}.
-    nod: {joint: degrees forward, less than 0 is up}.
+    nod: {joint: degrees forward, less than 0 is up}. extra: for each picture {joint: [degrees forward, turned, sideways]} on top of the move,
+    measured from the way the creature faces, so a leg or an arm goes forward with less than 0.
     Returns the turn and the place of each of the model's joints at each picture."""
     where = {n: i for i, n in enumerate(names)}
     mine = {n: i for i, n in enumerate(model.names)}
@@ -168,9 +169,9 @@ def copy_move(model, turns, hips, names, rest, spread=None, nod=None):
             for i in order:
                 if _under(above, i, mine[joint]):
                     q[t, i] = out @ q[t, i]
-        for joint, degrees in (nod or {}).items():
-            trunk = q[t, mine[joint]]
-            bow = trunk @ turn([1, 0, 0], degrees) @ trunk.T
+        bows = [(joint, q[t, mine[joint]] @ turn([1, 0, 0], degrees) @ q[t, mine[joint]].T) for joint, degrees in (nod or {}).items()]
+        bows += [(joint, turn([0, 1, 0], y) @ turn([0, 0, 1], z) @ turn([1, 0, 0], x)) for joint, (x, y, z) in (extra[t] if extra else {}).items()]
+        for joint, bow in bows:
             for i in order:
                 if _under(above, i, mine[joint]):
                     q[t, i] = bow @ q[t, i]

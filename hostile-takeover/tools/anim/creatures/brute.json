@@ -4,16 +4,25 @@
 	"wide": 340, "tall": 372, "per": 0.0168, "feet": 302,
 	"front": 40, "back": 140,
 	"colors_from": ["foe_brute_idle.png", "foe_brute_walk.png", "foe_brute_windup.png", "foe_brute_strike.png", "foe_brute_stagger.png"],
-	"glow": {"color": "8a3cff", "strength": 1.5, "rich": 0.2},
+	"glow": {"color": "8a3cff", "strength": 1.4, "rich": 0.2, "wide": 7, "eyes": 3},
 	"light": 0.75, "gamma": 0.85, "crisp": 4.0, "bright": 0.95, "hue": 2.0,
-	"nod": {"Spine01": -8, "neck": -22},
+	"nod": {"Spine01": -10, "neck": -30},
+	"spread": {"LeftArm": -14, "RightArm": -14},
+	"arms": {"move": "down", "at": 0.8},
 	"clips": {
-		"idle": {"move": "idle", "loop": true, "n": 20},
+		"idle": {"move": "idle", "loop": true, "n": 20, "breath": 4},
 		"walk": {"move": "walk", "loop": true, "n": 28, "steps": true, "arms": {"move": "down", "at": 0.8, "swing": 22}},
-		"heavy": {"move": "heavy", "from": 0.6, "hit": 1.7, "stay": true, "lead": 5, "home": 10},
-		"swipe": {"move": "combo", "from": 0.27, "to": 1.05, "hit": 0.77, "stay": true, "home": 7},
-		"haymaker": {"move": "combo", "from": 1.0, "to": 1.75, "hit": 1.5, "stay": true, "lead": 6, "home": 9},
-		"stagger": {"move": "down", "from": 1.33, "to": 1.73, "stay": true, "lead": 5},
-		"down": {"move": "down", "from": 1.5, "to": 2.5, "n": 20, "stay": true}
+		"heavy": {"arms": false, "move": "heavy", "from": 0.6, "hit": 1.7, "stay": true, "lead": 5, "home": 10},
+		"swipe": {"arms": false, "move": "combo", "from": 0.27, "to": 1.05, "hit": 0.77, "stay": true, "home": 7},
+		"haymaker": {"arms": false, "move": "combo", "from": 1.0, "to": 1.75, "hit": 1.5, "stay": true, "lead": 6, "home": 9},
+		"stomp": {"move": "idle", "n": 34, "hit": 20, "keys": [
+			{"at": 0, "turn": {}},
+			{"at": 13, "turn": {"LeftUpLeg": [-72, 0, 26], "LeftLeg": [70, 0, 0], "RightUpLeg": [8, 0, 6], "Spine01": [-14, 0, 10], "LeftArm": [-10, 0, 30], "RightArm": [-12, 0, -42], "Head": [10, 0, -6]}},
+			{"at": 17, "turn": {"LeftUpLeg": [-90, 0, 32], "LeftLeg": [74, 0, 0], "RightUpLeg": [10, 0, 8], "Spine01": [-20, 0, 14], "LeftArm": [-14, 0, 38], "RightArm": [-14, 0, -55], "Head": [14, 0, -8]}},
+			{"at": 20, "fast": true, "turn": {"LeftUpLeg": [-16, 0, 6], "LeftLeg": [20, 0, 0], "RightUpLeg": [-14, 0, 0], "RightLeg": [24, 0, 0], "Spine01": [20, 0, -4], "LeftArm": [-22, 0, 12], "RightArm": [-50, 0, -10], "Head": [-14, 0, 0]}},
+			{"at": 24, "turn": {"LeftUpLeg": [-20, 0, 6], "LeftLeg": [28, 0, 0], "RightUpLeg": [-18, 0, 0], "RightLeg": [32, 0, 0], "Spine01": [25, 0, -4], "LeftArm": [-26, 0, 8], "RightArm": [-54, 0, -6], "Head": [-17, 0, 0]}},
+			{"at": 33, "turn": {}}]},
+		"stagger": {"arms": false, "move": "down", "from": 1.33, "to": 1.73, "stay": true, "lead": 5},
+		"down": {"arms": false, "move": "down", "from": 1.5, "to": 2.5, "n": 20, "stay": true}
 	}
 }

@@ -13,7 +13,7 @@ import tempfile
 
 import bpy
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rig import Model, bend, copy_move, mix, turn
@@ -35,6 +35,23 @@ def pictures(clip, moves):
     return np.linspace(a, b, n, endpoint=not clip.get("loop"))
 
 
+def bones(clip, k):
+    """The turns a clip's own keys add at picture k, smoothly from key to key; "breath" lifts the shoulders once a round"""
+    out = {}
+    keys = clip.get("keys", [])
+    for a, b in zip(keys, keys[1:]):
+        if a["at"] <= k <= b["at"]:
+            f = (k - a["at"]) / max(1, b["at"] - a["at"])
+            f = f * f if b.get("fast") else f * f * (3 - 2 * f)
+            for joint in {*a["turn"], *b["turn"]}:
+                out[joint] = np.array(a["turn"].get(joint, [0, 0, 0])) * (1 - f) + np.array(b["turn"].get(joint, [0, 0, 0])) * f
+            break
+    if "breath" in clip:
+        wave = math.sin(2 * math.pi * k / clip["n"]) * clip["breath"]
+        out.update({"Spine01": np.array([-wave, 0, 0]), "Head": np.array([wave * 0.7, 0, 0]), "LeftArm": np.array([wave, 0, wave]), "RightArm": np.array([wave, 0, -wave])})
+    return out
+
+
 ARMS = ["LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
 
 
@@ -51,17 +68,22 @@ def poses(model, body, clip, moves, spec):
         hips[:, [0, 2]] -= (drift - drift[0])[:, [0, 2]]
     middle = moves["rest"][names.index("Hips")][[0, 2]]
     hips[:, [0, 2]] -= hips[0, [0, 2]] - middle
-    at = np.round(pictures(clip, moves)).astype(int)
+    at = np.round(pictures(clip, moves)).astype(int) if "keys" not in clip else np.zeros(clip["n"], int)      # a move of its own starts from one still moment
     turns, hips = turns[at], hips[at]
-    if "arms" in clip:                                     # the arms of another moment, swinging against the legs
-        spine, still = names.index("Spine"), moves["turn_" + clip["arms"]["move"]][int(clip["arms"]["at"] * FPS)].astype(float)
+    arms = clip.get("arms", spec.get("arms"))
+    if arms and clip.get("arms") is not False:                                     # the arms of another moment, swinging against the legs
+        spine, still = names.index("Spine"), moves["turn_" + arms["move"]][int(arms["at"] * FPS)].astype(float)
         for t in range(len(turns)):
             for j in ARMS:
                 leg = turns[t, names.index("RightUpLeg" if j.startswith("Left") else "LeftUpLeg")] @ [0, -1, 0]
-                swing = turn([1, 0, 0], -clip["arms"].get("swing", 0) * leg[2] / 0.5)
+                swing = turn([1, 0, 0], -arms.get("swing", 0) * leg[2] / 0.5)
                 turns[t, names.index(j)] = turns[t, spine] @ swing @ still[spine].T @ still[names.index(j)]
-    hit = int(np.argmin(np.abs(at - clip["hit"] * FPS))) if "hit" in clip else None
-    stand, foot = moves["turn_idle"][0].astype(float), moves["hips_idle"][0].astype(float).copy()
+    hit = clip["hit"] if "keys" in clip else int(np.argmin(np.abs(at - clip["hit"] * FPS))) if "hit" in clip else None
+    stand, foot = moves["turn_idle"][0].astype(float).copy(), moves["hips_idle"][0].astype(float).copy()
+    if "arms" in spec:                                     # it also stands with those arms
+        spine, still = names.index("Spine"), moves["turn_" + spec["arms"]["move"]][int(spec["arms"]["at"] * FPS)].astype(float)
+        for j in ARMS:
+            stand[names.index(j)] = stand[spine] @ still[spine].T @ still[names.index(j)]
     foot[[0, 2]] = middle
     lead, home = clip.get("lead", 0), clip.get("home", 0)      # pictures to get here from standing, and back again
     ease = lambda k: k * k * (3 - 2 * k)
@@ -69,7 +91,7 @@ def poses(model, body, clip, moves, spec):
     last = [(mix(turns[-1], stand, ease((k + 1) / home)), hips[-1] + (foot - hips[-1]) * ease((k + 1) / home)) for k in range(home)]
     turns = np.array([f[0] for f in first] + list(turns) + [f[0] for f in last])
     hips = np.array([f[1] for f in first] + list(hips) + [f[1] for f in last])
-    q, p = copy_move(model, turns, hips, names, moves["rest"].astype(float), {**spec.get("spread", {}), **clip.get("spread", {})}, {**spec.get("nod", {}), **clip.get("nod", {})})
+    q, p = copy_move(model, turns, hips, names, moves["rest"].astype(float), {**spec.get("spread", {}), **clip.get("spread", {})}, {**spec.get("nod", {}), **clip.get("nod", {})}, [bones(clip, k - lead) for k in range(len(turns))])
     points = np.array([bend(body, model.rest, q[t], p[t]) for t in range(len(turns))])
     points[:, :, 1] -= points[:, :, 1].min(1, keepdims=True)      # never floats, never sinks
     return points, p, None if hit is None else hit + lead
@@ -106,7 +128,10 @@ def film_set(body, picture, spec, tmp):
         rich = lit.max(2) - lit.min(2)
         same = ((lit - lit.min(2, keepdims=True)) / np.maximum(rich, 1e-3)[..., None] * ((want - want.min()) / (want.max() - want.min()))).sum(2) / np.linalg.norm((want - want.min()) / (want.max() - want.min())) / np.maximum(np.linalg.norm((lit - lit.min(2, keepdims=True)) / np.maximum(rich, 1e-3)[..., None], axis=2), 1e-3)
         shine[(same > 0.93) & (rich > glow.get("rich", 0.25))] = want
-    Image.fromarray((shine * 255).astype(np.uint8)).save(tmp + "/glow.png")
+    shine = Image.fromarray((shine * 255).astype(np.uint8))
+    if glow and glow.get("wide"):                           # thin cracks would vanish at this size
+        shine = shine.filter(ImageFilter.MaxFilter(glow["wide"]))
+    shine.save(tmp + "/glow.png")
     picture.save(tmp + "/skin.png")
     mat = bpy.data.materials.new("skin")
     mat.use_nodes = True
@@ -117,7 +142,14 @@ def film_set(body, picture, spec, tmp):
         n = tree.nodes.new("ShaderNodeTexImage")
         n.image = bpy.data.images.load(f"{tmp}/{name}.png")
         tree.links.new(n.outputs["Color"], skin.inputs[plug])
-    skin.inputs["Emission Strength"].default_value = glow["strength"] if glow else 0
+    if glow:                                                # the eyes shine harder than the cracks
+        head = mesh.attributes.new("head", "FLOAT", "POINT")
+        head.data.foreach_set("value", (glow["strength"] * (1 + (glow.get("eyes", 1) - 1) * (body["w"] * (body["j"] == spec["head"])).sum(1))).astype(np.float32))
+        n = tree.nodes.new("ShaderNodeAttribute")
+        n.attribute_name = "head"
+        tree.links.new(n.outputs["Fac"], skin.inputs["Emission Strength"])
+    else:
+        skin.inputs["Emission Strength"].default_value = 0
     mesh.materials.append(mat)
 
     for name, energy, angles in (("key", 3.2, (50, 0, -35)), ("fill", 0.9, (60, 0, 60)), ("rim", 2.0, (-55, 0, -30))):
@@ -272,6 +304,7 @@ def main():
     moves = dict(np.load(os.path.join(HERE, "moves.npz")))
     model = Model(a.model)
     body = model.body()
+    spec["head"] = model.names.index("Head")
     metre = spec["height"] / np.ptp(body["p"][:, 1])            # the model's units to metres
     pal = palette(spec["colors_from"], spec.get("colors", 40))
     shots, clips, trouble, walks, hits = [], {}, [], {}, {}
