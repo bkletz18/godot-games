@@ -154,7 +154,7 @@ func rift() -> Dictionary:
 
 
 func inside() -> bool:
-	return rift().get("party", []).has(ui.cid)
+	return rift().get("party", []).has(ui.pid)
 
 
 func depth() -> int:
@@ -162,11 +162,11 @@ func depth() -> int:
 
 
 func bag(c := -1) -> Dictionary:
-	return rift().get("bag", {}).get(ui.cid if c < 0 else c, {})
+	return rift().get("bag", {}).get(ui.pid if c < 0 else c, {})
 
 
 func bag_items() -> Array:
-	return rift().get("items", {}).get(ui.cid, [])
+	return rift().get("items", {}).get(ui.pid, [])
 
 
 func rift_cost() -> int:
@@ -264,14 +264,30 @@ func office(c: int) -> Variant:
 	return null
 
 
-## Everyone else who plays, wherever they are on the land: [{"cid","at","dir","down"}]
+## Everyone else who plays, wherever they are on the land: [{"pid","cid","name","color","at","dir","down"}]
 func friends() -> Array:
 	var out := []
 	var all: Dictionary = ui.state.get("fighters", {})
 	for c: int in all:
 		var f: Dictionary = all[c]
-		if c != ui.cid and f.has("x") and ui.state["companies"].has(c) and not World.in_rift(spot(f)):
-			out.append({"cid": c, "at": spot(f), "dir": float(f.get("dir", 0.0)), "down": bool(f.get("down", false))})
+		if c != ui.pid and f.has("x") and Sim.firm(ui.state, c) != 0 and not World.in_rift(spot(f)):
+			out.append({"pid": c, "cid": Sim.firm(ui.state, c), "name": UiSkin.pl_name(ui.state, c), "color": UiSkin.pl_color(ui.state, c),
+				"at": spot(f), "dir": float(f.get("dir", 0.0)), "down": bool(f.get("down", false))})
+	return out
+
+
+## Everybody at the table of my company, me first: [{"pid","name","color","me","hp" 0..1 or -1 while unseen,"down","klass"}]
+func team() -> Array:
+	var out := []
+	for p: int in Sim.crew(ui.state, ui.cid):
+		var f: Dictionary = ui.net if p == ui.pid else ui.state.get("fighters", {}).get(p, {})
+		var row := {"pid": p, "name": UiSkin.pl_name(ui.state, p), "color": UiSkin.pl_color(ui.state, p), "me": p == ui.pid,
+			"hp": clampf(float(f.get("hp", 0.0)) / maxf(1.0, float(f.get("max", 1.0))), 0.0, 1.0) if f.has("hp") else -1.0,
+			"down": bool(f.get("down", false)), "klass": ""}
+		if p == ui.pid:
+			out.push_front(row)
+		else:
+			out.append(row)
 	return out
 
 
@@ -296,8 +312,8 @@ func trait_of(id: String) -> Dictionary:
 
 ## The weapon or gun in your hands, item or plain.
 func held(gun: bool) -> String:
-	var i := item(int(ui.me().get("gun_item" if gun else "item", 0)))
-	return String(i.get("base", "")) if not i.is_empty() else String(ui.me().get("gun" if gun else "weapon", ""))
+	var i := item(int(ui.my().get("gun_item" if gun else "item", 0)))
+	return String(i.get("base", "")) if not i.is_empty() else String(ui.my().get("gun" if gun else "weapon", ""))
 
 
 ## What another go at one trait takes from your storage.
@@ -329,7 +345,13 @@ static func is_gun(i: Dictionary) -> bool:
 
 
 func in_hand(i: Dictionary) -> bool:
-	return int(ui.me().get("gun_item" if is_gun(i) else "item", 0)) == int(i.get("id", -1))
+	return int(ui.my().get("gun_item" if is_gun(i) else "item", 0)) == int(i.get("id", -1))
+
+
+## The team mate who has it in hand, "" when nobody else does.
+func held_by(i: Dictionary) -> String:
+	var has := SimItems.holder(ui.state, ui.cid, int(i.get("id", 0)))
+	return UiSkin.pl_name(ui.state, has) if has != 0 and has != ui.pid else ""
 
 
 static func tier(i: Dictionary) -> int:

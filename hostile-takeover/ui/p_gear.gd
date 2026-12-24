@@ -18,16 +18,16 @@ func _table() -> Dictionary:
 
 ## What is in your hands, or on your back. A thing with traits counts as what it was made from.
 func _worn(t := tab) -> String:
-	return String(ui.me().get(KINDS.get(t, ""), "")) if t not in ["melee", "guns"] else ui.facts.held(t == "guns")
+	return String(ui.my().get(KINDS.get(t, ""), "")) if t not in ["melee", "guns"] else ui.facts.held(t == "guns")
 
 
 ## The plain one is in use, not a found one of the same kind.
 func _plain(id: String) -> bool:
-	return String(ui.me().get(KINDS.get(tab, ""), "")) == id and (tab == "armor" or int(ui.me().get("gun_item" if tab == "guns" else "item", 0)) == 0)
+	return String(ui.my().get(KINDS.get(tab, ""), "")) == id and (tab == "armor" or int(ui.my().get("gun_item" if tab == "guns" else "item", 0)) == 0)
 
 
 func _spells() -> Array:
-	return ui.me().get("spells", ["bolt", "frost", "chain", "heal"])
+	return ui.my().get("spells", ["bolt", "frost", "chain", "heal"])
 
 
 func _known(id: String) -> bool:
@@ -44,13 +44,14 @@ func _hone(id: String) -> int:
 
 func sig() -> String:
 	var m := ui.me()
+	var p := ui.my()                    # what I hold is mine, what can be held is the company's
 	var armory := false
 	if tab in ["melee", "guns"]:
 		for b: Dictionary in ui.state["builds"].values():
 			armory = armory or (int(b["cid"]) == ui.cid and b["kind"] == "armory")
 	if tab == "items":
-		return "items|%s|%d|%d|%d|%s|%s|%s" % [ui.facts.items(), item, _sure, _swap, m.get("item", 0), m.get("gun_item", 0), [m["weapon"], m.get("gun", ""), m.get("hone", {})]]
-	return "%s|%s|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [tab, pick, slot, m["weapon"], m["armor"], m.get("gun", ""), m["owned_gear"], m.get("hone", {}), _spells(), m.get("known_spells", []), armory, [m.get("item", 0), m.get("gun_item", 0), ui.facts.chapter()]]
+		return "items|%s|%d|%d|%d|%s|%s|%s" % [ui.facts.items(), item, _sure, _swap, p.get("item", 0), p.get("gun_item", 0), [p["weapon"], p.get("gun", ""), m.get("hone", {})]]
+	return "%s|%s|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [tab, pick, slot, p["weapon"], p["armor"], p.get("gun", ""), m["owned_gear"], m.get("hone", {}), _spells(), m.get("known_spells", []), armory, [p.get("item", 0), p.get("gun_item", 0), ui.facts.chapter()]]
 
 
 func build() -> void:

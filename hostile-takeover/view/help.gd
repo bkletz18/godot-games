@@ -70,7 +70,7 @@ func _work_out(state: Dictionary) -> void:
 	var size: Vector2i = Defs.BUILDS[kind].size
 	var spots := {}
 	if _view._has(_checks, "help_cells"):
-		for e: Dictionary in _checks.call("help_cells", state, _view.world, _view.me, kind):
+		for e: Dictionary in _checks.call("help_cells", state, _view.world, _view.firm, kind):
 			if e.get("land", false):
 				plots.append({"at": (Vector2(e.cx, e.cy) + Vector2(0.5, 0.5)) * Defs.CLAIM * Defs.CELL, "good": e.get("good", 0.5), "text": e.get("text", "")})
 				continue
@@ -99,7 +99,7 @@ func _work_out(state: Dictionary) -> void:
 	terrain.set_help(spots, ore)
 	if RANGE.has(kind):
 		for v: Object in _view.builds.values():
-			if v.kind == kind and v.cid == _view.me:
+			if v.kind == kind and v.cid == _view.firm:
 				reach.append({"at": v.mid, "r": RANGE[kind]})
 	if kind in ["field", "farm"]:
 		for path in _paths(state, Vector2i(-99, -99)):
@@ -111,7 +111,7 @@ func _work_out(state: Dictionary) -> void:
 func _paths(_state: Dictionary, ghost: Vector2i) -> Array[PackedVector2Array]:
 	var at := {}                            # cell -> building view, mine only
 	for v: Object in _view.builds.values():
-		if v.cid == _view.me and v.kind in ["farm", "field"]:
+		if v.cid == _view.firm and v.kind in ["farm", "field"]:
 			for y in 2:
 				for x in 2:
 					at[v.cell + Vector2i(x, y)] = v

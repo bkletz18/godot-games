@@ -89,24 +89,27 @@ func _on_menu(what: String, info: Dictionary) -> void:
 		ui.show_reply(problem)
 
 
-func _on_started(cid: int, seed_number: int) -> void:
+## pid: me as a fighter. My company is session.my_cid.
+func _on_started(pid: int, seed_number: int) -> void:
 	world = World.new(seed_number)
-	var c: Dictionary = session.state.companies[cid]
-	_gear = _gear_key(c)
+	var cid := session.my_cid
+	var look := Sim.look(session.state, pid)
+	_gear = _gear_key(look)
 	_lock = 0
 	_rift = ""
 	_sync_rift()
-	fighter = Fighter.new(cid, c)
-	fighter.pos = _home()
+	fighter = Fighter.new(pid, look)
+	fighter.pos = _home() + Vector2.from_angle(pid * 2.4) * (1.2 if pid > 1 else 0.0)
 	_down_for = 0.0
-	view.setup(world, cid)
-	ui.setup(cid)
+	view.setup(world, pid, cid)
+	ui.setup(pid, cid)
 	ui.practice = _practice
 	if _practice:
-		c.weapon = "sabre"
-		c.armor = "vest"
-		c["gun"] = "pistol"
-		c.stock["ammo"] = 200
+		var p: Dictionary = session.state.players[pid]
+		p.weapon = "sabre"
+		p.armor = "vest"
+		p["gun"] = "pistol"
+		session.state.companies[cid].stock["ammo"] = 200
 		_gear = ""
 		fighter.pos = _portal() + Vector2(0, 14)
 		fighter.set_ease(Settings.v("fights"))
@@ -125,16 +128,16 @@ func _on_ended(why: String) -> void:
 
 func _on_events(list: Array) -> void:
 	for e: Dictionary in list:
-		if e.kind == "warp" and int(e.cid) == session.my_cid and fighter:
+		if e.kind == "warp" and int(e.get("pid", e.get("cid", 0))) == session.my_pid and fighter:
 			_sync_rift()
 			_lock = 0
 			fighter.warp(e.at)
 		view.play_event(e)
-		audio.on_event(e, session.my_cid)
+		audio.on_event(e, session.my_cid, session.my_pid)
 		ui.show_event(e)
 
 
-## Changes whenever something the fighter carries or knows changes.
+## Changes whenever something the fighter carries or knows changes. c: Sim.look
 func _gear_key(c: Dictionary) -> String:
 	return "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [c.weapon, c.armor, c.get("gun", ""), c.get("spells", []), c.get("hone", {}), c.get("skills", {}), c.get("item", 0), c.get("gun_item", 0), hash(c.get("items", []))]
 
@@ -352,11 +355,15 @@ func _physics_process(delta: float) -> void:
 		_pressed.clear()
 		return
 	var state := session.state
+	if not state.get("players", {}).has(session.my_pid) or not state.companies.has(session.my_cid):
+		_pressed.clear()
+		return
 	var c: Dictionary = state.companies[session.my_cid]
+	var look := Sim.look(state, session.my_pid)
 	_sync_rift()
-	if _gear != _gear_key(c):
-		_gear = _gear_key(c)
-		fighter.set_gear(c)
+	if _gear != _gear_key(look):
+		_gear = _gear_key(look)
+		fighter.set_gear(look)
 	fighter.set_ease(Settings.v("fights"))
 	if session.sim != null:
 		session.sim.boss_hp = Fighter.EASE.get(Settings.v("fights"), Fighter.EASE.normal).boss
@@ -398,7 +405,7 @@ func _physics_process(delta: float) -> void:
 	for e: Dictionary in happened:
 		if e.kind == "fx":
 			view.play_event(e)
-			audio.on_event(e, session.my_cid)
+			audio.on_event(e, session.my_cid, session.my_pid)
 		else:
 			to_host.append(e)
 	if fighter.down:
@@ -490,7 +497,7 @@ func _process(delta: float) -> void:
 	if fighter.ult >= 100.0 and not _ult_full:
 		var e := {"kind": "fx", "what": "ult_ready", "at": fighter.pos}
 		view.play_event(e)
-		audio.on_event(e, session.my_cid)
+		audio.on_event(e, session.my_cid, session.my_pid)
 	_ult_full = fighter.ult >= 100.0
 	view.set_local_fighter(fighter.to_net())
 	view.show_state(state, delta)

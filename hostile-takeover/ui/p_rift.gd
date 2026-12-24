@@ -50,7 +50,7 @@ func _enter() -> void:
 	if not party.is_empty():
 		var r := UiSkin.row([UiW.Glyph.new("people", 18, UiSkin.VIOLET), UiSkin.lab("Inside now, at depth %d" % ui.facts.depth(), UiSkin.DIM, 15), UiSkin.grow("")], 8)
 		for c: int in party:
-			r.add_child(UiSkin.row([ui._panels["bank"].dot(c), UiSkin.lab(UiSkin.co_name(ui.state, c), UiSkin.TEXT, 14, true)], 5))
+			r.add_child(UiSkin.row([UiSkin.lab("●", UiSkin.pl_color(ui.state, c), 14), UiSkin.lab(UiSkin.pl_name(ui.state, c), UiSkin.TEXT, 14, true)], 5))
 		kids.append(r)
 	kids.append(act("Join them" if not party.is_empty() else "Go in", func() -> void: ui.cmd("rift", {"enter": true}), func() -> float: return float(ui.facts.rift_cost()),
 		func() -> String: return first([ui.facts.rift_why(), short_of(ui.facts.rift_cost())]), "magic"))

@@ -76,7 +76,7 @@ func _draw_top() -> void:
 	var pack: Dictionary = st.get("hunt", {}).get(ui.cid, {})
 	if not pack.is_empty():
 		_dot(c, UiFacts.spot(pack), "melee", UiSkin.AMBER, true)
-	var g: Dictionary = st.get("graves", {}).get(ui.cid, {})
+	var g: Dictionary = st.get("graves", {}).get(ui.pid, {})
 	if not g.is_empty():
 		_dot(c, UiFacts.spot(g), "grave", UiSkin.AMBER, true)
 	if ui.mark is Vector2:
@@ -84,7 +84,7 @@ func _draw_top() -> void:
 	for f: Dictionary in ui.facts.friends():
 		var p := _spot(f["at"])
 		if Rect2(Vector2.ZERO, size).grow(-8.0).has_point(p):
-			UiMap._arrow(c, p, f["dir"], UiSkin.co_color(st, f["cid"]), 7.0)
+			UiMap._arrow(c, p, f["dir"], f["color"], 7.0)
 	UiMap._arrow(c, size * 0.5, float(ui.net.get("dir", 0.0)), Color.WHITE, 8.0)
 	UiSkin.rounded(c, Rect2(Vector2.ZERO, size), Color.TRANSPARENT, Color("4a5570"), ROUND)
 	if _place != "":

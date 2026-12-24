@@ -217,16 +217,17 @@ static func wrecked(sim: Sim, bid: int, b: Dictionary) -> void:
 
 
 ## A player's own fighter hits a building of a company it has a feud with.
-static func hit_build(sim: Sim, cid: int, e: Dictionary) -> void:
+static func hit_build(sim: Sim, pid: int, e: Dictionary) -> void:
+	var cid := Sim.firm(sim.state, pid)
 	var bid := Sim.num(e, "bid")
 	var b = sim.state.builds.get(bid)
 	var dmg = e.get("dmg")
 	if b == null or not (dmg is float or dmg is int) or not is_finite(dmg) or dmg <= 0.0 or b.kind == "hq" or not at_war(sim.state, cid, b.cid):
 		return
-	var at := SimGrowth._where(sim, cid)
-	if at == Vector2.INF or sim.state.fighters[cid].get("down") is bool and sim.state.fighters[cid].down:
+	var at := sim.where(pid)
+	if at == Vector2.INF or sim.is_down(pid):
 		return
-	var c: Dictionary = sim.state.companies[cid]
+	var c := Sim.look(sim.state, pid)
 	var w: Dictionary = Gear.WEAPONS.get(Gear.held(c).weapon, Gear.WEAPONS.pipe)
 	var box := Rect2(Vector2(b.x, b.y) * Defs.CELL, Vector2(Defs.BUILDS[b.kind].size) * Defs.CELL)
 	if at.distance_to(at.clamp(box.position, box.end)) > w.reach + REACH:
@@ -234,19 +235,20 @@ static func hit_build(sim: Sim, cid: int, e: Dictionary) -> void:
 	# no faster than the weapon in hand can swing
 	var most: float = w.dmg * (1.0 + Checks.skill(sim.state, cid, "melee")) * (1.0 + Gear.HONE_DMG * int(c.hone.get(Gear.held(c).weapon, 0))) * 1.4
 	var arm: Dictionary = _h(sim).get_or_add("arm", {})
-	var a: Array = arm.get(cid, [sim.state.t, most * 3.0])
+	var a: Array = arm.get(pid, [sim.state.t, most * 3.0])
 	var have := minf(most * 3.0, a[1] + (sim.state.t - a[0]) * most * w.speed * 1.6)
 	var n := minf(minf(dmg, most * 2.2), have)
-	arm[cid] = [sim.state.t, have - n]
+	arm[pid] = [sim.state.t, have - n]
 	if n < 0.5:
 		return
-	sim.emit_event({"kind": "build_hit", "bid": bid, "cid": cid, "n": n, "at": at.clamp(box.position, box.end)})
+	sim.emit_event({"kind": "build_hit", "bid": bid, "cid": cid, "pid": pid, "n": n, "at": at.clamp(box.position, box.end)})
 	_h(sim).blows[bid] = [cid, sim.state.t]
 	sim.hurt_build(bid, n)
 
 
 ## A shot or spell the host itself worked out has hit a building. Counts only in a feud.
-static func shot(sim: Sim, cid: int, bid: int, n: float) -> void:
+static func shot(sim: Sim, pid: int, bid: int, n: float) -> void:
+	var cid := Sim.firm(sim.state, pid)
 	var b = sim.state.builds.get(bid)
 	if b == null or not is_finite(n) or n <= 0.0 or b.kind == "hq" or not at_war(sim.state, cid, b.cid):
 		return
@@ -309,7 +311,7 @@ static func step(sim: Sim, dt: float) -> void:
 		if r not in s.raids:
 			continue
 		if r.phase == "warn":
-			if SimRift.inside(s, r.on):        # they wait for the boss to come home
+			if SimRift.away(s, r.on):          # they wait for the boss to come home
 				r.at_t = maxf(r.at_t, t + 8.0)
 			elif t >= r.at_t:
 				_start(sim, r)
@@ -371,7 +373,7 @@ static func _scheme(sim: Sim, h: Dictionary, t: float) -> void:
 		for o: int in c.grudge:
 			if c.grudge[o] >= NERVE[SimRival.brain(sim, cid).style] and c.grudge[o] > c.grudge.get(worst, 0.0):
 				worst = o
-		if worst == 0 or SimRift.inside(s, worst) or s.wave.get("cid", 0) == worst or s.boss != 0 or t < h.spared.get(worst, 0.0) or t < h.peace.get(_key(mini(cid, worst), maxi(cid, worst)), 0.0):
+		if worst == 0 or SimRift.away(s, worst) or s.wave.get("cid", 0) == worst or s.boss != 0 or t < h.spared.get(worst, 0.0) or t < h.peace.get(_key(mini(cid, worst), maxi(cid, worst)), 0.0):
 			continue
 		var squad := 1 + int(t > 1500.0 and s.companies[worst].worth > 30000.0) + int(t > 3000.0 and s.companies[worst].worth > 90000.0)
 		while squad > 1 and Defs.RAID_COST[squad - 1] > c.cash * 0.4:

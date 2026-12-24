@@ -4,6 +4,7 @@ extends Control
 
 var ui: UiRoot
 var _name: LineEdit
+var _me: LineEdit                      # the player's own name: it is how a friend who dropped gets their seat back
 var _addr: LineEdit
 var _hint: Label
 var _ceo := "banker"
@@ -28,6 +29,7 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://assets/art/title.png"):
 		_art = load("res://assets/art/title.png")
 	_name = _edit(NAMES.pick_random(), "", 22)
+	_me = _edit("", "Your name", 20)
 	_addr = _edit("", "Code or address", 80)
 	_addr.text_changed.connect(_typed)
 	_addr.text_submitted.connect(func(_t: String) -> void: _join())
@@ -81,7 +83,7 @@ func page(id: String) -> void:
 
 
 func _fill() -> void:
-	for e: LineEdit in [_name, _addr]:
+	for e: LineEdit in [_name, _me, _addr]:
 		if e.get_parent():
 			e.get_parent().remove_child(e)
 	if _note_box.get_parent():
@@ -166,12 +168,19 @@ func _buttons(go: UiW.Btn, back_to := "main") -> void:
 	_box.add_child(r)
 
 
-func _you() -> void:
-	_box.add_child(UiSkin.lab("Name of your company", UiSkin.DIM, 15))
-	_name.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_box.add_child(_name)
-	_box.add_child(gap(4))
-	_box.add_child(UiSkin.lab("Who runs it", UiSkin.DIM, 15))
+## company: you found one (solo, host). A guest joins the host's company and only says who they are.
+func _you(company := true) -> void:
+	if company:
+		_box.add_child(UiSkin.lab("Name of your company", UiSkin.DIM, 15))
+		_name.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_box.add_child(_name)
+		_box.add_child(gap(4))
+	if not company or _at == "host":
+		_box.add_child(UiSkin.lab("Your name. Use the same one to get your seat back later", UiSkin.DIM, 15))
+		_me.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_box.add_child(_me)
+		_box.add_child(gap(4))
+	_box.add_child(UiSkin.lab("Who runs it" if company else "Your look", UiSkin.DIM, 15))
 	var r := UiSkin.row([], 8)
 	for id: String in Defs.CEOS:
 		var on := id == _ceo
@@ -215,7 +224,7 @@ func _join_page() -> void:
 	_box.add_child(_hint)
 	_typed(_addr.text)
 	_box.add_child(gap(4))
-	_you()
+	_you(false)
 	_buttons(null)
 
 
@@ -306,7 +315,7 @@ func choose(what: String, open := false) -> void:
 		ui.practice = what == "practice"
 	get_viewport().gui_release_focus()
 	ui.hosting = what == "host" or open
-	var info := {"name": n if n != "" else NAMES[0], "ceo": _ceo, "rivals": _rivals, "boss": _boss}
+	var info := {"name": n if n != "" else NAMES[0], "me": _me.text.strip_edges(), "ceo": _ceo, "rivals": _rivals, "boss": _boss}
 	if open:
 		info["open"] = true
 	if what == "join":
@@ -318,6 +327,6 @@ func choose(what: String, open := false) -> void:
 ## The text boxes are only in the tree on pages that show them.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
-		for e: LineEdit in [_name, _addr]:
+		for e: LineEdit in [_name, _me, _addr]:
 			if is_instance_valid(e) and e.get_parent() == null:
 				e.free()

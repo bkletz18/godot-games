@@ -147,7 +147,7 @@ static func saw(sim: Sim, e: Dictionary) -> void:
 	if e.get("kind") == "boss" and e.get("what") == "dead":
 		_loot(sim, e.get("dealt", {}), e.get("at", Vector2.INF))
 	elif e.get("kind") == "foe_dead" and e.get("cid", 0) == 0 and BOUNTY.has(e.get("foe", "")):
-		var dealt: Dictionary = e.get("dealt", {})
+		var dealt := Sim.by_firm(sim.state, e.get("dealt", {}))      # pay goes to the companies, whoever of theirs struck
 		var sum := 0.0
 		for n in dealt.values():
 			sum += n
@@ -174,7 +174,8 @@ static func _pets(sim: Sim, cid: int) -> int:
 	return n
 
 
-static func _loot(sim: Sim, dealt: Dictionary, at: Vector2) -> void:
+static func _loot(sim: Sim, struck: Dictionary, at: Vector2) -> void:
+	var dealt := Sim.by_firm(sim.state, struck)
 	var boss: String = sim.state.boss_kind if BOSSES.has(sim.state.boss_kind) else "warden"
 	sim.state.boss = 0
 	sim.hid.calm = sim.state.t + 120.0
@@ -207,17 +208,17 @@ static func _loot(sim: Sim, dealt: Dictionary, at: Vector2) -> void:
 	sim.news(BOSSES[boss] + " has fallen. " + ("%s took the spoils" % ", ".join(names) if not names.is_empty() else "Its relic crumbled to dust"))
 
 
-static func fighter_event(sim: Sim, cid: int, e: Dictionary) -> void:
+static func fighter_event(sim: Sim, pid: int, e: Dictionary) -> void:
 	if e.get("kind") is String and e.kind == "hit_build":
-		SimFeud.hit_build(sim, cid, e)
+		SimFeud.hit_build(sim, pid, e)
 		return
 	if sim.foes != null:
-		sim.foes.from_fighter(cid, e)
+		sim.foes.from_fighter(pid, e)
 	if sim.hid.get("practice", false):
 		return
-	if e.get("kind") is String and e.kind == "down" and sim.state.t > sim.hid.get_or_add("billed", {}).get(cid, -99.0):
-		sim.hid.billed[cid] = sim.state.t + 5.0
-		SimGrowth.died(sim, cid)
+	if e.get("kind") is String and e.kind == "down" and sim.state.t > sim.hid.get_or_add("billed", {}).get(pid, -99.0):
+		sim.hid.billed[pid] = sim.state.t + 5.0
+		SimGrowth.died(sim, pid)
 
 
 # ---------------------------------------------------------------- waves
@@ -230,7 +231,7 @@ static func _waves(sim: Sim, t: float) -> void:
 		return
 	if t < s.wave.at_t:
 		return
-	if SimRift.inside(s, s.wave.cid):              # they only come when somebody is home
+	if SimRift.away(s, s.wave.cid):                # they only come when somebody is home
 		s.wave = {}
 		sim.hid.wave_at = t + WARN + 25.0
 		return
@@ -266,7 +267,7 @@ static func _free(sim: Sim, p: Vector2) -> Vector2:
 static func _plan(sim: Sim, t: float) -> void:
 	var s := sim.state
 	var total := 0.0
-	var home: Array = s.companies.keys().filter(func(o: int) -> bool: return not SimRift.inside(s, o))
+	var home: Array = s.companies.keys().filter(func(o: int) -> bool: return not SimRift.away(s, o))
 	if home.is_empty():
 		sim.hid.wave_at = t + WARN + 25.0
 		return
@@ -368,7 +369,7 @@ static func fences(sim: Sim) -> void:
 		if not BOSSES.has(f.kind):
 			f.slow = maxf(f.slow, ZAP_SLOW)
 		sim.emit_event({"kind": "zap", "bid": bid, "fid": fid, "at": Vector2(f.x, f.y)})
-		_hurt(sim, fid, ZAP, sim.state.builds[bid].cid, 3.0, "fence")
+		_hurt(sim, fid, ZAP, sim.credit(sim.state.builds[bid].cid), 3.0, "fence")
 	if sim.shocked.size() > 400:
 		sim.shocked = {}
 
@@ -413,7 +414,7 @@ static func _towers(sim: Sim) -> void:
 		var f: Dictionary = sim.state.foes[best]
 		var power := minf(1.0, c.pow_made / maxf(1.0, c.pow_used))
 		sim.emit_event({"kind": "tower", "bid": bid, "from": at, "at": Vector2(f.x, f.y)})
-		_hurt(sim, best, TOWER_DMG * (1.0 + 0.5 * b.level) * power, b.cid, 2.0, "tower")
+		_hurt(sim, best, TOWER_DMG * (1.0 + 0.5 * b.level) * power, sim.credit(b.cid), 2.0, "tower")
 
 
 static func _guards(sim: Sim, t: float) -> void:

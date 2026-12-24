@@ -30,7 +30,7 @@ static func done(k: Dictionary, id: String) -> bool:
 		"tractor": return int(c.machine) > 0
 		"skill": return not c.skills.is_empty() or int(c.points) == 0
 		"refinery": return k.n.has("refinery")
-		"weapon": return c.weapon != "pipe" or "sabre" in c.owned_gear
+		"weapon": return "sabre" in c.owned_gear or Sim.crew(k.state, k.cid).any(func(p: int) -> bool: return k.state.players[p].weapon != "pipe")
 		"boss": return int(c.get("chapter", 1)) > 1 or int(c.bosses) > 0 or int(c.relics) > 0
 	return true
 

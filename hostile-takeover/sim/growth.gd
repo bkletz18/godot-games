@@ -12,7 +12,7 @@ const MILE := 10000.0                 # worth between milestones
 const GRAVE_NEAR := 2.0
 
 
-## Every field version 2 added to a company, with what it is worth on day one.
+## Every field version 2 added to a company, with what it is worth on day one. Together, Sim moves gun, spells, item and gun_item to the players.
 static func fields() -> Dictionary:
 	return {"gun": "", "spells": SPELLS_FIRST.duplicate(), "known_spells": SPELLS_FIRST.duplicate(), "hone": {}, "skills": {}, "points": 0, "xp": 0.0, "level": 1, "bosses": 0,
 		"sell_rate": 1.0, "overdrive": false,
@@ -105,8 +105,11 @@ static func has_build(state: Dictionary, cid: int, kind: String) -> bool:
 	return false
 
 
-static func command(sim: Sim, cid: int, what: String, args: Dictionary) -> String:
+## pid: who asks. Only spell_set is theirs alone; the rest is the company's.
+static func command(sim: Sim, pid: int, what: String, args: Dictionary) -> String:
+	var cid := Sim.firm(sim.state, pid)
 	var c: Dictionary = sim.state.companies[cid]
+	var p: Dictionary = sim.state.players[pid]
 	var id := Sim.word(args, "id")
 	match what:
 		"hone":
@@ -154,62 +157,61 @@ static func command(sim: Sim, cid: int, what: String, args: Dictionary) -> Strin
 				return "Pick one of the four slots"
 			if id not in c.known_spells:
 				return "You don't know that spell"
-			var old: int = c.spells.find(id)
+			var old: int = p.spells.find(id)
 			if old >= 0:
-				c.spells[old] = c.spells[slot]
-			c.spells[slot] = id
+				p.spells[old] = p.spells[slot]
+			p.spells[slot] = id
 			return ""
 	return "Unknown command"
 
 
 # ---------------------------------------------------------------- death
 
-static func _where(sim: Sim, cid: int) -> Vector2:
-	var f = sim.state.fighters.get(cid)
-	if not f is Dictionary or not (f.get("x") is float and f.get("y") is float) or not is_finite(f.x) or not is_finite(f.y):
-		return Vector2.INF
-	return Vector2(f.x, f.y)
+static func _where(sim: Sim, pid: int) -> Vector2:
+	return sim.where(pid)
 
 
-## A fighter went down: part of its cash stays where it fell.
-static func died(sim: Sim, cid: int) -> void:
-	if SimRift.inside(sim.state, cid):
-		SimRift.died(sim, cid)
+## A fighter went down: part of the company's cash stays where it fell. Graves are kept by player.
+static func died(sim: Sim, pid: int) -> void:
+	if SimRift.inside(sim.state, pid):
+		SimRift.died(sim, pid)
 		return
+	var cid := Sim.firm(sim.state, pid)
 	var c: Dictionary = sim.state.companies[cid]
 	SimMail.on(sim, cid, "death")
-	var at := _where(sim, cid)
+	var at := _where(sim, pid)
 	if at == Vector2.INF:
 		at = sim.hq_pos(cid)
 	at = at.clamp(Vector2.ZERO, Vector2(Defs.MAP) * Defs.CELL - Vector2.ONE * 0.1)
-	var old = sim.state.graves.get(cid)
+	var old = sim.state.graves.get(pid)
 	if old != null:
-		sim.state.graves.erase(cid)
-		sim.emit_event({"kind": "grave", "cid": cid, "what": "lost", "n": roundi(old.cash), "at": Vector2(old.x, old.y)})
-		sim.news("%s's CEO fell again. The %s dropped last time is gone for good" % [c.name, Defs.fmt(old.cash)])
+		sim.state.graves.erase(pid)
+		sim.emit_event({"kind": "grave", "cid": cid, "pid": pid, "what": "lost", "n": roundi(old.cash), "at": Vector2(old.x, old.y)})
+		sim.news("%s fell again. The %s dropped last time is gone for good" % [sim.who(pid), Defs.fmt(old.cash)])
 	var n := minf(c.cash, clampf(c.cash * 0.12, 50.0, 5000.0))
 	if n < 1.0:
 		return
 	sim.pay(cid, -n, "Dropped where you fell", false, at, true)
-	sim.state.graves[cid] = {"x": at.x, "y": at.y, "cash": n, "t": sim.state.t}
-	sim.hid.get_or_add("grave_seen", {})[cid] = false
-	sim.emit_event({"kind": "grave", "cid": cid, "what": "dropped", "n": roundi(n), "at": at})
+	sim.state.graves[pid] = {"x": at.x, "y": at.y, "cash": n, "t": sim.state.t}
+	sim.hid.get_or_add("grave_seen", {})[pid] = false
+	sim.emit_event({"kind": "grave", "cid": cid, "pid": pid, "what": "dropped", "n": roundi(n), "at": at})
 
 
 ## Its owner picks it up by walking over it. It counts only after the owner was seen down, so the last living position doesn't take it straight back.
 static func graves(sim: Sim) -> void:
-	for cid: int in sim.state.graves.keys():
-		var g: Dictionary = sim.state.graves[cid]
-		var f = sim.state.fighters.get(cid)
+	for pid: int in sim.state.graves.keys():
+		var g: Dictionary = sim.state.graves[pid]
+		var f = sim.state.fighters.get(pid)
+		var cid := Sim.firm(sim.state, pid)
 		if not sim.state.companies.has(cid) or not f is Dictionary:
 			continue
 		var seen: Dictionary = sim.hid.get_or_add("grave_seen", {})
-		var at := _where(sim, cid)
+		var at := _where(sim, pid)
 		if f.get("down") is bool and f.down or at.distance_to(Vector2(g.x, g.y)) > 6.0:
-			seen[cid] = true
+			seen[pid] = true
 			continue
-		if seen.get(cid, true) and at.distance_to(Vector2(g.x, g.y)) <= GRAVE_NEAR:
-			sim.state.graves.erase(cid)
-			seen.erase(cid)
+		if seen.get(pid, true) and at.distance_to(Vector2(g.x, g.y)) <= GRAVE_NEAR:
+			sim.state.graves.erase(pid)
+			seen.erase(pid)
 			sim.pay(cid, g.cash, "Picked up what you dropped", false, at, true)
-			sim.emit_event({"kind": "grave", "cid": cid, "what": "taken", "n": roundi(g.cash), "at": at})
+			sim.emit_event({"kind": "grave", "cid": cid, "pid": pid, "what": "taken", "n": roundi(g.cash), "at": at})

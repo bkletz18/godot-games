@@ -2,7 +2,7 @@ class_name Session
 extends Node
 ## Runs one game: alone, as the host, or as a guest. The host owns the rules. Everyone owns their own fighter.
 
-signal started(cid: int, seed_number: int)
+signal started(pid: int, seed_number: int)
 signal events(list: Array)
 signal reply(text: String)
 signal ended(why: String)
@@ -11,20 +11,21 @@ signal code_ready(code: String, note: String)
 enum Role { NONE, HOST, GUEST }
 
 const PORT := 24650
-const MOST_PLAYERS := 8
+const MOST_PLAYERS := 4
 const STEP := 1.0 / 30.0
 const FAST := ["t", "anger", "foes", "shots", "zones", "fighters", "boss", "trucks", "rift"]
 const RARE := ["seen", "caches"]          # sent only when they have changed
-const SAVE := "user://hostile-takeover-4.json"
+const SAVE := "user://hostile-takeover-5.json"
 
+var port := PORT                         # tests that run side by side each take their own
 var role: Role = Role.NONE
 var sim: Sim
 var state := {}
-var my_cid := 0
+var my_pid := 0                           # me as a fighter
+var my_cid := 0                           # the company I work for
 
-var _seats := {}                         # peer id -> company
+var _seats := {}                         # peer id -> player
 var _told := {}                          # peer id -> what it last got of the rare things
-var _names := {}                         # company name -> company, so a dropped player gets theirs back
 var _left := 0.0
 var _fast := 0.0
 var _slow := 0.0
@@ -42,7 +43,7 @@ var _trying := 0.0
 
 func _ready() -> void:
 	multiplayer.peer_disconnected.connect(_on_guest_left)
-	multiplayer.connected_to_server.connect(func() -> void: _join.rpc_id(1, _hello.name, _hello.ceo))
+	multiplayer.connected_to_server.connect(func() -> void: _join.rpc_id(1, String(_hello.get("me", _hello.get("name", ""))), String(_hello.get("ceo", "engineer"))))
 	multiplayer.connection_failed.connect(_next_try)
 	multiplayer.server_disconnected.connect(func() -> void: stop("The host closed the game"))
 
@@ -53,16 +54,15 @@ func play(info: Dictionary, open_to_friends: bool) -> String:
 	## Starts a new game on this machine.
 	if open_to_friends:
 		var peer := ENetMultiplayerPeer.new()
-		if peer.create_server(PORT, MOST_PLAYERS - 1) != OK:
+		if peer.create_server(port, MOST_PLAYERS - 1) != OK:
 			return "Couldn't open the game. Is another one running?"
 		multiplayer.multiplayer_peer = peer
 		_open_door()
 	_practice = info.get("practice", false)
 	sim = Sim.new(int(info.get("seed", randi() % 1000000)))
+	sim.set_mode("together")              # one company for everybody at the table; info.rivals is no longer read
 	my_cid = sim.add_company(info.get("name", "Acme"), false, info.get("ceo", "engineer"))
-	_names[info.get("name", "Acme")] = my_cid
-	for i in int(info.get("rivals", 0)):
-		sim.add_company("", true, Defs.CEOS.keys()[i % Defs.CEOS.size()])
+	my_pid = sim.add_player(my_cid, String(info.get("me", "")) if String(info.get("me", "")).strip_edges() != "" else "Boss", info.get("ceo", "engineer"))
 	_begin()
 	return ""
 
@@ -75,18 +75,17 @@ func resume(open_to_friends := false) -> String:
 	if no != "":
 		return no
 	var from := Sim.new(int(data.get("seed", 1)))
-	if not from.from_save(data.sim) or not from.state.companies.has(int(data.get("cid", 0))):
+	var pid := int(data.get("pid", 0))
+	if not from.from_save(data.sim) or not from.state.players.has(pid) or not from.state.companies.has(Sim.firm(from.state, pid)):
 		return "The saved game is damaged. Start a new one"
 	sim = from
-	my_cid = int(data.cid)
+	my_pid = pid
+	my_cid = Sim.firm(sim.state, pid)
+	sim.state.players[pid].on = true      # friends who come back under the same name get their seat back (Sim.add_player)
 	_practice = false
-	_names.clear()                        # friends who come back under the same name get their company back
-	for cid: int in sim.state.companies:
-		if not sim.state.companies[cid].ai:
-			_names[sim.state.companies[cid].name] = cid
 	if open_to_friends:
 		var peer := ENetMultiplayerPeer.new()
-		if peer.create_server(PORT, MOST_PLAYERS - 1) != OK:
+		if peer.create_server(port, MOST_PLAYERS - 1) != OK:
 			return "Couldn't open the game. Is another one running?"
 		multiplayer.multiplayer_peer = peer
 		_open_door()
@@ -99,7 +98,7 @@ func join(where: String, info: Dictionary) -> String:
 	_hello = info
 	where = where.strip_edges()
 	var c := JoinCode.read(where)
-	_try_port = PORT
+	_try_port = port
 	_tries.clear()
 	if not c.is_empty():
 		_try_port = c.port
@@ -116,7 +115,7 @@ func join(where: String, info: Dictionary) -> String:
 
 
 func _next_try() -> void:
-	if role != Role.GUEST or my_cid > 0:
+	if role != Role.GUEST or my_pid > 0:
 		return
 	while not _tries.is_empty():
 		var peer := ENetMultiplayerPeer.new()
@@ -193,7 +192,7 @@ func _exit_tree() -> void:
 func _begin() -> void:
 	role = Role.HOST
 	state = sim.state
-	started.emit(my_cid, int(state.seed))
+	started.emit(my_pid, int(state.seed))
 
 
 func stop(why := "") -> void:
@@ -205,8 +204,8 @@ func stop(why := "") -> void:
 	state = {}
 	_seats.clear()
 	_told.clear()
-	_names.clear()
 	_tries.clear()
+	my_pid = 0
 	my_cid = 0
 	code = ""
 	_close_door()
@@ -218,7 +217,7 @@ func save() -> void:
 		return
 	var f := FileAccess.open(SAVE + ".tmp", FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"seed": state.seed, "cid": my_cid, "sim": sim.to_save()}))
+		f.store_string(JSON.stringify({"seed": state.seed, "pid": my_pid, "sim": sim.to_save()}))
 		f.close()
 		DirAccess.rename_absolute(SAVE + ".tmp", SAVE)
 
@@ -227,20 +226,20 @@ func save() -> void:
 
 func command(what: String, args := {}) -> void:
 	if role == Role.HOST:
-		reply.emit(sim.command(my_cid, what, args))
-	elif role == Role.GUEST and my_cid > 0:
+		reply.emit(sim.command(my_pid, what, args))
+	elif role == Role.GUEST and my_pid > 0:
 		_command.rpc_id(1, what, args)
 
 
 func fighter(net: Dictionary, happened: Array) -> void:
 	## Sends your fighter's position and what it just did.
 	if role == Role.HOST:
-		state.fighters[my_cid] = net
+		state.fighters[my_pid] = net
 		for e: Dictionary in happened:
-			sim.fighter_event(my_cid, e)
-	elif role == Role.GUEST and my_cid > 0:
+			sim.fighter_event(my_pid, e)
+	elif role == Role.GUEST and my_pid > 0:
 		if state.has("fighters"):
-			state.fighters[my_cid] = net
+			state.fighters[my_pid] = net
 		_fighter.rpc_id(1, net)
 		if not happened.is_empty():
 			_fighter_did.rpc_id(1, happened)
@@ -281,7 +280,7 @@ func _physics_process(delta: float) -> void:
 func _send_slow(peer: int) -> void:
 	var part := {}
 	for k: String in state:
-		if not k in FAST and not k in RARE:
+		if not k in FAST and not k in RARE and not (k == "players" and not Sim.together(state)):      # versus: the players are the companies
 			part[k] = state[k]
 	var told: Dictionary = _told.get_or_add(peer, {})
 	for k: String in RARE:
@@ -312,41 +311,44 @@ static func _unpack(b: PackedByteArray) -> Dictionary:
 
 func _on_guest_left(peer: int) -> void:
 	if role == Role.HOST and _seats.has(peer):
-		var c: Dictionary = state.companies[_seats[peer]]
-		state.fighters.erase(_seats[peer])
-		sim.emit_event({"kind": "news", "text": "%s lost its CEO. Standing orders keep it running" % c.name})
+		sim.drop_player(_seats[peer])     # their seat and gear wait for them
 		_seats.erase(peer)
 
 
 # ---------------------------------------------------------------- messages between machines
 
 @rpc("any_peer", "call_remote", "reliable")
-func _join(company_name: String, ceo: String) -> void:
+func _join(player_name: String, look: String) -> void:
+	## A guest sits down in the host's company. The same name as before gets the same seat back.
 	var peer := multiplayer.get_remote_sender_id()
 	if role != Role.HOST or _seats.has(peer):
 		return
-	company_name = company_name.strip_edges().left(20)
-	if company_name == "":
-		company_name = "Company %d" % peer
-	var cid: int = _names.get(company_name, 0)
-	if cid == 0 or cid == my_cid or cid in _seats.values():
-		if state.companies.size() >= MOST_PLAYERS:
-			_full.rpc_id(peer)
-			return
-		if _names.has(company_name):
-			company_name += " II"
-		cid = sim.add_company(company_name, false, ceo if Defs.CEOS.has(ceo) else "engineer")
-		_names[company_name] = cid
-	_seats[peer] = cid
+	player_name = player_name.strip_edges().left(20)
+	if player_name == "":
+		player_name = "Guest %d" % (state.players.size() + 1)
+	var pid := sim.add_player(my_cid, player_name, look)
+	if pid == 0:
+		_full.rpc_id(peer)
+		return
+	_seats[peer] = pid
 	_told.erase(peer)
-	_welcome.rpc_id(peer, cid, int(state.seed), _pack(state))
+	sim.news("%s has joined %s" % [state.players[pid].name, state.companies[my_cid].name])
+	_welcome.rpc_id(peer, pid, int(state.seed), _pack(state))
 
 
 @rpc("authority", "call_remote", "reliable")
-func _welcome(cid: int, seed_number: int, everything: PackedByteArray) -> void:
+func _welcome(pid: int, seed_number: int, everything: PackedByteArray) -> void:
 	state = _unpack(everything)
-	my_cid = cid
-	started.emit(cid, seed_number)
+	_own_players()
+	my_pid = pid
+	my_cid = Sim.firm(state, pid)
+	started.emit(pid, seed_number)
+
+
+## On a guest's copy of a versus game the players are the companies, as on the host.
+func _own_players() -> void:
+	if not Sim.together(state) and state.has("companies"):
+		state.players = state.companies
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -370,7 +372,7 @@ func _reply(text: String) -> void:
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
 func _fighter(net: Dictionary) -> void:
 	var peer := multiplayer.get_remote_sender_id()
-	if role == Role.HOST and _seats.has(peer):
+	if role == Role.HOST and _seats.has(peer) and state.players[_seats[peer]].on:
 		state.fighters[_seats[peer]] = net
 
 
@@ -385,17 +387,18 @@ func _fighter_did(happened: Array) -> void:
 
 @rpc("authority", "call_remote", "unreliable_ordered", 2)
 func _snap_fast(b: PackedByteArray) -> void:
-	if my_cid > 0:
-		var mine: Variant = state.get("fighters", {}).get(my_cid)
+	if my_pid > 0:
+		var mine: Variant = state.get("fighters", {}).get(my_pid)
 		state.merge(_unpack(b), true)
 		if mine != null:
-			state.fighters[my_cid] = mine
+			state.fighters[my_pid] = mine
 
 
 @rpc("authority", "call_remote", "reliable")
 func _snap_slow(b: PackedByteArray) -> void:
-	if my_cid > 0:
+	if my_pid > 0:
 		state.merge(_unpack(b), true)
+		_own_players()
 
 
 @rpc("authority", "call_remote", "reliable")

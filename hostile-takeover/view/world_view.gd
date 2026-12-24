@@ -118,7 +118,7 @@ class FoeView:
 class FighterView:
 	var node: MeshInstance3D
 	var move := Mover.new()
-	var cid := 0
+	var pid := 0
 	var at := Vector2.ZERO
 	var dir := 0.0
 	var act := ""
@@ -198,7 +198,8 @@ static var now: WorldView                # the view while a game is shown, else 
 static var models: Script              # BuildModels, or null when that file is missing
 
 var live := false
-var me := 0
+var me := 0                            # me as a fighter: my pid
+var firm := 0                          # my company
 var me_at := Vector2.ZERO
 var world: Object
 var camera := Camera3D.new()
@@ -457,10 +458,12 @@ func _show_all(on: bool) -> void:
 	(overlay.get_parent() as CanvasLayer).visible = on
 
 
-func setup(w: Object, my_cid: int) -> void:
+## my_pid: me as a fighter. my_cid: my company, worked out from the state when left out (versus: the same number).
+func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 	clear()
 	world = w
-	me = my_cid
+	me = my_pid
+	firm = my_cid if my_cid > 0 else my_pid
 	_root = Node3D.new()
 	add_child(_root)
 	_home = Node3D.new()
@@ -767,6 +770,8 @@ func show_state(state: Dictionary, delta: float) -> void:
 		return
 	var t0 := Time.get_ticks_usec()
 	_state = state
+	if Sim.firm(state, me) > 0:
+		firm = Sim.firm(state, me)
 	if _look != Settings.changes or _lines != get_window().size.y:
 		_lines = get_window().size.y
 		_dress_up()
@@ -946,9 +951,9 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	var v: FighterView = fighters.get(cid)
 	if v == null:
 		v = FighterView.new()
-		v.cid = cid
+		v.pid = cid
 		v.node = _stand("held_pipe")          # any card, _wear sets the rest
-		var c: Dictionary = state.get("companies", {}).get(cid, {})
+		var c: Dictionary = state.get("players", state.get("companies", {})).get(cid, {})      # the ring and the name tag are the player's own
 		var n := int(c.get("color", cid - 1)) % Defs.COLORS.size()
 		v.color = Defs.COLORS[n]
 		v.look = n % 4
@@ -1117,7 +1122,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	if v.down:
 		pose = "down"
 	v.pose = pose
-	var got := Hero.move("down", maxf(v.t, 9.0 if act != "down" else 0.0), 0, 0, 0) if v.down else (_ult_move(v) if act == "ult" else (Hero.blow(act, v.t, _swing(act, v.weapon)) if Fighter.SWINGS.has(act) else Hero.move(act, v.t, v.steps, v.pace, fx.now + v.cid * 0.37)))
+	var got := Hero.move("down", maxf(v.t, 9.0 if act != "down" else 0.0), 0, 0, 0) if v.down else (_ult_move(v) if act == "ult" else (Hero.blow(act, v.t, _swing(act, v.weapon)) if Fighter.SWINGS.has(act) else Hero.move(act, v.t, v.steps, v.pace, fx.now + v.pid * 0.37)))
 	var side := "b_" if back else "f_"
 	v.clip = side + String(got[0])
 	v.frame = got[1]
@@ -1221,7 +1226,7 @@ func _swing_pose(v: FighterView, act: String, delta: float) -> String:
 				fx.dust(spot, 12, 1.6)
 				fx.burst(spot, 0.2, 16, 7.0, 0.7, 0.15, Color(0.4, 0.4, 0.48), 0, 16.0)
 				Audio.cue("slam", v.at)
-				if v.cid == me:
+				if v.pid == me:
 					shake(0.5)
 			return "swing" if past < a + 0.3 else "walk"
 		"spin":
@@ -1258,7 +1263,7 @@ func _swing_pose(v: FighterView, act: String, delta: float) -> String:
 		_slash(v, s, act, a + 0.05)
 		if act not in ["swing1", "swing2", "rush"]:
 			fx.dust(v.at + look, 4)
-			if v.cid == me:
+			if v.pid == me:
 				shake(0.3 if heavy else 0.16)
 	return "swing" if past < a + 0.16 else "walk"
 
@@ -1328,10 +1333,10 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 		if v.gun != "":
 			_fired(v, v.fire, v.hold.transform * Vector3(0.5, 1.0 - float(item.y), 0) if shooting else foot + Vector3(cos(v.fire), 1.1, sin(v.fire)))
 		v.fire = INF
-	var hone := int(_state.get("companies", {}).get(v.cid, {}).get("hone", {}).get(id, 0))
+	var hone := int(Sim.look(_state, v.pid).get("hone", {}).get(id, 0))
 	var shine := clampf((hone - 2) / 3.0, 0, 1)
 	var c := _trail_color(v) if not gun else v.color
-	var traited := tells.item_of(v.cid, gun)
+	var traited := tells.item_of(v.pid, gun)
 	if not traited.is_empty():
 		c = tells.weapon(v, traited, delta, c)
 		shine = maxf(shine, 0.75)
@@ -1451,7 +1456,7 @@ func _fired(v: FighterView, dir: float, from: Vector3) -> void:
 	else:
 		fx.cut(13, from, from + g * float(Defs.GUNS.rail.range), 0.5, 0.32, c)
 	flash(Vector2(from.x, from.z), 1.4, c, 5.0 * big, 9.0, 0.14)
-	if v.cid == me:
+	if v.pid == me:
 		shake({"pistol": 0.14, "shotgun": 0.42, "rail": 0.5, "cannon": 0.55}.get(v.gun, 0.2))
 	Audio.cue("gun_" + v.gun, v.at)
 
@@ -1471,7 +1476,7 @@ func _act_changed(v: FighterView, act: String) -> void:
 	v.slashed = false
 	v.cuts = 0
 	if act in Fighter.MOVES:
-		if v.cid == me:
+		if v.pid == me:
 			overlay.number(v.at, 2.5, Fighter.MOVES[act].to_upper(), GOLD if act in ["counter", "crush"] else Color(0.6, 0.95, 1.0), 20 if act != "crush" else 26, 0.7)
 		if act == "rush":
 			fx.dust(v.at, 7, 1.2)
@@ -2039,7 +2044,7 @@ func _draw_graves(state: Dictionary, delta: float) -> void:
 			_graves[cid] = n
 		var at := Vector2(g.x, g.y)
 		var mine := cid == me
-		var c := _color(cid) if not mine else Color(1.0, 0.82, 0.35)
+		var c := _pcolor(cid) if not mine else Color(1.0, 0.82, 0.35)
 		n.position = Vector3(at.x, 0.12 + 0.09 * sin(fx.now * 2.4), at.y)
 		n.set_instance_shader_parameter("i_edge", Color(c, 1.0 if mine else 0.45))
 		n.set_instance_shader_parameter("i_fx", Vector4(0, 1.3, 0, 0.4))
@@ -2057,6 +2062,22 @@ func _draw_graves(state: Dictionary, delta: float) -> void:
 
 
 # ---------------------------------------------------------------- buildings and fields
+
+## Is this event about me? (Sim.mine: one that names a player is theirs, the rest are the company's)
+func _mine(e: Dictionary) -> bool:
+	return Sim.mine(e, me, firm)
+
+
+## The fighter an event is about.
+static func _who(e: Dictionary) -> int:
+	return int(e.get("pid", e.get("cid", 0)))
+
+
+## A player's own colour.
+func _pcolor(pid: int) -> Color:
+	var p: Dictionary = _state.get("players", _state.get("companies", {})).get(pid, {})
+	return Defs.COLORS[int(p.get("color", pid - 1)) % Defs.COLORS.size()]
+
 
 func _color(cid: int) -> Color:
 	var c: Dictionary = _state.get("companies", {}).get(cid, {})
@@ -2122,7 +2143,7 @@ func _scan_builds(state: Dictionary, at_once := false) -> void:
 		v.full = Defs.BUILDS[b.kind].hp * (1.0 + 0.35 * b.level)
 		v.short = b.short
 		v.busy = b.on and b.short == ""
-		v.mine = v.cid == me
+		v.mine = v.cid == firm
 		v.load = b.get("load", {})
 		if b.get("feed") is Dictionary and not b.feed.is_empty():      # and what it still has to work with
 			v.load = v.load.duplicate()
@@ -2562,7 +2583,7 @@ func set_ghost(kind: String, cell: Vector2i, ok: bool, why: String) -> void:
 			_ghost_model = null
 		if kind != "" and kind != "claim" and kind != "field":
 			if models and models.has(kind):
-				_ghost_model = models.make(kind, 0, _color(me))
+				_ghost_model = models.make(kind, 0, _color(firm))
 				(_ghost_model as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				_home.add_child(_ghost_model)
 			else:
@@ -2575,8 +2596,8 @@ func set_ghost(kind: String, cell: Vector2i, ok: bool, why: String) -> void:
 	if kind == "claim":
 		ghost_rect = Rect2(Vector2(cell) * size, size)
 		if _checks and _state.has("companies") and Rect2i(Vector2i.ZERO, Defs.CLAIMS).has_point(cell):
-			var cost: int = _checks.claim_cost(_state, world, me, cell.x, cell.y)
-			var free: String = _checks.claim_free(_state, me, cell.x, cell.y) if _checks.has_method("claim_free") else ""
+			var cost: int = _checks.claim_cost(_state, world, firm, cell.x, cell.y)
+			var free: String = _checks.claim_free(_state, firm, cell.x, cell.y) if _checks.has_method("claim_free") else ""
 			ok = cost >= 0
 			why = Defs.fmt(cost) if ok else (free if free != "" else "Not for sale")
 	else:
@@ -2727,11 +2748,11 @@ func play_event(e: Dictionary) -> void:
 		"strike":
 			pass                               # foe_hit brings the feel, once the hit is real
 		"cash":
-			if e.get("cid", me) == me and absf(e.get("n", 0)) >= 1:
+			if _mine(e) and absf(e.get("n", 0)) >= 1:
 				overlay.number(at, 3.0, ("+" if e.n > 0 else "") + Defs.fmt(e.n), Color(0.45, 1.0, 0.75) if e.n > 0 else Color(1, 0.45, 0.4), 18, 1.4)
 		"shot":
-			if e.get("cid", 0) != me and fighters.has(e.get("cid", 0)):
-				fighters[e.cid].fire = e.get("dir", 0.0)
+			if _who(e) != me and fighters.has(_who(e)):
+				fighters[_who(e)].fire = e.get("dir", 0.0)
 		"boom":
 			var r: float = e.get("r", 2.5)
 			fx.ring(at, r + 1.0, 0.4, Color(1.0, 0.6, 0.25))
@@ -2756,16 +2777,16 @@ func play_event(e: Dictionary) -> void:
 			if e.get("what", "") == "taken":
 				fx.burst(at, 0.5, 26, 5.0, 0.9, 0.13, GOLD, 0, 9.0)
 				fx.ring(at, 3.0, 0.5, GOLD)
-				if e.get("cid", 0) == me:
+				if _mine(e):
 					overlay.number(at, 1.6, "+" + Defs.fmt(e.get("n", 0)), GOLD, 26, 1.6)
 			elif e.get("what", "") == "dropped":
 				fx.burst(at, 0.6, 14, 4.0, 0.9, 0.12, GOLD, 0, 10.0)
 		"hunt":
-			if e.get("cid", 0) == me and e.get("what", "") == "clear":
+			if _mine(e) and e.get("what", "") == "clear":
 				fx.burst(at, 0.5, 34, 6.0, 1.0, 0.14, GOLD, 0, 9.0)
 				fx.ring(at, 4.0, 0.5, GOLD)
 				overlay.number(at, 1.8, "PACK BEATEN  +" + Defs.fmt(e.get("n", 0)), GOLD, 26, 1.8)
-			elif e.get("cid", 0) == me:
+			elif _mine(e):
 				fx.dust(at, 16, 2.6)
 				fx.ring(at, 5.0, 0.6, Color(1, 0.45, 0.3))
 		"nest":
@@ -2778,17 +2799,17 @@ func play_event(e: Dictionary) -> void:
 				"hit":
 					if Settings.v("numbers"):
 						overlay.number(at, 2.6, str(maxi(1, roundi(e.get("n", 0)))), FEEL.get(e.get("how", "melee"), FEEL.melee)[1], int(FEEL.get(e.get("how", "melee"), FEEL.melee)[0]), 0.7)
-					if e.get("cid", 0) == me:
+					if _mine(e):
 						hitstop(FEEL.get(e.get("how", "melee"), FEEL.melee)[2])
 				"dead":                            # the burst itself comes from _draw_nests, which sees the health go
-					if int(e.get("dealt", {}).get(me, 0)) > 0 or e.get("cid", 0) == me:
+					if int(e.get("dealt", {}).get(firm, 0)) > 0 or e.get("cid", 0) == firm:
 						fx.burst(at, 0.8, 40, 7.0, 1.2, 0.2, GOLD, 5, 11.0)
 						overlay.number(at, 3.0, "NEST DESTROYED", GOLD, 28, 2.0)
 				"back":
 					fx.dust(at, 16, 2.4)
 					fx.ring(at, 5.0, 0.7, VIOLET)
 		"cache":
-			if e.get("what", "") == "open" and e.get("cid", 0) == me:
+			if e.get("what", "") == "open" and _mine(e):
 				tells.throw_loot(at, e.get("goods", {}), [e.item] if e.get("item") is Dictionary and not e.item.is_empty() else [], 0.2)
 		"level":
 			_level_up(e)
@@ -2800,14 +2821,14 @@ func play_event(e: Dictionary) -> void:
 				fx.burst(at, 0.8, 5, 3.0, 0.4, 0.1, Color(0.6, 0.9, 1.0), 2)
 			else:
 				fx.dust(at + Vector2(0, 1), 12, 1.8)
-				fx.ring(at, 4.0, 0.5, _color(e.get("cid", me)))
+				fx.ring(at, 4.0, 0.5, _color(e.get("cid", firm)))
 				fx.burst(at + Vector2(0, 1), 0.4, 16, 5.0, 0.6, 0.1, Color(1, 0.75, 0.35), 2)
 		"warp":
-			if e.get("cid", 0) == me:
+			if _mine(e):
 				_flash_cut()
 				Audio.cue("warp")
 		"trait":
-			tells.trait_shown(String(e.get("id", "")), at, int(e.get("cid", 0)) == me)
+			tells.trait_shown(String(e.get("id", "")), at, _mine(e))
 		"wrecked", "hq_down":
 			fx.ring(at, 7.0, 0.6, Color(1, 0.45, 0.1))
 			fx.burst(at, 1.0, 40, 9.0, 1.1, 0.2, Color(1, 0.5, 0.15), 0)
@@ -2836,7 +2857,7 @@ func play_event(e: Dictionary) -> void:
 				hitstop(0.09)
 				shake(0.5)
 		"cast":
-			if e.get("cid", 0) != me or e.get("spell", "") not in ["blink", "ward"]:      # those two have shown themselves already
+			if not _mine(e) or e.get("spell", "") not in ["blink", "ward"]:      # those two have shown themselves already
 				_cast(e.get("spell", ""), at, e.get("dir", 0.0), e.get("to", at))
 		"chain":
 			var pts: Array = e.pts
@@ -2854,7 +2875,7 @@ func play_event(e: Dictionary) -> void:
 		"boss":
 			_boss_event(e, at)
 		"takeover", "won":
-			fx.ring(me_at, 12.0, 1.2, _color(int(e.get("by", e.get("cid", me)))))
+			fx.ring(me_at, 12.0, 1.2, _color(int(e.get("by", e.get("cid", firm)))))
 
 
 func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
@@ -2945,7 +2966,7 @@ func _foe_hit(e: Dictionary, at: Vector2) -> void:
 	var v: FoeView = foes.get(e.get("fid", -1))
 	var n: float = e.get("n", 0)
 	var how: String = e.get("how", "melee")
-	var by := int(e.get("cid", 0))
+	var by := _who(e)
 	var crit: bool = e.get("crit", v != null and v.act == "stagger")
 	var big := crit or how == "heavy" or (how == "melee" and n >= 40.0)
 	var feel: Array = FEEL.get("heavy" if big and how == "melee" else how, FEEL.melee)
@@ -2989,7 +3010,10 @@ func _foe_hit(e: Dictionary, at: Vector2) -> void:
 
 
 func _level_up(e: Dictionary) -> void:
-	var v: FighterView = fighters.get(e.get("cid", 0))
+	var v: FighterView = fighters.get(me) if _mine(e) else null      # a company levels: it shows on its people, on me when it is mine
+	for f: FighterView in fighters.values():
+		if v == null and Sim.firm(_state, f.pid) == int(e.get("cid", 0)):
+			v = f
 	if v == null:
 		return
 	fx.ring(v.at, 5.0, 0.7, GOLD)
@@ -2997,13 +3021,13 @@ func _level_up(e: Dictionary) -> void:
 	fx.burst(v.at, 0.2, 34, 3.5, 1.4, 0.12, GOLD, 0, -3.0)
 	fx.cut(13, Vector3(v.at.x, 0.0, v.at.y + 0.1), Vector3(v.at.x, 9.0, v.at.y + 0.1), 1.6, 0.8, GOLD)
 	flash(v.at, 2.0, GOLD, 6.0, 12.0, 0.9)
-	if v.cid == me:
+	if v.pid == me:
 		overlay.number(v.at, 2.6, "LEVEL %d" % int(e.get("level", 1)), GOLD, 30, 1.8)
 
 
 ## Beats and the last blow of an ultimate, cut to the weapon that deals them
 func _ult_event(e: Dictionary, at: Vector2) -> void:
-	var v: FighterView = fighters.get(e.get("cid", me))
+	var v: FighterView = fighters.get(_who(e) if _who(e) != 0 else me)
 	var f: FoeView = foes.get(e.get("fid", -1))
 	if v == null:
 		return
@@ -3014,7 +3038,7 @@ func _ult_event(e: Dictionary, at: Vector2) -> void:
 	if f:
 		at = f.at
 	var mid := Vector3(at.x, top * 0.5, at.y + 0.5)
-	var mine := v.cid == me
+	var mine := v.pid == me
 	match e.get("what", ""):
 		"start":
 			v.beat = 9.0

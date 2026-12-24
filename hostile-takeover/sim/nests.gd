@@ -37,14 +37,14 @@ static func _mind(sim: Sim, id: int) -> Dictionary:
 	return sim.hid.get_or_add("nests", {}).get_or_add(id, {"fids": [], "dealt": {}, "send": 0.0, "alone": 0.0})
 
 
-## Where the players' fighters stand, without those in the Rift.
+## Where the players' fighters stand, without those in the Rift: {pid: Vector2}
 static func _people(sim: Sim, standing: bool) -> Dictionary:
 	var out := {}
-	for cid: int in sim.state.fighters:
-		if sim.state.companies.has(cid) and not SimRift.inside(sim.state, cid) and not (standing and sim.state.fighters[cid].get("down") is bool and sim.state.fighters[cid].down):
-			var at := SimGrowth._where(sim, cid)
+	for pid: int in sim.state.fighters:
+		if Sim.firm(sim.state, pid) != 0 and not SimRift.inside(sim.state, pid) and not (standing and sim.is_down(pid)):
+			var at := sim.where(pid)
 			if at != Vector2.INF:
-				out[cid] = at
+				out[pid] = at
 	return out
 
 
@@ -54,7 +54,7 @@ static func step(sim: Sim) -> void:
 		return
 	var people := _people(sim, false)
 	for cid: int in people:
-		look(sim, cid, Vector2i((people[cid] / (Defs.CELL * Defs.CLAIM)).floor()))
+		look(sim, Sim.firm(sim.state, cid), Vector2i((people[cid] / (Defs.CELL * Defs.CLAIM)).floor()))
 	if sim.foes == null:
 		return
 	var t: float = sim.state.t
@@ -122,18 +122,19 @@ static func _heal(sim: Sim, id: int, n: Dictionary) -> void:
 
 
 ## Anything of a player's that hits a nest ends here. n is what the host worked out, never what a guest claims.
-static func hurt(sim: Sim, id: int, n: float, cid: int, how: String) -> void:
+static func hurt(sim: Sim, id: int, n: float, pid: int, how: String) -> void:
 	var s := sim.state
 	var x = s.nests.get(id)
+	var cid := Sim.firm(s, pid)
 	if x == null or x.hp <= 0.0 or not is_finite(n) or n <= 0.0 or not s.companies.has(cid) or sim.hid.get("practice", false):
 		return
 	n = minf(n, x.hp)
 	x.hp -= n
 	var m := _mind(sim, id)
 	m.alone = 0.0
-	m.dealt[cid] = m.dealt.get(cid, 0.0) + n
+	m.dealt[pid] = m.dealt.get(pid, 0.0) + n
 	var at := Vector2(x.x, x.y)
-	sim.emit_event({"kind": "nest", "what": "hit", "id": id, "at": at, "cid": cid, "n": n, "how": how, "hp": x.hp, "max": x.max})
+	sim.emit_event({"kind": "nest", "what": "hit", "id": id, "at": at, "cid": cid, "pid": pid, "n": n, "how": how, "hp": x.hp, "max": x.max})
 	if x.hp > 0.0:
 		return
 	x.hp = 0.0
@@ -141,17 +142,17 @@ static func hurt(sim: Sim, id: int, n: float, cid: int, how: String) -> void:
 	x.again = s.t + BACK
 	var tier: int = x.tier - 1
 	var most := cid
-	for o: int in m.dealt:
-		if m.dealt[o] > m.dealt.get(most, 0.0):
+	var dealt := Sim.by_firm(s, m.dealt)
+	for o: int in dealt:
+		if dealt[o] > dealt.get(most, 0.0):
 			most = o
-		if s.companies.has(o):
-			sim.pay(o, PAY[tier] * m.dealt[o] / x.max, "Nest destroyed", true, at)
-			SimGrowth.add_xp(sim, o, XP[tier] * m.dealt[o] / x.max, "Nest destroyed")
+		sim.pay(o, PAY[tier] * dealt[o] / x.max, "Nest destroyed", true, at)
+		SimGrowth.add_xp(sim, o, XP[tier] * dealt[o] / x.max, "Nest destroyed")
 	for g: String in GOODS[tier]:
 		sim.add_stock(most, g, mini(GOODS[tier][g], sim.room(most, g)) if Defs.trades(g) else GOODS[tier][g])
 	if sim.rnd() < FIND[tier]:
 		SimItems.give(sim, most, SimItems.roll(sim, 1.0 + 1.5 * x.tier))
-	sim.emit_event({"kind": "nest", "what": "dead", "id": id, "at": at, "cid": most, "tier": x.tier, "n": PAY[tier], "goods": GOODS[tier].duplicate(), "dealt": m.dealt.duplicate()})
+	sim.emit_event({"kind": "nest", "what": "dead", "id": id, "at": at, "cid": most, "tier": x.tier, "n": PAY[tier], "goods": GOODS[tier].duplicate(), "dealt": dealt, "by": m.dealt.duplicate()})
 	sim.news("%s has burned out a nest in the Iron Hills" % s.companies[most].name)
 
 
@@ -173,10 +174,11 @@ static func crates(sim: Sim) -> void:
 				break
 
 
-static func _open(sim: Sim, id: int, x: Dictionary, cid: int, at: Vector2) -> void:
+static func _open(sim: Sim, id: int, x: Dictionary, pid: int, at: Vector2) -> void:
+	var cid := Sim.firm(sim.state, pid)
 	x.open = true
 	var tier: int = sim.world.caches[id - 1].tier if id <= sim.world.caches.size() else 0
-	var e := {"kind": "cache", "what": "open", "id": id, "cid": cid, "at": at, "cash": 0, "goods": {}, "item": {}}
+	var e := {"kind": "cache", "what": "open", "id": id, "cid": cid, "pid": pid, "at": at, "cash": 0, "goods": {}, "item": {}}
 	match x.kind:
 		"cash":
 			e.cash = CASH[tier]

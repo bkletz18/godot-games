@@ -80,7 +80,7 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 static func _reeling_ahead(h: Foes, cid: int, at: Vector2, dir: float, far: float) -> bool:
 	for f: Dictionary in h.st.foes.values():
 		var to := Vector2(f.x, f.y) - at
-		if f.act == "stagger" and earned(h, cid, f) and not Attacks.on_side(f, cid) and to.length() < far and absf(angle_difference(dir, to.angle())) < 0.35 + atan2(Attacks.radius_of(f), to.length()):
+		if f.act == "stagger" and earned(h, cid, f) and not Attacks.on_side(f, h.firm(cid)) and to.length() < far and absf(angle_difference(dir, to.angle())) < 0.35 + atan2(Attacks.radius_of(f), to.length()):
 			return true
 	return false
 
@@ -212,7 +212,7 @@ static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid
 
 # ---- shots ----
 
-## cid: 0 = a creature's. fid: who shot it. info stays on the host: dmg, posture, pierce, blast, how, power
+## cid: 0 = a creature's, the pid for a player's shot (fid 0), the owning company for a guard's or pet's (fid its own). fid: who shot it. info stays on the host: dmg, posture, pierce, blast, how, power
 static func add_shot(h: Foes, kind: String, at: Vector2, dir: float, cid: int, fid: int, info := {}) -> void:
 	for s: Dictionary in h.st.shots:
 		h.shot_n = maxi(h.shot_n, int(s.id) + 1)
@@ -349,7 +349,7 @@ static func _touch(h: Foes, s: Dictionary, info: Dictionary, from: Vector2, to: 
 			continue
 		var f: Dictionary = h.st.foes[fid]
 		var p := Vector2(f.x, f.y)
-		if f.act == "dead" or f.hp <= 0.0 or (s.cid != 0 and int(f.get("from", 0)) == s.cid) or (s.cid == 0 and int(s.get("from", 0)) == f.cid and f.cid != 0) or Geometry2D.get_closest_point_to_segment(p, from, to).distance_to(p) > k.rad + Attacks.radius_of(f):
+		if f.act == "dead" or f.hp <= 0.0 or (s.cid != 0 and f.has("from") and int(f.from) == (h.firm(s.cid) if s.fid == 0 else int(s.cid))) or (s.cid == 0 and int(s.get("from", 0)) == f.cid and f.cid != 0) or Geometry2D.get_closest_point_to_segment(p, from, to).distance_to(p) > k.rad + Attacks.radius_of(f):
 			continue
 		info.hit[fid] = true
 		if info.get("blast", 0.0) > 0.0:

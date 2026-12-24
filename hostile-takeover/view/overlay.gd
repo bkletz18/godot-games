@@ -142,7 +142,7 @@ func _draw() -> void:
 		if n.alive and n.hp < n.full:
 			_bar(view.world_to_screen(n.at, n.top + 0.3), 92, 6, n.hp / n.full, Color(0.82, 0.3, 1.0), n.ghost / n.full)
 	for v: WorldView.FighterView in view.fighters.values():
-		if v.cid == view.me or v.down or v.away:
+		if v.pid == view.me or v.down or v.away:
 			continue
 		var at := view.world_to_screen(v.at, 2.15)
 		if screen.has_point(at):

@@ -33,7 +33,7 @@ static func step(sim: Sim) -> void:
 
 ## Where a company's packs gather: by its headquarters, or round its boss when that one is out in wilder country.
 static func _base(sim: Sim, cid: int) -> Vector2:
-	var at := SimGrowth._where(sim, cid)
+	var at := sim.ceo_pos(cid)
 	return at if at != Vector2.INF and not World.in_rift(at) and _region(at) != Checks.HOME and _region(at) != "" else sim.hq_pos(cid)
 
 
@@ -45,7 +45,7 @@ static func _region(at: Vector2) -> String:
 static func can_call(state: Dictionary, cid: int) -> String:
 	if state.hunt.has(cid):
 		return "Beat the pack you have first. Follow the marker"
-	if SimRift.inside(state, cid):
+	if SimRift.away(state, cid):
 		return "Not in here"
 	if state.get("boss", 0) != 0:
 		return "Not while a boss is awake"
@@ -54,7 +54,8 @@ static func can_call(state: Dictionary, cid: int) -> String:
 	return ""
 
 
-static func call_pack(sim: Sim, cid: int) -> String:
+## pid: the player who called, the pack gathers near them.
+static func call_pack(sim: Sim, cid: int, pid := 0) -> String:
 	if sim.foes == null:
 		return "Nothing answers"
 	var no := can_call(sim.state, cid)
@@ -64,8 +65,11 @@ static func call_pack(sim: Sim, cid: int) -> String:
 	var wait: float = h.called + CALL - sim.state.t
 	if wait > 0.0:
 		return "The next pack is %d seconds away" % ceili(wait)
-	var p: Dictionary = sim.state.fighters.get(cid, {})
-	var from: Vector2 = Vector2(p.x, p.y) if p.has("x") else sim.hq_pos(cid)
+	if SimRift.inside(sim.state, pid):
+		return "Not in here"
+	var from := sim.where(pid if pid != 0 else cid)
+	if from == Vector2.INF:
+		from = sim.hq_pos(cid)
 	return "" if _send(sim, cid, h, from, 11.0, 17.0) else "No room for a pack here. Try more open ground"
 
 
@@ -85,8 +89,9 @@ static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float,
 		return false
 	var fids := []
 	var pay := 0.0
+	var crowd := sim.present() if Sim.together(s) else 1      # a shared company's pack is sized for everyone at the table: half as many again for each
 	for kind: String in pack:
-		for i: int in pack[kind]:
+		for i: int in pack[kind] + (pack[kind] * (crowd - 1) + 1) / 2:
 			var fid: int = sim.foes.spawn(kind, SimAnger._free(sim, at + Vector2.from_angle(sim.rnd(0, TAU)) * sim.rnd(0.5, 2.5)), 0)
 			if fid != 0:
 				fids.append(fid)
@@ -135,8 +140,7 @@ static func _watch(sim: Sim, cid: int, h: Dictionary) -> void:
 		mid /= left
 		w.x = mid.x
 		w.y = mid.y
-		var p: Dictionary = s.fighters.get(cid, {})
-		if s.t < w.ends or (p.has("x") and Vector2(p.x, p.y).distance_to(mid) < 22.0):
+		if s.t < w.ends or sim.nearest(cid, mid, 22.0) != 0:
 			return
 		for fid: int in h.fids:           # nobody came: they wander off
 			s.foes.erase(fid)

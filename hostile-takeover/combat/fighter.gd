@@ -79,7 +79,8 @@ const FEEL := {
 
 static var _blows := {}
 
-var cid := 0
+var cid := 0                          # the company I fight for
+var pid := 0                          # who I am: state.fighters, "dealt" tables and attacks aimed at me go by this
 var pos := Vector2.ZERO
 var dir := 0.0
 var hp := HP
@@ -168,14 +169,17 @@ var _rest := 0.0
 var _resting := false
 
 
+## id: the player. gear: Sim.look(state, pid)
 func _init(id: int, gear: Dictionary = {}) -> void:
+	pid = id
 	cid = id
 	set_gear(gear)
 	hp = max_hp
 
 
-## gear: {"weapon","armor","ceo"}, the same keys as a company, so a company can be passed as it is
+## gear: Sim.look(state, pid): what the player holds ("weapon","armor","gun","spells","ceo","cid") and what their company lends ("hone","skills","items")
 func set_gear(gear: Dictionary) -> void:
+	cid = int(gear.get("cid", cid))
 	var h := Gear.held(gear)
 	if (gear.has("weapon") or gear.has("item")) and Defs.WEAPONS.has(h.weapon):
 		weapon = h.weapon
@@ -433,7 +437,7 @@ func _news(foes: Dictionary) -> void:
 			_reeling.erase(fid)
 	for fid: int in foes:
 		var f: Dictionary = foes[fid]
-		var n: float = f.get("dealt", {}).get(cid, 0.0)
+		var n: float = f.get("dealt", {}).get(pid, 0.0)
 		if n <= 0.0:
 			continue
 		var more: float = n - _dealt.get(fid, 0.0) if _dealt.has(fid) else 0.0
@@ -1057,7 +1061,7 @@ func _foes_hit(dt: float, foes: Dictionary, ev: Array) -> void:
 		var f: Dictionary = foes[fid]
 		if f.act == "dead" and not _dead.has(fid):
 			_dead[fid] = true
-			if f.get("cid", 0) == 0 and f.get("dealt", {}).get(cid, 0.0) > 0.0:
+			if f.get("cid", 0) == 0 and f.get("dealt", {}).get(pid, 0.0) > 0.0:
 				_fill(FILL.kill)
 		if f.act != "attack" or Attacks.on_side(f, cid) or f.atk.is_empty() or (f.atk.dmg <= 0 and not f.atk.has("shots")):
 			_seen.erase(fid)
@@ -1308,7 +1312,7 @@ func _real(n: float, f: Dictionary) -> float:
 
 ## The point an attack is aimed at, when that's us
 func _me(atk: Dictionary) -> Variant:
-	return pos if atk.get("who", cid) == cid else null
+	return pos if atk.get("who", pid) == pid else null
 
 
 func _cue_blow(f: Dictionary, now: float) -> Dictionary:

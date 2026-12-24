@@ -302,6 +302,16 @@ static func co_color(state: Dictionary, cid: int) -> Color:
 	return Defs.COLORS[int(state["companies"][cid].get("color", 0)) % Defs.COLORS.size()]
 
 
+## A player's own colour and name (the ring and the tag over their head).
+static func pl_color(state: Dictionary, pid: int) -> Color:
+	var p: Dictionary = state.get("players", state.get("companies", {})).get(pid, {})
+	return Defs.COLORS[int(p.get("color", 0)) % Defs.COLORS.size()] if not p.is_empty() else Color("515b70")
+
+
+static func pl_name(state: Dictionary, pid: int) -> String:
+	return String(state.get("players", state.get("companies", {})).get(pid, {}).get("name", "Nobody"))
+
+
 static func co_name(state: Dictionary, cid: int) -> String:
 	if not state.get("companies", {}).has(cid):
 		return "Nobody"

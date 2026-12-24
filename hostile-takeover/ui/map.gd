@@ -503,7 +503,7 @@ func _draw_live() -> void:
 	var pack: Dictionary = st.get("hunt", {}).get(ui.cid, {})
 	if not pack.is_empty():
 		_sign(c, UiFacts.spot(pack), "melee", UiSkin.AMBER, "Pack worth %s" % UiSkin.money(float(pack.get("pay", 0.0))))
-	var g: Dictionary = st.get("graves", {}).get(ui.cid, {})
+	var g: Dictionary = st.get("graves", {}).get(ui.pid, {})
 	if not g.is_empty():
 		_sign(c, UiFacts.spot(g), "grave", UiSkin.AMBER, "You dropped %s here" % UiSkin.money(float(g.get("cash", 0.0))))
 	var wave := ui.rules.wave()
@@ -513,10 +513,10 @@ func _draw_live() -> void:
 	if not raid.is_empty() and raid["at"] != null:
 		_sign(c, raid["at"], "people", UiSkin.RED, "Thugs come from here")
 	for f: Dictionary in ui.facts.friends():
-		var col := UiSkin.co_color(st, f["cid"])
+		var col: Color = f["color"]
 		var p := pixel(f["at"] / Defs.CELL)
 		_arrow(c, p, f["dir"], col, 9.0)
-		var name_ := UiSkin.co_name(st, f["cid"])
+		var name_: String = f["name"]
 		UiSkin.on_map(c, p + Vector2(0, -15), name_ + (" is down" if f["down"] else ""), col.lightened(0.35), 14)
 		_spots.append([f["at"] / Defs.CELL, name_, true])
 	if ui.mark is Vector2:

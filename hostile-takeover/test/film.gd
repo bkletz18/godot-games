@@ -32,7 +32,7 @@ func aim(at: Vector2) -> void:
 
 
 func arm(id: String) -> void:
-	main.session.state.companies[main.session.my_cid].weapon = id
+	main.session.state.players[main.session.my_pid].weapon = id
 	await wait(0.25)
 
 
@@ -43,9 +43,9 @@ func _ready() -> void:
 	var S = main.session
 	main._on_menu("solo", {"name": "Bletz Holdings", "ceo": "engineer", "rivals": 0})
 	await wait(0.4)
-	print("HELD ", S.state.companies[S.my_cid].weapon)
+	print("HELD ", S.state.players[S.my_pid].weapon)
 	main.view.zoom = 0.7
-	S.state.companies[S.my_cid].weapon = "sabre"
+	S.state.players[S.my_pid].weapon = "sabre"
 	var P = main.fighter
 	aim(P.pos + Vector2(6, 0))
 	await wait(0.8)

@@ -945,17 +945,17 @@ func _save() -> void:
 	print("save size %d kB" % (text.length() / 1024))
 
 
-## Games saved before the map grew are refused with a sentence, and nothing breaks.
+## Games saved by an older version are refused with a sentence, and nothing breaks.
 func _old_save() -> void:
 	for path in ["res://test/sim_old_save.json", "res://test/sim_v2_save.json"]:
 		var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 		var sim := Sim.new(1)
 		var a := sim.add_company("A", false, "mage")
-		ok(Sim.save_ok(d).contains("before the world grew") and not sim.from_save(d) and sim.state.companies.has(a), "an old save is refused: " + path)
+		ok(Sim.save_ok(d).contains("Start a new one") and not sim.from_save(d) and sim.state.companies.has(a), "an old save is refused: " + path)
 		_run(sim, 1.0)
-	for d: Variant in [null, 5, {}, [], {"version": "x"}, {"version": 4}, {"version": 99.0}]:
+	for d: Variant in [null, 5, {}, [], {"version": "x"}, {"version": 4}, {"version": Sim.VERSION}, {"version": 99.0}]:
 		ok(not d is Dictionary or not Sim.new(1).from_save(d), "nonsense saves")
-		ok((Sim.save_ok(d) == "") == (d is Dictionary and d.get("version") is int and d.version == 4), "and said so")
+		ok((Sim.save_ok(d) == "") == (d is Dictionary and d.get("version") is int and d.version == Sim.VERSION), "and said so")
 
 
 const COMMANDS := ["claim", "build", "demolish", "upgrade", "make", "toggle", "sell", "buy", "auto", "machine", "robots", "research", "hq", "gear", "equip", "orders",

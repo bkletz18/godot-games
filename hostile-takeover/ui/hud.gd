@@ -15,6 +15,7 @@ var _map_x: UiW.Tool
 var _chap := Control.new()        # the chapter line under the top bar
 var _tips: Array[Control] = []       # hover areas in the top bar
 var _goals_end := 0.0
+var _team_end := 0.0                   # where the team list stops, 0 when there is none
 var _banner := ""
 var _banner_sub := ""
 var _banner_col := UiSkin.VIOLET
@@ -118,7 +119,7 @@ func place(t: String, sub: String) -> void:
 
 
 func event(e: Dictionary) -> void:
-	if int(e.get("cid", 0)) != ui.cid:
+	if not Sim.mine(e, ui.pid, ui.cid):
 		return
 	if e.get("kind", "") == "cash" and absf(float(e.get("n", 0))) >= 1.0:
 		# the same thing again within a moment adds up instead of filling the screen
@@ -314,8 +315,8 @@ func _draw_rift(c: Control) -> void:
 	if party.size() > 1:
 		var names: Array[String] = []
 		for k: int in party:
-			if k != ui.cid:
-				names.append(UiSkin.co_name(ui.state, k))
+			if k != ui.pid:
+				names.append(UiSkin.pl_name(ui.state, k))
 		_t(c, r.position + Vector2(14, 157), _fit("With " + ", ".join(names), r.size.x - 28.0), UiSkin.TEXT)
 	_goals_end = r.end.y + 8.0
 
@@ -384,6 +385,7 @@ func _draw_fight() -> void:
 		if _now() - _banner_at > 3.4 and not ui.in_hospital():
 			_draw_pointers(c, n)
 	_draw_middle(c)
+	_draw_team(c)
 	_draw_pops(c)
 	_draw_place_name(c)
 	_draw_banner(c)
@@ -464,11 +466,31 @@ func _draw_raid(c: Control, span: Vector2, y: float, raid: Dictionary) -> float:
 	return r.end.y + 8.0
 
 
+## Who else is at the table: colour, name, health, down or up. Only when there is more than one of us.
+func _draw_team(c: Control) -> void:
+	_team_end = 0.0
+	var team: Array = ui.facts.team() if ui.together() and not ui.practice else []
+	if team.size() < 2 or ui.left_taken() or ui.on_stage():
+		return
+	var r := Rect2(8, _goals_end, 216, 10.0 + 22.0 * team.size())
+	UiSkin.plate(c, r, Color(UiSkin.PANEL, 0.88), Color("39435a"), 8)
+	for i in team.size():
+		var m: Dictionary = team[i]
+		var y := r.position.y + 8.0 + 22.0 * i
+		c.draw_circle(Vector2(r.position.x + 15, y + 8), 5.0, m["color"])
+		_t(c, Vector2(r.position.x + 28, y + 13), _fit(String(m["name"]) + (" (you)" if m["me"] else ""), 96.0, 13, "b"), UiSkin.TEXT if not m["down"] else UiSkin.DIM, 13, "b")
+		if m["down"]:
+			_t(c, Vector2(r.position.x + 130, y + 13), "Down", UiSkin.RED, 13, "b")
+		elif float(m["hp"]) >= 0.0:
+			_bar(c, Rect2(r.position.x + 130, y + 4, 74, 8), float(m["hp"]), UiSkin.RED.lerp(UiSkin.TEAL, float(m["hp"])))
+	_team_end = r.end.y + 8.0
+
+
 func _draw_pops(c: Control) -> void:
 	var x := 356.0 if ui.left_taken() else 12.0
 	if ui._panels["skills"].visible or ui.practice:
 		return
-	var y := BAR + 8.0 if ui.left_taken() else _goals_end
+	var y := BAR + 8.0 if ui.left_taken() else maxf(_goals_end, _team_end)
 	for i in _pops.size():
 		var age: float = _now() - float(_pops[i][2])
 		if age < 3.0:
@@ -601,7 +623,7 @@ func _draw_spells(c: Control, n: Dictionary) -> void:
 		y -= 122.0
 	else:
 		cx = minf(cx, size.x - 8.0 - 8 * 61.0 - 10.0 - w * 0.5)
-	var ids: Array = n.get("spells", ui.me().get("spells", Gear.SPELLS.keys().slice(0, 4)))
+	var ids: Array = n.get("spells", ui.my().get("spells", Gear.SPELLS.keys().slice(0, 4)))
 	var cheap := 1.0 + Gear.stat(ui.me().get("skills", {}), "spell_cost")
 	for i in 4:
 		var x := cx - w * 0.5 + i * (px + 8.0) + (96.0 if i > 1 else 0.0) - (4.0 if i > 1 else 0.0)
@@ -695,7 +717,7 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 	if ui._mini.visible:
 		_flags.append(ui._mini.get_rect())
 	var graves: Dictionary = ui.state.get("graves", {})
-	var g: Dictionary = graves.get(ui.cid, {})
+	var g: Dictionary = graves.get(ui.pid, {})
 	if not g.is_empty():
 		var at := Vector2(float(g["x"]), float(g["y"]))
 		_pointer(c, at, me, "grave", UiSkin.money(float(g.get("cash", 0.0))), "%d m" % roundi(at.distance_to(me)), UiSkin.AMBER)
@@ -833,7 +855,7 @@ func _draw_down(c: Control) -> void:
 	var y := size.y * 0.42
 	c.draw_rect(Rect2(0, y - 66, size.x, 146), Color(UiSkin.BG, 0.88))
 	_t(c, Vector2(0, y), "LET GO", UiSkin.RED, 60, "t", w, HORIZONTAL_ALIGNMENT_CENTER)
-	var g: Dictionary = ui.state.get("graves", {}).get(ui.cid, {})
+	var g: Dictionary = ui.state.get("graves", {}).get(ui.pid, {})
 	var s := "The board is reviewing your performance"
 	var low := "You'll be back at headquarters shortly."
 	if ui.practice:

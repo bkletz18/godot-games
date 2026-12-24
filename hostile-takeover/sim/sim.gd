@@ -4,7 +4,12 @@ extends RefCounted
 ## market.gd, finance.gd, council.gd, anger.gd and rival.gd hold the rest as static functions on this object.
 ## `state` is what everybody sees. `hid` is the host's private bookkeeping (saved, never sent).
 
-const VERSION := 4                    # of saved games. Older ones were played on a smaller map
+const VERSION := 5                    # of saved games. Older ones had no players apart from their companies
+const MOST_PLAYERS := 4               # at the table of one shared company
+## What belongs to a player. In "versus" a company and its one player are the same Dictionary, so these sit beside the company's own fields
+const HELD := ["weapon", "armor", "gun", "item", "gun_item", "spells"]
+## What the company lends every one of its fighters (see look)
+const SHARED := ["hone", "skills", "items", "research", "stock", "known_spells"]
 const SLOTS := 6                      # buildings take turns: each one is worked out every 6th step
 const YIELD := {"wheat": 4, "tomato": 3, "emberroot": 2}
 const WORK := 4.0                     # seconds a tractor needs for one ripe field
@@ -62,7 +67,7 @@ var _foes_tried := false
 
 func _init(world_seed: int = 1) -> void:
 	world = World.new(world_seed)
-	state = {"t": 0.0, "seed": world_seed, "anger": 0.0, "goal": Defs.GOAL, "companies": {}, "claims": {}, "left": {}, "builds": {},
+	state = {"mode": "versus", "players": {}, "t": 0.0, "seed": world_seed, "anger": 0.0, "goal": Defs.GOAL, "companies": {}, "claims": {}, "left": {}, "builds": {},
 		"market": {}, "news": [], "contracts": [], "vote": {}, "auctions": [], "foes": {}, "shots": [], "zones": [], "fighters": {},
 		"boss": 0, "boss_kind": "warden", "wake_at": 0.0, "graves": {}, "policy": {}, "wave": {},
 		"rift": {}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "board",
@@ -72,6 +77,7 @@ func _init(world_seed: int = 1) -> void:
 		"boss_dmg": {}, "auct": {}, "gifts": {}, "heat": {}, "avg": {}, "down": {}, "tick": 0}
 	for g: String in Defs.GOODS:
 		state.market[g] = {"price": float(SimMarket.base(g)), "hist": [float(SimMarket.base(g))]}
+	state.players = state.companies       # versus: one player per company, pid == cid, one Dictionary for both
 	_rng.seed = hash([world_seed, "luck"])
 	SimNests.begin(self)
 	_index()
@@ -91,8 +97,169 @@ func new_id() -> int:
 
 # ---------------------------------------------------------------- companies
 
-## Returns the new company's id, or 0 when the map is full.
+## Sets the rules of this game. Call it before anybody is added.
+func set_mode(mode: String) -> void:
+	state.mode = "together" if mode == "together" else "versus"
+	state.players = {} if state.mode == "together" else state.companies
+
+
+static func together(st: Dictionary) -> bool:
+	return st.get("mode", "versus") == "together"
+
+
+## The company a player works for, 0 if unknown. A negative id is a company itself (its towers, fences and guards in a "dealt" table).
+static func firm(st: Dictionary, id: int) -> int:
+	if id < 0:
+		return -id
+	if not st.has("players"):             # a bare test rig: companies only
+		return id
+	var p = st.get("players", {}).get(id)
+	return int(p.get("cid", 0)) if p is Dictionary else 0
+
+
+## What a fighter is made from: the player, plus what the company lends everybody. Made on each call: don't keep it.
+static func look(st: Dictionary, pid: int) -> Dictionary:
+	var p = st.get("players", st.get("companies", {})).get(pid)
+	if not p is Dictionary:
+		return {}
+	var c: Dictionary = st.get("companies", {}).get(int(p.get("cid", pid)), {})
+	if is_same(p, c):
+		return p
+	var out: Dictionary = p.duplicate()
+	for k: String in SHARED:
+		if c.has(k):
+			out[k] = c[k]
+	return out
+
+
+## The players of a company who are at the table, in order.
+static func crew(st: Dictionary, cid: int) -> Array:
+	var out := []
+	for pid: int in st.get("players", {}):
+		var p: Dictionary = st.players[pid]
+		if int(p.get("cid", 0)) == cid and p.get("on", true):
+			out.append(pid)
+	out.sort()
+	return out
+
+
+## A "dealt" table {pid or -cid: damage} added up by company.
+static func by_firm(st: Dictionary, dealt: Dictionary) -> Dictionary:
+	var out := {}
+	for id in dealt:
+		var cid := firm(st, int(id))
+		if cid != 0 and st.companies.has(cid):
+			out[cid] = out.get(cid, 0.0) + dealt[id]
+	return out
+
+
+## Is this event about me? One that names a player ("pid") is theirs alone; the rest belong to the whole company.
+static func mine(e: Dictionary, pid: int, cid: int) -> bool:
+	return int(e.pid) == pid if e.get("pid", 0) is int and int(e.get("pid", 0)) > 0 else int(e.get("cid", 0)) == cid
+
+
+## How many fighters are in the game now, at least 1: what fights are sized for.
+func present() -> int:
+	return maxi(1, state.fighters.size())
+
+
+## The id a company's own things (towers, fences) put in a "dealt" table.
+func credit(cid: int) -> int:
+	return -cid if together(state) else cid
+
+
+## What the news calls a fighter.
+func who(pid: int) -> String:
+	var p: Dictionary = state.players.get(pid, {})
+	return String(p.get("name", "Somebody")) if together(state) else "%s's CEO" % p.get("name", "Somebody")
+
+
+## Where a player's fighter stands, INF when it isn't there.
+func where(pid: int) -> Vector2:
+	var f = state.fighters.get(pid)
+	if not f is Dictionary or not (f.get("x") is float and f.get("y") is float) or not is_finite(f.x) or not is_finite(f.y):
+		return Vector2.INF
+	return Vector2(f.x, f.y)
+
+
+func is_down(pid: int) -> bool:
+	var f = state.fighters.get(pid)
+	return f is Dictionary and f.get("down") is bool and f.down
+
+
+## Where the company's fighters stand, without those who are down: {pid: Vector2}
+func crew_at(cid: int) -> Dictionary:
+	var out := {}
+	for pid: int in state.fighters:
+		if firm(state, pid) == cid and not is_down(pid) and where(pid) != Vector2.INF:
+			out[pid] = where(pid)
+	return out
+
+
+## The company's standing fighter nearest a place, 0 when nobody is within reach.
+func nearest(cid: int, at: Vector2, reach := INF) -> int:
+	var best := 0
+	var all := crew_at(cid)
+	for pid: int in all:
+		if all[pid].distance_to(at) <= reach:
+			reach = all[pid].distance_to(at)
+			best = pid
+	return best
+
+
+## Seats a player in a company and returns their pid, 0 when the table is full. Somebody who comes back under their old name gets their old seat.
+func add_player(cid: int, name: String, ceo: String) -> int:
+	if not state.companies.has(cid):
+		return 0
+	if not together(state):
+		return cid
+	name = _clean(name, "Player %d" % (state.players.size() + 1))
+	if not Defs.CEOS.has(ceo):
+		ceo = "engineer"
+	var taken := []
+	for pid: int in crew(state, cid):
+		taken.append(int(state.players[pid].color))
+	for pid: int in state.players:
+		var p: Dictionary = state.players[pid]
+		if p.name == name and int(p.cid) == cid and not p.on:
+			if crew(state, cid).size() >= MOST_PLAYERS:
+				return 0
+			p.on = true
+			p.ceo = ceo
+			if int(p.color) in taken:
+				p.color = _free_color(taken)
+			return pid
+	if crew(state, cid).size() >= MOST_PLAYERS:
+		return 0
+	while state.players.values().any(func(p: Dictionary) -> bool: return p.name == name):
+		name = name.left(21) + " II"
+	var pid: int = state.players.size() + 1
+	state.players[pid] = {"name": name, "color": _free_color(taken), "ceo": ceo, "cid": cid, "on": true,
+		"weapon": "pipe", "armor": "suit", "gun": "", "item": 0, "gun_item": 0, "spells": SimGrowth.SPELLS_FIRST.duplicate(), "kit": [], "stats": {}}
+	return pid
+
+
+static func _free_color(taken: Array) -> int:
+	for i in MOST_PLAYERS:
+		if i not in taken:
+			return i
+	return 0
+
+
+## A player left the table: their fighter goes, their seat and what they hold wait for them.
+func drop_player(pid: int) -> void:
+	if not together(state) or not state.players.has(pid):
+		state.fighters.erase(pid)
+		return
+	state.players[pid].on = false
+	state.fighters.erase(pid)
+	news("%s has left. %s carries on" % [state.players[pid].name, state.companies[state.players[pid].cid].name])
+
+
+## Returns the new company's id, or 0 when the map is full. Together there is one company, and its players come through add_player.
 func add_company(name: String, ai: bool, ceo: String) -> int:
+	if together(state) and (ai or not state.companies.is_empty()):
+		return 0
 	var spot := Vector2i(-1, -1)
 	for c in Defs.HQ_CLAIMS:
 		if _land[_ci(c.x, c.y)] == 0:
@@ -112,6 +279,11 @@ func add_company(name: String, ai: bool, ceo: String) -> int:
 		"weapon": "pipe", "armor": "suit", "owned_gear": ["pipe", "suit"], "hq_level": 0, "orders": {"sell": true, "repair": true, "guard": true},
 		"pow_made": 0, "pow_used": 0, "owner": 0, "anger": 0.0, "offers": [], "weak": false, "debt_limit": 0, "wages": 0.0}
 	state.companies[cid].merge(SimGrowth.fields())
+	if together(state):
+		for k: String in HELD:
+			state.companies[cid].erase(k)
+	else:
+		state.companies[cid].merge({"cid": cid, "on": true, "kit": [], "stats": {}})
 	hid.led[cid] = [0.0]
 	hid.mood[cid] = 1.0
 	hid.gifts[cid] = {}
@@ -486,7 +658,7 @@ func hurt_build(bid: int, n: float) -> void:
 	if b == null or not is_finite(n) or n <= 0.0:
 		return
 	var cid: int = b.cid
-	if SimRift.inside(state, cid):
+	if SimRift.away(state, cid):
 		return
 	if "ward" in state.companies[cid].research:
 		n *= 0.7
@@ -657,9 +829,9 @@ func step(dt: float) -> void:
 		SimNests.step(self)
 	SimRival.step(self)
 	need_foes()
-	for cid in state.fighters.keys():
-		if not _sane(state.fighters[cid]) or not state.companies.has(cid):
-			state.fighters.erase(cid)
+	for pid in state.fighters.keys():
+		if not _sane(state.fighters[pid]) or not state.players.has(pid) or not state.players[pid].get("on", true):
+			state.fighters.erase(pid)
 	if foes != null:
 		foes.step(dt)
 
@@ -875,9 +1047,9 @@ func _work_fields(cid: int, dt: float) -> void:
 		return
 	var c: Dictionary = state.companies[cid]
 	var full: float = dt * _fx[cid].work
-	var at := ceo_pos(cid)
+	var people: Array = [ceo_pos(cid)] if c.ai else crew_at(cid).values()
 	var close := full
-	var hand := COVER if SimRift.inside(state, cid) else HAND
+	var hand := COVER if SimRift.away(state, cid) else HAND
 	var far := full * hand
 	for bid: int in list:
 		var b: Dictionary = state.builds[bid]
@@ -886,7 +1058,8 @@ func _work_fields(cid: int, dt: float) -> void:
 		if SimTrucks.room(self, b, b.make) < 1:
 			b.short = "Waiting for a truck" if b.far else "Storage is full"
 			continue
-		var here: bool = c.robots or (at != Vector2.INF and at.distance_squared_to(build_pos(b)) < NEAR * NEAR)
+		var spot := build_pos(b)
+		var here: bool = c.robots or people.any(func(at: Vector2) -> bool: return at.distance_squared_to(spot) < NEAR * NEAR)
 		b.short = ""
 		if close <= 0.0 or (not here and far <= 0.0):
 			b.short = "Ripe, waiting to be worked"
@@ -912,17 +1085,15 @@ func _work_fields(cid: int, dt: float) -> void:
 				b.next = ""
 
 
-## Where the CEO stands, or INF when nobody is there to work. A computer CEO stays at the farm.
+## Where the company's first fighter stands, or INF when nobody is there to work. A computer CEO stays at the farm.
 func ceo_pos(cid: int) -> Vector2:
 	if state.companies[cid].ai:
 		for bid: int in _fields.get(cid, []):
 			if state.builds.has(bid):
 				return build_pos(state.builds[bid])
 		return hq_pos(cid)
-	var f = state.fighters.get(cid)
-	if f == null or f.get("down", false):
-		return Vector2.INF
-	return Vector2(f.x, f.y) if f.get("x") is float and f.get("y") is float else Vector2.INF
+	var all := crew_at(cid)
+	return all[all.keys().min()] if not all.is_empty() else Vector2.INF
 
 
 func _dig(b: Dictionary, dt: float) -> void:
@@ -1050,10 +1221,13 @@ static func _clean(s: String, other: String) -> String:
 	return s if s != "" else other
 
 
-func command(cid: int, what: String, args: Dictionary) -> String:
+## pid: the player who asks. What they hold changes on the player; everything else is done for their company.
+func command(pid: int, what: String, args: Dictionary) -> String:
+	var cid := firm(state, pid) if pid > 0 else 0
 	if not state.companies.has(cid):
 		return "No such company"
 	var c: Dictionary = state.companies[cid]
+	var p: Dictionary = state.players[pid]
 	match what:
 		"claim":
 			return _claim(cid, num(args, "cx"), num(args, "cy"))
@@ -1067,7 +1241,7 @@ func command(cid: int, what: String, args: Dictionary) -> String:
 					state.builds[made].make = word(args, "good")
 			return said
 		"hunt":
-			return SimHunt.call_pack(self, cid)
+			return SimHunt.call_pack(self, cid, pid)
 		"demolish", "upgrade", "make", "toggle":
 			var bid := num(args, "bid")
 			if not state.builds.has(bid):
@@ -1120,21 +1294,21 @@ func command(cid: int, what: String, args: Dictionary) -> String:
 				_refresh(cid)
 			return no
 		"gear":
-			return _gear(cid, word(args, "id"))
+			return _gear(pid, word(args, "id"))
 		"equip":
 			var id := word(args, "id")
 			if id not in c.owned_gear:
 				return "You don't own that"
-			_hold_gear(c, id)
+			_hold_gear(p, id)
 			return ""
 		"hone", "learn", "respec", "spell_learn", "spell_set":
-			return SimGrowth.command(self, cid, what, args)
+			return SimGrowth.command(self, pid, what, args)
 		"item_equip", "item_scrap", "item_reroll":
-			return SimItems.command(self, cid, what, args)
+			return SimItems.command(self, pid, what, args)
 		"mail_read", "mail_choose":
 			return SimMail.command(self, cid, what, args)
 		"rift":
-			return SimRift.command(self, cid, args)
+			return SimRift.command(self, pid, args)
 		"raid", "truce":
 			return SimFeud.command(self, cid, what, args)
 		"trucks":
@@ -1157,8 +1331,10 @@ func command(cid: int, what: String, args: Dictionary) -> String:
 	return SimFinance.command(self, cid, what, args)
 
 
-func _gear(cid: int, id: String) -> String:
+func _gear(pid: int, id: String) -> String:
+	var cid := firm(state, pid)
 	var c: Dictionary = state.companies[cid]
+	var p: Dictionary = state.players[pid]
 	var def: Dictionary = Defs.WEAPONS.get(id, Defs.GUNS.get(id, Defs.ARMOR.get(id, {})))
 	if def.is_empty():
 		return "Nobody makes that"
@@ -1171,12 +1347,12 @@ func _gear(cid: int, id: String) -> String:
 		return no
 	c.relics -= def.relic
 	c.owned_gear.append(id)
-	if c.gun != id:
-		_hold_gear(c, id)
+	if p.gun != id:
+		_hold_gear(p, id)
 	return ""
 
 
-## Picks something up. Picking up the gun you already hold puts it away. A plain weapon takes the place of an item in hand.
+## Picks something up. Picking up the gun you already hold puts it away. A plain weapon takes the place of an item in hand. c: the player
 static func _hold_gear(c: Dictionary, id: String) -> void:
 	if Defs.GUNS.has(id):
 		c.gun = "" if c.gun == id and c.gun_item == 0 else id
@@ -1189,11 +1365,11 @@ static func _hold_gear(c: Dictionary, id: String) -> void:
 
 # ---------------------------------------------------------------- fights and events
 
-func fighter_event(cid: int, event: Dictionary) -> void:
-	if state.fighters.has(cid) and not _sane(state.fighters[cid]):
-		state.fighters.erase(cid)
-	if state.companies.has(cid):
-		SimAnger.fighter_event(self, cid, event)
+func fighter_event(pid: int, event: Dictionary) -> void:
+	if state.fighters.has(pid) and not _sane(state.fighters[pid]):
+		state.fighters.erase(pid)
+	if state.companies.has(firm(state, pid)) and pid > 0:
+		SimAnger.fighter_event(self, pid, event)
 
 
 func emit_event(e: Dictionary) -> void:
@@ -1219,7 +1395,11 @@ func drain_events() -> Array:
 func to_save() -> Dictionary:
 	hid.rng = _rng.state
 	hid.tick = _tick
-	return {"version": VERSION, "state": JSON.from_native(state), "hid": JSON.from_native(hid)}
+	var s := state
+	if not together(state):               # there the players are the companies: no need to write them twice
+		s = state.duplicate()
+		s.erase("players")
+	return {"version": VERSION, "state": JSON.from_native(s), "hid": JSON.from_native(hid)}
 
 
 ## "" = this save can be played, otherwise the sentence to show.
@@ -1227,7 +1407,7 @@ static func save_ok(d: Variant) -> String:
 	if not d is Dictionary or not d.get("version", 0) is float and not d.get("version", 0) is int:
 		return "The saved game is damaged. Start a new one"
 	if int(d.get("version", 0)) < VERSION:
-		return "This game was saved before the world grew, and its map no longer exists. Start a new one"
+		return "This game was saved before friends could share one company, and can't be carried over. Start a new one"
 	if int(d.version) > VERSION:
 		return "This game was saved by a newer version of Hostile Takeover. Update the game to play it"
 	return ""
@@ -1242,6 +1422,14 @@ func from_save(d: Dictionary) -> bool:
 		return false
 	state = s
 	hid = h
+	if together(state) and not state.get("players") is Dictionary:
+		return false
+	if together(state):
+		for pid: int in state.players:        # the host sits down first, the others as they come back
+			state.players[pid].on = pid == 1
+	else:
+		state.mode = "versus"
+		state.players = state.companies
 	state.fighters = {}
 	state.hunt = {}                       # a new pack turns up soon enough
 	hid.erase("hunt")
@@ -1289,6 +1477,11 @@ func _catch_up() -> void:
 			c.bosses = bosses + (1 if c.hq_level >= 3 else 0)
 		var old: bool = not c.has("chapter")
 		c.merge(SimGrowth.fields())
+		if together(state):
+			for k: String in HELD:
+				c.erase(k)
+		else:
+			c.merge({"cid": cid, "on": true, "kit": [], "stats": {}})
 		if old:
 			SimStory.catch_up(state, cid)
 		for g: String in Defs.GOODS:

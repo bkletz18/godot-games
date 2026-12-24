@@ -63,7 +63,7 @@ func close() -> bool:
 
 
 func event(e: Dictionary) -> void:
-	if int(e.get("cid", 0)) != ui.cid:
+	if not Sim.mine(e, ui.pid, ui.cid):
 		return
 	match String(e.get("kind", "")):
 		"chapter":

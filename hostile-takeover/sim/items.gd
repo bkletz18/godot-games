@@ -1,7 +1,8 @@
 class_name SimItems
 extends RefCounted
 ## Weapons with traits: finding them, holding them, breaking them up and changing a trait. What they do is in data/gear.gd.
-## The plain weapon and gun stay in company.weapon and company.gun; company.item and company.gun_item go in front of them (Gear.held).
+## The plain weapon and gun stay in player.weapon and player.gun; player.item and player.gun_item go in front of them (Gear.held on Sim.look).
+## The items themselves are the company's, and one can be in one hand at a time.
 
 const ESSENCE := [3, 6, 12, 24]        # what scrapping gives, by tier
 
@@ -38,18 +39,34 @@ static func give(sim: Sim, cid: int, it: Dictionary) -> void:
 		SimMail.on(sim, cid, "item", {"item": Gear.item_title(it)})
 
 
-static func command(sim: Sim, cid: int, what: String, args: Dictionary) -> String:
+## The player who has it in hand, 0 when it lies in the store.
+static func holder(state: Dictionary, cid: int, id: int) -> int:
+	for pid: int in state.get("players", {}):
+		var p: Dictionary = state.players[pid]
+		if int(p.get("cid", 0)) == cid and id != 0 and (int(p.get("item", 0)) == id or int(p.get("gun_item", 0)) == id):
+			return pid
+	return 0
+
+
+static func command(sim: Sim, pid: int, what: String, args: Dictionary) -> String:
+	var cid := Sim.firm(sim.state, pid)
 	var c: Dictionary = sim.state.companies[cid]
+	var p: Dictionary = sim.state.players[pid]
 	var it := Gear.item_of(c, Sim.num(args, "id"))
 	if it.is_empty():
 		return "You don't have that"
 	var key := "gun_item" if Gear.is_gun(it.base) else "item"
+	var has := holder(sim.state, cid, it.id)
 	match what:
 		"item_equip":                  # what you already hold goes away again
-			c[key] = 0 if c[key] == it.id else it.id
+			if has != 0 and has != pid:
+				return "%s is holding that" % sim.state.players[has].name
+			p[key] = 0 if p[key] == it.id else it.id
 		"item_scrap":
-			if c[key] == it.id:
-				c[key] = 0
+			if has != 0 and has != pid:
+				return "%s is holding that" % sim.state.players[has].name
+			if p[key] == it.id:
+				p[key] = 0
 			c.items.erase(it)
 			sim.add_stock(cid, "essence", ESSENCE[clampi(it.tier, 0, 3)])
 			if it.tier >= 3:

@@ -36,7 +36,7 @@ func _go() -> void:
 		f.store_string(JSON.stringify({"seed": 3, "cid": 1, "sim": JSON.parse_string(FileAccess.get_file_as_string(path))}))
 		f.close()
 		var no := host.resume()
-		ok(no.contains("before the world grew") and host.role == Session.Role.NONE and host.sim == null, "refused: " + no)
+		ok(no.contains("Start a new one") and host.role == Session.Role.NONE and host.sim == null, "refused: " + no)
 	for text in ["{}", "[1]", "{\"sim\": 5}", "rubbish"]:
 		var f := FileAccess.open(Session.SAVE, FileAccess.WRITE)
 		f.store_string(text)
@@ -47,6 +47,7 @@ func _go() -> void:
 	var guest := _session("B")
 	guest.join("127.0.0.1", {"name": "Guest", "ceo": "mage"})
 	await _wait(2.0)
+	ok(guest.my_pid == 2 and guest.my_cid == host.my_cid and host.state.companies.size() == 1, "the guest sits in the host's company as player 2")
 	ok(guest.my_cid > 0 and guest.state.get("nests", {}).size() == host.state.nests.size() and guest.state.caches == host.state.caches and guest.state.seen == host.state.seen, "the guest knows the nests, crates and map")
 	var peer: int = host._seats.keys()[0] if not host._seats.is_empty() else 0
 	var was: Dictionary = host._told[peer].duplicate()

@@ -293,8 +293,8 @@ func _chain(v: Object, f: Dictionary, c: Color) -> void:
 # ---------------------------------------------------------------- the weapon in a hand
 
 ## The item a company's fighter holds now, or {}
-func item_of(cid: int, gun: bool) -> Dictionary:
-	var c: Dictionary = _view._state.get("companies", {}).get(cid, {})
+func item_of(pid: int, gun: bool) -> Dictionary:
+	var c := Sim.look(_view._state, pid)
 	return Gear.item_of(c, int(c.get("gun_item" if gun else "item", 0))) if c.has("items") else {}
 
 
@@ -344,7 +344,7 @@ func trait_shown(id: String, at: Vector2, mine: bool) -> void:
 func at_war(cid: int) -> bool:
 	var all: Dictionary = _view._state.get("companies", {})
 	var t: float = _view._state.get("t", 0.0)
-	return float(all.get(_view.me, {}).get("feud", {}).get(cid, 0.0)) > t or float(all.get(cid, {}).get("feud", {}).get(_view.me, 0.0)) > t
+	return float(all.get(_view.firm, {}).get("feud", {}).get(cid, 0.0)) > t or float(all.get(cid, {}).get("feud", {}).get(_view.firm, 0.0)) > t
 
 
 ## A rival's building lost health
@@ -462,12 +462,12 @@ func event(e: Dictionary, at: Vector2, near: float) -> void:
 				_fell = at
 				_fell_t = 0.0
 		"item":
-			if e.get("cid", 0) == _view.me and _haul_t > 1.5:
+			if _view._mine(e) and _haul_t > 1.5:
 				throw_loot(_fell if _fell_t < 6.0 and _view.here_too(_fell) else _view.me_at + Vector2(0, -1.0), {}, [e.get("item", {})], 0.5)
 		"rift":
 			match e.get("what", ""):
 				"loot", "home":
-					if e.get("cid", 0) == _view.me:
+					if _view._mine(e):
 						_haul_t = 0.0
 						throw_loot(at, e.get("goods", {}), e.get("items", []), 0.95 if e.what == "loot" and _view.inside and _view.rift.falling() else 0.15)
 				"wave":
@@ -503,11 +503,11 @@ func event(e: Dictionary, at: Vector2, near: float) -> void:
 				fx.burst(at, 0.6, 14, 6.0, 1.2, 0.3, Color(0.42, 0.30, 0.2), 0, 14.0)
 				fx.dust(at, 14, 2.4, Color(0.05, 0.05, 0.07, 0.8))
 				_view.shake(0.5 * near)
-			elif e.get("cid", 0) == _view.me:
+			elif _view._mine(e):
 				fx.burst(at, 0.6, 16, 4.0, 0.7, 0.12, _view.GOLD, 0, 8.0)
 				fx.ring(at, 2.4, 0.4, _view.GOLD)
 		"chapter":
-			if e.get("cid", 0) == _view.me:
+			if _view._mine(e):
 				_paper(_view.me_at, 1.6, 40, 6.0, 2.6)
 				for i in 3:
 					fx.ring(_view.me_at, 5.0 + i * 5.0, 0.7 + i * 0.3, _view.GOLD)
@@ -574,7 +574,7 @@ func paint(o: Control) -> void:
 		if v.prey:                                     # corners and crossed blades: yours to break
 			_prey(o, v)
 	for r in _raids:
-		if r.what == "start" and r.t > 12.0 and r.on != _view.me:
+		if r.what == "start" and r.t > 12.0 and r.on != _view.firm:
 			continue
 		_raid(o, r)
 
@@ -603,7 +603,7 @@ func _raid(o: Control, r: Dictionary) -> void:
 	var p: Vector2 = _view.world_to_screen(r.at, 6.5)
 	var area := o.get_viewport_rect().grow(-86.0)
 	if not area.has_point(p):
-		if r.on != _view.me:
+		if r.on != _view.firm:
 			return
 		var mid := area.get_center()                   # an arrow at the edge of the screen
 		var u: Vector2 = ((r.at - _view.me_at) * Vector2(1.0, _view.SEEN_FLAT)).normalized()

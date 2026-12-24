@@ -9,9 +9,10 @@ signal menu_choice(what: String, info: Dictionary)
 
 ## send.call(what, args). The answer comes back through show_reply().
 var send: Callable
-const SAVE := "user://hostile-takeover-4.json"
+const SAVE := Session.SAVE
 
-var cid := 0
+var cid := 0                           # my company
+var pid := 0                           # me as a fighter
 var state := {}
 var net := {}
 var target := 0
@@ -164,8 +165,10 @@ static func _place(c: Control, al: float, at: float, ar: float, ab: float, l: fl
 
 # ---- what the lead calls ----
 
-func setup(my_cid: int) -> void:
-	cid = my_cid
+## my_pid: me as a fighter. my_cid: my company, worked out from the state when left out (versus: the same number).
+func setup(my_pid: int, my_cid := 0) -> void:
+	pid = my_pid
+	cid = my_cid if my_cid > 0 else my_pid
 	state = {}
 	net = {}
 	target = 0
@@ -224,6 +227,8 @@ func set_code(new_code: String, note := "") -> void:
 
 func show_state(s: Dictionary) -> void:
 	state = s
+	if Sim.firm(s, pid) > 0:
+		cid = Sim.firm(s, pid)
 
 
 func show_fighter(n: Dictionary) -> void:
@@ -231,7 +236,7 @@ func show_fighter(n: Dictionary) -> void:
 
 
 func show_event(e: Dictionary) -> void:
-	var mine := int(e.get("cid", 0)) == cid
+	var mine := Sim.mine(e, pid, cid)
 	match String(e.get("kind", "")):
 		"cash":
 			if mine:
@@ -425,8 +430,18 @@ func open_settings(tab := "") -> void:
 
 # ---- used by the panels ----
 
+## My company.
 func me() -> Dictionary:
 	return state.get("companies", {}).get(cid, {})
+
+
+## Me as a player: what I hold (weapon, armor, gun, item, gun_item, spells, kit), my name and colour.
+func my() -> Dictionary:
+	return state.get("players", state.get("companies", {})).get(pid, {})
+
+
+func together() -> bool:
+	return Sim.together(state)
 
 
 func cmd(what: String, args := {}) -> void:

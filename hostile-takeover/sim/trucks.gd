@@ -389,7 +389,7 @@ static func danger(sim: Sim) -> void:
 		var at := Vector2(x.x, x.y)
 		if s.t > x.ends:
 			s.crates.erase(x)
-		elif SimGrowth._where(sim, x.cid).distance_to(at) < 2.2 and not s.fighters[x.cid].get("down", false):
+		elif sim.nearest(x.cid, at, 2.2) != 0:
 			s.crates.erase(x)
 			for g: String in x.goods:
 				sim.add_stock(x.cid, g, mini(x.goods[g], sim.room(x.cid, g)))
@@ -398,7 +398,7 @@ static func danger(sim: Sim) -> void:
 
 static func hurt(sim: Sim, id: int, n: float) -> void:
 	var tr = sim.state.trucks.get(id)
-	if tr == null or not is_finite(n) or n <= 0.0 or SimRift.inside(sim.state, tr.cid):
+	if tr == null or not is_finite(n) or n <= 0.0 or SimRift.away(sim.state, tr.cid):
 		return
 	tr.hp -= n
 	if tr.hp > 0.0:

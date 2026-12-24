@@ -95,7 +95,7 @@ func step(state: Dictionary, delta: float, real: float) -> void:
 		var p := Vector2(c.x, c.y)
 		if not _view._seen.grow(3.0).has_point(p):
 			continue
-		var mine: bool = int(c.get("cid", 0)) == _view.me
+		var mine: bool = int(c.get("cid", 0)) == _view.firm
 		var cc: Color = _view.GOLD if mine else _view._color(int(c.get("cid", 1)))
 		_crate(p, 0.06 + 0.06 * sin(fx.now * 2.6 + p.x), 0.8)
 		_crate(p + Vector2(0.75, -0.2), 0.0, 0.62)
@@ -178,7 +178,7 @@ func paint(o: Control) -> void:
 		_label(o, _view.world_to_screen(Vector2(v.mid.x + v.size.x * 0.5 - 1.5, v.front + 0.7), 1.5), v.load, Color(0.92, 0.95, 1.0))
 	for c: Dictionary in _view._state.get("crates", []):
 		var p := Vector2(c.x, c.y)
-		if int(c.get("cid", 0)) == _view.me and p.distance_to(_view.me_at) < 16.0:
+		if int(c.get("cid", 0)) == _view.firm and p.distance_to(_view.me_at) < 16.0:
 			_label(o, _view.world_to_screen(p, 1.5), load_of(c), _view.GOLD)
 
 

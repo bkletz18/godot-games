@@ -2,7 +2,8 @@ class_name Foes
 extends RefCounted
 ## Creatures, hired guards and bosses: how they think, move, strike and get hurt. Runs on the host and works on sim.state.
 ## Guns, spells, shots, zones and ultimates are in arsenal.gd.
-## Each foe carries two fields beyond the contract: "dealt" {cid: damage} for splitting loot, and "target", the company it raids.
+## Each foe carries two fields beyond the contract: "dealt" {pid: damage, or -cid for a company's towers and fences} for splitting loot, and "target", the company it raids.
+## Ids here: a fighter is a pid (dealt, heat, shots a player fired, zones, mags, ults); f.cid, f.from, f.target and b.cid are companies. firm(pid) joins them.
 
 const AGGRO := 11.0
 const DROP := 18.0
@@ -123,7 +124,14 @@ func _fresh() -> void:
 		_read_rocks(Defs.RIFT)
 
 
+## Events about what a fighter did carry "pid" (who) and "cid" (their company).
+const BY_FIGHTER := ["foe_hit", "shot", "cast", "ult", "trait", "build_hit"]
+
+
 func emit(e: Dictionary) -> void:
+	if e.get("kind", "") in BY_FIGHTER and e.has("cid") and not e.has("pid"):
+		e.pid = maxi(int(e.cid), 0)
+		e.cid = firm(int(e.cid))
 	if _emits:
 		var sim: Object = _sim.get_ref()
 		if sim != null:
@@ -257,8 +265,14 @@ func raids(fid: int) -> int:
 	return _ai[fid].id if _ai.has(fid) and _ai[fid].what == "build" else 0
 
 
-func company(cid: int) -> Dictionary:
-	return st.get("companies", {}).get(cid, {})
+## What a player fights with: their own gear and what their company lends (Sim.look). {} for anything that isn't a player.
+func company(pid: int) -> Dictionary:
+	return Sim.look(st, pid) if pid > 0 else {}
+
+
+## The company a fighter belongs to. A negative id is a company's own credit (towers, fences).
+func firm(pid: int) -> int:
+	return Sim.firm(st, pid)
 
 
 ## Holds a creature still for an ultimate
@@ -712,7 +726,7 @@ func _retarget(fid: int, f: Dictionary, a: Dictionary, here: Vector2) -> void:
 	var score := far
 	for cid: int in st.fighters:
 		var p: Dictionary = st.fighters[cid]
-		if p.get("down", false) or int(f.get("from", 0)) == cid or in_rift(Vector2(p.x, p.y)) != deep:
+		if p.get("down", false) or (f.has("from") and int(f.from) == firm(cid)) or in_rift(Vector2(p.x, p.y)) != deep:
 			continue
 		var dist := here.distance_to(Vector2(p.x, p.y))
 		if dist > maxf(far, DROP) or (dist > far and not f.dealt.has(cid) and not (a.what == "fighter" and a.id == cid)):
@@ -1124,7 +1138,7 @@ func rival_build(cid: int, p: Vector2) -> int:
 	var bid: int = _house.get(_index(p), 0)
 	if bid == 0 or not st.builds.has(bid) or st.builds[bid].kind == "hq":
 		return 0
-	return bid if company(cid).get("feud", {}).get(int(st.builds[bid].cid), 0.0) > st.get("t", 0.0) else 0
+	return bid if st.get("companies", {}).get(firm(cid), {}).get("feud", {}).get(int(st.builds[bid].cid), 0.0) > st.get("t", 0.0) else 0
 
 
 ## A fighter's bullet hits a rival's building. The sim may have its own rules for that: hurt_rival(cid, bid, n)
@@ -1331,7 +1345,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 	match e.get("kind", ""):
 		"strike":
 			var fid: int = e.get("fid", 0)
-			if not st.foes.has(fid) or Attacks.on_side(st.foes[fid], cid):
+			if not st.foes.has(fid) or Attacks.on_side(st.foes[fid], firm(cid)):
 				return
 			var f: Dictionary = st.foes[fid]
 			var perks: Dictionary = Gear.held(company(cid)).traits
@@ -1401,7 +1415,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			if not st.foes.has(fid):
 				return
 			var f: Dictionary = st.foes[fid]
-			if Attacks.on_side(f, cid) or f.act != "attack" or f.atk.is_empty() or f.atk.red or at.distance_to(Vector2(f.x, f.y)) > f.atk.r + 5.0:
+			if Attacks.on_side(f, firm(cid)) or f.act != "attack" or f.atk.is_empty() or f.atk.red or at.distance_to(Vector2(f.x, f.y)) > f.atk.r + 5.0:
 				return
 			var a := _mind(fid, f)
 			var seq: int = e.get("seq", f.atk.seq)
@@ -1444,7 +1458,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 
 
 func owned(cid: int, key: String, fallback: String) -> String:
-	var c: Dictionary = st.get("companies", {}).get(cid, {})
+	var c := company(cid)
 	return Gear.held(c)[key] if c.has(key) and key in ["weapon", "gun"] else c.get(key, fallback)
 
 

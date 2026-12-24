@@ -272,3 +272,37 @@ static func held(c: Dictionary) -> Dictionary:
 ## Traits an elite creature can carry
 static func elite_traits() -> Array:
 	return TRAITS.keys().filter(func(id: String) -> bool: return TRAITS[id].has("elite"))
+
+
+# ---------------------------------------------------------------- kits: six carried items make a class (version 5)
+
+## The factory makes these (good "k_" + id, recipe "in"). "stat" is the small thing one of them does on its own; the combat agent owns the numbers.
+const KIT := {
+	"edge": {"title": "Whetted edge", "family": "blade", "about": "", "in": {"steel": 6}, "stat": {}},
+	"guard": {"title": "Parrying guard", "family": "blade", "about": "", "in": {"steel": 6}, "stat": {}},
+	"plate": {"title": "Braced plate", "family": "blade", "about": "", "in": {"steel": 8}, "stat": {}},
+	"sight": {"title": "Long sight", "family": "gun", "about": "", "in": {"parts": 2}, "stat": {}},
+	"drum": {"title": "Drum magazine", "family": "gun", "about": "", "in": {"parts": 2}, "stat": {}},
+	"spring": {"title": "Quick spring", "family": "gun", "about": "", "in": {"parts": 2}, "stat": {}},
+	"fuse": {"title": "Short fuse", "family": "blast", "about": "", "in": {"fuel": 6}, "stat": {}},
+	"satchel": {"title": "Satchel", "family": "blast", "about": "", "in": {"fuel": 6}, "stat": {}},
+	"powder": {"title": "Black powder", "family": "blast", "about": "", "in": {"fuel": 8}, "stat": {}},
+}
+const FAMILIES := {
+	"blade": {"title": "Swordsman", "two": "", "four": ""},
+	"gun": {"title": "Gunner", "two": "", "four": ""},
+	"blast": {"title": "Explosives expert", "two": "", "four": ""},
+}
+
+
+## What six carried items make you: four of a family names you.
+static func klass(kit: Array) -> Dictionary:
+	var n := {}
+	for id: Variant in kit:
+		if KIT.has(id):
+			n[KIT[id].family] = int(n.get(KIT[id].family, 0)) + 1
+	var best := ""
+	for f: String in n:
+		if n[f] >= 4:
+			best = f
+	return {"id": best, "title": FAMILIES[best].title if best != "" else "", "n": n}

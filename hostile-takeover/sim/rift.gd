@@ -1,7 +1,8 @@
 class_name SimRift
 extends RefCounted
 ## The Rift: one shared trip into the place behind the portal. state.rift is what everybody sees, hid.rift the plan of the current depth.
-## {"seed","depth","phase":"fight"|"boss"|"choose","left","party","bag":{cid:{good:n}},"items":{cid:[item]},"t0","ends" (choose only),"chests":[{"x","y","open"}]}
+## {"seed","depth","phase":"fight"|"boss"|"choose","left","party":[pid],"bag":{pid:{good:n}},"items":{pid:[item]},"t0","ends" (choose only),"chests":[{"x","y","open"}]}
+## The party, the bags and who fell are kept by player; the fee, the haul, experience and the depth reached are their company's.
 
 const FEE := 250
 const REACH := 12.0                    # contract says 9 m; the rest is a guest's late position
@@ -18,8 +19,17 @@ static func gate() -> Vector2:
 	return (Vector2(Defs.PORTAL_CLAIM) + Vector2.ONE * 0.5) * Defs.CLAIM * Defs.CELL + Vector2(0, -13)
 
 
-static func inside(state: Dictionary, cid: int) -> bool:
-	return cid in state.get("rift", {}).get("party", [])
+static func inside(state: Dictionary, pid: int) -> bool:
+	return pid in state.get("rift", {}).get("party", [])
+
+
+## Is nobody of this company at home, because all of its people at the table are down there?
+static func away(state: Dictionary, cid: int) -> bool:
+	var party: Array = state.get("rift", {}).get("party", [])
+	if party.is_empty():
+		return false
+	var crew := Sim.crew(state, cid)
+	return not crew.is_empty() and crew.all(func(pid: int) -> bool: return pid in party)
 
 
 static func fee(state: Dictionary, cid: int) -> int:
@@ -32,11 +42,12 @@ static func start_depth(state: Dictionary, cid: int) -> int:
 	return clampi(int(state.companies[cid].get("depth", 0)) - 1, 1, FIRST[SimStory.chapter(state, cid) - 1])
 
 
-## "" = this company's boss may walk in now, the place aside. Works on a guest's state.
-static func can_enter(state: Dictionary, cid: int) -> String:
+## "" = this player may walk in now, the place aside. Works on a guest's state.
+static func can_enter(state: Dictionary, pid: int) -> String:
+	var cid := Sim.firm(state, pid)
 	if not state.companies.has(cid):
 		return "No such company"
-	if inside(state, cid):
+	if inside(state, pid):
 		return "You are already inside"
 	if state.get("boss", 0) != 0:
 		return "Not while %s stands in the way" % SimAnger.BOSSES.get(state.get("boss_kind", "warden"), "The Warden").replace("The", "the")
@@ -94,28 +105,29 @@ static func _what(args: Dictionary) -> String:
 	return ""
 
 
-static func command(sim: Sim, cid: int, args: Dictionary) -> String:
+static func command(sim: Sim, pid: int, args: Dictionary) -> String:
 	match _what(args):
 		"enter":
-			return _enter(sim, cid)
+			return _enter(sim, pid)
 		"deeper":
-			return _deeper(sim, cid)
+			return _deeper(sim, pid)
 		"leave":
-			return _leave(sim, cid)
+			return _leave(sim, pid)
 	return "Enter, deeper or leave?"
 
 
-static func _enter(sim: Sim, cid: int) -> String:
+static func _enter(sim: Sim, pid: int) -> String:
 	var s := sim.state
 	if sim.hid.get("practice", false) or not sim.need_foes():
 		return "The portal doesn't open"
-	var no := can_enter(s, cid)
+	var no := can_enter(s, pid)
 	if no != "":
 		return no
-	var at := SimGrowth._where(sim, cid)
+	var cid := Sim.firm(s, pid)
+	var at := sim.where(pid)
 	if at == Vector2.INF or at.distance_to(gate()) > REACH:
 		return "Walk up to the portal first"
-	if s.fighters[cid].get("down") is bool and s.fighters[cid].down:
+	if sim.is_down(pid):
 		return "Not lying down"
 	var c: Dictionary = s.companies[cid]
 	var cost := fee(s, cid)
@@ -124,25 +136,30 @@ static func _enter(sim: Sim, cid: int) -> String:
 	c.rift_trips += 1
 	if s.rift.is_empty():
 		s.rift = {"seed": int(sim.rnd(1, 1e6)), "depth": start_depth(s, cid), "phase": "fight", "left": 0, "party": [], "bag": {}, "items": {}, "t0": s.t, "chests": []}
-		s.rift.party.append(cid)
-		sim.emit_event({"kind": "rift", "what": "open", "cid": cid, "at": gate()})
-		sim.news("%s has stepped into the Rift" % c.name)
+		s.rift.party.append(pid)
+		sim.emit_event({"kind": "rift", "what": "open", "cid": cid, "pid": pid, "at": gate()})
+		sim.news("%s has stepped into the Rift" % _name(sim, pid))
 		_begin(sim)
 	else:
-		s.rift.party.append(cid)
-		sim.news("%s follows into the Rift" % c.name)
-	s.rift.bag[cid] = {}
-	s.rift.items[cid] = []
-	sim.hid.rift.gone[cid] = 0.0
-	_warp(sim, cid, World.rift_door() + Vector2.from_angle(cid * 0.8) * (1.6 if s.rift.party.size() > 1 else 0.0))
+		s.rift.party.append(pid)
+		sim.news("%s follows into the Rift" % _name(sim, pid))
+	s.rift.bag[pid] = {}
+	s.rift.items[pid] = []
+	sim.hid.rift.gone[pid] = 0.0
+	_warp(sim, pid, World.rift_door() + Vector2.from_angle(pid * 0.8) * (1.6 if s.rift.party.size() > 1 else 0.0))
 	if c.rift_trips == 1:
 		SimMail.on(sim, cid, "rift_first")
 	return ""
 
 
-static func _warp(sim: Sim, cid: int, at: Vector2) -> void:
-	sim.emit_event({"kind": "warp", "cid": cid, "at": at})
-	var f = sim.state.fighters.get(cid)
+## Who the news says went in: the company where each has one boss, the player where they share it.
+static func _name(sim: Sim, pid: int) -> String:
+	return sim.state.players[pid].name if Sim.together(sim.state) else sim.state.companies[Sim.firm(sim.state, pid)].name
+
+
+static func _warp(sim: Sim, pid: int, at: Vector2) -> void:
+	sim.emit_event({"kind": "warp", "cid": Sim.firm(sim.state, pid), "pid": pid, "at": at})
+	var f = sim.state.fighters.get(pid)
 	if f is Dictionary and f.has("x"):         # until the owner's machine reports from there
 		f.x = at.x
 		f.y = at.y
@@ -173,9 +190,10 @@ static func _sweep(sim: Sim) -> void:
 	sim.state.zones = sim.state.zones.filter(func(x: Dictionary) -> bool: return not World.in_rift(Vector2(x.x, x.y)))
 
 
-static func _deeper(sim: Sim, cid: int) -> String:
+static func _deeper(sim: Sim, pid: int) -> String:
 	var r: Dictionary = sim.state.rift
-	if not inside(sim.state, cid):
+	var cid := Sim.firm(sim.state, pid)
+	if not inside(sim.state, pid):
 		return "You aren't in the Rift"
 	if r.phase != "choose":
 		return "Finish this depth first"
@@ -185,43 +203,43 @@ static func _deeper(sim: Sim, cid: int) -> String:
 	_begin(sim)
 	for i in r.party.size():
 		_warp(sim, r.party[i], World.rift_door() + Vector2.from_angle(i * 2.1) * (1.6 if i > 0 else 0.0))
-	sim.emit_event({"kind": "rift", "what": "deeper", "cid": cid, "at": World.rift_door()})
+	sim.emit_event({"kind": "rift", "what": "deeper", "cid": cid, "pid": pid, "at": World.rift_door()})
 	return ""
 
 
-static func _leave(sim: Sim, cid: int) -> String:
-	if not inside(sim.state, cid):
+static func _leave(sim: Sim, pid: int) -> String:
+	if not inside(sim.state, pid):
 		return "You aren't in the Rift"
 	if sim.state.rift.phase != "choose":
 		return "There is no way back until this depth is clear"
-	_home(sim, cid, 1.0)
-	_warp(sim, cid, gate() + Vector2(0, 4))
+	_home(sim, pid, 1.0)
+	_warp(sim, pid, gate() + Vector2(0, 4))
 	return ""
 
 
 ## Takes one member out with this share of the bag.
-static func _home(sim: Sim, cid: int, share: float) -> void:
+static func _home(sim: Sim, pid: int, share: float) -> void:
 	var r: Dictionary = sim.state.rift
-	var c: Dictionary = sim.state.companies[cid]
+	var cid := Sim.firm(sim.state, pid)
 	var got := {}
 	var worth := 0.0
-	for g: String in r.bag.get(cid, {}):
-		var n := roundi(int(r.bag[cid][g]) * share)
+	for g: String in r.bag.get(pid, {}):
+		var n := roundi(int(r.bag[pid][g]) * share)
 		if n > 0:
 			got[g] = n
 			sim.add_stock(cid, g, n)       # what you carried out is never turned away at the storage door
 			worth += n * Defs.GOODS[g].base
-	var list: Array = r.items.get(cid, [])
+	var list: Array = r.items.get(pid, [])
 	var keep := list.slice(0, roundi(list.size() * share))
 	for it: Dictionary in keep:
 		SimItems.give(sim, cid, it)
 	if share >= 1.0:
 		SimMail.on(sim, cid, "rift_home", {"n": Defs.fmt(worth), "depth": r.depth})
-	sim.emit_event({"kind": "rift", "what": "home", "cid": cid, "at": gate(), "goods": got, "items": keep, "share": share})
-	r.party.erase(cid)
-	r.bag.erase(cid)
-	r.items.erase(cid)
-	sim.hid.rift.gone.erase(cid)
+	sim.emit_event({"kind": "rift", "what": "home", "cid": cid, "pid": pid, "at": gate(), "goods": got, "items": keep, "share": share})
+	r.party.erase(pid)
+	r.bag.erase(pid)
+	r.items.erase(pid)
+	sim.hid.rift.gone.erase(pid)
 	if r.party.is_empty():
 		close(sim)
 
@@ -234,19 +252,20 @@ static func close(sim: Sim) -> void:
 
 
 ## Somebody fell in the Rift.
-static func died(sim: Sim, cid: int) -> void:
-	_home(sim, cid, 1.0 / 3.0)
-	sim.news("%s was carried out of the Rift with a third of the haul" % sim.state.companies[cid].name)
-	SimMail.on(sim, cid, "rift_death")
+static func died(sim: Sim, pid: int) -> void:
+	var who := _name(sim, pid)
+	_home(sim, pid, 1.0 / 3.0)
+	sim.news("%s was carried out of the Rift with a third of the haul" % who)
+	SimMail.on(sim, Sim.firm(sim.state, pid), "rift_death")
 
 
 ## A game loaded in the middle of a trip: everybody is home, with everything.
 static func rescue(sim: Sim) -> void:
 	if sim.state.rift.is_empty():
 		return
-	for cid: int in sim.state.rift.party.duplicate():
-		if sim.state.companies.has(cid) and not sim.state.rift.is_empty():
-			_home(sim, cid, 1.0)
+	for pid: int in sim.state.rift.party.duplicate():
+		if sim.state.companies.has(Sim.firm(sim.state, pid)) and not sim.state.rift.is_empty():
+			_home(sim, pid, 1.0)
 	if not sim.state.rift.is_empty():
 		close(sim)
 
@@ -290,7 +309,7 @@ static func step(sim: Sim, dt: float) -> void:
 static func _people(sim: Sim) -> Array:
 	var out := []
 	for cid: int in sim.state.rift.party:
-		var at := SimGrowth._where(sim, cid)
+		var at := sim.where(cid)
 		if at != Vector2.INF and World.in_rift(at):
 			out.append(at)
 	return out
@@ -373,17 +392,21 @@ static func _clear(sim: Sim) -> void:
 	var mid := (Vector2(Defs.RIFT.position) + Vector2(Defs.RIFT.size) * 0.5) * Defs.CELL
 	r.chests = [{"x": mid.x, "y": mid.y, "open": false}]
 	var goods := loot(r.depth)
-	for cid: int in r.party:
+	var firms := []
+	for pid: int in r.party:
+		var cid := Sim.firm(sim.state, pid)
 		var c: Dictionary = sim.state.companies[cid]
-		_bag(r, cid, goods)
-		c.depth = maxi(c.depth, r.depth)
-		c.jobs += 1
-		SimGrowth.add_xp(sim, cid, 26.0 + 11.0 * r.depth, "Rift, depth %d" % r.depth)
+		_bag(r, pid, goods)
+		if cid not in firms:               # a company learns from a depth once, however many it sent
+			firms.append(cid)
+			c.depth = maxi(c.depth, r.depth)
+			c.jobs += 1
+			SimGrowth.add_xp(sim, cid, 26.0 + 11.0 * r.depth, "Rift, depth %d" % r.depth)
 		var items := []
 		if r.depth % 3 == 0:
 			items.append(SimItems.roll(sim, r.depth, 1))
-			r.items[cid].append_array(items)
-		sim.emit_event({"kind": "rift", "what": "loot", "cid": cid, "at": mid, "goods": goods.duplicate(), "items": items.duplicate(true)})
+			r.items[pid].append_array(items)
+		sim.emit_event({"kind": "rift", "what": "loot", "cid": cid, "pid": pid, "at": mid, "goods": goods.duplicate(), "items": items.duplicate(true)})
 	sim.emit_event({"kind": "rift", "what": "clear", "cid": 0, "at": mid})
 
 
@@ -406,4 +429,4 @@ static func _chests(sim: Sim, r: Dictionary) -> void:
 				items.append(SimItems.roll(sim, r.depth))
 			_bag(r, cid, goods)
 			r.items[cid].append_array(items)
-			sim.emit_event({"kind": "rift", "what": "loot", "cid": cid, "at": at, "goods": goods, "items": items.duplicate(true)})
+			sim.emit_event({"kind": "rift", "what": "loot", "cid": Sim.firm(sim.state, cid), "pid": cid, "at": at, "goods": goods, "items": items.duplicate(true)})

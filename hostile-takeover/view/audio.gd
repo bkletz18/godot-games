@@ -1,7 +1,7 @@
 class_name Audio
 extends Node
 ## Every sound and all the music, made from numbers when the game starts (on a worker thread, so nothing waits for it).
-## on_event(event, my_cid) plays contract events and fighter fx. The view plays movement and attack sounds through Audio.cue().
+## on_event(event, my_cid, my_pid) plays contract events and fighter fx. The view plays movement and attack sounds through Audio.cue().
 ## set_mood(anger 0..100, boss, fighting) fades the music's layers. toggle() mutes everything.
 
 const RATE := 22050
@@ -119,7 +119,9 @@ func play(id: String, at: Variant = null, pitch: float = 0.0) -> void:
 	p.play()
 
 
-func on_event(e: Dictionary, my_cid: int = 0) -> void:
+func on_event(e: Dictionary, my_cid: int = 0, my_pid: int = -1) -> void:
+	if my_pid < 0:
+		my_pid = my_cid                    # versus: the same number
 	var at: Variant = e.get("at")
 	match e.get("kind", ""):
 		"fx":
@@ -142,7 +144,7 @@ func on_event(e: Dictionary, my_cid: int = 0) -> void:
 		"foe_dead": play("die", at)
 		"stagger": play("stagger", at)
 		"cast":
-			if e.get("cid", 0) != my_cid or e.get("spell", "bolt") not in ["blink", "ward"]:      # your own were fx already
+			if not Sim.mine(e, my_pid, my_cid) or e.get("spell", "bolt") not in ["blink", "ward"]:      # your own were fx already
 				play(e.get("spell", "bolt"), at)
 		"boom": play("boom", at)
 		"zap": play("zap", at)
@@ -157,20 +159,20 @@ func on_event(e: Dictionary, my_cid: int = 0) -> void:
 						play("ult_beat", at, pow(2.0, ([0, 2, 3, 5, 7, 8, 10][n % 7] + 12 * (n / 7)) / 12.0))
 				"finish": play("finisher", at)
 		"hunt":
-			if e.get("cid", 0) == my_cid:
+			if Sim.mine(e, my_pid, my_cid):
 				play("coins" if e.get("what", "") == "clear" else "alarm")
 		"level":
-			if e.get("cid", 0) == my_cid:
+			if Sim.mine(e, my_pid, my_cid):
 				play("level")
 		"grave":
-			if e.get("cid", 0) == my_cid:
+			if Sim.mine(e, my_pid, my_cid):
 				play("coins" if e.get("what", "") == "taken" else "grave")
 		"tower": play("tower", at)
 		"built":
 			play("fence" if e.get("what", "") == "fence" else "build", at)
 		"wrecked", "hq_down": play("wreck", at)
 		"cash":
-			if e.get("cid", 0) == my_cid and e.get("n", 0) > 0:
+			if Sim.mine(e, my_pid, my_cid) and e.get("n", 0) > 0:
 				play("cash")
 		"wave": play("alarm")
 		"boss":
@@ -191,7 +193,7 @@ func on_event(e: Dictionary, my_cid: int = 0) -> void:
 		"truck":
 			if e.get("what", "") == "lost":
 				play("truck_lost", at)
-			elif e.get("cid", 0) == my_cid and e.get("what", "") == "taken":
+			elif Sim.mine(e, my_pid, my_cid) and e.get("what", "") == "taken":
 				play("crate", at)
 		"nest":
 			match e.get("what", ""):
@@ -204,10 +206,10 @@ func on_event(e: Dictionary, my_cid: int = 0) -> void:
 			if e.get("what", "") == "open":
 				play("chest", at)
 		"chapter":
-			if e.get("cid", 0) == my_cid:
+			if Sim.mine(e, my_pid, my_cid):
 				play("chapter")
 		"mail":
-			if e.get("cid", 0) == my_cid:
+			if Sim.mine(e, my_pid, my_cid):
 				play("mail")
 		"down": play("down", at)
 
