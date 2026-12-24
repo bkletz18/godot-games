@@ -269,12 +269,16 @@ def pack(shots, across):
     for s in shots:
         y, x = np.nonzero(s)
         boxes.append([int(x.min()), int(y.min()), int(np.ptp(x)) + 1, int(np.ptp(y)) + 1])
-    at, x, y, row = [None] * len(shots), 1, 1, 0
+    at, x, y, row, laid = [None] * len(shots), 1, 1, 0, {}
     for i in sorted(range(len(shots)), key=lambda i: -boxes[i][3]):
-        w, h = boxes[i][2:]
+        left, top, w, h = boxes[i]
+        same = shots[i][top:top + h, left:left + w].tobytes(), w
+        if same in laid:                                    # moves share the moment they start from
+            at[i] = laid[same]
+            continue
         if x + w + 1 > across:
             x, y, row = 1, y + row + 1, 0
-        at[i] = [x, y]
+        at[i] = laid[same] = [x, y]
         x, row = x + w + 1, max(row, h)
     out = np.zeros((y + row + 1, across), np.uint8)
     for s, b, (x, y) in zip(shots, boxes, at):
