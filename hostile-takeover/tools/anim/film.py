@@ -21,7 +21,6 @@ from rig import Model, bend, copy_move, mix, turn
 HERE = os.path.dirname(os.path.abspath(__file__))
 ART = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "art"))
 FINE = 3                 # each pixel is worked out from this many by this many
-SHEET = 4096             # pixels across the packed sheet
 FPS = 30
 
 
@@ -78,7 +77,7 @@ def poses(model, body, clip, moves, spec):
                 leg = turns[t, names.index("RightUpLeg" if j.startswith("Left") else "LeftUpLeg")] @ [0, -1, 0]
                 swing = turn([1, 0, 0], -arms.get("swing", 0) * leg[2] / 0.5)
                 turns[t, names.index(j)] = turns[t, spine] @ swing @ still[spine].T @ still[names.index(j)]
-    hit = clip["hit"] if "keys" in clip else int(np.argmin(np.abs(at - clip["hit"] * FPS))) if "hit" in clip else None
+    hit = clip.get("hit") if "keys" in clip else int(np.argmin(np.abs(at - clip["hit"] * FPS))) if "hit" in clip else None
     stand, foot = moves["turn_idle"][0].astype(float).copy(), moves["hips_idle"][0].astype(float).copy()
     if "arms" in spec:                                     # it also stands with those arms
         spine, still = names.index("Spine"), moves["turn_" + spec["arms"]["move"]][int(spec["arms"]["at"] * FPS)].astype(float)
@@ -198,7 +197,15 @@ def shoot(mesh, points, yaw, path):
     v = points @ turn([0, 1, 0], yaw).T
     mesh.vertices.foreach_set("co", np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1).astype(np.float32).ravel())
     mesh.update()
-    bpy.context.scene.render.filepath = path
+    s, cam = bpy.context.scene, bpy.context.scene.camera
+    pitch, size = cam.rotation_euler.x, cam.data.ortho_scale
+    seen = np.stack([v[:, 0], (v[:, 1] - cam.location.z) * math.sin(pitch) + (-v[:, 2] - cam.location.y) * math.cos(pitch)], 1) / size
+    far = np.array([s.render.resolution_x, s.render.resolution_y]) / max(s.render.resolution_x, s.render.resolution_y)
+    low, high = seen.min(0) / far + 0.49, seen.max(0) / far + 0.51
+    s.render.use_border = True                              # nothing is worked out where the body is not
+    s.render.border_min_x, s.render.border_min_y = low
+    s.render.border_max_x, s.render.border_max_y = high
+    s.render.filepath = path
     bpy.ops.render.render(write_still=True)
     return np.asarray(Image.open(path).convert("RGBA"))
 
@@ -256,7 +263,7 @@ def ink(shot, pal, spec):
     return out
 
 
-def pack(shots):
+def pack(shots, across):
     """Cuts the empty edges off and lays the pictures in rows, tallest first"""
     boxes = []
     for s in shots:
@@ -265,11 +272,11 @@ def pack(shots):
     at, x, y, row = [None] * len(shots), 1, 1, 0
     for i in sorted(range(len(shots)), key=lambda i: -boxes[i][3]):
         w, h = boxes[i][2:]
-        if x + w + 1 > SHEET:
+        if x + w + 1 > across:
             x, y, row = 1, y + row + 1, 0
         at[i] = [x, y]
         x, row = x + w + 1, max(row, h)
-    out = np.zeros((y + row + 1, SHEET), np.uint8)
+    out = np.zeros((y + row + 1, across), np.uint8)
     for s, b, (x, y) in zip(shots, boxes, at):
         out[y:y + b[3], x:x + b[2]] = s[b[1]:b[1] + b[3], b[0]:b[0] + b[2]]
     return out, at, boxes
@@ -307,7 +314,7 @@ def main():
     spec["head"] = model.names.index("Head")
     metre = spec["height"] / np.ptp(body["p"][:, 1])            # the model's units to metres
     pal = palette(spec["colors_from"], spec.get("colors", 40))
-    shots, clips, trouble, walks, hits = [], {}, [], {}, {}
+    shots, clips, trouble, walks, hits, keep = [], {}, [], {}, {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         mesh = film_set(body, model.picture(), spec, tmp)
         for side, yaw in (("f_", spec.get("front", 40)), ("b_", spec.get("back", 140))):
@@ -323,6 +330,12 @@ def main():
                     if walks[name] <= 0 or uneven > 0.6:
                         trouble.append(f"{name}: the feet slide")
                 points = points * metre
+                kept = list(range(len(points)))
+                if spec.get("thin", 1) > 1 and not clip.get("loop"):      # fewer pictures, but all of them around the moment a blow lands
+                    kept = [k for k in kept if k % spec["thin"] == 0 or k == kept[-1] or hit is not None and hit - 5 <= k <= hit + 2]
+                    if not a.draft:
+                        keep[side + name] = kept
+                points = points[kept]
                 if a.draft:
                     points = points[::a.every]
                 clips[side + name] = [len(shots), len(points)]
@@ -336,9 +349,9 @@ def main():
                 print(f"{side + name}: {len(points)}", flush=True)
     contact(clips, shots, pal, a.draft, a.look or os.path.join(tempfile.gettempdir(), f"look_{kind}.png"))
     if not a.draft:
-        sheet, at, boxes = pack(shots)
+        sheet, at, boxes = pack(shots, spec.get("sheet", 4096))
         Image.fromarray(sheet).save(os.path.join(ART, f"beast_{kind}.png"), optimize=True)
-        json.dump({"clips": clips, "at": at, "box": boxes, "wide": spec["wide"], "tall": spec["tall"], "per": spec["per"], "feet": spec["feet"], "walks": walks, "hits": hits,
+        json.dump({"clips": clips, "at": at, "box": boxes, "wide": spec["wide"], "tall": spec["tall"], "per": spec["per"], "feet": spec["feet"], "walks": walks, "hits": hits, "keep": keep,
                    "pal": ["%02x%02x%02x" % tuple(int(v) for v in c) for c in pal]}, open(os.path.join(ART, f"beast_{kind}.json"), "w"), separators=(",", ":"))
         print(f"{len(shots)} pictures on a sheet of {sheet.shape[1]} x {sheet.shape[0]}")
     for t in trouble:

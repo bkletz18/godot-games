@@ -6,10 +6,13 @@ extends RefCounted
 
 const BLOWS := {                        # which move an attack uses
 	"brute": {"swipe": "swipe", "slam": "heavy", "haymaker": "haymaker", "stomp": "stomp"},
+	"warden": {"fist1": "swipe", "fist2": "haymaker", "fist3": "third", "overhead": "heavy", "sweep": "haymaker", "charge": "charge", "quake": "stomp", "grab": "grab", "rocks": "cast", "summon": "cast"},
 }
 const SNAP := 0.13                      # seconds before a blow lands in which the arm comes down at full speed
 const FALL := 0.55                      # seconds a dying creature takes to fall
 const DROP := 0.35                      # seconds to go down on a knee when staggered, and to get up again
+const RISE := 0.6                      # seconds to get up from sleep
+const ROAR := 1.6                      # seconds a roar takes
 
 static var _all := {}
 
@@ -47,14 +50,18 @@ static func material(kind: String) -> ShaderMaterial:
 
 static func count(kind: String, clip: String) -> int:
 	has(kind)
-	return int(_all[kind].clips[clip][1])
+	var keep: Dictionary = _all[kind].get("keep", {})
+	return int(keep[clip][-1]) + 1 if keep.has(clip) else int(_all[kind].clips[clip][1])
 
 
 ## Puts picture number f of a move on a card and gives the card its size
 static func show(n: GeometryInstance3D, kind: String, clip: String, f: float) -> void:
 	var d: Dictionary = _all[kind]
 	var c: Array = d.clips[clip]
-	var i := int(c[0]) + clampi(int(f), 0, int(c[1]) - 1)
+	var k := int(f)
+	if d.get("keep", {}).has(clip):          # not every picture was kept: the last one before this moment
+		k = maxi(0, (d.keep[clip] as Array).bsearch(float(k), false) - 1)
+	var i := int(c[0]) + clampi(k, 0, int(c[1]) - 1)
 	var b: Array = d.box[i]
 	n.set_instance_shader_parameter("i_box", Vector4(b[0], b[1], b[2], b[3]))
 	n.set_instance_shader_parameter("i_at", Vector2(d.at[i][0], d.at[i][1]))
@@ -67,19 +74,25 @@ static func sole(kind: String) -> float:
 
 
 ## Metres one round of the walk covers, for a creature of normal size
-static func stride(kind: String) -> float:
-	return _all[kind].walks.walk
+static func stride(kind: String, clip := "walk") -> float:
+	return _all[kind].walks[clip]
 
 
 ## Where a creature is in its move: [move without f_ or b_, picture number]. act, t: what it does and for how long. a: its attack.
-## left: seconds until a stagger ends. walked: metres walked. now: a clock that never stops
-static func pick(kind: String, act: String, t: float, a: Dictionary, left: float, walked: float, now: float) -> Array:
+## left: seconds until a stagger ends. walked: metres walked. now: a clock that never stops. woke: seconds since it slept
+static func pick(kind: String, act: String, t: float, a: Dictionary, left: float, walked: float, now: float, woke := 99.0) -> Array:
+	if act == "sleep" or woke < RISE:           # down on a knee, and up from it
+		return ["stagger", _at(1.0 - woke / RISE if act != "sleep" else 1.0, count(kind, "f_stagger"))]
 	match act:
 		"walk":
 			return ["walk", fposmod(walked / stride(kind), 1.0) * count(kind, "f_walk")]
 		"attack":
 			if not a.is_empty():
-				return blow(kind, t, a)
+				return blow(kind, t, a, walked)
+		"roar":
+			if _all[kind].clips.has("f_roar"):
+				var from := RISE if absf(woke - t) < 0.1 else 0.0      # it had to get up first
+				return ["roar", _at((t - from) / (ROAR - from), count(kind, "f_roar"))]
 		"flinch":
 			if not _all[kind].clips.has("f_hurt"):          # too heavy to flinch
 				return ["idle", 0.0]
@@ -95,7 +108,7 @@ static func pick(kind: String, act: String, t: float, a: Dictionary, left: float
 
 
 ## A blow: slowly up while it winds up, down at full speed just before it lands, then through and back
-static func blow(kind: String, t: float, a: Dictionary) -> Array:
+static func blow(kind: String, t: float, a: Dictionary, walked := 0.0) -> Array:
 	var clip: String = BLOWS.get(kind, {}).get(a.name, "heavy")
 	var n := count(kind, "f_" + clip)
 	var hit: float = _all[kind].hits[clip]                  # the picture in which it lands
@@ -106,7 +119,12 @@ static func blow(kind: String, t: float, a: Dictionary) -> Array:
 		return [clip, (hit - snap) * (1.0 - pow(1.0 - k, 1.6))]
 	if t < wind:
 		return [clip, hit - snap * (wind - t) / SNAP]
-	return [clip, lerpf(hit, n - 1, 1.0 - pow(1.0 - clampf((t - wind) / maxf(a.active + a.recover, 0.1), 0, 1), 1.5))]
+	var from := wind
+	if a.get("travel", false) and _all[kind].walks.has("run"):      # it runs until it has covered the distance
+		if t < wind + a.active:
+			return ["run", fposmod(walked / stride(kind, "run"), 1.0) * count(kind, "f_run")]
+		from += a.active
+	return [clip, lerpf(hit, n - 1, 1.0 - pow(1.0 - clampf((t - from) / maxf(wind + a.active + a.recover - from, 0.1), 0, 1), 1.5))]
 
 
 static func _at(k: float, n: int) -> float:

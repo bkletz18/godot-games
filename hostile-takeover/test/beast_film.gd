@@ -36,10 +36,18 @@ func _initialize() -> void:
 	state = {"t": 0.0, "seed": 7, "anger": 20.0, "companies": {1: co}, "claims": {}, "left": {}, "builds": {}, "foes": {1: f}, "shots": [], "zones": [], "fighters": {}, "boss": 0}
 	for i in 20:
 		await _tick(false)
+	if kind == "warden":                         # woken first
+		view.zoom = 1.25
+		await _do("sleep", 1.2)
+		await _do("roar", 1.7)
 	await _do("idle", 0.7)
 	await _walk(0.35, 1.9, d.speed)
-	for move: String in d.moves:
+	for first: String in d.moves:
+		var move := first
 		await _blow(move)
+		while Attacks.MOVES[move].has("next"):
+			move = String(Attacks.MOVES[move].next)
+			await _blow(move)
 	await _walk(-2.5, 1.0, d.speed)              # away, seen from behind
 	await _blow(d.moves[0])
 	await _walk(1.0, 1.0, d.speed)
@@ -68,7 +76,22 @@ func _walk(dir: float, long: float, pace: float) -> void:
 
 func _blow(move: String) -> void:
 	f.atk = Attacks.make(move, Vector2(f.x, f.y), f.dir, tick)
-	await _do("attack", f.atk.windup + f.atk.active + f.atk.recover)
+	if f.atk.get("travel", false):              # it covers the ground while it lands
+		await _do("attack", f.atk.windup)
+		var from := Vector2(f.x, f.y)
+		for i in int(f.atk.active * 60):
+			var to: Vector2 = from + Vector2.from_angle(f.dir) * f.atk.r * 0.5 * (i / 60.0) / f.atk.active
+			f.x = to.x
+			f.y = to.y
+			f.act_t = f.atk.windup + i / 60.0
+			await _tick(true)
+		for i in int(f.atk.recover * 60):
+			f.act_t = f.atk.windup + f.atk.active + i / 60.0
+			await _tick(true)
+		f.x = from.x
+		f.y = from.y
+	else:
+		await _do("attack", f.atk.windup + f.atk.active + f.atk.recover)
 	f.atk = {}
 	await _do("idle", 0.25)
 

@@ -11,7 +11,7 @@ You need Python 3.13 with `pip install bpy numpy pillow` (bpy is Blender as a Py
 3. **A settings file** in `creatures/`. Copy `brute.json`.
 4. **A draft** to choose moments and colours, from the front only:
    `python film.py creatures/brute.json brute.glb --only swipe,heavy --every 4 --look look.png`
-5. **The whole thing:** `python film.py creatures/brute.json brute.glb`. It writes `assets/art/beast_<kind>.png` and `.json`. The game uses them as soon as they exist.
+5. **The whole thing:** `python film.py creatures/brute.json brute.glb`. It writes `assets/art/beast_<kind>.png` and `.json`. The game uses them as soon as they exist. A 6.5 m boss takes about 15 minutes. For quick drafts of one, halve `wide`, `tall` and `feet` and double `per` in a copy of its settings.
 6. Say in `BLOWS` in `view/beast.gd` which move each attack uses.
 
 The tool prints `LOOK AT` when a picture is cut off at the edge or the feet slide. To see the creature in the game, run `test/beast_film.gd`.
@@ -21,11 +21,16 @@ The tool prints `LOOK AT` when a picture is cut off at the edge or the feet slid
 - `height`: metres from the ground to the top of the model in its T-pose.
 - `wide`, `tall`, `feet`: pixels of a whole picture, and the row its feet stand on. Empty edges are cut off, so being generous costs nothing.
 - `per`: metres a pixel.
+- `sheet`: pixels across the packed sheet, 4096 unless a big creature needs 8192. `thin`: 2 keeps every second picture of a blow but all of them around the hit, so a boss stays a reasonable size.
 - `colors_from`: older pictures whose colours it borrows. `glow`: which colour of its skin shines; `wide` thickens thin cracks (pixels of the skin, an odd number) and `eyes` is how much harder the head shines.
 - `light`, `gamma`, `bright`, `crisp`, `hue`: the look. `crisp` draws edges and cracks harder. `hue` above 1 makes it keep to the right tint before the right brightness.
 - `spread` and `nod`: turn a joint away from the trunk, or forward (less than 0 is up), for bodies that are too wide or too hunched.
 - `clips`: each move. `move` is one from `moves.npz`; `from`, `to` and `hit` are seconds in it, `hit` being when the blow lands. `lead` and `home` are pictures added to get there from standing and back. `loop` is for idle and walk, `stay` takes out the steps of a blow, `arms` borrows the arms of another moment (outside `clips` it counts for every move that does not say `false`), `breath` lifts the shoulders a few degrees once a round.
 - `keys`: a move made by hand, for free, when the hero has none that fits. Each key gives the picture it is `at` and the `turn` of some joints in degrees: forward, turned, sideways, measured from the way the creature faces. A leg goes up in front with less than 0. `fast` is for the blow itself. See `stomp` in `brute.json`; `n` and `hit` are pictures here, not seconds.
+
+## Clips the game knows
+
+`idle`, `walk`, `stagger` and `down` are needed, and one per blow in `BLOWS`. `hurt` is for light creatures. `run` is played while an attack that travels covers its ground. `roar` is for bosses. A sleeping creature kneels as in `stagger`.
 
 ## The moves
 

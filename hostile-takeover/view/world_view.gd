@@ -117,6 +117,7 @@ class FoeView:
 	var scale := 1.0
 	var spin := 0.0
 	var walked := 0.0                  # metres, for creatures with drawn moves
+	var woke := 99.0                   # seconds since it slept
 	var back := false                  # seen from behind
 
 
@@ -1736,14 +1737,15 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 		pose = "windup"
 	var drawn := Beast.has(v.kind)
 	if drawn:                                    # the body moves by itself, so the card only leans, shakes and steps a little
-		v.walked += v.at.distance_to(was) / v.scale if act == "walk" else 0.0
+		v.walked += v.at.distance_to(was) / v.scale if act in ["walk", "attack"] else 0.0
+		v.woke = 0.0 if act == "sleep" else v.woke + delta
 		if absf(look.y) > 0.2:
 			v.back = look.y < 0.0
-		var got := Beast.pick(v.kind, act, v.t, f.atk, float(f.get("stag", 0.0)), v.walked, fx.now + fid * 0.37)
+		var got := Beast.pick(v.kind, act, v.t, f.atk, float(f.get("stag", 0.0)), v.walked, fx.now + fid * 0.37, v.woke)
 		v.node.material_override = _mat("beast_" + v.kind)
 		Beast.show(v.node, v.kind, ("b_" if v.back else "f_") + String(got[0]), got[1])
 		tilt = 0.0
-		sq = Vector2.ONE
+		sq = sq if act == "sleep" else Vector2.ONE      # its breath
 		lift = (lift if act in ["held", "spawn"] else 0.0) - Beast.sole(v.kind) * v.scale
 		if act == "dead":
 			melt = 0.0                               # it falls and lies there; it dissolves once the rules have let go of it
