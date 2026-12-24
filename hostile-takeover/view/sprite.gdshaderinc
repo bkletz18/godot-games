@@ -8,7 +8,9 @@ render_mode world_vertex_coords, cull_disabled, specular_disabled;
 // Hundreds of small pictures packed into one: each texel is a place in a palette, so four looks share one texture
 uniform sampler2D tex : filter_nearest, repeat_disable;
 uniform sampler2D pal : filter_nearest, repeat_disable;
-const vec2 FRAME = vec2(240.0, 192.0);
+uniform vec2 frame = vec2(240.0, 192.0);        // pixels of a whole picture
+#define FRAME frame
+uniform float lamp = 0.12;                    // how much bright parts glow: a shirt and a tie are not lamps, a creature's cracks are
 instance uniform vec4 i_box = vec4(0.0);      // the part of the whole picture that was kept, in its pixels: x, y, w, h
 instance uniform vec2 i_at = vec2(0.0);       // where that part lies in tex
 #else
@@ -129,7 +131,7 @@ void fragment() {
 	float lo = min(c.r, min(c.g, c.b));
 	float hot = smoothstep(0.32, 0.6, hi - lo) * smoothstep(0.42, 0.8, hi) + smoothstep(0.62, 0.9, lo) * 0.8;
 #ifdef HERO
-	hot *= 0.12;                                 // a shirt and a tie, not lamps
+	hot *= lamp;
 #endif
 	ALBEDO = mix(c.rgb, c.rgb * i_tint.rgb * 1.6, i_tint.a);
 	EMISSION = c.rgb * hot * 1.5 * i_fx.y + rim * mix(rim_col, i_tint.rgb, i_tint.a) * i_fx.w + c.rgb * lift + i_tint.rgb * i_tint.a * 0.12 + vec3(1.0, 0.97, 0.92) * i_fx.x;

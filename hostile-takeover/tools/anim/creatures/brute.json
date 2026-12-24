@@ -1,0 +1,19 @@
+{
+	"kind": "brute",
+	"height": 3.1,
+	"wide": 340, "tall": 372, "per": 0.0168, "feet": 302,
+	"front": 40, "back": 140,
+	"colors_from": ["foe_brute_idle.png", "foe_brute_walk.png", "foe_brute_windup.png", "foe_brute_strike.png", "foe_brute_stagger.png"],
+	"glow": {"color": "8a3cff", "strength": 1.5, "rich": 0.2},
+	"light": 0.75, "gamma": 0.85, "crisp": 4.0, "bright": 0.95, "hue": 2.0,
+	"nod": {"Spine01": -8, "neck": -22},
+	"clips": {
+		"idle": {"move": "idle", "loop": true, "n": 20},
+		"walk": {"move": "walk", "loop": true, "n": 28, "steps": true, "arms": {"move": "down", "at": 0.8, "swing": 22}},
+		"heavy": {"move": "heavy", "from": 0.6, "hit": 1.7, "stay": true, "lead": 5, "home": 10},
+		"swipe": {"move": "combo", "from": 0.27, "to": 1.05, "hit": 0.77, "stay": true, "home": 7},
+		"haymaker": {"move": "combo", "from": 1.0, "to": 1.75, "hit": 1.5, "stay": true, "lead": 6, "home": 9},
+		"stagger": {"move": "down", "from": 1.33, "to": 1.73, "stay": true, "lead": 5},
+		"down": {"move": "down", "from": 1.5, "to": 2.5, "n": 20, "stay": true}
+	}
+}
