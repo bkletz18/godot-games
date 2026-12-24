@@ -63,22 +63,34 @@ func _ready() -> void:
 	S.state.foes[fid].hp = 900.0
 	S.state.foes[fid].max = 900.0
 	await wait(0.5)
+	var face := func() -> void:                   # at the creature, which is set back a step to the right
+		if S.state.foes.has(fid):
+			var f: Dictionary = S.state.foes[fid]
+			f.hp = 900.0
+			f.x = P.pos.x + 2.6
+			f.y = P.pos.y + 0.2
+			aim(Vector2(f.x, f.y))
 	for i in 2:
-		aim(P.pos + Vector2(6, 0))
+		face.call()
 		await tap("attack", 0.37)
+		face.call()
 		await tap("attack", 0.37)
+		face.call()
 		await tap("attack", 0.85)
 		P.hp = P.max_hp
 		P.stamina = P.max_stamina
+	face.call()
 	await tap("attack", 1.3, 1.0)                 # held: the heavy blow
 	P.hp = P.max_hp
 	P.stamina = P.max_stamina
 	for id: String in ["hammer", "spear", "glaive"]:
 		await arm(id)
-		aim(P.pos + Vector2(6, 1.0))
+		face.call()
 		await tap("attack", 0.5)
+		face.call()
 		await tap("attack", 0.8)
 		P.stamina = P.max_stamina
+		face.call()
 		await tap("attack", 1.5, 1.0)
 		P.hp = P.max_hp
 		P.stamina = P.max_stamina

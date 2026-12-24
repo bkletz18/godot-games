@@ -155,6 +155,7 @@ class FighterView:
 	var clip := ""                     # the drawn move and the number of its picture
 	var frame := 0.0
 	var pace := 0.0                    # metres a second, smoothed
+	var going := Vector2.RIGHT         # which way he moves
 	var foot := Vector3.ZERO
 	var cut_t := INF                   # how far into the blow the trail of the blade has been drawn
 	var path: Array[Array] = []        # [born, hand, tip, metres travelled] along that trail
@@ -1010,6 +1011,17 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	var look := Vector2.from_angle(v.dir)
 	if absf(look.x) > 0.12:
 		v.flip = signf(look.x)
+	var on := 1.0                              # -1: his feet go backwards
+	if act == "walk" and moved > 0.001:
+		v.going = v.going.lerp((v.at - was) / moved, 1.0 - exp(-delta * 18.0))
+		if v.pace > 7.0:                       # in a full run he looks where he goes, not at the mouse
+			look = v.going.normalized() if v.going.length() > 0.2 else look
+			if absf(look.x) > 0.12:
+				v.flip = signf(look.x)
+		elif v.going.dot(look) < -0.3:
+			on = -1.0
+	else:
+		v.going = look
 	var back := look.y < -0.5
 	var pose := "idle"
 	var lift := 0.0
@@ -1019,7 +1031,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	match act:
 		"walk":
 			var before := v.steps
-			v.steps += moved * 2.0 / (Hero.RUN_LONG if v.pace > 7.0 else Hero.WALK_LONG)
+			v.steps += on * moved * 2.0 / (Hero.RUN_LONG if v.pace > 7.0 else Hero.WALK_LONG)
 			pose = "walk"
 			if floorf(v.steps) != floorf(before):
 				fx.dust(v.at, 1 if v.pace < 7.0 else 3, 0.35 if v.pace < 7.0 else 0.6)
