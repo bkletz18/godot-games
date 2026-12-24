@@ -66,7 +66,7 @@ func _walk(dir: float, long: float, pace: float) -> void:
 	f.dir = dir
 	f.act = "walk"
 	f.act_t = 0.0
-	for i in int(long * 60):
+	for i in int(long * minf(1.0, 2.5 / pace) * 60):      # the quick ones stay in the picture
 		var v := Vector2.from_angle(dir) * pace / 60.0
 		f.x += v.x
 		f.y += v.y

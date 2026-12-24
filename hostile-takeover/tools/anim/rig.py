@@ -183,6 +183,32 @@ def copy_move(model, turns, hips, names, rest, spread=None, nod=None, extra=None
     return q, p
 
 
+def add_tail(body, model, metres):
+    """Gives a body a tail it was made without, hanging from the hips. metres: the points down its middle, each [behind, above, how thick], all in model units.
+    Its colour is that of the skin nearest to where it starts. Returns which points are the tail and how far along it each one is."""
+    hips = model.names.index("Hips")
+    path = np.array([model.rest[hips] + [0, up, -back] for back, up, _ in metres])
+    fine = np.linspace(0, len(path) - 1, 28)
+    smooth = lambda v: np.array([np.interp(fine, range(len(v)), v[:, k]) for k in range(v.shape[1])]).T
+    path, thick = smooth(path), np.interp(fine, range(len(metres)), [m[2] for m in metres])
+    for _ in range(4):                                      # rounds the corners
+        path[1:-1] = (path[:-2] + 2 * path[1:-1] + path[2:]) / 4
+    way = np.gradient(path, axis=0)
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    side = np.array([1.0, 0, 0])
+    n, first = 10, len(body["p"])
+    round_ = np.arange(n) * 2 * np.pi / n
+    points = np.concatenate([c + r * (np.cos(round_)[:, None] * side + np.sin(round_)[:, None] * np.cross(side, w)) for c, w, r in zip(path, way, thick)])
+    faces = [f for i in range(len(path) - 1) for k in range(n)
+             for f in ([i * n + k, i * n + (k + 1) % n, (i + 1) * n + k], [i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k])]
+    near = np.argmin(((body["p"] - path[2]) ** 2).sum(1))
+    pull = np.zeros((len(points), body["w"].shape[1]))
+    pull[:, 0] = 1
+    for key, more in {"p": points, "f": np.array(faces) + first, "uv": np.repeat(body["uv"][near][None], len(points), 0), "j": np.full(pull.shape, hips), "w": pull}.items():
+        body[key] = np.concatenate([body[key], more])
+    return np.arange(first, first + len(points)), np.repeat(np.linspace(0, 1, len(path)), n)
+
+
 def mix(a, b, k):
     """Between two turns, k from 0 to 1"""
     u, _, v = np.linalg.svd(a * (1 - k) + b * k)

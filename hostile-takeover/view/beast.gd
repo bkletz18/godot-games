@@ -6,6 +6,8 @@ extends RefCounted
 
 const BLOWS := {                        # which move an attack uses
 	"brute": {"swipe": "swipe", "slam": "heavy", "haymaker": "haymaker", "stomp": "stomp"},
+	"stalker": {"cut1": "swipe", "cut2": "haymaker", "feint": "third", "dash": "dash"},
+	"spitter": {"claw": "swipe", "spit": "spit", "volley": "spit"},
 	"warden": {"fist1": "swipe", "fist2": "haymaker", "fist3": "third", "overhead": "heavy", "sweep": "haymaker", "charge": "charge", "quake": "stomp", "grab": "grab", "rocks": "cast", "summon": "cast"},
 }
 const SNAP := 0.13                      # seconds before a blow lands in which the arm comes down at full speed

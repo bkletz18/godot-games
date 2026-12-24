@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from rig import Model, bend, copy_move, mix, turn
+from rig import Model, add_tail, bend, copy_move, mix, turn
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ART = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "art"))
@@ -90,9 +90,21 @@ def poses(model, body, clip, moves, spec):
     last = [(mix(turns[-1], stand, ease((k + 1) / home)), hips[-1] + (foot - hips[-1]) * ease((k + 1) / home)) for k in range(home)]
     turns = np.array([f[0] for f in first] + list(turns) + [f[0] for f in last])
     hips = np.array([f[1] for f in first] + list(hips) + [f[1] for f in last])
-    q, p = copy_move(model, turns, hips, names, moves["rest"].astype(float), {**spec.get("spread", {}), **clip.get("spread", {})}, {**spec.get("nod", {}), **clip.get("nod", {})}, [bones(clip, k - lead) for k in range(len(turns))])
-    points = np.array([bend(body, model.rest, q[t], p[t]) for t in range(len(turns))])
-    points[:, :, 1] -= points[:, :, 1].min(1, keepdims=True)      # never floats, never sinks
+    q, p = copy_move(model, turns, hips, names, moves["rest"].astype(float), {**spec.get("spread", {}), **clip.get("spread", {})}, {**spec.get("nod", {}), **clip.get("nod", {})}, [{j: np.add(e.get(j, 0), spec.get("always", {}).get(j, 0)) for j in {**spec.get("always", {}), **e}} for e in (bones(clip, k - lead) for k in range(len(turns)))])
+    points = []
+    for t in range(len(turns)):
+        now = body
+        if "tail" in body:                                  # it swings from side to side, the tip a little later than the root
+            which, along = body["tail"]
+            root = model.rest[model.names.index("Hips")]
+            swing = np.radians(spec["tail"].get("aside", 0)) + np.radians(spec["tail"].get("swing", 14)) * along * np.sin(2 * np.pi * (t / len(turns) * spec["tail"].get("times", 1) - along * 0.3))
+            back = body["p"][which] - root
+            now = {**body, "p": body["p"].copy()}
+            now["p"][which] = root + np.stack([back[:, 0] * np.cos(swing) + back[:, 2] * np.sin(swing), back[:, 1], back[:, 2] * np.cos(swing) - back[:, 0] * np.sin(swing)], 1)
+        points.append(bend(now, model.rest, q[t], p[t]))
+    points = np.array(points)
+    trunk = points[:, :body["tail"][0][0]] if "tail" in body else points
+    points[:, :, 1] -= trunk[:, :, 1].min(1, keepdims=True)      # never floats, never sinks
     return points, p, None if hit is None else hit + lead
 
 
@@ -317,6 +329,8 @@ def main():
     body = model.body()
     spec["head"] = model.names.index("Head")
     metre = spec["height"] / np.ptp(body["p"][:, 1])            # the model's units to metres
+    if "tail" in spec:
+        body["tail"] = add_tail(body, model, [[v / metre for v in m] for m in spec["tail"]["path"]])
     pal = palette(spec["colors_from"], spec.get("colors", 40))
     shots, clips, trouble, walks, hits, keep = [], {}, [], {}, {}, {}
     with tempfile.TemporaryDirectory() as tmp:
