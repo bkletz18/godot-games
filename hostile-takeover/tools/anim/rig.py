@@ -49,6 +49,8 @@ class Model:
         self.bin = raw[28 + size:]
         self.nodes = self.j["nodes"]
         self.parent = {c: i for i, n in enumerate(self.nodes) for c in n.get("children", [])}
+        if "skins" not in self.j:                             # a body without bones: legs.py gives it some
+            return
         skin = self.j["skins"][0]
         self.joints = skin["joints"]
         self.names = [self.nodes[i]["name"] for i in self.joints]
@@ -68,7 +70,7 @@ class Model:
 
     def body(self):
         """Points, triangles, texture places, and which joints pull each point how much"""
-        node = next(n for n in self.nodes if "mesh" in n and "skin" in n)
+        node = next(n for n in self.nodes if "mesh" in n and ("skin" in n or "skins" not in self.j))
         out, base = {"p": [], "f": [], "uv": [], "j": [], "w": []}, 0
         for prim in self.j["meshes"][node["mesh"]]["primitives"]:
             a = prim["attributes"]
@@ -76,11 +78,12 @@ class Model:
             out["p"].append(p)
             out["f"].append(self.read(prim["indices"]).reshape(-1, 3).astype(int) + base)
             out["uv"].append(self.read(a["TEXCOORD_0"]).astype(float))
-            out["j"].append(self.read(a["JOINTS_0"]).astype(int))
-            w = self.read(a["WEIGHTS_0"]).astype(float)
-            out["w"].append(w / w.sum(1, keepdims=True))
+            if "JOINTS_0" in a:
+                out["j"].append(self.read(a["JOINTS_0"]).astype(int))
+                w = self.read(a["WEIGHTS_0"]).astype(float)
+                out["w"].append(w / w.sum(1, keepdims=True))
             base += len(p)
-        return {k: np.concatenate(v) for k, v in out.items()}
+        return {k: np.concatenate(v) for k, v in out.items() if v}
 
     def picture(self):
         """The colour texture"""

@@ -16,6 +16,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import legs
 from rig import Model, add_tail, bend, copy_move, mix, turn
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -327,6 +328,8 @@ def main():
     moves = dict(np.load(os.path.join(HERE, "moves.npz")))
     model = Model(a.model)
     body = model.body()
+    if "legs" in spec:
+        legs.skin(model, body, spec)
     spec["head"] = model.names.index("Head")
     metre = spec["height"] / np.ptp(body["p"][:, 1])            # the model's units to metres
     if "tail" in spec:
@@ -339,9 +342,11 @@ def main():
             for name, clip in spec["clips"].items():
                 if a.only and (side == "b_" or name not in a.only.split(",")):
                     continue
-                points, joints, hit = poses(model, body, clip, moves, spec)
+                points, joints, hit = legs.poses(model, body, clip, spec, metre) if "legs" in spec else poses(model, body, clip, moves, spec)
                 if hit is not None:
                     hits[name] = hit
+                if "span" in clip:
+                    walks[name] = clip["span"] / clip["duty"]
                 if clip.get("steps") and side == "f_":
                     walks[name], uneven = stride(model, joints, metre)
                     print(f"{name}: one round covers {walks[name]:.2f} m, uneven by {uneven:.0%}")

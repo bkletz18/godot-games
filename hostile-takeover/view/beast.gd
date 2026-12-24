@@ -8,6 +8,7 @@ const BLOWS := {                        # which move an attack uses
 	"brute": {"swipe": "swipe", "slam": "heavy", "haymaker": "haymaker", "stomp": "stomp"},
 	"stalker": {"cut1": "swipe", "cut2": "haymaker", "feint": "third", "dash": "dash"},
 	"spitter": {"claw": "swipe", "spit": "spit", "volley": "spit"},
+	"crawler": {"bite": "bite", "late_bite": "late_bite", "pounce": "pounce"},
 	"warden": {"fist1": "swipe", "fist2": "haymaker", "fist3": "third", "overhead": "heavy", "sweep": "haymaker", "charge": "charge", "quake": "stomp", "grab": "grab", "rocks": "cast", "summon": "cast"},
 }
 const SNAP := 0.13                      # seconds before a blow lands in which the arm comes down at full speed
@@ -122,7 +123,11 @@ static func blow(kind: String, t: float, a: Dictionary, walked := 0.0) -> Array:
 	if t < wind:
 		return [clip, hit - snap * (wind - t) / SNAP]
 	var from := wind
-	if a.get("travel", false) and _all[kind].walks.has("run"):      # it runs until it has covered the distance
+	if a.get("travel", false) and _all[kind].clips.has("f_leap"):   # through the air, from the crouch and back into it
+		if t < wind + a.active:
+			return ["leap", _at((t - wind) / a.active, count(kind, "f_leap"))]
+		from += a.active
+	elif a.get("travel", false) and _all[kind].walks.has("run"):    # it runs until it has covered the distance
 		if t < wind + a.active:
 			return ["run", fposmod(walked / stride(kind, "run"), 1.0) * count(kind, "f_run")]
 		from += a.active
