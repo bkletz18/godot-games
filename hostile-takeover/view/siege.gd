@@ -13,6 +13,8 @@ const HIS := Color("9a4dff")
 const WARN := 4.0                      # seconds a hardening is announced ahead
 const REACH := 2.0                     # metres a mate has to stand within
 const REVIVE := 3.0                    # seconds it takes
+const CANNON_FLIGHT := 5.0             # seconds a cannon shell is on its way (SimSiege.CANNON_FLIGHT)
+const CANNON_FALL := 1.1               # of which it is seen coming down
 const RING := 15.0                     # metres from the middle of the lair to its stones
 const STONES := 11
 
@@ -211,6 +213,7 @@ func step(state: Dictionary, delta: float, real: float) -> void:
 	_warn = warned
 	_known = true
 	_step_shells(delta)
+	_step_cannon(state)
 	_step_down(state, real)
 	if _view.inside:
 		return
@@ -392,6 +395,70 @@ func _step_shells(delta: float) -> void:
 		i += 1
 
 
+## The headquarters cannon: a warning circle on the ground from the shot to the landing, read from state.cannon so everybody sees the same,
+## and the shell itself coming down out of the sky in the last second.
+func _step_cannon(state: Dictionary) -> void:
+	var gun: Variant = state.get("cannon", {})
+	if not gun is Dictionary or _view.inside:
+		return
+	var fx: ViewFx = _view.fx
+	var now := float(state.get("t", 0.0))
+	for x: Variant in gun.get("shells", []):
+		if not (x is Dictionary and x.get("at") is Vector2):
+			continue
+		var at: Vector2 = x.at
+		var left := float(x.get("t", now)) - now
+		if left < -0.3 or not _view.here_too(at):
+			continue
+		var r := float(x.get("r", 7.0))
+		var u := clampf(1.0 - left / CANNON_FLIGHT, 0.0, 1.0)
+		var beat := 0.5 + 0.5 * sin(fx.now * (6.0 + 10.0 * u))
+		var col := Color(1.0, 0.25, 0.12)
+		fx.mark(at, r + 1.0, 0.0, 0.07, {"shape": 14, "r": r, "p": u, "col": col, "fade": 0.75 + 0.25 * u})
+		fx.mark(at, r + 1.0, 0.0, 0.08, {"shape": 17, "r": r, "width": 0.3 + 0.2 * beat, "p": 1.0, "col": col.lerp(Color(1.0, 0.6, 0.3), beat * 0.5)})
+		fx.mark(at, r + 1.0, 0.0, 0.08, {"shape": 17, "r": maxf(0.4, r * (1.0 - u)), "width": 0.18, "p": 1.0, "col": Color(1.0, 0.5, 0.25)})      # closes in on the middle
+		_view._wants.append({"id": "cannon%s" % x.get("id", 0), "at": at, "h": 1.5, "c": col, "e": 1.2 + 1.8 * beat * u, "r": r + 4.0, "w": 2.0})
+		if left < CANNON_FALL:                # it comes down steeply from the side it was fired from
+			var k := clampf(left / CANNON_FALL, 0.0, 1.0)
+			var from: Vector2 = x.from if x.get("from") is Vector2 else at + Vector2(-1, 0)
+			var side := (from - at).normalized() * 16.0 * k
+			var head := Vector3(at.x + side.x, 1.0 + 46.0 * k, at.y + side.y)
+			var tail := head + Vector3(side.x, 46.0, side.y).normalized() * 5.0
+			fx.line(11, tail, head, 1.3, Color(1.0, 0.7, 0.35))
+			fx.glow(2, head, 2.0, 2.0, Color(1.0, 0.75, 0.4, 0.95))
+			fx.decal(at + side * 0.3, Vector2(2.6, 1.7) * (1.3 - k), Color(0, 0, 0, 0.6), 0)
+
+
+## The cannon speaks: smoke and a flash at headquarters for whoever stands there.
+func _cannon_fire(e: Dictionary) -> void:
+	if not e.get("from") is Vector2 or not _view.here_too(e.from):
+		return
+	var fx: ViewFx = _view.fx
+	var from: Vector2 = e.from
+	var top := Vector3(from.x, 6.5, from.y)
+	fx.spark(top, Vector3.ZERO, 0.2, 4.5, Color(1.0, 0.8, 0.5), 3)
+	for i in 12:
+		fx.spark(top, Vector3(_rng.randf_range(-1.4, 1.4), 2.0 + _rng.randf() * 2.5, _rng.randf_range(-0.6, 0.6)), 1.8, 1.4, Color(0.3, 0.31, 0.36, 0.45), 1, -0.2, 1.6)
+	fx.cut(12, top, top + Vector3(0, 30.0, 0), 1.0, 0.5, Color(1.0, 0.8, 0.5))
+	fx.ring(from, 7.0, 0.5, Color(1.0, 0.7, 0.35))
+	fx.dust(from, 14, 2.2)
+	_view.flash(from, 6.0, Color(1.0, 0.7, 0.35), 12.0, 20.0, 0.25)
+	_view.shake(0.6 * clampf(1.0 - from.distance_to(_view.me_at) / 30.0, 0.0, 1.0))
+
+
+## And lands: a mortar's blast, twice as wide.
+func _cannon_land(e: Dictionary) -> void:
+	if not e.get("at") is Vector2 or not _view.here_too(e.at):
+		return
+	var r := float(e.get("r", 7.0))
+	_land({"to": e.at, "r": r})
+	var fx: ViewFx = _view.fx
+	fx.ring(e.at, r * 1.8, 0.7, Color(1.0, 0.75, 0.4))
+	fx.burst(e.at, 0.8, 40, 16.0, 1.1, 0.2, Color(1.0, 0.5, 0.12), 0, 14.0)
+	fx.cut(12, Vector3(e.at.x, 0.2, e.at.y), Vector3(e.at.x, 14.0, e.at.y), 2.4, 0.5, Color(1.0, 0.85, 0.6))
+	_view.shake(1.0 * clampf(1.0 - e.at.distance_to(_view.me_at) / 40.0, 0.0, 1.0))
+
+
 static func _on_arc(s: Dictionary, u: float) -> Vector3:
 	var p: Vector2 = (s.from as Vector2).lerp(s.to, u)
 	return Vector3(p.x, 1.7 * (1.0 - u) + s.peak * 4.0 * u * (1.0 - u), p.y)
@@ -491,6 +558,11 @@ func event(e: Dictionary) -> void:
 	match e.get("kind", ""):
 		"shell":
 			_fire(e)
+		"cannon":
+			if e.get("what", "") == "fire":
+				_cannon_fire(e)
+			elif e.get("what", "") == "land":
+				_cannon_land(e)
 		"revive":
 			_revived(e)
 		"siege":
@@ -550,6 +622,15 @@ func paint(o: Control) -> void:
 	for v: Object in _view.fighters.values():
 		if v.down and not v.away and v.pid != _view.me:
 			_downed(o, v)
+	var gun: Variant = state.get("cannon", {})
+	if gun is Dictionary and not _view.inside:      # the seconds over each warning circle
+		for x: Variant in gun.get("shells", []):
+			if x is Dictionary and x.get("at") is Vector2 and _view.here_too(x.at):
+				var left := float(x.get("t", 0.0)) - float(state.get("t", 0.0))
+				if left > 0.0:
+					var p: Vector2 = _view.world_to_screen(x.at, 0.3)
+					o._text(p + Vector2(0, -8), "CANNON SHELL", 14, Color(1.0, 0.55, 0.4))
+					o._text(p + Vector2(0, 26), str(ceili(left)), 30, Color(1.0, 0.9, 0.8))
 
 
 ## The sign over somebody who is down: a cross that calls for help, and the ring of the three seconds

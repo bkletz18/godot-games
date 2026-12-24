@@ -448,6 +448,7 @@ func _draw_middle(c: Control) -> void:
 		y += 112.0
 	var sy := siege.draw(c, span, y)
 	y = sy if sy >= 0.0 else _draw_boss(c, span, y)
+	y = siege.incoming(c, span, y)
 	var wave := ui.rules.wave()
 	if not wave.is_empty() and not ui.practice:
 		var mine: bool = wave["mine"]

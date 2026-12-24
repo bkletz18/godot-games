@@ -158,6 +158,32 @@ func _siege_here() -> bool:
 	return SimSiege.can_start(st, session.my_pid) == ""
 
 
+## Near enough to headquarters to man its cannon?
+func _at_cannon() -> bool:
+	var st: Dictionary = session.state
+	if _practice or fighter == null or fighter.down or not Sim.together(st):
+		return false
+	var home: Variant = SimSiege.hq_at(st, session.my_cid)
+	return home != null and fighter.pos.distance_to(home) <= SimSiege.CANNON_REACH
+
+
+## Where the ride goes from here: "hq" beside the camp, "camp" beside headquarters, "" anywhere else.
+func _ride_to() -> String:
+	var st: Dictionary = session.state
+	if _practice or fighter == null or fighter.down or not Sim.together(st):
+		return ""
+	for to: String in ["hq", "camp"]:
+		if SimSiege.can_ride(st, session.my_pid, to) == "":
+			return to
+	return ""
+
+
+## {} or my ride as the host keeps it: {"to", "at": when it arrives}
+func _riding() -> Dictionary:
+	var r: Variant = session.state.get("rides", {}).get(session.my_pid)
+	return r if r is Dictionary else {}
+
+
 ## Changes whenever something the fighter carries or knows changes. c: Sim.look
 func _gear_key(c: Dictionary) -> String:
 	return "%s|" % [c.get("kit", [])] + "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [c.weapon, c.armor, c.get("gun", ""), c.get("spells", []), c.get("hone", {}), c.get("skills", {}), c.get("item", 0), c.get("gun_item", 0), hash(c.get("items", []))]
@@ -242,6 +268,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"hunt"):
 		if not _practice:
 			session.command("hunt", {})
+	elif event.is_action_pressed(&"cannon"):
+		if _at_cannon():
+			ui.open_cannon()
+	elif event.is_action_pressed(&"ride"):
+		if _ride_to() != "" and not _riding():
+			session.command("ride", {"to": _ride_to()})
 	elif event.is_action_pressed(&"lock"):
 		_lock = 0 if _lock != 0 else _pick_lock()
 	elif _lock != 0 and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -340,7 +372,10 @@ func _show_prompt() -> void:
 	var text := ""
 	if not fighter.down and fighter.stage.is_empty() and not ui.is_building() and not _panel_open:
 		var at_portal: Array = ui.prompt()
-		if not at_portal.is_empty():
+		var ride := _riding()
+		if not ride.is_empty():
+			text = "Riding to %s in %d   Move to stay" % ["headquarters" if ride.get("to", "") == "hq" else "the camp", ceili(maxf(0.0, float(ride.get("at", 0.0)) - float(session.state.t)))]
+		elif not at_portal.is_empty():
 			text = "%s   %s" % [UiSkin.key(at_portal[0]), at_portal[1]]
 		else:
 			var bid := _nearest(5.0)
@@ -348,12 +383,18 @@ func _show_prompt() -> void:
 				text = "%s   Wake the Warden and start the siege" % UiSkin.key("use")
 			elif bid > 0:
 				text = "%s   %s" % [UiSkin.key("use"), Defs.BUILDS[session.state.builds[bid].kind].title]
+			# E is taken by the building's own menu, so the cannon and the ride have keys of their own
+			if _at_cannon():
+				text += ("\n" if text != "" else "") + "%s   Man the cannon" % UiSkin.key("cannon")
+			var to := _ride_to()
+			if to != "":
+				text += ("\n" if text != "" else "") + "%s   %s" % [UiSkin.key("ride"), "Ride back to headquarters" if to == "hq" else "Ride to the camp"]
 	_prompt.visible = text != ""
 	if text != "":
 		_prompt_text.text = text
 		_prompt.reset_size()
 		var screen := get_viewport().get_visible_rect().size
-		_prompt.position = Vector2((screen.x - _prompt.size.x) / 2.0, screen.y - 150.0)
+		_prompt.position = Vector2((screen.x - _prompt.size.x) / 2.0, screen.y - 150.0 - text.count("\n") * _prompt_text.get_line_height())      # more lines grow upwards
 
 
 func _open_nearest() -> void:

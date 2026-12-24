@@ -1,6 +1,6 @@
 extends Node
-## Plays one siege through in the real game, alone: camp, mortar, wake the Warden, both hardenings, anchors, the win. The fight is helped along
-## so it takes a minute. godot --path . --fixed-fps 60 res://test/together_play.tscn -- <folder for pictures, or nothing> [quality]
+## Plays one siege through in the real game, alone: camp, mortar, wake the Warden, a ride home to fire the headquarters cannon at him and back,
+## both hardenings, anchors, the win. The fight is helped along so it takes a minute. godot --path . --fixed-fps 60 res://test/together_play.tscn -- <folder for pictures, or nothing> [quality]
 var main
 var S
 var P
@@ -40,6 +40,107 @@ func aim(at: Vector2) -> void:
 	m.global_position = q
 	Input.parse_input_event(m)
 	get_viewport().warp_mouse(q)
+
+
+## A real mouse button on the menus, at a spot of the screen.
+func click(at: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
+	var mv := InputEventMouseMotion.new()
+	mv.position = at
+	mv.global_position = at
+	get_viewport().push_input(mv, true)
+	get_viewport().warp_mouse(at)
+	await wait(0.1)
+	for down: bool in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = button
+		e.pressed = down
+		e.position = at
+		e.global_position = at
+		get_viewport().push_input(e, true)
+		await wait(0.05)
+
+
+## Home for the cannon and back: the ride from the camp, the map for aiming, a shot at the Warden, the warning circle, the landing, the ride back.
+func cannon_trip(st: Dictionary, pid: int, cid: int, cb: int, fid: int) -> void:
+	var camp_at: Vector2 = Sim.build_pos(st.builds[cb])
+	var home: Vector2 = S.sim.hq_pos(cid)
+	var full: float = st.builds[cb].hp
+	st.builds[cb].hp = 1.0e6              # alone, nobody holds the camp meanwhile: the Warden would have it down before she is back
+	st.companies[cid].stock["shell"] = 12
+	var boss: Dictionary = st.foes[fid]
+	var landed := []
+	S.events.connect(func(list: Array) -> void:
+		for e: Dictionary in list:
+			if e.kind == "cannon" and e.what == "land":
+				landed.append(e))
+	P.pos = camp_at + Vector2(0, 3.4)
+	await wait(0.4)
+	check(main._ride_to() == "hq" and not main._at_cannon(), "at the camp the ride home is offered")
+	await shot("2b_camp_prompt")
+	press("ride")
+	await wait(0.1)
+	press("ride", false)
+	await wait(0.6)
+	check(st.get("rides", {}).has(pid), "the ride key starts the three seconds")
+	await shot("2c_riding")
+	await wait(SimSiege.RIDE_TIME)
+	check(P.pos.distance_to(home) <= SimSiege.CANNON_REACH and not st.get("rides", {}).has(pid), "and she stands at headquarters (%.0f m from it)" % P.pos.distance_to(home))
+	check(main._at_cannon() and main._ride_to() == "camp", "where the cannon and the ride back are offered")
+	await wait(0.5)
+	await shot("2d_hq_prompt")
+	press("cannon")
+	await wait(0.1)
+	press("cannon", false)
+	await wait(0.6)
+	var map: UiMap = main.ui._map
+	check(main.ui.map_open() and map.aim, "the cannon key opens the map for aiming")
+	var to := Vector2(boss.x, boss.y)
+	var spot: Vector2 = map.get_global_transform_with_canvas() * map.pixel(to / Defs.CELL)
+	get_viewport().warp_mouse(spot)
+	var mv := InputEventMouseMotion.new()
+	mv.position = spot
+	mv.global_position = spot
+	get_viewport().push_input(mv, true)
+	await wait(0.4)
+	await shot("2e_aiming")
+	var was: float = boss.hp
+	await click(spot)
+	await wait(0.3)
+	var gun: Dictionary = st.get("cannon", {})
+	check(gun.get("shells", []).size() == 1 and int(st.companies[cid].stock.shell) == 12 - SimSiege.CANNON_SHELLS, "a click fires: four shells gone, one in the air")
+	check(gun.get("shells", []).size() == 1 and gun.shells[0].at.distance_to(to) < 3.0, "where the mouse pointed (%.1f m off)" % (gun.shells[0].at.distance_to(to) if gun.get("shells", []).size() == 1 else -1.0))
+	await shot("2f_fired")
+	await click(spot, MOUSE_BUTTON_RIGHT)
+	await wait(0.3)
+	check(not main.ui.map_open(), "right click leaves the aiming")
+	# the test looks at the landing from close by: nobody walks 300 m in five seconds
+	P.pos = to + Vector2(-10, 5)
+	await wait(1.0)
+	check(not gun.shells.is_empty() and gun.shells[0].t - st.t > 1.5, "the warning stands for seconds before it lands")
+	await shot("2g_warning_circle")
+	var t := 0.0
+	while landed.is_empty() and t < 8.0:
+		P.hp = P.max_hp
+		await wait(0.05)
+		t += 0.05
+	await wait(0.15)
+	await shot("2h_landing")
+	check(landed.size() == 1 and landed[0].hit, "it lands and hits")
+	check(was - boss.hp >= SimSiege.CANNON_DMG * 0.4, "the Warden lost %.0f to it" % (was - boss.hp))
+	check(float(st.siege.dealt.get("blast", 0.0)) > 0.0 and float(st.siege.stats.get(pid, {}).get("shells", 0.0)) >= 1.0, "counted as blast, and as her shell")
+	check(is_equal_approx(P.hp, P.max_hp) or P.hp > P.max_hp * 0.5, "it did not hurt her")
+	# back at headquarters, the ride to the camp
+	P.pos = home + Vector2(0, 4.0)
+	P.hp = P.max_hp
+	await wait(0.5)
+	press("ride")
+	await wait(0.1)
+	press("ride", false)
+	await wait(SimSiege.RIDE_TIME + 0.6)
+	check(P.pos.distance_to(camp_at) <= SimSiege.RIDE_REACH, "the ride takes her back to the camp (%.0f m from it)" % P.pos.distance_to(camp_at))
+	check(SimSiege.on(st), "and the siege is still on")
+	if st.builds.has(cb):
+		st.builds[cb].hp = full
 
 
 func _ready() -> void:
@@ -105,6 +206,7 @@ func _ready() -> void:
 	await wait(1.0)
 	check(st.get("siege", {}).get("phase", "") == "fight", "E starts it")
 	var fid: int = st.siege.fid
+	await cannon_trip(st, pid, cid, cb, fid)
 	# fight: real swings, plus help so that it takes a minute. Bullets first, so that he hardens against them
 	var how := "gun"
 	var t := 0.0

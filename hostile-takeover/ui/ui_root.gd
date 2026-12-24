@@ -290,6 +290,9 @@ func show_event(e: Dictionary) -> void:
 			_raid(e)
 		"siege":
 			_siege(e)
+		"ride":
+			if int(e.get("pid", 0)) == pid and e.get("what", "") == "cancel":
+				show_reply({"moved": "The ride is off: you moved", "hurt": "The ride is off: you were hit", "gone": "The ride is off: the camp is gone"}.get(String(e.get("why", "")), "The ride is off"))
 		"rift":
 			if mine or facts.inside():
 				match String(e.get("what", "")):
@@ -535,6 +538,15 @@ func open_map() -> void:
 	_map.open()
 	_mini.slow()
 	_changed()
+
+
+## The big map for aiming the headquarters cannon: a click fires, right click or Esc leaves.
+func open_cannon() -> void:
+	if _map.visible and _map.aim:
+		return
+	open_map()
+	if _map.visible:
+		_map.aim_on()
 
 
 func close_map() -> void:

@@ -176,6 +176,7 @@ static func _hq(k: Kit, level: int, real: Array) -> void:
 	_barrel(k, Vector3(-2.3, 0, 1.4), "piperust")
 	real.append([Vector3(0.2, 2.4, 2.8), WARM, 2.2, 10.0])
 	real.append([Vector3(-2.6, 1.4, 1.2), Color(1.0, 0.6, 0.25), 1.2, 6.0])
+	_cannon(k, Vector3(1.25, 3.77, -0.05))
 	if level >= 1:                        # a second mast, a neon strip in the company's colour
 		k.box(Vector3(0.25, 3.62, 0.62), Vector3(3.75, 0.1, 0.05), "neon", "neon", {"noshade": 1})
 		k.box(Vector3(-1.64, 3.62, -0.55), Vector3(0.05, 0.1, 2.3), "neon", "neon", {"noshade": 1})
@@ -198,6 +199,21 @@ static func _hq(k: Kit, level: int, real: Array) -> void:
 		k.can(Vector3(2.0, 3.77, 0.1), 0.05, 1.5, "piperust", "", 5)
 		k.amber(Vector3(-1.45, 5.3, 0.1), 1.5)
 		k.amber(Vector3(2.0, 5.3, 0.1), 1.5)
+
+
+## The headquarters cannon on the roof: a turntable, a cradle and a long barrel pointing over the front of the house.
+static func _cannon(k: Kit, p: Vector3) -> void:
+	k.can(p, 0.5, 0.12, "tankband", "steelflat", 10)
+	k.box(p + Vector3(-0.1, 0.12, -0.1), Vector3(0.55, 0.3, 0.5), "platefine", "plateroof", {"in": Vector2(0.03, 0.03)})
+	var foot := p + Vector3(-0.15, 0.3, -0.2)
+	var mouth := p + Vector3(0.55, 2.0, 0.85)
+	k.pipe([foot, mouth], 0.15, "stack", 7)
+	k.pipe([foot.lerp(mouth, 0.9), foot.lerp(mouth, 1.03)], 0.2, "piperust", 7)
+	k.pipe([foot.lerp(mouth, 0.05), foot.lerp(mouth, 0.4)], 0.2, "beamrust", 7)
+	for x: float in [-0.3, 0.3]:          # two struts hold it up
+		k.bar(foot.lerp(mouth, 0.5), p + Vector3(x + 0.25, 0.12, 0.38), 0.05, "beam")
+	k.box(p + Vector3(-0.42, 0.12, 0.28), Vector3(0.26, 0.2, 0.2), "hazbox", "dark", {"fits": true})
+	k.amber(p + Vector3(-0.42, 0.36, 0.28), 0.9)
 
 
 static func _glasshouse(k: Kit, p: Vector3, s: Vector3) -> void:

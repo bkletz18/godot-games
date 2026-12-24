@@ -79,6 +79,30 @@ func draw(c: Control, span: Vector2, y: float) -> float:
 	return _orders(span, low + 4.0)
 
 
+## Cannon shells on their way, in or out of a siege: "Dana's cannon shell lands in 3". Gives back where it ends.
+func incoming(c: Control, span: Vector2, y: float) -> float:
+	var gun: Variant = ui.state.get("cannon", {})
+	if not gun is Dictionary or ui.practice:
+		return y
+	var t := float(ui.state.get("t", 0.0))
+	for x: Variant in gun.get("shells", []):
+		if not (x is Dictionary and x.has("t")):
+			continue
+		var left := float(x["t"]) - t
+		if left <= -0.3:
+			continue
+		var who := UiSkin.pl_name(ui.state, int(x.get("pid", 0)))
+		var s := "%s cannon shell lands in %d" % ["Your" if int(x.get("pid", 0)) == ui.pid else who + "'s", maxi(ceili(left), 0)]
+		var w := minf(UiHud._wide(s, 15, "b") + 58.0, span.y - span.x - 16.0)
+		var r := Rect2((span.x + span.y - w) * 0.5, y, w, 30)
+		var beat := 0.5 + 0.5 * sin(UiHud._now() * 10.0)
+		UiSkin.plate(c, r, Color(UiSkin.BG, 0.9), UiSkin.RED.lerp(Color.WHITE, beat * 0.4), 7, 2.0)
+		hud._g(c, "blast", r.position + Vector2(10, 5), 20, UiSkin.RED.lightened(0.2))
+		hud._t(c, r.position + Vector2(40, 21), hud._fit(s, w - 50.0, 15, "b"), UiSkin.TEXT, 15, "b")
+		y = r.end.y + 6.0
+	return y
+
+
 ## Name, stage, health with the 66% and 33% marks, and how close he is to a stagger.
 func _head(c: Control, b: Dictionary, x: float, y: float, w: float) -> void:
 	var nw := hud._t(c, Vector2(x, y + 17), "The Warden", UiSkin.TEXT, 18, "t")

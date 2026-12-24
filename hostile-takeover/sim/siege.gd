@@ -52,6 +52,17 @@ const MEND_HEAL := 0.35               # of full health
 const KIT_REACH := 12.0               # from headquarters or the camp
 const KIT_SLOTS := 6
 const KIT_SAME := 2
+## The headquarters cannon and the ride between the camp and headquarters (version 5.1). All first guesses
+const CANNON_SHELLS := 4              # from the company's storage, each shot
+const CANNON_RELOAD := 8.0            # seconds, shared by the whole company
+const CANNON_FLIGHT := 5.0            # seconds from the shot to the landing: everybody sees where
+const CANNON_DMG := 240.0             # four mortar shells in one
+const CANNON_R := 7.0                 # metres of blast: twice a mortar's
+const CANNON_REACH := 12.0            # from headquarters, to man it
+const CANNON_HOLDS := 30.0            # the siege isn't given up for this long after a shot
+const RIDE_REACH := 10.0              # from the camp, to ride home (headquarters: CANNON_REACH)
+const RIDE_TIME := 3.0                # seconds of standing still
+const RIDE_SLACK := 0.8               # metres: more than this is walking off
 const ROAD_KEPT := 12.0               # a kill this near a truck keeps the road
 const KEPT_FOR := 90.0                # and counts for what reaches the camp this long
 ## Pace: a shared company starts with this, so the first factory (about minute 10) has shells and a kit item out at once and oil can wait
@@ -112,6 +123,8 @@ static func step(sim: Sim, dt: float) -> void:
 	var cid := _cid(sim)
 	_mortars(sim, part)
 	_shells(sim)
+	_cannon(sim)
+	_rides(sim)
 	if sim._tick % 30 == 9:
 		_mend(sim, cid)
 		_escort(sim, cid)
@@ -398,6 +411,7 @@ static func _fight(sim: Sim, cid: int, dt: float) -> void:
 	var near := false
 	for at: Vector2 in sim.crew_at(cid).values():
 		near = near or at.distance_to(lair) <= LOST_REACH
+	near = near or s.t < float(s.get("cannon", {}).get("held", 0.0)) or not s.get("rides", {}).is_empty()      # at the cannon, or on the way there or back
 	g.empty = 0.0 if near else float(g.empty) + dt
 	if g.empty >= LOST_AFTER:
 		_lost(sim, "left", 0)
@@ -1034,3 +1048,179 @@ static func _kit_place(sim: Sim, pid: int, cid: int) -> String:
 	if camp != null and at.distance_to(Sim.build_pos(camp)) <= KIT_REACH:
 		return "camp"
 	return "hq" if at.distance_to(sim.hq_pos(cid)) <= KIT_REACH else ""
+
+
+# ---------------------------------------------------------------- the headquarters cannon
+
+## Where a shot is to land, from whatever was sent: a Vector2 or [x, y] in metres. INF when it is nothing we can use.
+static func _spot(v: Variant) -> Vector2:
+	var at := Vector2.INF
+	if v is Vector2:
+		at = v
+	elif v is Array and v.size() == 2 and (v[0] is float or v[0] is int) and (v[1] is float or v[1] is int):
+		at = Vector2(float(v[0]), float(v[1]))
+	var land := Vector2(Defs.LAND) * Defs.CELL
+	if not is_finite(at.x) or not is_finite(at.y) or at.x < 0.0 or at.y < 0.0 or at.x > land.x or at.y > land.y:
+		return Vector2.INF
+	return at
+
+
+## "" = this player may fire the cannon now. Works on a guest's state.
+static func can_fire(state: Dictionary, pid: int) -> String:
+	if not Sim.together(state) or not state.get("players", {}).has(pid):
+		return "Not in this mode"
+	var cid := Sim.firm(state, pid)
+	var f = state.get("fighters", {}).get(pid)
+	var home: Variant = hq_at(state, cid)
+	if home == null:
+		return "There is no headquarters to fire from"
+	if not f is Dictionary or f.get("down", false) or not f.get("x") is float or not f.get("y") is float or Vector2(f.x, f.y).distance_to(home) > CANNON_REACH:
+		return "Man the cannon at headquarters: within %d m of it" % int(CANNON_REACH)
+	var left := float(state.get("cannon", {}).get("ready", 0.0)) - float(state.t)
+	if left > 0.0:
+		return "The cannon is reloading: %d seconds" % ceili(left)
+	var has := int(state.companies[cid].stock.get("shell", 0))
+	if has < CANNON_SHELLS:
+		return "The cannon takes %d shells a shot and storage holds %d. The factory makes them" % [CANNON_SHELLS, has]
+	return ""
+
+
+## The middle of a company's headquarters, or null. Works on a guest's state.
+static func hq_at(state: Dictionary, cid: int) -> Variant:
+	for b: Dictionary in state.get("builds", {}).values():
+		if b.kind == "hq" and int(b.cid) == cid:
+			return Sim.build_pos(b)
+	return null
+
+
+## cannon{at}: four shells from storage go up from headquarters and come down there five seconds later.
+static func fire(sim: Sim, pid: int, args: Dictionary) -> String:
+	var s := sim.state
+	var no := can_fire(s, pid)
+	if no != "":
+		return no
+	var cid := Sim.firm(s, pid)
+	var at := _spot(args.get("at"))
+	if at == Vector2.INF:
+		return "Pick a spot on the map"
+	var from: Vector2 = hq_at(s, cid)
+	var k: Dictionary = s.get_or_add("cannon", {"ready": 0.0, "held": 0.0, "shells": [], "n": 0})
+	s.companies[cid].stock.shell -= CANNON_SHELLS
+	k.ready = s.t + CANNON_RELOAD
+	k.held = s.t + CANNON_HOLDS
+	k.n = int(k.get("n", 0)) + 1
+	k.shells.append({"id": k.n, "at": at, "from": from, "t": s.t + CANNON_FLIGHT, "r": CANNON_R, "pid": pid, "cid": cid})
+	sim.emit_event({"kind": "cannon", "what": "fire", "id": k.n, "from": from, "to": at, "t": CANNON_FLIGHT, "r": CANNON_R, "pid": pid, "cid": cid})
+	return ""
+
+
+## Cannon shells come down: a big blast on creatures, nests, the Warden and his anchors. Never on players or buildings.
+static func _cannon(sim: Sim) -> void:
+	var s := sim.state
+	var k: Dictionary = s.get("cannon", {})
+	if k.get("shells", []).is_empty():
+		return
+	for x: Dictionary in k.shells.duplicate():
+		if s.t < x.t:
+			continue
+		k.shells.erase(x)
+		var at: Vector2 = x.at
+		var r := float(x.r)
+		var pid := int(x.pid)
+		var cid := int(x.cid)
+		var who := sim.credit(cid)
+		var hit := false
+		for a: Dictionary in s.siege.get("anchors", []):
+			if a.hp > 0.0 and Vector2(a.x, a.y).distance_to(at) <= r + 1.3:
+				hurt_anchor(sim, int(a.id), CANNON_DMG, 0, "blast")
+				hit = true
+		for id: int in s.nests.keys():
+			var n: Dictionary = s.nests[id]
+			if n.hp > 0.0 and Vector2(n.x, n.y).distance_to(at) <= r + 1.3:
+				sim.hurt_nest(id, CANNON_DMG, pid, "blast")
+				hit = true
+		if sim.foes != null:
+			for fid: int in s.foes.keys():
+				var o = s.foes.get(fid)
+				if o == null or o.cid != 0 or o.act in ["dead", "sleep"] or fid == int(s.regions[REGION].get("fid", 0)) and not on(s):
+					continue
+				if Vector2(o.x, o.y).distance_to(at) <= r + float(SimAnger.SIZE.get(o.kind, 0.5)):
+					_blast(sim, fid, CANNON_DMG, who)
+					hit = true
+		sim.emit_event({"kind": "cannon", "what": "land", "id": int(x.get("id", 0)), "at": at, "r": r, "hit": hit, "pid": pid, "cid": cid})
+		if hit:
+			count(sim, pid, "shells", 1.0)
+
+
+# ---------------------------------------------------------------- the ride
+
+## "" = this player may ride there now ("hq" from the camp, "camp" from headquarters). Works on a guest's state.
+static func can_ride(state: Dictionary, pid: int, to: String) -> String:
+	if not Sim.together(state) or not state.get("players", {}).has(pid):
+		return "Not in this mode"
+	if to != "hq" and to != "camp":
+		return "Ride where?"
+	var cid := Sim.firm(state, pid)
+	var f = state.get("fighters", {}).get(pid)
+	if not f is Dictionary or not f.get("x") is float or not f.get("y") is float:
+		return "You are not there"
+	if f.get("down", false):
+		return "You can't ride while you are down"
+	var at := Vector2(f.x, f.y)
+	var camp := Checks.camp_at(state, cid)
+	var home: Variant = hq_at(state, cid)
+	if camp == Vector2.INF or home == null:
+		return "The ride runs between headquarters and a siege camp. Set a camp in the hills first"
+	if to == "hq" and at.distance_to(camp) > RIDE_REACH:
+		return "The ride home leaves from the siege camp: within %d m of it" % int(RIDE_REACH)
+	if to == "camp" and at.distance_to(home) > CANNON_REACH:
+		return "The ride to the camp leaves from headquarters: within %d m of it" % int(CANNON_REACH)
+	return ""
+
+
+## ride{to}: stand still for three seconds, unhurt, and you are at the other end.
+static func ride(sim: Sim, pid: int, to: String) -> String:
+	var s := sim.state
+	var no := can_ride(s, pid, to)
+	if no != "":
+		return no
+	var f: Dictionary = s.fighters[pid]
+	var rides: Dictionary = s.get_or_add("rides", {})
+	rides[pid] = {"to": to, "at": s.t + RIDE_TIME, "x": float(f.x), "y": float(f.y), "hp": float(f.get("hp", 0.0))}
+	sim.emit_event({"kind": "ride", "what": "start", "pid": pid, "cid": Sim.firm(s, pid), "to": to, "at": Vector2(f.x, f.y), "t": RIDE_TIME})
+	return ""
+
+
+static func _rides(sim: Sim) -> void:
+	var s := sim.state
+	var rides: Dictionary = s.get("rides", {})
+	if rides.is_empty():
+		return
+	for pid: int in rides.keys():
+		var r: Dictionary = rides[pid]
+		var at := sim.where(pid)
+		if at == Vector2.INF or not s.players.has(pid):          # they left the table
+			rides.erase(pid)
+			continue
+		var cid := Sim.firm(s, pid)
+		var hp := float(s.fighters[pid].get("hp", 0.0)) if s.fighters[pid].get("hp") is float else float(r.hp)
+		var why := ""
+		if sim.is_down(pid) or hp < float(r.hp) - 0.5:
+			why = "hurt"
+		elif at.distance_to(Vector2(r.x, r.y)) > RIDE_SLACK:
+			why = "moved"
+		elif s.t >= float(r.at) and can_ride(s, pid, String(r.to)) != "":
+			why = "gone"                  # the camp fell meanwhile
+		if why != "":
+			rides.erase(pid)
+			sim.emit_event({"kind": "ride", "what": "cancel", "pid": pid, "cid": cid, "to": r.to, "at": at, "why": why})
+			continue
+		r.hp = hp
+		if s.t < float(r.at):
+			continue
+		rides.erase(pid)
+		var to: Vector2 = (sim.hq_pos(cid) + Vector2(0, 4.0) if r.to == "hq" else Checks.camp_at(s, cid) + Vector2(0, 3.2)) + Vector2((pid - 1) * 1.1, 0)
+		sim.emit_event({"kind": "ride", "what": "done", "pid": pid, "cid": cid, "to": r.to, "from": at, "at": to})
+		sim.emit_event({"kind": "warp", "cid": cid, "pid": pid, "at": to})
+		s.fighters[pid].x = to.x
+		s.fighters[pid].y = to.y

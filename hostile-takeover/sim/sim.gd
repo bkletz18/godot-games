@@ -1266,6 +1266,10 @@ func command(pid: int, what: String, args: Dictionary) -> String:
 			return SimSiege.kit_drop(self, pid, num(args, "slot"))
 		"siege":
 			return SimSiege.command(self, pid, args)
+		"cannon":
+			return SimSiege.fire(self, pid, args)
+		"ride":
+			return SimSiege.ride(self, pid, word(args, "to"))
 		"build":
 			if word(args, "kind") == "fence" and args.get("cells") is Array:
 				var done := _fence(cid, args.cells)

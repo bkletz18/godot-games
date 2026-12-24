@@ -81,6 +81,18 @@ func _draw_top() -> void:
 		_dot(c, UiFacts.spot(g), "grave", UiSkin.AMBER, true)
 	if ui.mark is Vector2:
 		_dot(c, ui.mark, "mark", UiSkin.TEAL, true)
+	var gun: Variant = st.get("cannon", {})
+	if gun is Dictionary:                 # cannon shells on their way
+		for x: Variant in gun.get("shells", []):
+			if x is Dictionary and x.get("at") is Vector2:
+				var p := _spot(x["at"])
+				if Rect2(Vector2.ZERO, size).grow(-6.0).has_point(p):
+					var rad := maxf(float(x.get("r", 7.0)) / Defs.CELL / _span().x * size.x, 5.0)
+					var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 100.0)
+					c.draw_circle(p, rad, Color(UiSkin.RED, 0.25 + 0.2 * beat), true, -1.0, true)
+					c.draw_arc(p, rad, 0, TAU, 24, UiSkin.RED.lerp(Color.WHITE, beat * 0.5), 1.5, true)
+				else:
+					_dot(c, x["at"], "warn", UiSkin.RED, false)
 	for f: Dictionary in ui.facts.friends():
 		var p := _spot(f["at"])
 		if Rect2(Vector2.ZERO, size).grow(-8.0).has_point(p):

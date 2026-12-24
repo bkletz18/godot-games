@@ -34,6 +34,7 @@ var _over := ""
 var _hp := 0.0
 var _hurt := -9.0
 var _box: PanelContainer              # what a plant of yours should make, after a click on it
+var aim := false                      # aiming the headquarters cannon: a click fires
 
 
 func _init(ui_: UiRoot) -> void:
@@ -122,7 +123,20 @@ func open() -> void:
 	_to_me()
 
 
+## Aiming the headquarters cannon: close enough to see what you shoot at, on the Warden while he is fought.
+func aim_on() -> void:
+	aim = true
+	_box.visible = false
+	_fill_legend()
+	k = clampf(maxf(k, 7.0), _least(), MOST)
+	var w := ui.venture.warden()
+	if ui.venture.fighting() and w.has("x"):
+		mid = UiFacts.spot(w) / Defs.CELL
+	_view()
+
+
 func close() -> void:
+	aim = false
 	_box.visible = false
 	if visible:
 		get_viewport().disable_3d = false
@@ -224,6 +238,11 @@ func _gui_input(e: InputEvent) -> void:
 
 ## A click puts your marker there, on the thing you pointed at when there is one. On the marker itself it takes it away.
 func _pick(p: Vector2) -> void:
+	if aim:                               # the cannon: wherever the mouse is
+		var to := cell(p)
+		if to.x >= 0.0 and to.y >= 0.0 and to.x < Defs.LAND.x and to.y < Defs.LAND.y:
+			ui.cmd("cannon", {"at": to * Defs.CELL})
+		return
 	if _box.visible:                      # a click beside the choices puts them away
 		_box.visible = false
 		return
@@ -298,7 +317,7 @@ func _process(dt: float) -> void:
 	_hp = hp
 	_wait -= dt
 	if _wait <= 0.0:
-		_wait = 0.05
+		_wait = 0.016 if aim else 0.05    # the circle follows the mouse
 		_live.queue_redraw()
 	_look -= dt
 	if _look <= 0.0:
@@ -376,7 +395,7 @@ func _fill_legend() -> void:
 		list.append(UiSkin.row([r, UiSkin.lab(UiSkin.good(g), UiSkin.DIM)], 5))
 	list.append(UiSkin.row([Swatch.new(UiSkin.MAP["soil"].lightened(0.12)), UiSkin.lab("Fertile soil", UiSkin.DIM)], 5))
 	var top := UiSkin.row(list, 12)
-	var low := UiSkin.lab("Wheel: zoom.  Drag: move.  Click: set a marker.  %s: close" % UiSkin.key("map"), UiSkin.DIM)
+	var low := UiSkin.lab("Wheel: zoom.  Drag: move.  Click: %s.  %s: close" % ["fire the cannon" if aim else "set a marker", UiSkin.key("map")], UiSkin.DIM)
 	low.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	top.alignment = BoxContainer.ALIGNMENT_END
 	var all := UiSkin.col([top, low], 5)
@@ -582,11 +601,101 @@ func _draw_live() -> void:
 		var p := pixel(me() / Defs.CELL)
 		c.draw_circle(p, 17.0 + 3.0 * sin(now * 3.0), Color(UiSkin.co_color(st, ui.cid), 0.22), true, -1.0, true)
 		_arrow(c, p, float(ui.net.get("dir", 0.0)), Color.WHITE, 12.0)
+	_draw_cannon(c, now)
 	if now - _hurt < 3.0:                 # the world doesn't wait while you read
 		var s := "Something is hitting you!"
 		var w := UiSkin.font("b").get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 40.0
 		UiSkin.plate(c, Rect2(size.x * 0.5 - w * 0.5, 14, w, 38), Color("2a1118"), UiSkin.RED, 9, 2.0)
 		c.draw_string(UiSkin.font("b"), Vector2(size.x * 0.5 - w * 0.5, 39), s, HORIZONTAL_ALIGNMENT_CENTER, w, 18, UiSkin.TEXT)
+
+
+## Cannon shells on their way, for everybody. While aiming: what the crew can see to shoot at, the blast under the mouse, shells and reload.
+func _draw_cannon(c: Control, now: float) -> void:
+	var st := ui.state
+	var gun: Dictionary = st.get("cannon", {}) if st.get("cannon", {}) is Dictionary else {}
+	var t := float(st.get("t", 0.0))
+	var fo := UiSkin.font("b")
+	for x: Variant in gun.get("shells", []):
+		if not (x is Dictionary and x.get("at") is Vector2):
+			continue
+		var p := pixel(x["at"] / Defs.CELL)
+		var rad := maxf(float(x.get("r", 7.0)) / Defs.CELL * k, 7.0)
+		var left := maxf(0.0, float(x.get("t", t)) - t)
+		var beat := 0.5 + 0.5 * sin(now * 10.0)
+		c.draw_circle(p, rad, Color(UiSkin.RED, 0.16 + 0.12 * beat), true, -1.0, true)
+		c.draw_arc(p, rad, 0, TAU, 40, UiSkin.RED.lerp(Color.WHITE, beat * 0.4), 2.0, true)
+		UiSkin.on_map(c, p + Vector2(0, 5), str(ceili(left)), Color.WHITE, 15)
+		UiSkin.on_map(c, p + Vector2(0, -rad - 6.0), "%s's shell" % UiSkin.pl_name(st, int(x.get("pid", 0))), UiSkin.RED.lightened(0.35), 13)
+	if not aim:
+		return
+	# what the crew has eyes on: creatures near any of you, the Warden and his anchors while he is fought
+	var eyes: Array = [me()]
+	for f: Dictionary in ui.facts.friends():
+		eyes.append(f["at"])
+	var fought := ui.venture.fighting()
+	var foes: Dictionary = st.get("foes", {})
+	for fid: int in foes:
+		var f: Dictionary = foes[fid]
+		if int(f.get("cid", 0)) != 0 or String(f.get("act", "")) in ["dead", "sleep"] or not f.has("x"):
+			continue
+		var at := UiFacts.spot(f)
+		var boss := fought and fid == int(ui.venture.siege().get("fid", 0))
+		var seen := boss
+		for e: Vector2 in eyes:
+			seen = seen or e.distance_to(at) < 45.0
+		if not seen:
+			continue
+		var p := pixel(at / Defs.CELL)
+		if boss:
+			_badge(c, p, "boss", UiSkin.RED, 12.0)
+			UiSkin.on_map(c, p + Vector2(0, -17), "The Warden", UiSkin.RED.lightened(0.35), 13)
+		else:
+			c.draw_circle(p, 4.5, UiSkin.BG, true, -1.0, true)
+			c.draw_circle(p, 3.2, UiSkin.RED.lightened(0.15), true, -1.0, true)
+	if fought:
+		for a: Variant in ui.venture.siege().get("anchors", []):
+			if a is Dictionary and a.has("x") and float(a.get("hp", 0.0)) > 0.0:
+				_badge(c, pixel(UiFacts.spot(a) / Defs.CELL), "anchor", UiSkin.VIOLET, 10.0)
+	# the blast under the mouse
+	var m := get_local_mouse_position()
+	var ready := float(gun.get("ready", 0.0)) - t
+	var has := int(ui.me().get("stock", {}).get("shell", 0))
+	var need := int(UiVenture.rule("CANNON_SHELLS", 4))
+	var why := String(ui.facts.ask("siege", "can_fire", [st, ui.pid], ""))
+	var can := why == ""
+	var col := UiSkin.AMBER if can else UiSkin.DEAD
+	if Rect2(Vector2.ZERO, size).has_point(m):
+		var rad := float(UiVenture.rule("CANNON_R", 7.0)) / Defs.CELL * k
+		c.draw_circle(m, rad, Color(col, 0.18), true, -1.0, true)
+		c.draw_arc(m, rad, 0, TAU, 48, col, 2.0, true)
+		for u: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
+			c.draw_line(m - u * (rad + 8.0), m - u * 5.0, col, 1.5, true)
+			c.draw_line(m + u * 5.0, m + u * (rad + 8.0), col, 1.5, true)
+		var far := roundi((cell(m) * Defs.CELL).distance_to(me()))
+		UiSkin.on_map(c, m + Vector2(0, rad + 20.0), "%d m" % far, col.lightened(0.3), 13)
+	# the plate: shells, reload, what a click does
+	var w := minf(size.x - 320.0, 600.0)
+	var r := Rect2((size.x - w) * 0.5, 58.0 if now - _hurt < 3.0 else 12.0, w, 62.0)
+	UiSkin.plate(c, r, Color(UiSkin.BG, 0.92), col.darkened(0.2), 9, 2.0)
+	UiGlyph.draw(c, "blast", Rect2(r.position + Vector2(12, 10), Vector2(22, 22)), col)
+	c.draw_string(UiSkin.font("t"), r.position + Vector2(44, 28), "HEADQUARTERS CANNON", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UiSkin.TEXT)
+	var say := "Ready"
+	var say_col := UiSkin.TEAL
+	if has < need:
+		say = "Needs %d shells" % need
+		say_col = UiSkin.RED
+	elif ready > 0.0:
+		say = "Reloading  %d" % ceili(ready)
+		say_col = UiSkin.AMBER
+	elif not can:
+		say = "Go back to headquarters"
+		say_col = UiSkin.RED
+	c.draw_string(fo, r.position + Vector2(0, 28), say, HORIZONTAL_ALIGNMENT_RIGHT, w - 14.0, 16, say_col)
+	if ready > 0.0 and has >= need:           # the reload as a bar along the bottom
+		var full := float(UiVenture.rule("CANNON_RELOAD", 8.0))
+		c.draw_rect(Rect2(r.position.x + 10.0, r.end.y - 5.0, (w - 20.0) * clampf(1.0 - ready / full, 0.0, 1.0), 3.0), UiSkin.AMBER)
+	var low := "%d shell%s in storage, %d a shot.   Click: fire there.   Right click or %s: back" % [has, "" if has == 1 else "s", need, UiSkin.key("close")]
+	c.draw_string(UiSkin.font(), r.position + Vector2(14, 50), low, HORIZONTAL_ALIGNMENT_LEFT, w - 28.0, 14, UiSkin.RED.lightened(0.3) if has < need else UiSkin.DIM)
 
 
 func _sign(c: Control, at: Vector2, icon: String, col: Color, name_: String, rad := 12.0) -> void:

@@ -251,6 +251,25 @@ func _net() -> void:
 	hs.foes.damage(fid, 9999.0, 2, 0.0, "melee")
 	await _wait(0.5)
 	ok(c.cash >= cash + SimAnger.BOUNTY.crawler, "the guest's kill pays the shared company")
+	# the guest mans the headquarters cannon: the command, the shell in the state and both events cross the wire
+	var heard := {"host": [], "guest": [], "said": []}
+	host.events.connect(func(list: Array) -> void: heard.host.append_array(list.filter(func(e: Dictionary) -> bool: return e.kind == "cannon")))
+	guest.events.connect(func(list: Array) -> void: heard.guest.append_array(list.filter(func(e: Dictionary) -> bool: return e.kind == "cannon")))
+	guest.reply.connect(func(text: String) -> void: heard.said.append(text))
+	c.stock["shell"] = 6
+	var mark := hs.hq_pos(1) + Vector2(30, 0)
+	guest.command("cannon", {"at": mark})
+	await _wait(1.0)
+	var gun: Dictionary = host.state.get("cannon", {})
+	ok(gun.get("shells", []).size() == 1 and int(gun.shells[0].pid) == 2 and int(c.stock.shell) == 2, "the guest fires the headquarters cannon on the host")
+	ok(guest.state.get("cannon", {}).get("shells", []).size() == 1 and guest.state.cannon.shells[0].at.is_equal_approx(mark), "the guest's copy shows the shell in flight")
+	ok(heard.host.size() == 1 and heard.guest.size() == 1 and heard.guest[0].what == "fire" and heard.guest[0].to.is_equal_approx(mark) and int(heard.guest[0].pid) == 2, "both machines are told where it will land")
+	guest.command("cannon", {"at": mark})
+	guest.command("ride", {"to": "camp"})
+	await _wait(SimSiege.CANNON_FLIGHT)
+	ok(heard.host.size() == 2 and heard.guest.size() == 2 and heard.guest[1].what == "land", "and both see it land")
+	ok(guest.state.cannon.shells.is_empty() and host.state.cannon.shells.is_empty(), "the shell is gone on both")
+	ok(heard.said.any(func(t: String) -> bool: return t.begins_with("The cannon is reloading")) and heard.said.any(func(t: String) -> bool: return t.contains("Set a camp")), "refusals reach the guest in words: %s" % [heard.said.filter(func(t: String) -> bool: return t != "")])
 	# dropping and coming back
 	guest.stop()
 	await _wait(1.5)
