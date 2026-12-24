@@ -4,6 +4,29 @@ extends RefCounted
 ## Only needs a state and the world, so test/guide.gd can play by it.
 
 const STEPS: Array[String] = ["farm", "fields", "hunt", "drill", "kitchen", "tower", "tractor", "skill", "refinery", "weapon", "boss"]
+## Together there is no boss to wake: the last step makes room on the power line, and the reward is a free factory (SimSiege.guide)
+const STEPS_TOGETHER: Array[String] = ["farm", "fields", "hunt", "drill", "kitchen", "tower", "tractor", "skill", "refinery", "weapon", "power"]
+
+
+## The steps of this game, in order.
+static func steps(state: Dictionary) -> Array[String]:
+	return STEPS_TOGETHER if Sim.together(state) else STEPS
+
+
+## The steps to show as done on the row of marks: only the unbroken run from the left. A later step that happens to be done already
+## (nothing to learn yet, say) lights up when its turn comes, so the row never looks half filled from the middle.
+static func lit(done_now: Dictionary, ids: Array) -> Dictionary:
+	var out := {}
+	for id: String in ids:
+		if not done_now.has(id):
+			break
+		out[id] = true
+	return out
+
+
+## Power the free factory will draw: the last step leaves this much spare.
+static func spare_power() -> int:
+	return maxi(0, -int(Defs.BUILDS["factory"].power))
 
 
 ## Everything the steps ask about, gathered once.
@@ -31,9 +54,10 @@ static func done(k: Dictionary, id: String) -> bool:
 		"skill": return not c.skills.is_empty() or int(c.points) == 0
 		"refinery": return k.n.has("refinery")
 		"weapon": return "sabre" in c.owned_gear or Sim.crew(k.state, k.cid).any(func(p: int) -> bool: return k.state.players[p].weapon != "pipe")
+		"power": return k.n.has("factory") or int(c.pow_made) - int(c.pow_used) >= spare_power()
 		"boss":
-			if Sim.together(k.state):         # no chapters: the first steps end by handing over to the venture
-				return k.get("seen", false) or k.n.has("factory") or k.n.has("camp") or not k.state.get("siege", {}).is_empty() or k.state.get("regions", {}).get("hills", {}).get("held", "boss") == "ours"
+			if Sim.together(k.state):         # not a step there any more (see STEPS_TOGETHER)
+				return true
 			return int(c.get("chapter", 1)) > 1 or int(c.bosses) > 0 or int(c.relics) > 0
 	return true
 
@@ -71,9 +95,13 @@ static func todo(k: Dictionary, id: String) -> Dictionary:
 			if steel < need:
 				return {"id": id, "text": "Your refinery is making steel", "nav": "", "in": "You have %d of the %d steel a sabre takes. Nothing to press, just wait" % [steel, need], "cost": 0}
 			return {"id": id, "text": "Arm yourself", "nav": "gear", "in": "Pick the Steel sabre, then press Make", "cost": Defs.WEAPONS.sabre.cost}
+		"power":
+			var more := int(k.n.get("generator", 0)) > 0
+			return {"id": id, "text": "Build a second generator" if more else "Build a generator", "nav": "build", "tab": "power", "pick": "generator",
+				"in": "Pick the Generator. The factory you get next needs the power", "name": String(Defs.BUILDS["generator"].title), "place": "Click any green spot", "cost": Checks.build_cost(k.state, k.cid, "generator")} if _spot(k, "generator") else _land(k, id, "", "You have run out of room")
 		"boss":
 			if Sim.together(k.state):
-				return {"id": id, "venture": true, "text": "You can stand on your own. Now the Iron Hills, east of here", "nav": "", "in": "The Warden holds them. The Venture panel says what taking them needs", "cost": 0}
+				return {}
 			for g: Dictionary in _goals(k.state, k.cid):
 				if not g.done:
 					return _goal(k, id, g)

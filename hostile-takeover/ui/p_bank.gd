@@ -91,7 +91,7 @@ func _insure() -> void:
 	body.add_child(UiSkin.row([UiW.Glyph.new("defend", 40, UiSkin.TEAL if on else UiSkin.DEAD), words("Your buildings are covered" if on else "Your buildings are not covered", "Creatures wreck a building, you get 70% of its price back.", UiSkin.TEAL if on else UiSkin.TEXT)], 12))
 	body.add_child(UiSkin.rule())
 	body.add_child(fact("Costs you now", func() -> String: return "%s a minute" % Defs.fmt(ui.rules.premium())))
-	body.add_child(note("info", "The price rises with the land's anger, and jumps once an attack is on its way. Buy it while things are calm."))
+	body.add_child(note("info", Defs.insure_note(ui.together())))
 	foot.add_child(UiSkin.card([act("Cancel the cover" if on else "Get insured", func() -> void: ui.cmd("insure", {"on": not on}), func() -> float: return -1.0, func() -> String: return "", "bad" if on else "go")]))
 
 

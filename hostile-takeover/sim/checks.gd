@@ -110,6 +110,8 @@ static func nest_by(state: Dictionary, cx: int, cy: int) -> int:
 
 ## What this company pays for a building, after its procurement skill.
 static func build_cost(state: Dictionary, cid: int, kind: String) -> int:
+	if int(state.companies.get(cid, {}).get("free", {}).get(kind, 0)) > 0:      # handed over for nothing (the tutorial's factory)
+		return 0
 	return roundi(Defs.BUILDS[kind].cost * (1.0 + skill(state, cid, "build_cost")))
 
 

@@ -117,6 +117,29 @@ const RESEARCH := {
 	"yield": {"title": "Better seeds", "cost": 1500, "about": "Fields grow 25% faster"}, "deep": {"title": "Deep drilling", "cost": 2500, "about": "Drills dig 30% faster"},
 	"line": {"title": "Assembly lines", "cost": 4000, "about": "Plants work 25% faster"}, "quiet": {"title": "Quiet machines", "cost": 3500, "about": "You anger the land 30% less"},
 	"ward": {"title": "Ward stones", "cost": 3000, "about": "Your buildings take 30% less damage"}, "tame": {"title": "Taming", "cost": 5000, "about": "Beaten creatures sometimes join your guards"}}
+## Words that differ in a shared game: the old ones talk about anger and rivals, which are not there. The menus ask these three.
+const RESEARCH_TOGETHER := {"quiet": "In a siege, half as many packs come for your trucks"}
+
+
+## What a piece of research does, in this kind of game.
+static func research_about(id: String, together: bool) -> String:
+	return String(RESEARCH_TOGETHER[id]) if together and RESEARCH_TOGETHER.has(id) else String(RESEARCH.get(id, {}).get("about", ""))
+
+
+## The note under the insurance price.
+static func insure_note(together: bool) -> String:
+	if together:
+		return "The price jumps while a siege is on. Buy it while things are calm."
+	return "The price rises with the land's anger, and jumps once an attack is on its way. Buy it while things are calm."
+
+
+## What the empty inbox says.
+static func mail_note(together: bool) -> String:
+	if together:
+		return "No mail yet. The bank and Pam, your assistant, write to your company here."
+	return "No mail yet. The board, the bank, your rivals and Pam, your assistant, all write to you here."
+
+
 ## Fighting gear lives in data/gear.gd
 const WEAPONS := Gear.WEAPONS
 const GUNS := Gear.GUNS

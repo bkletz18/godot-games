@@ -10,6 +10,7 @@ signal menu_choice(what: String, info: Dictionary)
 ## send.call(what, args). The answer comes back through show_reply().
 var send: Callable
 const SAVE := Session.SAVE
+const UiPause := preload("res://ui/pause_menu.gd")      # the Esc menu
 
 var cid := 0                           # my company
 var pid := 0                           # me as a fighter
@@ -39,10 +40,12 @@ var _panels := {}
 var _stack: Array[UiPanel] = []
 var _hud: UiHud
 var _stage: UiStage
-var _nav: HBoxContainer
+var _nav: GridContainer           # one row; two when a row with the names on does not fit
+var _wheel: Control               # ui/wheel.gd: the order wheel on the orders key
+var _orders_held := false
 var _nav_btns := {}
 var _title: UiTitle
-var _menu: Control
+var _menu: UiPause               # ui/pause_menu.gd
 var _settings: UiSettings
 var _toast: VBoxContainer
 var _cards: UiCards
@@ -59,6 +62,9 @@ var _tip_ok := true
 
 const TOP := 56.0          # panels start here
 const LOW := 72.0          # and end this far above the bottom
+const NAV_W := 61.0         # one menu button with its gap
+const BODY_W := 404.0      # the plate with your health, bottom left: the menu buttons stay right of it
+const Wheel := preload("res://ui/wheel.gd")
 const MORE := [["chapter", KEY_J], ["mail", KEY_P]]      # menus without a button in the row, and the key each has unless the project gives it one
 const NAV := [["build", "Build"], ["market", "Market"], ["bank", "Bank"], ["stocks", "Stocks"], ["assets", "Assets"], ["company", "Company"], ["gear", "Gear"], ["skills", "Skills"]]
 
@@ -84,13 +90,17 @@ func _ready() -> void:
 	add_child(_cards)
 	_notes = UiNotes.new(self)
 	add_child(_notes)
-	for p: Array in [["build", UiBuild.new(self, 412)], ["market", UiMarket.new(self, 480)], ["bank", UiBank.new(self, 480)],
+	for p: Array in [["build", UiBuild.new(self, 480)], ["market", UiMarket.new(self, 480)], ["bank", UiBank.new(self, 480)],
 			["stocks", UiStocks.new(self, 480)], ["assets", UiAssets.new(self, 480)], ["company", UiCompany.new(self, 480)], ["gear", UiGear.new(self, 480)], ["skills", UiSkills.new(self, 480)], ["target", UiTarget.new(self, 340)],
 			["chapter", UiChapter.new(self, 480)], ["venture", UiVenturePanel.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)]]:
 		var n: UiPanel = p[1]
 		_panels[p[0]] = n
 		add_child(n)
-	_nav = UiSkin.row([], 3)
+	_nav = GridContainer.new()
+	_nav.columns = NAV.size()
+	_nav.add_theme_constant_override("h_separation", 3)
+	_nav.add_theme_constant_override("v_separation", 3)
+	_nav.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_nav)
 	_nav.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_nav.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -106,10 +116,12 @@ func _ready() -> void:
 	add_child(_toast)
 	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_toast.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_wheel = Wheel.new(self)
+	add_child(_wheel)
 	_title = UiTitle.new(self)
 	add_child(_title)
 	move_child(_toast, -1)
-	_menu = _make_menu()
+	_menu = UiPause.new(self)
 	add_child(_menu)
 	_settings = UiSettings.new(self)
 	add_child(_settings)
@@ -127,19 +139,44 @@ func _layout() -> void:
 			continue
 		if id == "skills":
 			n.custom_minimum_size.x = size.x - 16.0 if size.x < 1160.0 else minf(size.x - 356.0, 1040.0)      # leaves your health in view when there is room
-		_place(n, 1, 0, 1, 1, -8 - n.custom_minimum_size.x, TOP, -8, -LOW)
-	for b: UiW.Nav in _nav_btns.values():
-		b.small = size.x < 1160.0
+		n.grow_horizontal = Control.GROW_DIRECTION_BEGIN      # whatever is wider than planned grows into the screen, never off its right edge
+		_place(n, 1, 0, 1, 1, -8 - n.custom_minimum_size.x, TOP, -8, -low())
+	_nav_rows()
 	_notes.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_notes.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_place(_notes, 1, 1, 1, 1, -8, -LOW - 8.0, -8, -LOW - 8.0)
+	_place(_notes, 1, 1, 1, 1, -8, -low() - 8.0, -8, -low() - 8.0)
 	_place(_toast, 0.5, 1, 0.5, 1, 0, -210, 0, -210)
 	_dirty = true
 
 
+## The menu buttons keep their names at every size. When one row of them does not fit beside your health, they stand in two.
+func _nav_rows() -> void:
+	var n := 0
+	for b: UiW.Nav in _nav_btns.values():
+		n += 1 if b.visible else 0
+	n = maxi(n, 1)
+	var cols := n if n * NAV_W <= size.x - BODY_W - 16.0 else ceili(n / 2.0)
+	if _nav.columns != cols:
+		_nav.columns = cols
+		_place(_nav, 1, 1, 1, 1, -8, -8, -8, -8)      # back into its corner: it grows up and left from there
+		_layout.call_deferred()           # the panels end above the buttons
+
+
+## How far above the bottom the panels end: above the menu buttons, however many rows they take.
+func low() -> float:
+	return LOW if _nav == null or _nav.columns >= _shown_nav() else LOW + 59.0
+
+
+func _shown_nav() -> int:
+	var n := 0
+	for b: UiW.Nav in _nav_btns.values():
+		n += 1 if b.visible else 0
+	return n
+
+
 ## The chapter, mail and map keys, for as long as the project itself has none for them.
 static func ensure_keys() -> void:
-	for m: Array in MORE + [["map", KEY_X], ["assets", KEY_U]]:
+	for m: Array in MORE + [["map", KEY_X], ["assets", KEY_U], ["orders", KEY_T]]:
 		if not InputMap.has_action(m[0]):
 			InputMap.add_action(m[0])
 			var e := InputEventKey.new()
@@ -239,6 +276,7 @@ func show_fighter(n: Dictionary) -> void:
 
 func show_event(e: Dictionary) -> void:
 	var mine := Sim.mine(e, pid, cid)
+	var ours := int(e.get("cid", 0)) == cid
 	match String(e.get("kind", "")):
 		"cash":
 			if mine:
@@ -253,6 +291,8 @@ func show_event(e: Dictionary) -> void:
 			_hud.banner("MARKET DOMINATED" if mine else "%s WINS" % UiSkin.co_name(state, int(e.get("cid", 0))).to_upper(), UiSkin.TEAL if mine else UiSkin.RED)
 		"boss":
 			var what := String(e.get("what", ""))
+			if what == "phase" and venture.fighting():      # in a siege the thin line under his health says what changed
+				what = ""
 			var who := UiRules.foe(String(e.get("boss", state.get("boss_kind", "warden")))).to_upper()
 			if what == "dead":
 				UiFacts.remember(String(e.get("boss", state.get("boss_kind", "warden"))))
@@ -263,8 +303,24 @@ func show_event(e: Dictionary) -> void:
 			elif int(e.get("by", 0)) == cid:
 				_hud.banner("HOSTILE TAKEOVER COMPLETE", UiSkin.TEAL)
 		"level":
-			if mine:
-				_hud.banner("LEVEL %d" % int(e.get("level", 1)), UiSkin.TEAL, "One skill point. Press %s to spend it" % UiSkin.key("skills"))
+			if mine:                     # no banner: the glow on you, and a small note by the level number
+				_hud.level_up(int(e.get("level", 1)))
+		"spend":                         # about the shared money: for everybody in the company, whoever spent
+			if ours:
+				_hud.spent(e)
+		"ask_spend":
+			if ours:
+				_hud.ask(e)
+		"ask_spend_done":
+			if ours:
+				_hud.ask_done(e)
+		"rule":
+			show_reply(String(e.get("text", "")), true)
+		"ping":
+			show_ping(e)
+		"guide":
+			if mine and e.get("what", "") == "done" and e.get("gift", false):
+				show_reply(String(e.get("text", "")), true)
 		"grave":
 			if mine and e.get("what", "") == "taken":
 				show_reply("You got your %s back" % Defs.fmt(float(e.get("n", 0))), true)
@@ -303,6 +359,32 @@ func show_event(e: Dictionary) -> void:
 	_notes.event(e)
 
 
+## A team mate (or you) pointed at something: a mark on the small map and the big one in their colour with their name, and a short line.
+## The mark in the world is the view's. show_event calls this for every "ping" event, so nobody else has to.
+func show_ping(e: Dictionary) -> void:
+	if int(e.get("cid", cid)) == cid:
+		_hud.ping(e)
+
+
+## True while the order wheel is up (the orders key is held).
+func wheel_open() -> bool:
+	return _wheel.active
+
+
+func _wheel_ok() -> bool:
+	return _hud.visible and together() and not practice and not _title.visible and not _menu.visible and not _settings.visible and not _map.visible and not _cards.visible and not on_stage() and not me().is_empty()
+
+
+## The orders key went down or up. down: open the wheel at the mouse, or in the middle of the free screen when the mouse is over a menu.
+func hold_orders(down: bool) -> void:
+	if down and not _wheel.active and _wheel_ok():
+		var m := get_local_mouse_position()
+		var free := Rect2(0, UiHud.BAR, free_right(), size.y - UiHud.BAR - low())
+		_wheel.open(m if free.has_point(m) and not mouse_over_ui() else free.get_center())
+	elif not down and _wheel.active:
+		_wheel.release()
+
+
 ## The turns of a siege, across the screen. Won and lost get a card of their own (UiCards).
 func _siege(e: Dictionary) -> void:
 	var fam := String(e.get("family", ""))
@@ -312,12 +394,12 @@ func _siege(e: Dictionary) -> void:
 			if UiVenture.FAM.has(fam):
 				_hud.warn_hard(fam, float(e.get("in", e.get("left", UiVenture.rule("WARN", 4.0)))))
 		"stage":
-			if int(e.get("stage", 0)) >= 2:
-				_hud.banner("HE TAKES ROOT", UiSkin.VIOLET, "Three anchors. He regrows while one stands")
+			if int(e.get("stage", 0)) >= 2:       # a note, not a banner: the middle of the fight stays free
+				show_reply("He takes root. Break the three anchors: he regrows while one stands")
 		"anchor":
 			if not e.get("up", false):          # one fell. Rising ones come with the stage
 				var left := int(e.get("left", venture.anchors().size()))
-				_hud.banner("ANCHOR DOWN", UiSkin.TEAL, "%d left" % left if left > 0 else "He regrows no more")
+				show_reply("Anchor down. %d left" % left if left > 0 else "The last anchor is down. He regrows no more", true)
 		"retreat": show_reply(String(e.get("text", "Retreat. Everybody out")))
 		"ready", "auto_shells": show_reply(String(e.get("text", "")), true)
 		"pack": show_reply(String(e.get("text", "")))
@@ -676,7 +758,17 @@ func tip() -> Array:
 
 func _process(dt: float) -> void:
 	if not _hud.visible or me().is_empty():
+		if _wheel.active:
+			_wheel.release(true)
 		return
+	var held := InputMap.has_action("orders") and Input.is_action_pressed("orders")
+	if held != _orders_held:              # only the moment it goes down or up: a test may open the wheel by hand
+		_orders_held = held
+		hold_orders(held)
+	if _wheel.active and not _wheel_ok():
+		_wheel.release(true)
+	if _wheel.active == _toast.visible and _nav.visible:      # notes would cover the lower choices
+		_toast.visible = not _wheel.active
 	_wait -= dt
 	if _wait <= 0.0 or _dirty:
 		_wait = 0.2
@@ -690,6 +782,7 @@ func _process(dt: float) -> void:
 		_walk()
 		_mini.slow()
 		_nav.visible = _stage_clear() and not (_cards.visible and size.y < 600.0)      # big menus on a small screen: the card needs the room
+		_nav_rows()
 		_notes.tick(not _cards.visible and not practice and facts.calm())
 		for p in _stack:
 			p.tick()
@@ -763,6 +856,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if _title.visible or not _hud.visible or _menu.visible or _settings.visible:
 		return
+	if e is InputEventKey and not _hud.asked().is_empty() and (e as InputEventKey).physical_keycode in [UiHud.KEY_YES, UiHud.KEY_NO]:
+		_hud.answer((e as InputEventKey).physical_keycode == UiHud.KEY_YES)      # the host's yes or no to a friend's big purchase
+		accept_event()
+		return
 	if e.is_action("use") and (_panels["portal"].visible or facts.at_portal() and not is_building()):
 		toggle("portal")
 		accept_event()
@@ -795,40 +892,13 @@ func open_menu() -> void:
 	_changed()
 
 
-## Esc with nothing open. Three choices, and a reminder that the world goes on.
-var _menu_box := PanelContainer.new()
-
-
-func _make_menu() -> Control:
-	var back := UiW.Shade.new()
-	back.visible = false
-	_menu_box.mouse_filter = Control.MOUSE_FILTER_STOP
-	back.add_child(_menu_box)
-	_fill_menu.call_deferred()
-	return back
-
-
+## The Esc menu itself is ui/pause_menu.gd.
 func _fill_menu() -> void:
-	var p := _menu_box
-	for k in p.get_children():
-		p.remove_child(k)
-		k.queue_free()
-	p.custom_minimum_size.x = 460 if hosting else 340
-	var t := UiSkin.lab("Menu", UiSkin.TEXT, 28)
-	t.add_theme_font_override("font", UiSkin.font("t"))
-	p.add_child(UiSkin.col([t, UiSkin.para("The land keeps moving while this is open." if together() else "The market keeps running, and so do your rivals.", UiSkin.DIM, 15), UiTitle.gap(4),
-		UiW.Btn.new("Back to work", func() -> void: right_click(), "go").big(0, 46),
-		UiW.Btn.new("Settings", func() -> void: open_settings("play")).big(0, 46),
-		UiW.Btn.new("Keys", func() -> void: open_settings("keys")).big(0, 46),
-		UiW.Btn.new("Leave the game", func() -> void: _title.choose("menu"), "bad").big(0, 46)], 10))
-	if hosting:
-		var v: Control = p.get_child(0)
-		v.add_child(UiSkin.rule())
-		v.add_child(UiSkin.lab("Friends join with this code", UiSkin.DIM, 15))
-		v.add_child(UiCards.code_row(self, 24))
-		if code_note != "":
-			v.add_child(UiSkin.para(code_note, UiSkin.AMBER))
-	p.reset_size()
+	_menu.fill()
+
+
+func pause_menu() -> UiPause:
+	return _menu
 
 
 ## A callback left in a static variable outlives the script it belongs to and crashes the game on quitting.

@@ -131,6 +131,16 @@ static func step(sim: Sim, dt: float) -> void:
 		for x: float in led:
 			sum += x
 		c.profit = lerpf(c.profit, sum * 60.0 / clampf(t, 20.0, 62.0), 0.1)
+		# steady income: only what comes and goes by itself, over two minutes, so one big sale does not move it
+		var even: Array = sim.hid.get_or_add("steady", {}).get_or_add(cid, [0.0])
+		if int(phase / 5.0) != int(before / 5.0):
+			even.append(0.0)
+			if even.size() > Sim.STEADY_SPAN + 1:
+				even.pop_front()
+		var flat := 0.0
+		for x: float in even:
+			flat += x
+		c.steady = lerpf(float(c.get("steady", 0.0)), flat * 60.0 / clampf(t, 20.0, Sim.STEADY_SPAN * 5.0 + 2.0), 0.1)
 		if int(phase / 60.0) != int(before / 60.0):
 			_payday(sim, cid)
 		if int(phase / 120.0) != int(before / 120.0):

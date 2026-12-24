@@ -68,6 +68,9 @@ const KEPT_FOR := 90.0                # and counts for what reaches the camp thi
 ## Pace: a shared company starts with this, so the first factory (about minute 10) has shells and a kit item out at once and oil can wait
 const SUPPLIES := {"steel": 30, "fuel": 24, "bread": 16}
 const START_MORE := 600.0             # dollars on top of Defs.START_CASH
+const CAMP_SHELLS := 8                # the first camp of a venture arrives with these, so the first mortar has something to fire
+const QUIET_SKIPS := 0.5              # with Quiet machines: this share of the packs that would go for the trucks stay home
+const TEXT_MOST := 40                 # letters: every line an event shows fits the screen (test/sim_siege.gd checks them)
 const ESCORTS := ["camp", "road", "me"]
 const ORDERS := {"supply": true, "escort": "camp", "auto_shells": true}
 const STATS := ["dmg", "parries", "shells", "hauled", "revives", "built"]
@@ -133,7 +136,7 @@ static func step(sim: Sim, dt: float) -> void:
 	if s.siege.phase == "lost":
 		if s.t >= s.siege.until:
 			s.siege = {}
-			sim.emit_event({"kind": "siege", "what": "ready", "at": World.lair(REGION), "text": "The Warden sleeps again. The hills can be tried once more"})
+			sim.emit_event({"kind": "siege", "what": "ready", "at": World.lair(REGION), "text": "The Warden sleeps. Try the hills again"})
 		return
 	_fight(sim, cid, part)
 
@@ -187,6 +190,61 @@ static func can_start(state: Dictionary, pid: int) -> String:
 	return ""
 
 
+## After a load. A siege that was being fought has nobody at the lair and no fighting code yet: instead of losing it 20 s later, the Warden lies down
+## again and the siege waits (regions.hills.resume) from the start of the stage it had reached. Nothing is lost and no failure is counted.
+static func loaded(sim: Sim) -> void:
+	var s := sim.state
+	if not s.regions.has(REGION) or s.companies.is_empty() or not s.siege is Dictionary or s.siege.get("phase", "") != "fight":
+		return
+	var g: Dictionary = s.siege
+	var cid := _cid(sim)
+	var h := _h(sim)
+	h.down = {}                           # nobody is on the ground in a game that was just opened
+	for k: String in ["anchors", "down", "warn", "hard", "fid"]:
+		if not g.has(k):
+			g[k] = {"anchors": [], "down": {}, "warn": {}, "hard": "", "fid": 0}[k]
+	var stage := clampi(int(g.get("stage", 0)), 0, STAGES.size())
+	var hard := String(g.hard)
+	var keep := {"stage": stage, "hard": hard if hard in FAMILIES else "", "stats": g.get("stats", {}), "fought": maxf(0.0, s.t - float(g.get("t0", s.t))), "t": s.t}
+	_clear(sim, cid)
+	for fid: int in s.foes.keys():            # he and whatever came with him are gone: _sleeper lays a whole one down
+		var f: Dictionary = s.foes[fid]
+		if fid == int(g.fid) or fid == int(s.regions[REGION].get("fid", 0)) or (int(f.get("cid", 0)) == 0 and World.lair(REGION).distance_to(Vector2(f.x, f.y)) <= LOST_REACH and f.get("hp", 1.0) <= 0.0):
+			s.foes.erase(fid)
+	s.regions[REGION].fid = 0
+	s.regions[REGION].resume = keep
+	s.boss = 0
+	s.siege = {}
+	sim.emit_event({"kind": "siege", "what": "paused", "stage": stage, "family": keep.hard, "at": World.lair(REGION), "text": "The siege waits for you at stage %d" % (stage + 1)})
+
+
+## The siege that waits after a load: {} or {"stage","hard","stats","fought","t"}. Works on a guest's state.
+static func waiting(state: Dictionary) -> Dictionary:
+	var r: Variant = state.get("regions", {}).get(REGION, {}).get("resume", {})
+	return r if r is Dictionary else {}
+
+
+## The same as next_step, as a word: "factory" | "camp" | "mortar" | "start" | "fight" | "regroup" | "won" | "". Works on a guest's state.
+static func step_id(state: Dictionary, cid: int) -> String:
+	if not Sim.together(state) or not state.get("regions", {}).has(REGION) or not state.companies.has(cid):
+		return ""
+	if state.regions[REGION].held != "boss":
+		return "won"
+	var phase := String(state.get("siege", {}).get("phase", ""))
+	if phase != "":
+		return "regroup" if phase == "lost" else "fight"
+	if not waiting(state).is_empty():     # a siege that waits after a load comes before everything else
+		return "start"
+	var has := {}
+	for b: Dictionary in state.builds.values():
+		if b.cid == cid:
+			has[b.kind] = true
+	for kind: String in ["factory", "camp", "mortar"]:
+		if not has.has(kind):
+			return kind
+	return "start"
+
+
 ## The next sensible thing to do about the hills, in one line, for the venture panel. Works on a guest's state.
 static func next_step(state: Dictionary, cid: int) -> String:
 	if not Sim.together(state) or not state.get("regions", {}).has(REGION) or not state.companies.has(cid):
@@ -202,32 +260,12 @@ static func next_step(state: Dictionary, cid: int) -> String:
 		if not g.anchors.is_empty():
 			return "Break his anchors: he regrows while one stands"
 		return "He shrugs off %s: bring something else" % {"blade": "blades", "gun": "bullets", "blast": "blasts", "spell": "spells"}[g.hard] if g.hard != "" else "Bring him down to two thirds"
-	var c: Dictionary = state.companies[cid]
-	var camp: Dictionary = state.builds.get(Checks.camp_bid(state, cid), {})
-	var factory := false
-	var shells := int(c.stock.get("shell", 0)) + int(camp.get("store", {}).get("shell", 0))
-	var kit := 0
-	var mortar := false
-	for b: Dictionary in state.builds.values():
-		if b.cid == cid:
-			factory = factory or b.kind == "factory"
-			mortar = mortar or b.kind == "mortar"
-	for g2: String in c.stock:
-		kit += int(c.stock[g2]) if Defs.GOODS.get(g2, {}).get("kind", "") == "kit" else 0
-	for pid: int in Sim.crew(state, cid):
-		kit += state.players[pid].kit.size()
-	if not factory:
-		return "Build a factory: it makes mortar shells and kit"
-	if shells < 8:
-		return "Set a factory to mortar shells"
-	if kit == 0:
-		return "Make a kit item in the factory and pick it up at headquarters"
-	if camp.is_empty():
-		return "Set a siege camp in the hills, %d to %d m from the lair" % [int(Checks.CAMP_NEAR), int(Checks.CAMP_FAR)]
-	if not mortar:
-		return "Put a mortar by the camp"
-	if int(camp.store.get("shell", 0)) < 8:
-		return "The trucks are bringing shells to the camp: %d there" % int(camp.store.get("shell", 0))
+	match step_id(state, cid):            # three steps to the first siege: shells and kit are part of the factory
+		"factory": return "Place your free factory. It makes shells and kit" if Sim.Crew.has_free(state, cid, "factory") else "Build a factory. It makes shells and kit"
+		"camp": return "Set a siege camp in the hills, %d to %d m from the lair" % [int(Checks.CAMP_NEAR), int(Checks.CAMP_FAR)]
+		"mortar": return "Put a mortar by the camp"
+	if not waiting(state).is_empty():
+		return "Go to the lair and carry on the siege"
 	return "Go to the lair and start the siege"
 
 
@@ -266,6 +304,24 @@ static func start(sim: Sim, pid: int) -> void:
 	f.hp = f.max
 	f.dealt = {}
 	f.phase = 1
+	var back: Dictionary = s.regions[REGION].get("resume", {})
+	s.regions[REGION].erase("resume")
+	var again := int(back.get("stage", 0))
+	if not back.is_empty():               # a siege that was saved in the middle carries on from the start of its stage (see loaded)
+		var g: Dictionary = s.siege
+		g.t0 = s.t - float(back.get("fought", 0.0))
+		if back.get("stats") is Dictionary:
+			for p: Variant in back.stats:
+				if s.players.has(int(p)) and back.stats[p] is Dictionary:
+					g.stats[int(p)] = back.stats[p]
+		if again >= 1 and again <= STAGES.size():
+			g.stage = again
+			g.hard = String(back.get("hard", "")) if String(back.get("hard", "")) in FAMILIES else ""
+			f.hp = f.max * float(STAGES[again - 1])
+			f.phase = again + 1
+			g.hp = f.hp
+			if again == 2:
+				_raise(sim)
 	if not _theirs(sim):                  # otherwise he wakes by himself in the fighting's next step
 		f.atk = {}
 		f.act = "roar"
@@ -274,7 +330,8 @@ static func start(sim: Sim, pid: int) -> void:
 		s.boss_kind = "warden"
 	var who: String = sim.who(pid) if pid > 0 else s.companies[cid].name
 	sim.news("%s has woken the Warden. The siege of the Iron Hills is on" % who)
-	sim.emit_event({"kind": "siege", "what": "start", "stage": 0, "family": "", "at": lair, "pid": pid, "cid": cid, "text": "The siege of the Iron Hills has begun"})
+	sim.emit_event({"kind": "siege", "what": "start", "stage": int(s.siege.stage), "family": String(s.siege.hard), "at": lair, "pid": pid, "cid": cid, "resumed": not back.is_empty(),
+		"text": "The siege of the Iron Hills has begun" if back.is_empty() else "The siege carries on from stage %d" % (int(s.siege.stage) + 1)})
 
 
 ## A player's line in the siege's tally, made when first needed. "built" starts with what they put up round the camp before it began.
@@ -318,6 +375,10 @@ static func built(sim: Sim, pid: int, kind: String, bid: int) -> void:
 		if not s.siege.is_empty():
 			s.siege.camp = bid
 		count(sim, pid, "built", 1.0)
+		var r: Dictionary = s.regions[REGION]
+		if b != null and int(r.get("camps", 0)) == 0:      # the first one comes with a few shells
+			b.store["shell"] = mini(CAMP_SHELLS, cap("shell"))
+		r.camps = int(r.get("camps", 0)) + 1
 	elif kind in Checks.ON_CAMP and camp != Vector2.INF and (b == null or Sim.build_pos(b).distance_to(camp) <= Checks.CAMP_GROUND + 2.0):
 		count(sim, pid, "built", 1.0)
 
@@ -447,7 +508,7 @@ static func _take_hold(sim: Sim, cid: int, f: Dictionary) -> void:
 			if b.cid == cid and b.kind == "factory" and b.on and b.make != "shell" and not Defs.for_siege(b.make):
 				h.auto = {"bid": bid, "was": b.make}
 				sim._make(cid, bid, "shell")
-				sim.emit_event({"kind": "siege", "what": "auto_shells", "bid": bid, "at": Sim.build_pos(b), "text": "The robots have switched a factory to shells"})
+				sim.emit_event({"kind": "siege", "what": "auto_shells", "bid": bid, "at": Sim.build_pos(b), "text": "Robots switched a factory to shells"})
 				break
 
 
@@ -472,7 +533,7 @@ static func _raise(sim: Sim) -> void:
 			at = SimAnger._free(sim, lair + Vector2.from_angle(turn + i * TAU / ANCHORS) * (ANCHOR_NEAR + 1.0))
 		g.anchors.append({"id": i + 1, "x": at.x, "y": at.y, "hp": ANCHOR_HP, "max": ANCHOR_HP})
 		sim.emit_event({"kind": "siege", "what": "anchor", "id": i + 1, "up": true, "left": i + 1, "stage": 2, "family": g.hard, "at": at,
-			"text": "Three anchors have risen. He regrows while one stands" if i == 0 else ""})
+			"text": "Break 3 anchors or he regrows" if i == 0 else ""})
 
 
 ## Anything that would hurt a nest, and every mortar shell, ends here for an anchor (Sim.hurt_anchor). pid: who gets the credit, 0 or less for nobody.
@@ -493,7 +554,7 @@ static func hurt_anchor(sim: Sim, id: int, n: float, pid: int, how: String) -> v
 			for o: Dictionary in s.siege.anchors:
 				left += 1 if o.hp > 0.0 else 0
 			sim.emit_event({"kind": "siege", "what": "anchor", "id": id, "up": false, "left": left, "stage": 2, "family": s.siege.hard, "at": at, "pid": maxi(pid, 0),
-				"text": "An anchor is down. %d left" % left if left > 0 else "The last anchor is down. He regrows no more"})
+				"text": "An anchor is down. %d left" % left if left > 0 else "Last anchor down. He regrows no more"})
 		return
 
 
@@ -534,6 +595,8 @@ static func _packs(sim: Sim, cid: int) -> void:
 				aim = Vector2(tr.x, tr.y)
 				what = "road"
 				break
+	if what == "road" and "quiet" in s.companies[cid].research and sim.rnd() < QUIET_SKIPS:
+		return                            # Quiet machines: they did not hear the trucks this time
 	if aim == Vector2.INF and camp != Vector2.INF:
 		aim = camp
 	if aim == Vector2.INF:                    # no camp, no trucks: whoever stands nearest the lair
@@ -670,6 +733,7 @@ static func _lost(sim: Sim, why: String, pid: int) -> void:
 	# he takes ground: the camp with all that stands round it, and the company's plot nearest his lair
 	var camp_bid: int = sim._camps.get(cid, 0)
 	var lost := []
+	var had_camp: bool = s.builds.has(camp_bid)
 	if s.builds.has(camp_bid):
 		var b: Dictionary = s.builds[camp_bid]
 		lost.append(Sim.build_pos(b))
@@ -694,13 +758,18 @@ static func _lost(sim: Sim, why: String, pid: int) -> void:
 		if n.hp <= 0.0 and not n.get("gone", false) and _in_region(Vector2(n.x, n.y)):
 			SimNests._heal(sim, id, n)
 			sim.emit_event({"kind": "nest", "what": "back", "id": id, "at": Vector2(n.x, n.y)})
-	var text := "The siege is called off. The Warden takes ground" if why == "retreat" else "The siege is lost. The Warden takes ground"
-	sim.news("%s. He will be %d%% weaker next time" % [text, roundi(float(g.weak) * 100.0)])
+	var text := lost_line(had_camp, float(g.weak))
+	sim.news("%s. He will be %d%% weaker next time" % ["The siege is called off. The Warden takes ground" if why == "retreat" else "The siege is lost. The Warden takes ground", roundi(float(g.weak) * 100.0)])
 	if why == "retreat":
 		sim.emit_event({"kind": "siege", "what": "retreat", "stage": g.stage, "family": "", "at": lair, "pid": pid, "text": "%s calls the retreat" % sim.who(pid)})
 	s.siege_last = {"what": "lost", "t": s.t, "stats": g.stats.duplicate(true)}
 	sim.emit_event({"kind": "siege", "what": "lost", "stage": g.stage, "family": "", "at": lair, "why": why, "ground": lost, "fails": r.fails, "weak": g.weak, "until": g.until,
 		"stats": g.stats.duplicate(true), "text": text})
+
+
+## The one line a lost siege is told in. Short on purpose: it has to fit the top of the screen.
+static func lost_line(camp: bool, weak_: float) -> String:
+	return "%s lost. He is %d%% weaker." % ["Camp" if camp else "Siege", roundi(weak_ * 100.0)]
 
 
 static func _won(sim: Sim, e: Dictionary) -> void:
@@ -726,7 +795,7 @@ static func _won(sim: Sim, e: Dictionary) -> void:
 	s.siege = {}
 	sim.news("The Iron Hills are %s's" % s.companies[cid].name)
 	sim.emit_event({"kind": "siege", "what": "won", "stage": int(g.stage), "family": "", "at": e.get("at", World.lair(REGION)), "stats": stats, "time": s.t - float(g.t0),
-		"text": "The Warden has fallen. The Iron Hills are yours"})
+		"text": "The Warden fell. The hills are yours"})
 
 
 static func _in_region(at: Vector2) -> bool:

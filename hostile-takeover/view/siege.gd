@@ -11,6 +11,10 @@ const FAMILY := {
 const MARKS := {"mark": [Color(0.92, 0.95, 1.0), 6.0], "pin": [Color(1.0, 0.80, 0.28), 2.0], "crack": [Color(1.0, 0.45, 0.12), 5.0]}      # colour, seconds it lasts
 const HIS := Color("9a4dff")
 const WARN := 4.0                      # seconds a hardening is announced ahead
+const SKIN := 0.85                      # how far his whole body turns to the family's colour once he is hardened: steel, brass, scorched
+const SKIN_WARN := 0.7                 # and at the top of each beat while it is announced
+const SKIN_OF := {"blade": Color(0.88, 0.93, 1.0), "gun": Color(1.0, 0.76, 0.22), "blast": Color(1.0, 0.36, 0.08), "spell": Color(0.25, 0.75, 1.0)}
+const BADGE := 30.0                    # half the size of the sign over him, pixels
 const REACH := 2.0                     # metres a mate has to stand within
 const REVIVE := 3.0                    # seconds it takes
 const CANNON_FLIGHT := 5.0             # seconds a cannon shell is on its way (SimSiege.CANNON_FLIGHT)
@@ -25,6 +29,7 @@ var _stones: Array[MeshInstance3D] = []
 var _anchors := {}                     # id -> {"node","at","hp","full","flash","alive","age"}
 var _shells: Array[Dictionary] = []    # {"from","to","t","life","r","peak"}
 var _hard := ""                        # what he was hardened against a frame ago
+var _shed := ""                        # the family he was hardened against before this one, "" = none
 var _warn := ""
 var _since := 9.0                      # seconds since a hardening took hold
 var _knock := 0.0                      # a blocked hit just rang on the shell
@@ -49,6 +54,7 @@ func clear() -> void:
 	_slept.clear()
 	_lord = null
 	_hard = ""
+	_shed = ""
 	_warn = ""
 	_known = false
 	_roots = 0.0
@@ -119,7 +125,9 @@ func foe(fid: int, v: Object, f: Dictionary, delta: float, d: Dictionary) -> Dic
 	var fx: ViewFx = _view.fx
 	_lord = v
 	_lord_t = _view._clock
+	var skin := Color(1, 1, 1, 0)                  # what his hide is recoloured to this frame
 	if String(f.get("act", "")) == "sleep":
+		v.node.set_instance_shader_parameter("i_tone", skin)
 		var breath := sin(fx.now * 1.15)
 		d.pose = "stagger"                        # down on one knee, head low
 		d.push = Vector2.ZERO
@@ -137,33 +145,45 @@ func foe(fid: int, v: Object, f: Dictionary, delta: float, d: Dictionary) -> Dic
 		_slept.erase(fid)
 		_wake(v)
 	if v.act == "dead":
+		v.node.set_instance_shader_parameter("i_tone", skin)
 		return d
 	var s := _siege()
 	var hard := String(s.get("hard", ""))
 	var warn: Variant = s.get("warn", {})
 	var w: float = _view.w_of(v)
 	var mid := Vector3(v.at.x, v.top * 0.5, v.at.y + 0.35)
+	var twice := int(s.get("stage", 0)) >= 2      # his second skin: a second rim and a heavier shell, so it reads as more of the same
 	if FAMILY.has(hard):
 		var c := color(hard)
 		var flare := maxf(0.0, 1.0 - _since * 1.2) + _knock
 		if v.act != "attack":                     # the colours of a blow about to land always win
 			d.edge = Color(c, 1.0)
 			d.glow = maxf(d.glow, 1.0 + flare)
+		skin = Color(SKIN_OF[hard], SKIN + (0.1 if twice else 0.0))         # his skin itself turns, by family
 		if d.tint.w == 0.0:
 			d.tint = Vector4(c.r, c.g, c.b, 0.14 + 0.4 * minf(flare, 1.0))
 		fx.glow(4, mid, w * 3.4 + 1.2, v.top * 1.06, Color(c, 0.6 + 0.5 * minf(flare, 1.0)), 1.0, float(fid))
 		fx.mark(v.at, w * 2.2 + 1.6, 0.0, 0.07, {"shape": 17, "r": w * 1.8 + 1.0, "width": 0.16, "p": 1.0, "col": c, "fade": 0.8})
+		if twice:
+			fx.glow(4, mid, w * 4.1 + 1.6, v.top * 1.2, Color(c, 0.4), 1.0, float(fid) + 3.0)
+			fx.mark(v.at, w * 2.2 + 2.3, 0.0, 0.07, {"shape": 17, "r": w * 1.8 + 1.7, "width": 0.16, "p": 1.0, "col": c, "fade": 0.8})
 	if warn is Dictionary and FAMILY.has(String(warn.get("family", ""))):
 		var c := color(String(warn.family))
 		var k := clampf(1.0 - (float(warn.get("at", 0.0)) - float(_view._state.get("t", 0.0))) / WARN, 0.0, 1.0)
-		var blink := 0.5 + 0.5 * sin(fx.now * (7.0 + 14.0 * k))
+		var beat := 0.5 + 0.5 * sin(fx.now * (7.0 + 14.0 * k))      # faster as it comes
 		if v.act != "attack":
-			d.edge = Color(c, 0.3 + 0.7 * blink)
-		fx.glow(4, mid, w * 3.4 + 1.2, v.top * 1.06, Color(c, 0.35 + 0.35 * blink), k, float(fid))
+			d.edge = Color(c, 0.3 + 0.7 * beat)
+			d.glow = maxf(d.glow, 1.0 + 0.8 * beat)
+		var through := SKIN_WARN * beat * (0.4 + 0.6 * k)      # the new colour beats through his skin, over the old one if there is one
+		skin = Color(Color(skin, 1.0).lerp(SKIN_OF[warn.family], through if skin.a > 0.0 else 1.0), maxf(skin.a, through))
+		d.sq = d.sq * (1.0 + 0.02 * beat)
+		fx.glow(4, mid, w * 3.4 + 1.2, v.top * 1.06, Color(c, 0.35 + 0.35 * beat), k, float(fid))
 		fx.mark(v.at, w * 2.2 + 1.6, 0.0, 0.07, {"shape": 17, "r": w * 1.8 + 1.0, "width": 0.2, "p": k, "col": c})
+		fx.mark(v.at, w * 2.2 + 5.0, 0.0, 0.07, {"shape": 5, "r": w * 1.8 + 4.0, "p": 1.0 - fposmod(fx.now * (0.8 + k), 1.0), "col": c, "fade": 0.9})      # rings drawn in to him
 		if _rng.randf() < delta * 22.0:           # grit drawn up out of the ground onto him
 			var a := _rng.randf() * TAU
 			fx.spark(Vector3(v.at.x + cos(a) * (w + 2.5), 0.1, v.at.y + sin(a) * 1.6), Vector3(-cos(a) * 3.0, 3.0 * _rng.randf_range(0.5, 1.2), -sin(a) * 1.6), 0.7, 0.13, c, 0, -1.0)
+	v.node.set_instance_shader_parameter("i_tone", skin)
 	return d
 
 
@@ -206,8 +226,7 @@ func step(state: Dictionary, delta: float, real: float) -> void:
 	if _known and _lord:
 		if hard != _hard:
 			_took_hold(hard)
-		if warned != _warn and FAMILY.has(warned):
-			_view.overlay.number(_lord.at, _lord.top + 0.5, "HARDENING: " + FAMILY[warned].word, color(warned), 22, 2.2)
+		if warned != _warn and FAMILY.has(warned):      # the words are on the sign over his head
 			_view.fx.ring(_lord.at, 9.0, 0.8, color(warned))
 	_hard = hard
 	_warn = warned
@@ -235,6 +254,7 @@ func step(state: Dictionary, delta: float, real: float) -> void:
 func _took_hold(hard: String) -> void:
 	var fx: ViewFx = _view.fx
 	var at: Vector2 = _lord.at
+	_shed = _hard if FAMILY.has(_hard) and FAMILY.has(hard) else ""
 	if FAMILY.has(_hard):                         # the old plates fall off him
 		fx.burst(at, _lord.top * 0.5, 26, 6.0, 1.0, 0.2, color(_hard).darkened(0.35), 0, 16.0)
 		fx.dust(at, 10, 2.2)
@@ -248,7 +268,6 @@ func _took_hold(hard: String) -> void:
 	fx.play(at, 5.0, _rng.randf() * TAU, 0.06, 1.6, {"shape": 16, "r": 4.4, "col": c})
 	_view.flash(at, 3.0, c, 12.0, 20.0, 0.6)
 	_view.shake(0.6)
-	_view.overlay.number(at, _lord.top + 0.5, "HARDENED: " + FAMILY[hard].word, c, 26, 2.4)
 	Audio.cue("hardened", at)
 
 
@@ -610,15 +629,28 @@ func paint(o: Control) -> void:
 	if _lord and _lord_t == _view._clock and _lord.act != "dead":
 		var s := _siege()
 		var warn: Variant = s.get("warn", {})
-		var p: Vector2 = _view.world_to_screen(_lord.at, _lord.top + 0.45) - Vector2(0, 30)
-		if warn is Dictionary and FAMILY.has(String(warn.get("family", ""))):
+		var p: Vector2 = _view.world_to_screen(_lord.at, _lord.top + 0.45) - Vector2(0, 52)
+		var hard := String(s.get("hard", ""))
+		var warned: String = String(warn.get("family", "")) if warn is Dictionary else ""
+		var twice := int(s.get("stage", 0)) >= 2
+		if FAMILY.has(warned):                    # the new one beats in the middle, what he has now waits small beside it
 			var left := maxf(0.0, float(warn.get("at", 0.0)) - float(state.get("t", 0.0)))
-			badge(o, String(warn.family), p, 24.0, clampf(1.0 - left / WARN, 0.0, 1.0), _view.fx.now)
-			o._text(p + Vector2(0, 44), "%s IN %d" % [FAMILY[warn.family].word, ceili(left)], 14, color(warn.family))
-		elif FAMILY.has(String(s.get("hard", ""))):
+			var beat := 1.0 + 0.14 * absf(sin(_view.fx.now * (5.0 + 9.0 * clampf(1.0 - left / WARN, 0.0, 1.0))))
+			if FAMILY.has(hard):
+				badge(o, hard, p - Vector2(BADGE * 2.3, -6), BADGE * 0.6, -1.0, _view.fx.now)
+			badge(o, warned, p, BADGE * beat, clampf(1.0 - left / WARN, 0.0, 1.0), _view.fx.now)
+			o._text(p + Vector2(0, BADGE + 24), "HARDENING: %s IN %d" % [FAMILY[warned].word, ceili(left)], 15, color(warned))
+		elif FAMILY.has(hard):
 			var pop := 1.0 + 0.6 * maxf(0.0, 1.0 - _since * 3.0)
-			badge(o, s.hard, p, 24.0 * pop, -1.0, _view.fx.now)
-			o._text(p + Vector2(0, 44), "HARD TO " + FAMILY[s.hard].word, 13, color(s.hard))
+			if twice and FAMILY.has(_shed) and _shed != hard:      # what he gave up for it: small, grey, struck through
+				var q := p - Vector2(BADGE * 2.3, -6)
+				badge(o, _shed, q, BADGE * 0.6, -1.0, _view.fx.now, true)
+			badge(o, hard, p, BADGE * pop, -1.0, _view.fx.now)
+			if twice:                                 # two studs under the shield: his second skin
+				for i in 2:
+					o.draw_circle(p + Vector2((i - 0.5) * 16.0, BADGE * 1.15 + 9.0), 5.5, Color(0.02, 0.02, 0.05, 0.9))
+					o.draw_circle(p + Vector2((i - 0.5) * 16.0, BADGE * 1.15 + 9.0), 3.5, color(hard))
+			o._text(p + Vector2(0, BADGE + (38 if twice else 24)), "HARD TO " + FAMILY[hard].word, 14, color(hard))
 	for v: Object in _view.fighters.values():
 		if v.down and not v.away and v.pid != _view.me:
 			_downed(o, v)
@@ -663,8 +695,10 @@ func _downed(o: Control, v: Object) -> void:
 
 
 ## What he is hardened against, on a shield. k: 0..1 while it is only announced (the rim fills), -1 once it holds
-static func badge(o: CanvasItem, family: String, at: Vector2, s: float, k: float, now: float = 0.0) -> void:
+static func badge(o: CanvasItem, family: String, at: Vector2, s: float, k: float, now: float = 0.0, gone := false) -> void:
 	var c := color(family)
+	if gone:                                      # one he has shed
+		c = c.lerp(Color(0.5, 0.5, 0.56), 0.75)
 	var pts := PackedVector2Array()
 	for q: Vector2 in [Vector2(-0.9, -1.0), Vector2(0.9, -1.0), Vector2(0.9, 0.15), Vector2(0.0, 1.15), Vector2(-0.9, 0.15)]:
 		pts.append(at + q * s)
@@ -678,6 +712,9 @@ static func badge(o: CanvasItem, family: String, at: Vector2, s: float, k: float
 		o.draw_polyline(pts, Color(c, 0.3), 2.0)
 		o.draw_arc(at + Vector2(0, s * 0.05), s * 1.45, -PI / 2, -PI / 2 + TAU * k, 32, Color(c, blink), 3.0)
 	glyph(o, family, at - Vector2(0, s * 0.08), s * 0.62, Color(c, blink))
+	if gone:
+		o.draw_line(at + Vector2(-1.1, 1.0) * s, at + Vector2(1.1, -1.0) * s, Color(0.02, 0.02, 0.05, 0.95), maxf(5.0, s * 0.34))
+		o.draw_line(at + Vector2(-1.1, 1.0) * s, at + Vector2(1.1, -1.0) * s, Color(0.85, 0.85, 0.9), maxf(2.0, s * 0.14))
 
 
 ## The four families as signs: a blade, a bullet, a burst, a rune. s = half its size in pixels

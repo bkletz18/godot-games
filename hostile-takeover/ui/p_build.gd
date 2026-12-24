@@ -8,7 +8,7 @@ const GROUPS := [
 	["make", "Make", "Plants turn cheap goods into expensive ones.", ["kitchen", "refinery", "factory"]],
 	["defend", "Defend", "Creatures come for what you build, harder the deeper into their land it stands.", ["tower", "fence", "barracks", "armory", "shield"]],
 	["power", "Power", "Power and storage. Short on power, everything slows down.", ["generator", "warehouse", "reactor", "exchange"]],
-	["siege", "Siege", "For taking the hills: a camp near the lair, mortars on its ground. Trucks keep both fed.", ["camp", "mortar"]],
+	["siege", "Siege", "A camp near the lair, then mortars beside it. Trucks keep both fed.", ["camp", "mortar"]],
 	["land", "Land", "You can only build on land you own.", ["claim"]]]
 ## Where each one goes. Also shown while you place it.
 const WHERE := {
@@ -27,9 +27,14 @@ const WHERE := {
 	"shield": "In the middle of your buildings. It covers 14 m around it.",
 	"reactor": "Any free ground on your land. It burns crystal from your storage.",
 	"exchange": "Any free ground on your land. One per company.",
-	"camp": "Open ground in the hills that nobody owns, 22 to 60 m from the Warden's lair. One at a time.",
-	"mortar": "On camp ground: within 16 m of your siege camp. It needs shells there to fire.",
+	"camp": "Inside the ring round the Warden's lair. One at a time.",
+	"mortar": "Inside the ring round your siege camp.",
 	"claim": "Click a plot that touches your land. One in the hills may stand alone: your outpost."}
+
+## One line in place of the rules' own text, where that gives distances: the rings on the ground show them while you place it.
+const ABOUT := {
+	"camp": "Your base at the front. It goes inside the ring round the lair",
+	"mortar": "It fires the camp's shells by itself. It goes inside the ring round your camp"}
 
 var look := "drill"      # the building the bottom part explains
 var _tiles := {}
@@ -47,6 +52,11 @@ static func where(ui_: UiRoot, id: String) -> String:
 
 static func called(id: String) -> String:
 	return "Buy land" if id == "claim" else String(Defs.BUILDS[id]["title"])
+
+
+func _init(ui_: UiRoot, width: float) -> void:
+	super(ui_, width)
+	foot_first = false
 
 
 func opened() -> void:
@@ -163,7 +173,7 @@ func _explain() -> void:
 	var gets := UiSkin.para("")
 	live(func() -> void:
 		name_.text = called(look)
-		about.text = "More room, more ore and more soil. Each plot costs more than the last." if look == "claim" else String(Defs.BUILDS[look]["about"]) + "."
+		about.text = "More room, more ore and more soil. Each plot costs more than the last." if look == "claim" else String(ABOUT.get(look, Defs.BUILDS[look]["about"])) + "."
 		need.text = _needs(look)
 		gets.text = _gets(look))
 	var line := func(icon: String, l: Label, c: Color) -> Control:
@@ -222,7 +232,7 @@ func _gets(id: String) -> String:
 		"armory": return "Better weapons, tougher guards"
 		"shield": return "Half damage to everything near it"
 		"exchange": return "12% more for everything you sell"
-		"camp": return "Holds shells and rations at the front. You get up there, and change kit"
+		"camp": return "Holds shells and rations. You get up there, and change items"
 		"mortar": return "A shell every 4 s, at the Warden, his anchors or the nearest pack"
 		"claim":
 			var p := ui.rules.plot_prices()

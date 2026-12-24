@@ -6,6 +6,7 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shado
 uniform int shape = 0;       // 0 circle 1 arc 2 line 3 ring | 4 zone 5 shockwave 6 slash 7 guard arc 9 rectangle
                              // 10 thrust 11 lock ring 12 range circle 13 void well 14 landing target 15 held in place 16 cracked ground
                              // 17 a ring that fills from the far side round to p
+                             // 18 a band between two rings, from r out to width: where something may stand. p: 0 you are in it, 1 too near, 2 too far
 uniform float size = 1.0;    // metres from the middle of the card to its edge
 uniform float r = 1.0;
 uniform float half_a = 1.0;
@@ -153,6 +154,30 @@ void fragment() {
 		float tip = on * smoothstep(0.03, 0.0, p - turn) * step(p, 0.995);
 		rgb = mix(col * 0.28, mix(col, vec3(1.0), 0.25 + 0.6 * tip), on) * band * 1.25;
 		a = band * (0.5 + 0.3 * on);
+	} else if (shape == 18) {
+		// the band stays in its own colour; what is wrong turns red: p = 1 too near (the inner ring and the ground inside it), 2 too far (the outer ring)
+		vec3 no = vec3(1.0, 0.2, 0.18);
+		float beat = 0.7 + 0.3 * sin(TIME * 6.0);
+		float on = step(r, d) * step(d, width);
+		float outer = smoothstep(0.34, 0.16, abs(d - width));
+		float inner = r > 0.5 ? smoothstep(0.34, 0.16, abs(d - r)) : 0.0;
+		float near = min(width - d, r > 0.5 ? d - r : 99.0);          // metres to the nearer edge, from inside
+		float hem = on * smoothstep(3.0, 0.0, near) * 0.14;           // the band glows towards its edges, so you see which side is in
+		float k = hem + on * 0.025;
+		rgb = col * k;
+		rgb += (p > 1.5 ? no * beat * 1.3 : col) * outer;
+		rgb += (p > 0.5 && p < 1.5 ? no * beat * 1.3 : col) * inner;
+		k += outer + inner;
+		if (p > 0.5 && p < 1.5) {                                     // too near: the ground inside is struck through
+			float bars = step(d, r) * step(0.62, fract((l.x + l.y) * 0.22)) * 0.10;
+			rgb += no * bars;
+			k += bars;
+		} else if (p > 1.5) {                                         // too far: a red hem outside
+			float out_hem = step(width, d) * smoothstep(5.0, 0.0, d - width) * 0.16;
+			rgb += no * out_hem;
+			k += out_hem;
+		}
+		a = k * 0.4;
 	} else {
 		vec2 e = vec2(r, width) * 0.5 - abs(l);
 		float in_d = min(e.x, e.y);

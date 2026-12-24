@@ -3,6 +3,10 @@ extends UiPanel
 ## The building you clicked: is it working, what does it make, and what can you do with it.
 
 var _sure := false
+var _group := ""         # which of Sell, Siege, Class a plant's list shows
+var _fits := 0           # counts _fit calls
+
+const LOW := 380.0       # less room than this: the buttons scroll with the list
 
 
 func _init(ui_: UiRoot, width: float) -> void:
@@ -11,8 +15,16 @@ func _init(ui_: UiRoot, width: float) -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 
+## On a low screen the buttons scroll with the list, or they would leave the list no room at all.
 func _squeeze() -> void:
-	pass
+	var tight := _room() < LOW
+	if tight != (foot.get_parent() == _flow):
+		foot.reparent(_flow if tight else _all, false)
+
+
+## Down to the tab with your class, on top of your health.
+func _room() -> float:
+	return ui.size.y - UiRoot.TOP - 128.0 - UiHud.TAB_H - 6.0
 
 
 func b() -> Dictionary:
@@ -21,11 +33,12 @@ func b() -> Dictionary:
 
 func opened() -> void:
 	_sure = false
+	_group = ""
 
 
 func sig() -> String:
 	var t := b()
-	return "%s|%d|%s|%s|%d|%s|%s" % [UiFacts.count(t.get("load", {})) > 0, ui.target, t.get("make", ""), t.get("next", ""), t.get("level", 0), t.get("on", true), _sure]
+	return "%s|%d|%s|%s|%d|%s|%s|%s" % [UiFacts.count(t.get("load", {})) > 0, ui.target, t.get("make", ""), t.get("next", ""), t.get("level", 0), t.get("on", true), _sure, _group]
 
 
 func build() -> void:
@@ -178,18 +191,43 @@ func _recipe(t: Dictionary, kind: String) -> void:
 		body.add_child(_progress())
 		body.add_child(needs(Defs.RECIPES[made]["in"]))
 		body.add_child(UiSkin.row([UiSkin.lab("%s, %d a batch" % [UiSkin.good(made), Defs.RECIPES[made]["n"]], UiSkin.TEXT, 14, true), UiSkin.grow(""), _stock(made)], 8))
-	body.add_child(UiSkin.head("What to make, and profit a minute"))
-	for g: String in UiAssets.goods_at(kind):
-		var gain := UiSkin.num("", 64, UiSkin.TEXT, true)
-		var ours := not Defs.trades(g)          # shells, rations, kit: made to be used
-		live(func() -> void:
-			var v := ui.rules.per_minute(g)
-			gain.text = "For us" if ours else UiSkin.signed(v)
-			gain.add_theme_color_override("font_color", UiSkin.AMBER if ours else UiSkin.updown(v)))
-		var l := UiW.Line.new([UiSkin.icon("icon_" + g, 26), _pair(UiSkin.good(g), "from " + UiSkin.goods_list(Defs.RECIPES[g]["in"])), gain],
-			func() -> void: ui.cmd("make", {"bid": ui.target, "good": g}), 8, 2)
-		l.on = made == g
-		body.add_child(l)
+	# three short lists in place of one long one: pick the group, then the good. What storage can't feed now is grey and says what is missing
+	var groups := UiAssets.groups_at(kind)
+	var names: Array = groups.map(func(gr: Array) -> String: return gr[0])
+	if not names.has(_group):
+		_group = String(names[0]) if not names.is_empty() else ""
+		for gr: Array in groups:
+			if gr[1].has(made):
+				_group = gr[0]
+	body.add_child(UiSkin.head("What to make"))
+	if groups.size() > 1:
+		var pick := chips(names, _group, func(v: String) -> void: _group = v, func(v: String) -> String: return v)
+		pick.set_meta("groups", names)
+		body.add_child(pick)
+	for gr: Array in groups:
+		if gr[0] != _group:
+			continue
+		for g: String in gr[1]:
+			var gain := UiSkin.num("", 64, UiSkin.TEXT, true)
+			var ours := not Defs.trades(g)          # shells, rations, class items: made to be used
+			var name_ := UiSkin.grow(UiSkin.good(g), UiSkin.TEXT, 14, true)
+			var sub := UiSkin.para("", UiSkin.DIM)
+			var pic := UiSkin.icon("icon_" + g, 26)
+			live(func() -> void:
+				var v := ui.rules.per_minute(g)
+				var miss := UiAssets.missing(ui, g)
+				gain.text = "For us" if ours else UiSkin.signed(v) + " a min"
+				gain.add_theme_color_override("font_color", UiSkin.DEAD if miss != "" else (UiSkin.AMBER if ours else UiSkin.updown(v)))
+				name_.add_theme_color_override("font_color", UiSkin.TEXT if miss == "" else UiSkin.DEAD)
+				sub.text = UiAssets.recipe_line(g) if miss == "" else miss
+				sub.add_theme_color_override("font_color", UiSkin.DIM if miss == "" else UiSkin.AMBER.darkened(0.15))
+				pic.modulate = Color.WHITE if miss == "" else Color(0.5, 0.52, 0.58))
+			var text := UiSkin.col([name_, sub], 0)
+			text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var l := UiW.Line.new([pic, text, gain], func() -> void: ui.cmd("make", {"bid": ui.target, "good": g}), 8, 2)
+			l.on = made == g
+			l.set_meta("good", g)
+			body.add_child(l)
 
 
 static func _pair(a: String, b_: String) -> Control:
@@ -200,12 +238,18 @@ static func _pair(a: String, b_: String) -> Control:
 
 ## Wrapped text only knows its height once it has a width, so shrink again after layout. Too tall for the screen: scroll.
 func _fit() -> void:
+	_fits += 1
+	var mine := _fits                   # a newer fit takes over: two at once would fight over the height
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	for i in 3:
 		await get_tree().process_frame
+		if mine != _fits:
+			return
 		size = Vector2(custom_minimum_size.x, 0)
-	var room := ui.size.y - UiRoot.TOP - 128.0
+	var room := _room()
 	if size.y > room:
 		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 		await get_tree().process_frame
+		if mine != _fits:
+			return
 		size = Vector2(custom_minimum_size.x, room)

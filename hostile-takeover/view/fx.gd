@@ -55,7 +55,7 @@ func _init() -> void:
 		_add(m, mat)
 	_moving.instance_count = DECALS
 	_moving.visible_instance_count = 0
-	for n: int in [5, 13, 31]:             # small, middle and wide marks: about a corner a metre
+	for n: int in [5, 13, 31, 79]:         # small, middle, wide and very wide marks: about a corner a metre, the last one every metre and a half
 		var p := PlaneMesh.new()
 		p.size = Vector2.ONE * 2
 		p.subdivide_width = n
@@ -208,7 +208,7 @@ func mark(at: Vector2, radius: float, dir: float, y: float, set: Dictionary) -> 
 	var node := _marks[_used]
 	_used += 1
 	node.visible = true
-	node.mesh = _mark_mesh[0 if radius < 3.0 else (1 if radius < 9.0 else 2)]
+	node.mesh = _mark_mesh[0 if radius < 3.0 else (1 if radius < 9.0 else (2 if radius < 30.0 else 3))]
 	node.transform = Transform3D(Basis(Vector3.UP, -dir) * Basis.from_scale(Vector3(radius, 1, radius)), Vector3(at.x, y, at.y))
 	var mm: ShaderMaterial = node.material_override
 	mm.render_priority = 3 if y > 0.5 else 1

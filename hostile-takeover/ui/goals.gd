@@ -4,7 +4,12 @@ extends RefCounted
 
 var ui: UiRoot
 var done := {}
-var hidden := false
+## Closed by the player. Together that ends the tutorial for the whole company (the hills line takes over)
+var hidden := false:
+	set(v):
+		if v and not hidden and ui != null and Sim.together(ui.state) and not ui.state.get("guide_done", false):
+			ui.cmd("guide", {"skip": true})
+		hidden = v
 var list: Array[Dictionary]
 var _now := {}
 var _wait := 0
@@ -13,7 +18,14 @@ var seen_venture := false          # the Venture panel has been open: the first 
 
 func _init(ui_: UiRoot) -> void:
 	ui = ui_
-	for id in Guide.STEPS:
+	_list(Guide.STEPS)
+
+
+func _list(ids: Array[String]) -> void:
+	if list.size() == ids.size() and (list.is_empty() or list[-1]["id"] == ids[-1]):
+		return
+	list.clear()
+	for id in ids:
 		list.append({"id": id})
 
 
@@ -35,7 +47,12 @@ func left() -> Array[Dictionary]:
 
 
 func active() -> bool:
-	return not hidden and not ui.practice and ui.facts.chapter() == 1 and not _now.is_empty() and not left().is_empty()
+	return not hidden and not ui.practice and ui.facts.chapter() == 1 and not _now.is_empty() and not left().is_empty() and not over()
+
+
+## Together the rules say when the tutorial is over (state.guide_done): from then on the hills line is the one goal.
+func over() -> bool:
+	return Sim.together(ui.state) and bool(ui.state.get("guide_done", false))
 
 
 ## The step to do now, or {}.
@@ -129,7 +146,9 @@ func tick() -> void:
 	if ui._panels["venture"].visible:
 		seen_venture = true
 	k["seen"] = seen_venture
-	for id in Guide.STEPS:
+	var ids := Guide.steps(ui.state)
+	_list(ids)
+	for id in ids:
 		if Guide.done(k, id):
 			done[id] = true
 		elif id != "skill":
@@ -138,3 +157,4 @@ func tick() -> void:
 	for g in left():
 		_now = Guide.todo(k, g["id"])
 		break
+	done = Guide.lit(done, ids)           # the row of marks fills from the left only

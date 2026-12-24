@@ -65,6 +65,7 @@ func hit(begins: String, from: Node = ui) -> void:
 
 func _go() -> void:
 	await process_frame
+	Session.folder = "user://test-ui-clicks/"       # the title reads the save slots: never the player's own
 	Settings.reset_keys()
 	Settings.put("ui_scale", 1.0)
 	sim = Sim.new(7)
@@ -321,6 +322,8 @@ func _cards() -> void:
 	await create_timer(0.1).timeout
 	await hit("Paste", ui._title)
 	await hit("Join", ui._title)
+	ok(ui._title._at == "who" and chose.is_empty() or chose[-1][0] != "join", "the code leads to step 2: who you are")
+	await hit("Join the game", ui._title)
 	ok(chose[-1][0] == "join" and chose[-1][1].get("code", "") == CODE and not chose[-1][1].has("address"), "pasted code goes out as a code")
 	ui._title._addr.text = "192.168.1.20"
 	await hit("Join", ui._title)

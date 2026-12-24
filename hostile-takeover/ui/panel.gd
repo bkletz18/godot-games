@@ -18,6 +18,7 @@ var _all: VBoxContainer
 var _flow: VBoxContainer
 var _live: Array[Callable] = []
 var _sig := "?"
+var foot_first := true      # squeezed: the picked item goes above the list. false: under it (Build: the tiles are what you came for)
 
 
 func _init(ui_: UiRoot, width: float) -> void:
@@ -52,10 +53,10 @@ func _init(ui_: UiRoot, width: float) -> void:
 
 ## Big menus on a small screen: the picked item goes above the list and scrolls with it, instead of squeezing the list away.
 func _squeeze() -> void:
-	var tight := size.y < 470.0
+	var tight := ui.size.y - UiRoot.TOP - ui.low() < 470.0      # from the room there is, not from a size that is only known after the first layout
 	if tight != (foot.get_parent() == _flow):
 		foot.reparent(_flow if tight else _all, false)
-		if tight:
+		if tight and foot_first:
 			_flow.move_child(foot, 0)
 
 

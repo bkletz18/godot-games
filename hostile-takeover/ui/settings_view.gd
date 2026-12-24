@@ -13,10 +13,11 @@ var _main: VBoxContainer
 
 const NAMES := {"move_up": "Walk up", "move_down": "Walk down", "move_left": "Walk left", "move_right": "Walk right", "attack": "Attack, and place", "guard": "Guard and parry", "roll": "Roll",
 	"shoot": "Shoot", "reload": "Reload", "ultimate": "Ultimate", "lock": "Lock on a target", "flask": "Drink a flask", "spell_1": "Spell 1", "spell_2": "Spell 2", "spell_3": "Spell 3", "spell_4": "Spell 4",
-	"chapter": "Chapter and goals", "mail": "Mail", "map": "Map of the world", "use": "Use, open the portal", "hunt": "Call a pack to hunt", "cannon": "Man the headquarters cannon", "ride": "Ride between camp and headquarters", "build": "Build", "market": "Market", "bank": "Bank", "stocks": "Stocks", "assets": "Your buildings", "company": "Company", "gear": "Gear", "skills": "Skills", "mute": "Sound on or off", "fullscreen": "Full screen"}
+	"chapter": "Chapter and goals", "mail": "Mail", "map": "Map of the world", "use": "Use, open the portal", "hunt": "Call a pack to hunt", "cannon": "Man the headquarters cannon", "ride": "Ride between camp and headquarters", "orders": "Siege orders (hold)", "ping": "Ping a spot for your team", "build": "Build", "market": "Market", "bank": "Bank", "stocks": "Stocks", "assets": "Your buildings", "company": "Company", "gear": "Gear", "skills": "Skills", "mute": "Sound on or off", "fullscreen": "Full screen"}
+const VERSUS_ONLY: Array[String] = ["stocks"]      # menus that have no button in the shared game
 const GROUPS := [["Fight", ["attack", "guard", "roll", "shoot", "reload", "ultimate", "lock", "flask", "spell_1", "spell_2", "spell_3", "spell_4"]],
 	["Move", ["move_up", "move_down", "move_left", "move_right"]],
-	["Menus", ["use", "hunt", "cannon", "ride", "build", "market", "bank", "stocks", "assets", "company", "gear", "skills", "chapter", "mail", "map"]], ["Other", ["mute", "fullscreen"]]]
+	["Menus", ["use", "hunt", "cannon", "ride", "orders", "ping", "build", "market", "bank", "stocks", "assets", "company", "gear", "skills", "chapter", "mail", "map"]], ["Other", ["mute", "fullscreen"]]]
 
 
 func _init(ui_: UiRoot) -> void:
@@ -206,6 +207,8 @@ func _keys(foot: HBoxContainer) -> void:
 		for a: String in g[1]:
 			if a not in Settings.KEYS or not InputMap.has_action(a):
 				continue                 # not one that is kept
+			if a in VERSUS_ONLY and not _versus():
+				continue                 # nothing opens with it here
 			var k := UiSkin.key(a)
 			var b := UiW.Btn.new("Press a key" if _ask == a else ("No key" if k == "none" else k), func() -> void:
 				_ask = a
@@ -222,6 +225,11 @@ func _keys(foot: HBoxContainer) -> void:
 	left.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	right.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_main.add_child(both)
+
+
+## An old versus game is running. From the title and in a shared game the answer is no.
+func _versus() -> bool:
+	return not ui.state.is_empty() and not ui.together()
 
 
 ## Caught before anything else sees it, so the new key does nothing but become the new key.

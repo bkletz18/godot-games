@@ -7,7 +7,7 @@ func sig() -> String:
 	var m := ui.me()
 	var vote: Dictionary = ui.state.get("vote", {})
 	var crew := str(Sim.crew(ui.state, ui.cid).map(func(p: int) -> Array: return [p, ui.state.get("players", {}).get(p, {}).get("kit", [])])) if ui.together() else ""
-	return "%s|%d|%s|%s|%s|%d" % [tab, m["hq_level"], m["research"], m["orders"], [vote.get("id", 0), vote.get("yes", {})], ui.state["companies"].size()] + str(ui.state.get("policy", {}).keys()) + crew
+	return "%s|%d|%s|%s|%s|%d" % [tab, m["hq_level"], m["research"], m["orders"], [vote.get("id", 0), vote.get("yes", {})], ui.state["companies"].size()] + str(ui.state.get("policy", {}).keys()) + crew + str(ui.state.get("rules", {}))
 
 
 func build() -> void:
@@ -52,7 +52,7 @@ func _upgrades() -> void:
 			b.custom_minimum_size = Vector2(84, 36)
 			live(func() -> void: b.put(Defs.fmt(d["cost"]), short_of(d["cost"])))
 			right = b
-		body.add_child(UiW.Line.new([words(d["title"], d["about"]), right], Callable(), 10, 4))
+		body.add_child(UiW.Line.new([words(d["title"], Defs.research_about(id, ui.together())), right], Callable(), 10, 4))
 
 
 func _orders() -> void:
@@ -224,7 +224,25 @@ func _crew() -> void:
 		var klass := String(m["klass"])
 		var kit: Array = ui.state.get("players", {}).get(m["pid"], {}).get("kit", [])
 		var text := UiSkin.col([UiSkin.grow(String(m["name"]) + (" (you)" if m["me"] else ""), m["color"], 15, true),
-			UiSkin.grow(klass if klass != "" else ("No class yet, %d of 6 kit items" % kit.size()), UiSkin.TEXT if klass != "" else UiSkin.DIM)], 0)
+			UiSkin.grow(klass if klass != "" else ("No class yet, %d of 4 items" % mini(kit.size(), 4)), UiSkin.TEXT if klass != "" else UiSkin.DIM)], 0)
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		body.add_child(UiW.Line.new([UiW.Glyph.new("people", 22, m["color"]), text, UiSkin.lab("Down" if m["down"] else "", UiSkin.RED, 14, true)], Callable(), 10, 6))
+	_spend_rule()
 	body.add_child(note("info", "Friends join with the code in the menu (%s). Up to 4 of you." % UiSkin.key("close")))
+
+
+## Shared money: everybody sees what is spent. The host may ask to be asked first when a friend spends a lot.
+func _spend_rule() -> void:
+	var r: Dictionary = ui.state.get("rules", {})
+	if not r.has("ask_spend"):
+		return
+	var over := Defs.fmt(int(r.get("ask_over", 2000)))
+	var on := bool(r.get("ask_spend", false))
+	body.add_child(UiSkin.head("Shared money"))
+	if ui.pid == 1:
+		body.add_child(UiW.Line.new([words("Ask me before big spending", "When a friend wants to spend %s or more, you get a card and answer with %s or %s. No answer in 30 seconds is a no." % [over, OS.get_keycode_string(UiHud.KEY_YES), OS.get_keycode_string(UiHud.KEY_NO)]),
+			UiW.Switch.new(on, func(yes: bool) -> void: ui.cmd("rule", {"ask_spend": yes}))], Callable(), 10, 8))
+		body.get_child(-1).set_meta("rule", "ask_spend")
+	else:
+		body.add_child(note("info", "The host is asked before anyone spends %s or more." % over if on else "Anyone may spend without asking. The host can change that here.", UiSkin.AMBER if on else UiSkin.DIM))
+	body.add_child(UiSkin.para("Everybody sees a line on screen for every purchase of $500 or more."))

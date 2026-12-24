@@ -37,6 +37,9 @@ const Help := preload("help.gd")
 const Tells := preload("tells.gd")
 const Freight := preload("freight.gd")
 const Siege := preload("siege.gd")
+const Pings := preload("ping.gd")
+const RIM_EDGE := 0.6                   # how bright the thin line in a player's colour round their fighter is
+const RIM_GLOW := 0.3                   # and the pool of that colour on the ground under them
 const HEAVY: Array[String] = ["heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush"]
 const BIG: Array[String] = ["warden", "foreman", "repo", "board"]
 const BULKY: Array[String] = ["brute", "bulwark", "warden", "foreman", "repo", "board"]
@@ -215,6 +218,8 @@ var inside := false                    # you stand in the Rift
 var tells: Tells                       # elites, traits, raids, loot beams
 var freight: Freight                   # trucks and crates
 var siege: Siege                       # the lair, the Warden's hardening, anchors, shells, marks, a mate who is down
+var pings: Pings                       # what players point at
+var rim := 1.0                         # 0 = fighters without their colour on them (for a picture of before)
 var foes: Dictionary = {}              # fid -> FoeView
 var fighters: Dictionary = {}          # cid -> FighterView
 var builds: Dictionary = {}            # bid -> BuildView
@@ -381,6 +386,7 @@ func _ready() -> void:
 	tells = Tells.new(self)
 	freight = Freight.new(self)
 	siege = Siege.new(self)
+	pings = Pings.new(self)
 	_card.size = Vector2.ONE
 	_card.center_offset = Vector3(0, 0.5, 0)
 	_card.custom_aabb = AABB(Vector3(-0.6, -0.1, -0.6), Vector3(1.2, 2.6, 1.2))
@@ -537,6 +543,7 @@ func clear() -> void:
 	tells.clear()
 	freight.clear()
 	siege.clear()
+	pings.clear()
 	rift = null
 	_home = null
 	inside = false
@@ -825,6 +832,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 		help.step(real)
 	_draw_foes(state, delta)
 	siege.step(state, delta, real)
+	pings.step(real)
 	_draw_shots(state, real)
 	_draw_zones(state)
 	_draw_cues(real)
@@ -1158,6 +1166,10 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	if not v.down:
 		fx.decal(v.at if act != "ult" else q, Vector2(1.25, 1.25), Color(v.color, 0.55 if cid == me else 0.8), 4, 0.0, 0.06)
 	fx.decal(v.at + Vector2(0.0, 1.5), Vector2(1.0, 2.8), Color(v.color, 0.16), 6)
+	var lit := rim * (0.45 if v.down else 1.0)      # their colour on them: a thin line round the figure and a soft pool under it
+	v.node.set_instance_shader_parameter("i_edge", Color(v.color.lightened(0.15), RIM_EDGE * lit))
+	if lit > 0.0:
+		fx.decal(q, Vector2(3.4, 2.6), Color(v.color, RIM_GLOW * lit), 1)
 	if cid != me:
 		_wants.append({"id": "f%d" % cid, "at": v.at, "h": 1.8, "c": v.color.lerp(Color.WHITE, 0.5), "e": 0.9, "r": 6.0, "w": 0.7})
 
@@ -2644,6 +2656,7 @@ func set_help(kind: String) -> void:
 
 
 func _draw_ghost() -> void:
+	help.rings(ghost_kind, ghost_rect.get_center())
 	if ghost_kind == "":
 		return
 	var c := Color(0.2, 1.0, 0.75) if ghost_ok else Color(1.0, 0.15, 0.15)
@@ -2763,6 +2776,7 @@ func play_event(e: Dictionary) -> void:
 		return
 	var at := _at(e)
 	siege.event(e)                             # it looks for itself where things are
+	pings.event(e)
 	if not here_too(at) and e.get("kind", "") not in ["boss", "warp", "takeover", "won", "raid", "chapter", "item"]:
 		return                                 # it happened on the other side of the portal, or far away
 	var near := clampf(1.0 - at.distance_to(me_at) / 24.0, 0, 1)

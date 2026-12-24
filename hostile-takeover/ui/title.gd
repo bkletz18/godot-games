@@ -1,6 +1,23 @@
 class_name UiTitle
 extends Control
 ## First screen: one question at a time. What do you want to do, then who are you, then go.
+## Pages: main, slots (continue a saved game), solo, join (friends, step 1: host or join), host and who (step 2: who you are),
+## replace (the question before a new game takes a used slot), practice.
+
+const Hero := preload("res://view/hero.gd")
+const NAMES: Array[String] = ["Grindstone Global", "Synergy & Sons", "Apex Extraction", "Limitless Holdings", "Bright Future Mining", "Good Neighbor Oil"]
+const CEO_ICON := {"banker": "bank", "engineer": "make", "mage": "spells"}
+## How each character plays, in one line, and the drawn move that stands for it on its card.
+const STYLE := {"banker": "Money first. Buy early and grow fast", "engineer": "A builder. The base does the heavy work", "mage": "A fighter. Spells from far away"}
+const POSE := {"banker": ["f_idle", 0], "engineer": ["f_guard", 0], "mage": ["f_cast", 23]}
+const FIRST_WEAPON := "pipe"           # what Sim.add_player hands every new player
+const HOST_ONLY: Array[String] = ["banker", "engineer"]      # these help the whole company, so only the host's choice counts
+const PRACTICE_ONLY: Array[String] = ["repo", "foreman", "board"]      # bosses that are not in the shared game
+const ART_PART := Rect2i(60, 46, 120, 132)      # the part of a hero picture a card shows
+const CARD_W := 184.0
+const ART_PX := 80.0
+const EDIT_W := 340.0
+const EDIT_W_PAIR := 276.0            # two text boxes side by side on the host's page
 
 var ui: UiRoot
 var _name: LineEdit
@@ -11,12 +28,15 @@ var _ceo := "banker"
 var _boss := "repo"
 var _rivals := 3
 var _at := "main"
+var _slot := 0                         # where a new game will be kept, 0 = not picked yet
+var _slots: Array = []                 # Session.slots(), read again whenever the title comes up
+var _pending := ""                     # "solo" or "host": what the replace question is about
+var _slots_from := "main"              # the page Back leads to from the slots
 var _box: VBoxContainer
 var _note: Label
 var _note_box: Control
 var _art: Texture2D
-const NAMES: Array[String] = ["Grindstone Global", "Synergy & Sons", "Apex Extraction", "Limitless Holdings", "Bright Future Mining", "Good Neighbor Oil"]
-const CEO_ICON := {"banker": "bank", "engineer": "make", "mage": "spells"}
+static var _hero_art := {}
 
 
 func _init(ui_: UiRoot) -> void:
@@ -39,6 +59,7 @@ func _ready() -> void:
 	add_child(_box)
 	UiRoot._place(_box, 0, 0, 0, 1, 64, 0, 624, 0)
 	_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_slots = Session.slots()
 	_fill()
 
 
@@ -47,7 +68,7 @@ static func _edit(text: String, ghost: String, most: int) -> LineEdit:
 	e.text = text
 	e.placeholder_text = ghost
 	e.max_length = most
-	e.custom_minimum_size = Vector2(340, 42)
+	e.custom_minimum_size = Vector2(EDIT_W, 42)
 	e.add_theme_font_size_override("font_size", 16)
 	return e
 
@@ -76,8 +97,12 @@ static func gap(h: float) -> Control:
 	return c
 
 
-## Shows one page: main, solo, host, join or practice.
+## Shows one page, see the list at the top.
 func page(id: String) -> void:
+	if id in ["solo", "host"] and not _at in ["replace", "solo", "host"]:
+		_slot = _free_slot()
+	if id != _at:
+		_note.text = ""                   # a warning belongs to the page it was given on
 	_at = id
 	_fill()
 
@@ -94,6 +119,9 @@ func _fill() -> void:
 	match _at:
 		"solo", "host": _setup(_at)
 		"join": _join_page()
+		"who": _who_page()
+		"slots": _slots_page()
+		"replace": _replace_page()
 		"practice": _practice()
 		_: _main()
 	_note_box.visible = _note.text != ""
@@ -107,14 +135,13 @@ func _main() -> void:
 	_box.add_child(t)
 	_box.add_child(UiSkin.lab("The land is priceless. We made an offer.", UiSkin.TEAL, 17))
 	_box.add_child(gap(10))
-	var saved := false                    # only a game that can really be opened again
-	if FileAccess.file_exists(UiRoot.SAVE):
-		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(UiRoot.SAVE))
-		saved = d is Dictionary and Sim.save_ok(d.get("sim")) == ""
+	var last := {}                        # the newest game that can really be opened again
+	for d: Dictionary in _slots:
+		if d.ok and (last.is_empty() or int(d.when) > int(last.when)):
+			last = d
+	var saved := not last.is_empty()
 	if saved:
-		var open := UiW.Btn.new("With friends", func() -> void: choose("continue", true)).big(150, 62, 16)
-		open.tooltip_text = "Opens your saved game, so friends can join it with a code"
-		_box.add_child(UiSkin.row([_choice("play", "Continue", "Back to the company you left", func() -> void: choose("continue"), "go"), open], 8))
+		_box.add_child(_choice("play", "Continue", "%s, %s" % [last.name, Session.played(last.t).to_lower()], func() -> void: _open_slots("main"), "go"))
 	_box.add_child(_choice("company", "New game", "Alone, against what holds the land", func() -> void: page("solo"), "" if saved else "go"))
 	_box.add_child(_choice("people", "Play with friends", "Host or join: one company, up to 4 of you", func() -> void: page("join")))
 	_box.add_child(_choice("boss", "Fight a boss", "Practice for free, straight away", func() -> void: page("practice")))
@@ -168,32 +195,211 @@ func _buttons(go: UiW.Btn, back_to := "main") -> void:
 	_box.add_child(r)
 
 
-## company: you found one (solo, host). A guest joins the host's company and only says who they are.
-func _you(company := true) -> void:
-	if company:
-		_box.add_child(UiSkin.lab("Name of your company", UiSkin.DIM, 15))
-		_name.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		_box.add_child(_name)
-		_box.add_child(gap(4))
-	if not company or _at == "host":
-		_box.add_child(UiSkin.lab("Your name. Use the same one to get your seat back later", UiSkin.DIM, 15))
-		_me.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		_box.add_child(_me)
-		_box.add_child(gap(4))
-	_box.add_child(UiSkin.lab("Who runs it" if company else "Your look", UiSkin.DIM, 15))
-	var r := UiSkin.row([], 8)
-	for id: String in Defs.CEOS:
-		var on := id == _ceo
+# ---------------------------------------------------------------- save slots
+
+func _open_slots(from: String) -> void:
+	_slots_from = from
+	page("slots")
+
+
+## The first empty slot, or 0 when all three hold a game: then the player has to pick which one goes.
+func _free_slot() -> int:
+	for d: Dictionary in _slots:
+		if not d.used:
+			return int(d.slot)
+	return 0
+
+
+static func slot_line(d: Dictionary) -> String:
+	if not d.used:
+		return "Empty"
+	if not d.ok:
+		return "A game that can't be opened"
+	return "%s\n%s\n%s" % [d.name, Session.played(d.t), d.region]
+
+
+## Continue: the three slots, each with what it holds.
+func _slots_page() -> void:
+	_title("Saved games", "Each slot keeps one company. The game saves by itself into the slot you play in.")
+	for d: Dictionary in _slots:
+		var n := int(d.slot)
 		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", UiSkin.box(Color("0f2526") if on else UiSkin.PANEL, UiSkin.TEAL if on else Color("39435a"), 14, 12, 2 if on else 1))
-		p.custom_minimum_size = Vector2(184, 128)
+		p.set_meta("slot", n)
+		p.add_theme_stylebox_override("panel", UiSkin.box(UiSkin.PANEL, Color("39435a"), 14, 10))
+		p.custom_minimum_size = Vector2(560, 84)
+		p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		var words := UiSkin.col([UiSkin.lab("Slot %d" % n, UiSkin.DIM, 13)], 1)
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var r := UiSkin.row([words], 8)
+		if d.ok:
+			words.add_child(UiSkin.lab(d.name, UiSkin.TEXT, 18, true))
+			words.add_child(UiSkin.lab("%s   %s%s" % [Session.played(d.t), d.region, "   %d players" % int(d.crew) if int(d.crew) > 1 else ""], UiSkin.TEAL, 14))
+			var go := UiW.Btn.new("Continue", func() -> void: _continue(n, false), "go").big(120, 44)
+			var open := UiW.Btn.new("With friends", func() -> void: _continue(n, true)).big(130, 44)
+			open.tooltip_text = "Opens this game so friends can join it with a code"
+			for b: UiW.Btn in [go, open]:
+				b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				b.set_meta("slot", n)
+				r.add_child(b)
+		elif d.used:
+			words.add_child(UiSkin.lab("A game that can't be opened", UiSkin.AMBER, 16, true))
+			var why := UiSkin.para(String(d.why), UiSkin.DIM, 13)
+			why.custom_minimum_size.x = 500
+			words.add_child(why)
+		else:
+			words.add_child(UiSkin.lab("Empty", UiSkin.DIM, 18, true))
+			words.add_child(UiSkin.lab("A new game can start here", UiSkin.DIM, 14))
+		p.add_child(r)
+		_box.add_child(p)
+	_buttons(null, _slots_from)
+
+
+func _continue(n: int, open: bool) -> void:
+	_slot = n
+	choose("continue", open)
+
+
+## On the new game pages: which slot the new game goes into.
+func _slot_row() -> void:
+	_box.add_child(UiSkin.lab("Save slot" if _slot > 0 else "Save slot. All three are full, so pick the one to replace", UiSkin.DIM if _slot > 0 else UiSkin.AMBER, 15))
+	var r := UiSkin.row([], 8)
+	for d: Dictionary in _slots:
+		var n := int(d.slot)
+		var on := n == _slot
+		var p := PanelContainer.new()
+		p.set_meta("slot", n)
+		p.add_theme_stylebox_override("panel", UiSkin.box(Color("0f2526") if on else UiSkin.PANEL, UiSkin.TEAL if on else Color("39435a"), 12, 8, 2 if on else 1))
+		p.custom_minimum_size = Vector2(CARD_W, 0)
 		p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		p.add_child(UiSkin.col([UiSkin.row([UiW.Glyph.new(CEO_ICON.get(id, "people"), 22, UiSkin.TEAL if on else UiSkin.DIM), UiSkin.lab(Defs.CEOS[id]["title"], UiSkin.TEXT, 16, true)], 8), UiSkin.para(Defs.CEOS[id]["about"])], 6))
+		var what := UiSkin.lab(slot_line(d).replace("\n", ", ") if d.used else "Empty", UiSkin.TEXT if d.used else UiSkin.DIM, 13)
+		what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		what.custom_minimum_size.x = CARD_W - 26.0
+		p.add_child(UiSkin.col([UiSkin.lab("Slot %d%s" % [n, "  will be replaced" if on and d.used else ""], UiSkin.AMBER if on and d.used else UiSkin.TEAL if on else UiSkin.DIM, 13, true), what], 2))
 		p.gui_input.connect(func(e: InputEvent) -> void:
 			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-				_ceo = id
+				_slot = n
 				_fill.call_deferred())
 		r.add_child(p)
+	_box.add_child(r)
+
+
+## Start was pressed on a new game page. A used slot is asked about first.
+func _start(what: String) -> void:
+	if _slot < 1:
+		say("Pick a save slot first")
+		return
+	if _slots[_slot - 1].used:
+		_pending = what
+		page("replace")
+	else:
+		choose(what)
+
+
+func _replace_page() -> void:
+	var d: Dictionary = _slots[clampi(_slot, 1, _slots.size()) - 1]
+	_title("Replace this saved game?", "A slot keeps one company.")
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UiSkin.box(UiSkin.PANEL, UiSkin.AMBER, 14, 12))
+	p.custom_minimum_size.x = 560
+	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var held := UiSkin.lab("Slot %d holds %s" % [_slot, "%s: %s, %s" % [d.name, Session.played(d.t).to_lower(), d.region] if d.ok else "a game that can't be opened"], UiSkin.TEXT, 17, true)
+	held.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	held.custom_minimum_size.x = 520
+	p.add_child(UiSkin.col([UiSkin.row([UiW.Glyph.new("warn", 22, UiSkin.AMBER), held], 10), UiSkin.para("Your new game takes its place. The old one is gone for good.", UiSkin.AMBER, 15)], 6))
+	_box.add_child(p)
+	_box.add_child(gap(8))
+	var keep := UiW.Btn.new("Keep it", func() -> void: page(_pending), "go").big(220, 48, 18)
+	var gone := UiW.Btn.new("Replace it", func() -> void: choose(_pending), "bad").big(150, 48)
+	_box.add_child(UiSkin.row([keep, gone], 10))
+
+
+# ---------------------------------------------------------------- who you are
+
+## One picture of the hero out of the big sheet, in the first player colour. All three characters wear the same coat: what differs is how they play.
+static func hero_art(clip: String, frame: int) -> Texture2D:
+	var key := "%s|%d" % [clip, frame]
+	if _hero_art.has(key):
+		return _hero_art[key]
+	var out: Texture2D = null
+	if ResourceLoader.exists("res://assets/art/hero.json") and ResourceLoader.exists("res://assets/art/hero.png"):
+		var d: Dictionary = (load("res://assets/art/hero.json") as JSON).data
+		var sheet := (load("res://assets/art/hero.png") as Texture2D).get_image()
+		if sheet.is_compressed():
+			sheet.decompress()
+		var tone: Color = Defs.COLORS[0]
+		var inks: Array[Color] = [Color.TRANSPARENT]
+		for i in Hero.INK.size():          # the same colours view/hero.gd gives the fighter in the world
+			var c := Color(Hero.INK[i])
+			if i + 1 in Hero.TEALS:
+				c = Color.from_hsv(tone.h, minf(c.s, tone.s * 1.15), c.v * (1.0 if tone.h > 0.4 else 1.12))
+			elif i < 20:
+				c = c.darkened(0.2)
+			inks.append(c)
+		var c0: Array = d.clips.get(clip, [0, 1])
+		var i := int(c0[0]) + clampi(frame, 0, int(c0[1]) - 1)
+		var b: Array = d.box[i]
+		var at: Array = d.at[i]
+		var im := Image.create_empty(ART_PART.size.x, ART_PART.size.y, false, Image.FORMAT_RGBA8)
+		for y in int(b[3]):
+			for x in int(b[2]):
+				var q := Vector2i(int(b[0]) + x, int(b[1]) + y) - ART_PART.position
+				if q.x >= 0 and q.y >= 0 and q.x < ART_PART.size.x and q.y < ART_PART.size.y:
+					var v := sheet.get_pixel(int(at[0]) + x, int(at[1]) + y).r8
+					if v > 0 and v < inks.size():
+						im.set_pixelv(q, inks[v])
+		out = ImageTexture.create_from_image(im)
+	_hero_art[key] = out
+	return out
+
+
+## One character: the drawn hero, the name, how it plays, what it gives and the first weapon.
+func _character(id: String, guest: bool) -> Control:
+	var on := id == _ceo
+	var p := PanelContainer.new()
+	p.set_meta("ceo", id)
+	p.add_theme_stylebox_override("panel", UiSkin.box(Color("0f2526") if on else UiSkin.PANEL, UiSkin.TEAL if on else Color("39435a"), 12, 10, 2 if on else 1))
+	p.custom_minimum_size = Vector2(CARD_W, 0)
+	p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var art := TextureRect.new()
+	art.texture = hero_art(POSE[id][0], POSE[id][1])
+	art.custom_minimum_size = Vector2(ART_PX, ART_PX)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.modulate = Color.WHITE if on else Color(0.8, 0.8, 0.8)
+	var style := UiSkin.para(STYLE[id], UiSkin.TEXT, 13)
+	var perk := UiSkin.para(Defs.CEOS[id]["about"] if not (guest and id in HOST_ONLY) else "Its bonus counts only for the host's character", UiSkin.DIM, 12)
+	var weapon := UiSkin.lab("First weapon: %s" % Defs.WEAPONS[FIRST_WEAPON]["title"], UiSkin.TEAL if on else UiSkin.DIM, 12)
+	for l: Label in [style, perk]:
+		l.custom_minimum_size.x = CARD_W - 22.0
+	p.add_child(UiSkin.col([art, UiSkin.row([UiW.Glyph.new(CEO_ICON.get(id, "people"), 18, UiSkin.TEAL if on else UiSkin.DIM), UiSkin.lab(Defs.CEOS[id]["title"], UiSkin.TEXT, 16, true)], 6), style, perk, weapon], 3))
+	p.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_ceo = id
+			_fill.call_deferred())
+	return p
+
+
+## company: you found one (solo, host). A guest joins the host's company and only says who they are.
+func _you(company := true) -> void:
+	var pair := company and _at == "host"      # the host names the company and themselves: side by side, so the page stays on the screen
+	for e: LineEdit in [_name, _me]:
+		e.custom_minimum_size.x = EDIT_W_PAIR if pair else EDIT_W
+		e.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	if pair:
+		_me.tooltip_text = "Use the same name next time to get your seat back"
+		_box.add_child(UiSkin.row([UiSkin.col([UiSkin.lab("Name of your company", UiSkin.DIM, 15), _name], 6), UiSkin.col([UiSkin.lab("Your name", UiSkin.DIM, 15), _me], 6)], 8))
+	elif company:
+		_box.add_child(UiSkin.lab("Name of your company", UiSkin.DIM, 15))
+		_box.add_child(_name)
+	else:
+		_box.add_child(UiSkin.lab("Your name. Use the same one to get your seat back later", UiSkin.DIM, 15))
+		_box.add_child(_me)
+	_box.add_child(UiSkin.lab("Character", UiSkin.DIM, 15))
+	var r := UiSkin.row([], 8)
+	for id: String in Defs.CEOS:
+		r.add_child(_character(id, not company))
 	_box.add_child(r)
 
 
@@ -201,23 +407,32 @@ func _setup(what: String) -> void:
 	if what == "solo":
 		_title("New game", "One company in a land that is already taken. Take it back, region by region.")
 	else:
-		_title("Host a game", "You get a short code. Up to 3 friends type it and join your company.")
+		_title("Host a game", "Step 2 of 2: who you are. You get a short code, and up to 3 friends join your company with it.")
 	_you()
-	_buttons(UiW.Btn.new("Start solo" if what == "solo" else "Start hosting", func() -> void: choose(what), "go").big(220, 48, 18), "main" if what == "solo" else "join")
+	_slot_row()
+	_buttons(UiW.Btn.new("Start solo" if what == "solo" else "Start hosting", func() -> void: _start(what), "go").big(220, 48, 18), "main" if what == "solo" else "join")
 
 
+## Friends, step 1: host or join. Joining asks for the code here, who you are comes on the next page.
 func _join_page() -> void:
-	_title("Play with friends", "One company, up to 4 of you. One hosts and reads out a code, the others type it here.")
-	_box.add_child(_choice("people", "Host a game", "Your friends join your company", func() -> void: page("host")))
+	_title("Play with friends", "Step 1 of 2: host or join. One company, up to 4 of you.")
+	_box.add_child(_choice("people", "Host a game", "You get a code to read out to your friends", func() -> void: page("host")))
+	if _slots.any(func(d: Dictionary) -> bool: return d.ok):
+		_box.add_child(_choice("play", "Host a saved game", "Open a company you already have to friends", func() -> void: _open_slots("join")))
 	_box.add_child(gap(8))
-	_box.add_child(UiSkin.lab("Or join a game", UiSkin.DIM, 15))
+	_box.add_child(UiSkin.lab("Or join a game. Type the code your host reads out", UiSkin.DIM, 15))
 	_box.add_child(UiSkin.row([_addr, UiW.Btn.new("Paste", _paste).big(90, 42), UiW.Btn.new("Join", _join, "go").big(110, 42)], 8))
 	_hint = UiSkin.lab("", UiSkin.DIM)
 	_box.add_child(_hint)
 	_typed(_addr.text)
-	_box.add_child(gap(4))
-	_you(false)
 	_buttons(null)
+
+
+## Friends, step 2 for a guest: name and character.
+func _who_page() -> void:
+	_title("Join a game", "Step 2 of 2: who you are. You join your host's company.")
+	_you(false)
+	_buttons(UiW.Btn.new("Join the game", _join, "go").big(220, 48, 18), "join")
 
 
 func _practice() -> void:
@@ -232,7 +447,11 @@ func _practice() -> void:
 		p.custom_minimum_size = Vector2(minf(196.0, (size.x - 100.0) / 4.0 - 12.0), 0)
 		p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var state_ := UiSkin.row([UiW.Glyph.new("ok" if id in won else "todo", 16, UiSkin.TEAL if id in won else UiSkin.DIM), UiSkin.lab("Beaten" if id in won else "Not beaten yet", UiSkin.TEAL if id in won else UiSkin.DIM)], 6)
-		p.add_child(UiSkin.col([UiSkin.face("foe_%s_idle" % id, 120), UiSkin.lab(UiFacts.boss_title(id), UiSkin.TEXT, 18, true), UiSkin.para(UiFacts.BOSSES[id]["short"]), state_], 6))
+		var tag := UiSkin.lab("Practice only" if id in PRACTICE_ONLY else "In the game", UiSkin.AMBER if id in PRACTICE_ONLY else UiSkin.TEAL, 13, true)
+		tag.tooltip_text = "You meet this one only here, not in the shared game" if id in PRACTICE_ONLY else "The one who holds the Iron Hills"
+		tag.mouse_filter = Control.MOUSE_FILTER_PASS
+		tag.set_meta("tag", id)
+		p.add_child(UiSkin.col([UiSkin.face("foe_%s_idle" % id, 120), UiSkin.lab(UiFacts.boss_title(id), UiSkin.TEXT, 18, true), tag, UiSkin.para(UiFacts.BOSSES[id]["short"]), state_], 6))
 		p.gui_input.connect(func(e: InputEvent) -> void:
 			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 				_boss = id
@@ -251,7 +470,7 @@ func _practice() -> void:
 func back() -> bool:
 	if _at == "main":
 		return false
-	page("join" if _at == "host" else "main")
+	page({"host": "join", "who": "join", "slots": _slots_from, "replace": _pending}.get(_at, "main"))
 	return true
 
 
@@ -262,6 +481,7 @@ func say(why: String) -> void:
 
 func refresh() -> void:
 	_at = "main"
+	_slots = Session.slots()
 	_fill()
 
 
@@ -270,6 +490,9 @@ func _join() -> void:
 		say("Type the code your friend reads out first")
 	elif not good(_addr.text):
 		say("That code isn't right. Check it letter by letter with your friend")
+	elif _at == "join":
+		say("")
+		page("who")
 	else:
 		choose("join")
 
@@ -308,6 +531,8 @@ func choose(what: String, open := false) -> void:
 	get_viewport().gui_release_focus()
 	ui.hosting = what == "host" or open
 	var info := {"name": n if n != "" else NAMES[0], "me": _me.text.strip_edges(), "ceo": _ceo, "rivals": _rivals, "boss": _boss}
+	if what in ["solo", "host", "continue"]:
+		info["slot"] = clampi(_slot, 1, Session.SLOTS)
 	if open:
 		info["open"] = true
 	if what == "join":

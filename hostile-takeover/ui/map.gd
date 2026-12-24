@@ -601,6 +601,11 @@ func _draw_live() -> void:
 		var p := pixel(me() / Defs.CELL)
 		c.draw_circle(p, 17.0 + 3.0 * sin(now * 3.0), Color(UiSkin.co_color(st, ui.cid), 0.22), true, -1.0, true)
 		_arrow(c, p, float(ui.net.get("dir", 0.0)), Color.WHITE, 12.0)
+	for d: Dictionary in ui._hud.pings():       # what a team mate pointed at, in their colour with their name
+		var p := pixel((d["at"] as Vector2) / Defs.CELL)
+		ping_mark(c, p, d, 13.0)
+		UiSkin.on_map(c, p + Vector2(0, -24), String(d["name"]), (d["color"] as Color).lightened(0.35), 14)
+		_spots.append([(d["at"] as Vector2) / Defs.CELL, "%s pinged this" % String(d["name"]), true])
 	_draw_cannon(c, now)
 	if now - _hurt < 3.0:                 # the world doesn't wait while you read
 		var s := "Something is hitting you!"
@@ -703,6 +708,24 @@ func _sign(c: Control, at: Vector2, icon: String, col: Color, name_: String, rad
 	var p := pixel(at / Defs.CELL)
 	if Rect2(Vector2.ZERO, size).grow(20.0).has_point(p):
 		_badge(c, p, icon, col, rad)
+
+
+## A ping on a map: a dot in the player's colour inside a ring that pulses outward, an X in it for a creature and a square for a building.
+static func ping_mark(c: Control, p: Vector2, d: Dictionary, r: float) -> void:
+	var col: Color = d["color"]
+	var beat := fmod(float(d.get("age", 0.0)) * 1.4, 1.0)
+	c.draw_arc(p, r * (0.8 + 1.1 * beat), 0, TAU, 28, Color(col, 1.0 - beat), 2.0, true)
+	c.draw_circle(p, r * 0.72 + 1.5, UiSkin.BG, true, -1.0, true)
+	c.draw_circle(p, r * 0.72, col, true, -1.0, true)
+	var e := r * 0.3
+	match String(d.get("what", "ground")):
+		"foe":
+			c.draw_line(p - Vector2(e, e), p + Vector2(e, e), UiSkin.BG, 2.0, true)
+			c.draw_line(p + Vector2(-e, e), p + Vector2(e, -e), UiSkin.BG, 2.0, true)
+		"build":
+			c.draw_rect(Rect2(p - Vector2(e, e), Vector2(e, e) * 2.0), UiSkin.BG, false, 2.0)
+		_:
+			c.draw_circle(p, e * 0.8, UiSkin.BG, true, -1.0, true)
 
 
 static func _arrow(c: Control, p: Vector2, dir: float, col: Color, r: float) -> void:

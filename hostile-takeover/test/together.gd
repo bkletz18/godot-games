@@ -18,6 +18,7 @@ func _init() -> void:
 
 func _go() -> void:
 	_rules()
+	_crew()
 	_versus()
 	await _net()
 	print("together: ", "all fine" if bad == 0 else "%d failed" % bad)
@@ -172,6 +173,170 @@ func _pack(people: int) -> int:
 	return sim.state.foes.size()
 
 
+func _seen(sim: Sim, seconds := 0.0) -> Array:
+	var out := sim.drain_events()
+	for i in int(seconds * 30.0):
+		sim.step(1.0 / 30.0)
+		out.append_array(sim.drain_events())
+	return out
+
+
+func _of(list: Array, kind: String) -> Array:
+	return list.filter(func(e: Dictionary) -> bool: return e.kind == kind)
+
+
+## Shared money in the open, the host's "ask me first" rule, pings, the end of the tutorial and the steady income (version 5.2).
+func _crew() -> void:
+	var sim := _fresh()
+	var s := sim.state
+	var cid := sim.add_company("Acme", false, "engineer")
+	var ann := sim.add_player(cid, "Ann", "engineer")
+	var bob := sim.add_player(cid, "Bob", "mage")
+	var c: Dictionary = s.companies[cid]
+	c.cash = 60000.0
+	ok(s.rules == {"ask_spend": false, "ask_over": 2000} and s.asks == [] and s.guide_done == false, "a shared game starts with nobody asked and the tutorial open")
+	# who spent what
+	sim.drain_events()
+	var at := _spot(sim, cid, "generator")
+	ok(sim.command(bob, "build", {"kind": "generator", "x": at.x, "y": at.y}) == "" and _of(_seen(sim), "spend").is_empty(), "a small purchase ($300) is not announced")
+	at = _spot(sim, cid, "factory")
+	ok(sim.command(ann, "build", {"kind": "factory", "x": at.x, "y": at.y}) == "", "Ann builds a factory")
+	var told := _of(_seen(sim), "spend")
+	ok(told.size() == 1 and told[0].pid == ann and told[0].cid == cid and told[0].cost == 2900 and told[0].what == "a factory" and told[0].text == "Ann spent $2,900 on a factory", "everybody is told: %s" % [told.map(func(e: Dictionary) -> String: return e.text)])
+	ok(sim.command(bob, "robots", {}) == "", "Bob buys robots")
+	told = _of(_seen(sim), "spend")
+	ok(told.size() == 1 and told[0].pid == bob and told[0].text == "Bob spent $3,000 on robots", "and Bob's too: %s" % [told.map(func(e: Dictionary) -> String: return e.text)])
+	ok(sim.command(bob, "robots", {}) != "" and _of(_seen(sim), "spend").is_empty(), "a refused purchase is not announced")
+	ok(sim.command(ann, "loan", {"amount": 1000}) == "" and sim.command(ann, "repay", {"index": 0, "amount": 1000}) != "x" and _of(_seen(sim), "spend").is_empty(), "paying a loan back is not a purchase")
+	# the host's rule
+	ok(sim.command(bob, "rule", {"ask_spend": true}) == "Only the host can change that" and not s.rules.ask_spend, "only the host sets the rule")
+	ok(sim.command(ann, "rule", {"ask_spend": true}) == "" and s.rules.ask_spend and _of(_seen(sim), "rule").size() == 1, "the host switches it on")
+	ok(sim.command(ann, "rule", {}) != "" and sim.command(ann, "rule", {"ask_over": 10}) != "" and s.rules.ask_over == 2000, "nonsense rules are refused")
+	var cash: float = c.cash
+	ok(sim.command(bob, "machine", {}) == "" and c.machine == 1 and s.asks.is_empty(), "under the limit Bob just buys ($800 tractor)")
+	_seen(sim)
+	cash = c.cash
+	var said := sim.command(bob, "research", {"id": "line"})
+	var asked := _of(_seen(sim), "ask_spend")
+	ok(said != "" and c.cash == cash and not "line" in c.research and s.asks.size() == 1, "over it the purchase waits: " + said)
+	ok(asked.size() == 1 and asked[0].pid == bob and asked[0].cost == 4000 and asked[0].text == "Bob wants to spend $4,000 on assembly lines" and asked[0].id == s.asks[0].id, "the host is asked: %s" % [asked.map(func(e: Dictionary) -> String: return e.text)])
+	ok(sim.command(bob, "research", {"id": "deep"}).contains("last request") and s.asks.size() == 1, "one request at a time from each player")
+	ok(sim.command(ann, "research", {"id": "deep"}) == "" and "deep" in c.research, "the host is never asked about their own spending")
+	ok(sim.command(bob, "spend_answer", {"id": asked[0].id, "ok": true}) == "Only the host answers that" and s.asks.size() == 1, "a guest can't answer for the host")
+	_seen(sim)
+	cash = c.cash
+	ok(sim.command(ann, "spend_answer", {"id": asked[0].id, "ok": true}) == "" and "line" in c.research and c.cash == cash - 4000.0 and s.asks.is_empty(), "yes: it is bought there and then")
+	var after := _seen(sim)
+	ok(_of(after, "ask_spend_done").size() == 1 and _of(after, "ask_spend_done")[0].ok and _of(after, "ask_spend_done")[0].pid == bob and _of(after, "spend").size() == 1 and _of(after, "spend")[0].text == "Bob spent $4,000 on assembly lines", "and everybody hears the yes: " + String(_of(after, "ask_spend_done")[0].text))
+	ok(sim.command(ann, "spend_answer", {"id": asked[0].id, "ok": true}) != "", "an answer to a request that is gone is refused")
+	cash = c.cash
+	sim.command(bob, "research", {"id": "ward"})
+	var id: int = s.asks[0].id
+	ok(sim.command(ann, "spend_answer", {"id": id, "ok": false}) == "" and not "ward" in c.research and c.cash == cash and s.asks.is_empty(), "no: nothing is bought")
+	after = _seen(sim)
+	ok(_of(after, "ask_spend_done").size() == 1 and not _of(after, "ask_spend_done")[0].ok and _of(after, "spend").is_empty(), "and everybody hears the no: " + String(_of(after, "ask_spend_done")[0].text))
+	sim.command(bob, "research", {"id": "ward"})
+	after = _seen(sim, Sim.Crew.ASK_WAIT - 2.0)
+	ok(s.asks.size() == 1 and _of(after, "ask_spend_done").is_empty(), "it waits 30 s for the host")
+	after = _seen(sim, 3.0)
+	ok(s.asks.is_empty() and _of(after, "ask_spend_done").size() == 1 and not _of(after, "ask_spend_done")[0].ok and _of(after, "ask_spend_done")[0].why == "late" and not "ward" in c.research and c.cash == cash, "no answer is a no: " + String(_of(after, "ask_spend_done")[0].text))
+	sim.command(bob, "research", {"id": "ward"})
+	c.cash = 10.0
+	ok(sim.command(ann, "spend_answer", {"id": s.asks[0].id, "ok": true}) == "" and not "ward" in c.research, "a yes that can't be paid any more buys nothing")
+	after = _seen(sim)
+	ok(not _of(after, "ask_spend_done")[0].ok and String(_of(after, "ask_spend_done")[0].text).contains("failed"), "and says why: " + String(_of(after, "ask_spend_done")[0].text))
+	c.cash = 60000.0
+	ok(sim.command(bob, "research", {"id": "zzz"}) == "Nobody can research that" and s.asks.is_empty(), "what would be refused anyway is refused at once, not asked")
+	sim.command(bob, "research", {"id": "ward"})
+	sim.drop_player(bob)
+	after = _seen(sim, 1.0)
+	ok(s.asks.is_empty() and _of(after, "ask_spend_done").size() == 1 and _of(after, "ask_spend_done")[0].why == "gone", "a request ends when whoever asked leaves")
+	bob = sim.add_player(cid, "Bob", "mage")
+	ok(sim.command(ann, "rule", {"ask_over": 500}) == "" and s.rules.ask_over == 500 and sim.command(bob, "machine", {}) != "" and s.asks.size() == 1 and s.asks[0].cost == 2600, "the host may lower the limit")
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(sim.to_save()))
+	var other := Sim.new(1)
+	ok(other.from_save(kept) and other.state.rules.ask_spend and other.state.rules.ask_over == 500 and other.state.asks.is_empty(), "the rule is saved, open requests are not")
+	ok(sim.command(ann, "rule", {"ask_spend": false}) == "" and sim.command(ann, "spend_answer", {"id": s.asks[0].id, "ok": false}) == "", "the host switches it off")
+	ok(sim.command(bob, "research", {"id": "ward"}) == "" and "ward" in c.research, "and Bob spends freely again")
+	# pings
+	_seen(sim)
+	ok(Sim.PING_TIME == 6.0, "a ping lasts 6 s")
+	ok(sim.command(bob, "ping", {"at": [100.0, 90.0], "what": "ground", "id": 0}) == "", "Bob pings the ground")
+	var pings := _of(_seen(sim), "ping")
+	ok(pings.size() == 1 and pings[0].pid == bob and pings[0].at == Vector2(100, 90) and pings[0].what == "ground" and pings[0].id == 0 and pings[0].name == "Bob" and pings[0].color == s.players[bob].color, "everybody gets it: %s" % [pings])
+	var hq := sim.hq_bid(cid)
+	ok(sim.command(bob, "ping", {"at": Vector2(5, 5), "what": "build", "id": hq}) == "", "a building")
+	pings = _of(_seen(sim), "ping")
+	ok(pings.size() == 1 and pings[0].what == "build" and pings[0].id == hq and pings[0].at == Sim.build_pos(s.builds[hq]) and pings[0].label == "Headquarters", "the mark sits on the building itself")
+	ok(sim.command(bob, "ping", {"at": [100.0, 90.0], "what": "foe", "id": 424242}) == "" and _of(_seen(sim), "ping")[0].what == "ground", "a creature that is gone becomes a ping on the ground")
+	ok(sim.command(bob, "ping", {"at": [100.0, 90.0]}) == "Too many pings. Wait a moment" and _of(_seen(sim), "ping").is_empty(), "the fourth in 5 s is refused")
+	ok(sim.command(ann, "ping", {"at": [10.0, 10.0]}) == "", "each player has a count of their own")
+	_seen(sim, 5.1)
+	ok(sim.command(bob, "ping", {"at": [100.0, 90.0]}) == "", "5 s later Bob may ping again")
+	_seen(sim, 5.1)
+	for junk: Variant in [null, "x", [1], [NAN, 2.0], Vector2(-5, 3), Vector2(1.0e9, 3), {}]:
+		ok(sim.command(bob, "ping", {"at": junk}) == "Point at a spot on the land", "a ping at %s is refused" % [junk])
+	if sim.need_foes():
+		_seen(sim, 0.3)
+		var fid: int = s.regions.hills.fid
+		ok(fid != 0 and sim.command(ann, "ping", {"at": [1.0, 1.0], "what": "foe", "id": fid}) == "", "a creature")
+		pings = _of(_seen(sim), "ping")
+		ok(pings.size() == 1 and pings[0].what == "foe" and pings[0].id == fid and pings[0].at.distance_to(World.lair("hills")) < 1.0 and s.siege.is_empty(), "the mark sits on the sleeping Warden, and does not wake him")
+	# the tutorial's end
+	ok(s.guide_done and s.guide_gift and not Sim.Crew.has_free(s, cid, "factory"), "a company that bought its own factory is past the tutorial, with no gift")
+	var two := _fresh()
+	var c2 := two.add_company("Acme", false, "engineer")
+	var p1 := two.add_player(c2, "Ann", "engineer")
+	var p2 := two.add_player(c2, "Bob", "mage")
+	_seen(two, 3.0)
+	ok(not two.state.guide_done and not two.state.guide_gift, "a new company is still in the tutorial")
+	ok(two.command(p2, "guide", {"skip": true}) == "" and two.state.guide_done and not two.state.guide_gift and not Sim.Crew.has_free(two.state, c2, "factory"), "closing the goal card ends it for the company, without the gift")
+	var done := _of(_seen(two), "guide")
+	ok(done.size() == 1 and done[0].what == "done" and done[0].why == "skip" and not done[0].gift, "and says so once")
+	two.command(p1, "guide", {"skip": true})
+	ok(_of(_seen(two, 2.0), "guide").is_empty(), "not twice")
+	var raw: Dictionary = two.to_save()
+	var old_state: Dictionary = JSON.to_native(raw.state)
+	for k: String in ["guide_done", "guide_gift", "rules", "asks"]:
+		old_state.erase(k)
+	raw.state = JSON.from_native(old_state)
+	var old := Sim.new(1)
+	ok(old.from_save(JSON.parse_string(JSON.stringify(raw))) and old.state.guide_done == false and old.state.rules == {"ask_spend": false, "ask_over": 2000} and old.state.asks == [], "a save from before these rules opens, tutorial still open")
+	raw = sim.to_save()
+	old_state = JSON.to_native(raw.state)
+	for k: String in ["guide_done", "guide_gift", "rules", "asks"]:
+		old_state.erase(k)
+	raw.state = JSON.from_native(old_state)
+	ok(old.from_save(JSON.parse_string(JSON.stringify(raw))) and old.state.guide_done == true and old.state.guide_gift == true, "and one with a factory is past it")
+	# steady income leaves one-off money out
+	var three := _fresh()
+	var c3 := three.add_company("Acme", false, "engineer")
+	three.add_player(c3, "Ann", "engineer")
+	var co: Dictionary = three.state.companies[c3]
+	for i in 36:
+		three.pay(c3, 25.0, "Sales")
+		_seen(three, 5.0)
+	var steady: float = co.steady
+	var profit: float = co.profit
+	three.drain_events()
+	three.pay(c3, 2102.0, "Sold 40 steel")
+	var one := _of(three.drain_events(), "cash")
+	three.pay(c3, 25.0, "Sales")
+	var usual := _of(three.drain_events(), "cash")
+	var top := 0.0
+	var top_steady := 0.0
+	for i in 12:
+		three.pay(c3, 25.0, "Sales")
+		_seen(three, 5.0)
+		top = maxf(top, co.profit)
+		top_steady = maxf(top_steady, co.steady)
+	print("       steady income %d a minute, profit %d; after one sale of $2,102: steady at most %d, profit up to %d" % [steady, profit, top_steady, top])
+	ok(steady > 200.0 and steady < 320.0, "steady income is what comes in by itself ($300 a minute of sales, less wages): %d" % steady)
+	ok(top > profit + 1000.0, "the old number jumps with one big sale (%d -> %d)" % [profit, top])
+	ok(absf(top_steady - steady) < 30.0, "the steady one does not (%d -> %d)" % [steady, top_steady])
+	ok(one.size() == 1 and one[0].get("once", false) == true and one[0].n == 2102 and not usual[0].has("once"), "the sale comes as a one-off event of its own")
+
+
 ## A bare Sim.new() is the old game: every company is its own player.
 func _versus() -> void:
 	var sim := Sim.new(3)
@@ -187,6 +352,15 @@ func _versus() -> void:
 	var other := Sim.new(1)
 	ok(other.from_save(saved) and other.state.mode == "versus" and other.state.companies.size() == 2 and Sim.firm(other.state, b) == b and other.state.players[a].weapon == "sabre", "versus: saves and loads")
 	ok(other.command(a, "equip", {"id": "pipe"}) == "" and other.state.companies[a].weapon == "pipe", "versus: and still one truth after loading")
+	# none of the shared-company rules leak into versus
+	sim.drain_events()
+	var at := _spot(sim, a, "generator")
+	s.companies[a].cash = 9000.0
+	ok(sim.command(a, "robots", {}) == "" and sim.drain_events().all(func(e: Dictionary) -> bool: return not e.kind in ["spend", "ask_spend", "guide"]), "versus: purchases are not announced")
+	ok(sim.command(a, "ping", {"at": [50.0, 50.0]}) == "Not in this mode" and sim.command(a, "rule", {"ask_spend": true}) == "Not in this mode" and sim.command(a, "spend_answer", {"id": 1, "ok": true}) == "Not in this mode" and sim.command(a, "guide", {"skip": true}) == "Not in this mode", "versus: no pings, rules or tutorial skip")
+	for i in 90:
+		sim.step(1.0 / 30.0)
+	ok(not s.has("rules") and not s.has("asks") and not s.has("guide_done") and not s.companies[a].has("free") and at.x >= 0 and Checks.build_cost(s, a, "factory") == 2900, "versus: no new state, no free factory")
 
 
 # ---------------------------------------------------------------- over the network
@@ -270,6 +444,28 @@ func _net() -> void:
 	ok(heard.host.size() == 2 and heard.guest.size() == 2 and heard.guest[1].what == "land", "and both see it land")
 	ok(guest.state.cannon.shells.is_empty() and host.state.cannon.shells.is_empty(), "the shell is gone on both")
 	ok(heard.said.any(func(t: String) -> bool: return t.begins_with("The cannon is reloading")) and heard.said.any(func(t: String) -> bool: return t.contains("Set a camp")), "refusals reach the guest in words: %s" % [heard.said.filter(func(t: String) -> bool: return t != "")])
+	# shared money over the wire: the rule, the request, the answer and a ping reach both machines
+	var crew := {"host": [], "guest": []}
+	host.events.connect(func(list: Array) -> void: crew.host.append_array(list.filter(func(e: Dictionary) -> bool: return e.kind in ["spend", "ask_spend", "ask_spend_done", "ping", "rule"])))
+	guest.events.connect(func(list: Array) -> void: crew.guest.append_array(list.filter(func(e: Dictionary) -> bool: return e.kind in ["spend", "ask_spend", "ask_spend_done", "ping", "rule"])))
+	c.cash = 20000.0
+	guest.command("rule", {"ask_spend": true})
+	host.command("rule", {"ask_spend": true})
+	await _wait(0.6)
+	ok(host.state.rules.ask_spend and guest.state.get("rules", {}).get("ask_spend", false) and crew.guest.size() == 1 and crew.guest[0].kind == "rule", "the host's rule reaches the guest, and the guest can't set it")
+	guest.command("research", {"id": "deep"})
+	await _wait(0.8)
+	ok(host.state.asks.size() == 1 and guest.state.get("asks", []).size() == 1 and not "deep" in c.research and crew.host.any(func(e: Dictionary) -> bool: return e.kind == "ask_spend" and e.pid == 2), "the guest's big purchase waits and the host is asked")
+	host.command("spend_answer", {"id": host.state.asks[0].id, "ok": true})
+	await _wait(0.8)
+	ok("deep" in c.research and host.state.asks.is_empty() and guest.state.asks.is_empty(), "the host says yes and it is bought")
+	ok(crew.guest.any(func(e: Dictionary) -> bool: return e.kind == "ask_spend_done" and e.ok) and crew.guest.any(func(e: Dictionary) -> bool: return e.kind == "spend" and e.text == "Bob spent $2,500 on deep drilling"), "the guest hears the yes and the purchase")
+	host.command("rule", {"ask_spend": false})
+	guest.command("ping", {"at": [mark.x, mark.y], "what": "ground", "id": 0})
+	await _wait(0.6)
+	var hp: Array = crew.host.filter(func(e: Dictionary) -> bool: return e.kind == "ping")
+	var gp: Array = crew.guest.filter(func(e: Dictionary) -> bool: return e.kind == "ping")
+	ok(hp.size() == 1 and gp.size() == 1 and gp[0].pid == 2 and gp[0].name == "Bob" and gp[0].at.is_equal_approx(mark), "the guest's ping shows on both machines")
 	# dropping and coming back
 	guest.stop()
 	await _wait(1.5)
