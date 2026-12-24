@@ -1591,7 +1591,7 @@ func _draw_foes(state: Dictionary, delta: float) -> void:
 		if not all.has(fid) or foes[fid].gone > 0.0:
 			var v: FoeView = foes[fid]
 			var melted := 0.0                       # a creature that lay dead in the rules has dissolved once already: go on from there, not from the start
-			if v.gone <= 0.0 and v.act == "dead" and v.kind not in BIG:
+			if v.gone <= 0.0 and v.act == "dead" and v.kind not in BIG and not Beast.has(v.kind):      # drawn beasts lie there and have not melted yet
 				melted = clampf((v.t - 0.45) / 0.5 if v.from else v.t, 0.0, 1.0)
 			v.act = "dead"
 			v.gone += delta
