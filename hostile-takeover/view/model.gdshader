@@ -6,6 +6,7 @@ render_mode specular_disabled;
 uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable;
 uniform sampler2D glow : source_color, filter_nearest_mipmap, repeat_disable;   // a: 1 plain, 0.5 company paint
 uniform vec2 atlas_size = vec2(1024.0, 512.0);
+uniform float dim = 1.0;                               // a woken boss takes the lamps' light away
 uniform float lift = 0.10;                             // a little light of its own, so it stays readable in the dark like the cards do
 instance uniform vec4 i_fx : instance_index(0) = vec4(0.0, 1.0, 0.0, 0.0);     // white flash, how lit the lamps are, damage 0..1, seconds it has been running
 instance uniform vec4 i_color : source_color, instance_index(1) = vec4(0.18, 0.95, 0.84, 1.0);
@@ -97,9 +98,10 @@ void fragment() {
 		g.rgb += vec3(1.0, 0.25, 0.03) * step(0.93, hash(floor(UV) + tile.xy)) * burnt * smoothstep(0.55, 0.9, dead) * (0.6 + 0.4 * sin(TIME * 5.0 + n * 40.0));
 	}
 	float lit = i_fx.y * (1.0 - flick * 0.85);
+	g.rgb *= mix(dim, 1.0, paint);                    // company paint keeps its glow
 	ALBEDO = mix(c.rgb, c.rgb * i_tint.rgb * 1.6, i_tint.a) * key * open;
 	AO = mix(0.45, 1.0, COLOR.a);
-	EMISSION = g.rgb * mix(0.05, 1.45, clamp(lit, 0.0, 1.0)) * max(1.0, lit) + c.rgb * COLOR.rgb * 2.5 * lit + ALBEDO * lift
+	EMISSION = g.rgb * mix(0.05, 1.45, clamp(lit, 0.0, 1.0)) * max(1.0, lit) + c.rgb * COLOR.rgb * 2.5 * lit * dim + ALBEDO * lift
 		+ vec3(1.0, 0.97, 0.92) * i_fx.x * 0.6 + i_tint.rgb * i_tint.a * 0.10 + i_edge.rgb * i_edge.a * line * 1.6;
 	ROUGHNESS = 1.0;
 }

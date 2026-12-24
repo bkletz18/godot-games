@@ -248,7 +248,10 @@ func run() -> void:
 	var gear: UiPanel = ui._panels["gear"]
 	var tabs := gear.pinned.find_children("*", "Button", true, false).filter(func(b: Node) -> bool: return b.has_meta("tab"))
 	ok(gear.tab == "kit" and tabs[0].text == "Class" and tabs[0].get_meta("tab") == "kit", "Gear opens on Class, its first tab")
-	ok(hud.klass_line() == "No class  2 of 4 items", "the HUD says: %s" % hud.klass_line())
+	ok(hud.klass_line() == "Swordsman  2 of 4 items", "the HUD says: %s" % hud.klass_line())      # 5.3: the class is named from two items on, as the class pick starts you
+	p.kit = ["edge"]
+	ok(hud.klass_line() == "No class  1 of 4 items", "with one item: %s" % hud.klass_line())
+	p.kit = ["edge", "guard"]
 	await shot("08_gear_class")
 	p.kit = ["edge", "guard", "plate", "edge", "drum", "fuse"]
 	await frames(8)

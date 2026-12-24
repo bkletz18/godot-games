@@ -10,9 +10,9 @@ const TURNED := {"hq": 35.0, "farm": 35.0, "drill": 32.0, "generator": 35.0, "re
 	"camp": 30.0, "camp_store": 30.0, "mortar": 30.0, "mortar_tube": 30.0}
 const WARM := Color(1.0, 0.50, 0.14)
 const COLD := Color(0.72, 0.84, 1.0)
-const TEAL := Color(0.2, 1.0, 0.85)
+const ICE := Color(0.80, 0.92, 1.0)      # cold white: was teal, which is the player's colour now
 const BLUE := Color(0.25, 0.6, 1.0)
-const VIOLET := Color(0.72, 0.35, 1.0)
+const GOLD := Color(1.0, 0.80, 0.45)     # was violet, which belongs to the Land
 const FIRE := Color(1.0, 0.45, 0.1)
 
 
@@ -245,9 +245,9 @@ static func _glasshouse(k: Kit, p: Vector3, s: Vector3) -> void:
 	k.bar(Vector3(-x, 0, 0) + ridge, Vector3(x, 0, 0) + ridge, 0.07, "pipe")
 	k.bar(a + up, Vector3(x, 0.1, z) + up, 0.05, "pipe")
 	for o: float in [-0.6, 0.6]:
-		k.halo(Vector3(o * x, w, z * 0.5), 0.7, Color(TEAL, 0.16))
-	k.lamp(Vector3(0, 0.7, z + 0.5), TEAL, 0.6, 1.5)
-	k.lamp(Vector3(-x - 0.4, 0.7, 0), TEAL, 0.7, 1.6)
+		k.halo(Vector3(o * x, w, z * 0.5), 0.7, Color(ICE, 0.16))
+	k.lamp(Vector3(0, 0.7, z + 0.5), ICE, 0.6, 1.5)
+	k.lamp(Vector3(-x - 0.4, 0.7, 0), ICE, 0.7, 1.6)
 	k.at = keep
 
 
@@ -289,7 +289,7 @@ static func _farm(k: Kit, level: int, real: Array) -> void:
 	_crate(k, Vector3(-0.55, 0, 1.65), 0.36, 0.2)
 	k.amber(Vector3(1.3, 0.3, 1.42), 1.1)
 	k.rail([Vector3(-1.05, 0.42, 1.38), Vector3(1.52, 0.42, 1.38)], "rail", 0.2)
-	real.append([Vector3(0.0, 1.6, 2.6), TEAL, 1.3, 8.0])
+	real.append([Vector3(0.0, 1.6, 2.6), ICE, 1.3, 8.0])
 	real.append([Vector3(1.4, 1.6, 0.4), WARM, 0.9, 5.0])
 	k.puff(Vector3(-0.9, 2.45, -1.2), "steam")
 	if level >= 1:                        # a second, smaller silo
@@ -301,7 +301,7 @@ static func _farm(k: Kit, level: int, real: Array) -> void:
 		k.bar(Vector3(-1.25, 2.1, -0.62), Vector3(1.45, 2.1, -0.62), 0.1, "piperust")
 		for x: float in [-0.75, 0.1, 0.95]:
 			k.box(Vector3(x, 1.92, -0.55), Vector3(0.55, 0.12, 0.2), "tealbar", "platefine", {"noshade": 1})
-			k.halo(Vector3(x, 1.95, -0.45), 0.6, Color(TEAL, 0.5))
+			k.halo(Vector3(x, 1.95, -0.45), 0.6, Color(ICE, 0.5))
 
 
 static func _track(k: Kit, p: Vector3, s: Vector3) -> void:
@@ -364,10 +364,10 @@ static func _drill(k: Kit, level: int, real: Array) -> void:
 	k.can(Vector3(0.1, -0.3, 1.05), 0.05, 0.92, "screw", "", 9, 0.36)
 	k.move = Kit.STILL
 	k.flood(Vector3(0.1, 2.7, 1.26), F, 0.7, 0.7)
-	k.halo(Vector3(0.1, 0.9, 1.2), 1.0, Color(TEAL, 0.35))
-	k.lamp(Vector3(0.1, 0.7, 1.75), TEAL, 1.3, 2.4)
-	k.lamp(Vector3(-0.5, 0.6, 1.4), TEAL, 0.8, 1.6)
-	k.pool(Vector3(0.1, 0.07, 1.1), Vector2(2.4, 2.2), Color(TEAL, 0.3))
+	k.halo(Vector3(0.1, 0.9, 1.2), 1.0, Color(ICE, 0.35))
+	k.lamp(Vector3(0.1, 0.7, 1.75), ICE, 1.3, 2.4)
+	k.lamp(Vector3(-0.5, 0.6, 1.4), ICE, 0.8, 1.6)
+	k.pool(Vector3(0.1, 0.07, 1.1), Vector2(2.4, 2.2), Color(ICE, 0.3))
 	# spoil around the hole
 	k.can(Vector3(0.1, 0, 1.05), 1.02, 0.2, "slab", "", 13, 0.66)
 	k.disc(Vector3(0.1, 0.17, 1.05), 0.7, "dark", 13)
@@ -378,7 +378,7 @@ static func _drill(k: Kit, level: int, real: Array) -> void:
 	k.amber(Vector3(1.2, 1.2, 0.62), 1.0)
 	k.amber(Vector3(0.1, 4.2, 0.56), 0.8)
 	k.amber(Vector3(0.1, 5.45, 0.3), 1.1, Color(1.0, 0.2, 0.12), "redlamp")
-	real.append([Vector3(0.1, 1.2, 2.4), TEAL, 1.4, 7.5])
+	real.append([Vector3(0.1, 1.2, 2.4), ICE, 1.4, 7.5])
 	k.puff(Vector3(0.1, 0.15, 1.3), "dig")
 	k.puff(Vector3(-0.75, 1.75, -1.2), "smoke")
 	k.can(Vector3(-0.75, 1.68, -1.2), 0.09, 0.45, "pipe", "", 6)
@@ -392,7 +392,7 @@ static func _drill(k: Kit, level: int, real: Array) -> void:
 			k.can(Vector3(x, 0.9, 1.0), 0.1, 1.5, "tank", "", 6)
 			k.can(Vector3(x, 1.6, 1.0), 0.14, 0.7, "piperust", "steelflat", 6)
 			k.box(Vector3(x, 1.75, 1.15), Vector3(0.08, 0.4, 0.04), "tealbar", "", {"noshade": 1})
-			k.halo(Vector3(x, 1.95, 1.2), 0.45, Color(TEAL, 0.6))
+			k.halo(Vector3(x, 1.95, 1.2), 0.45, Color(ICE, 0.6))
 
 
 static func _stack(k: Kit, p: Vector3, r: float, h: float, top: String = "stack") -> void:
@@ -687,8 +687,8 @@ static func _tower(k: Kit, level: int, real: Array) -> void:
 	k.box(Vector3(0, 2.76, 0), Vector3(0.72, 0.5, 0.72), "plate", "", {"in": Vector2(0.1, 0.1)})
 	k.can(Vector3(0, 3.2, 0), 0.27, 0.16, "piperust", "tealbar", 8)
 	_crystal(k, Vector3(0, 3.28, 0), 0.24, 1.25)
-	k.halo(Vector3(0, 3.85, 0), 0.95, Color(TEAL, 0.5))
-	k.lamp(Vector3(-0.25, 3.9, 0.25), TEAL, 0.7, 1.5)
+	k.halo(Vector3(0, 3.85, 0), 0.95, Color(ICE, 0.5))
+	k.lamp(Vector3(-0.25, 3.9, 0.25), ICE, 0.7, 1.5)
 	for s: float in [-1.0, 1.0]:          # four fins around it
 		k.box(Vector3(s * 0.32, 2.76, 0.32), Vector3(0.17, 0.62, 0.17), "platefine", "steelflat", {"in": Vector2(0.03, 0.03)})
 	k.box(Vector3(-0.32, 2.76, -0.32), Vector3(0.17, 0.62, 0.17), "platefine", "steelflat", {"in": Vector2(0.03, 0.03)})
@@ -702,7 +702,7 @@ static func _tower(k: Kit, level: int, real: Array) -> void:
 	k.can(Vector3(0.55, 2.76, -0.55), 0.02, 0.9, "pipe", "", 4)
 	_crate(k, Vector3(-0.98, 0, 0.18), 0.34, 0.1)
 	k.box(Vector3(-0.2, 0, 1.0), Vector3(0.3, 0.32, 0.26), "ribgrey", "platefine")
-	real.append([Vector3(0.0, 3.6, 1.3), TEAL, 1.0, 7.0])
+	real.append([Vector3(0.0, 3.6, 1.3), ICE, 1.0, 7.0])
 	if level >= 1:                        # armour on the shaft and a rail
 		k.box(Vector3(0, 1.5, 0), Vector3(1.0, 0.16, 1.0), "beamrust", "steelflat", {})
 		k.rail([Vector3(-0.7, 2.76, 0.7), Vector3(0.7, 2.76, 0.7)], "rail", 0.26)
@@ -1096,11 +1096,11 @@ static func _reactor(k: Kit, level: int, real: Array) -> void:
 	k.can(Vector3(0, 5.0, 0), 0.3, 0.12, "stack", "tealbar", 9, 0.25)
 	for x: float in [-0.12, 0.12]:
 		k.can(Vector3(x, 5.05, 0), 0.03, 0.8, "pipe", "", 4)
-	k.halo(Vector3(0, 2.6, 0.9), 1.9, Color(TEAL, 0.32))
-	k.halo(Vector3(0, 1.3, 1.2), 1.2, Color(TEAL, 0.2))
-	k.lamp(Vector3(-0.6, 2.7, 1.7), TEAL, 0.9, 2.4)
-	k.lamp(Vector3(0.9, 2.7, 1.5), TEAL, 0.8, 2.4)
-	k.lamp(Vector3(0, 1.3, 2.0), TEAL, 0.6, 1.6)
+	k.halo(Vector3(0, 2.6, 0.9), 1.9, Color(ICE, 0.32))
+	k.halo(Vector3(0, 1.3, 1.2), 1.2, Color(ICE, 0.2))
+	k.lamp(Vector3(-0.6, 2.7, 1.7), ICE, 0.9, 2.4)
+	k.lamp(Vector3(0.9, 2.7, 1.5), ICE, 0.8, 2.4)
+	k.lamp(Vector3(0, 1.3, 2.0), ICE, 0.6, 1.6)
 	# arms that hold it: one on each corner, bending inwards
 	for i in 4:
 		var a := PI * 0.5 * i + PI * 0.25
@@ -1128,7 +1128,7 @@ static func _reactor(k: Kit, level: int, real: Array) -> void:
 		k.flood(Vector3(-0.35, 1.45, 1.42), F, 0.8, 0.7)
 		k.pipe([Vector3(-0.45, 0.72, 2.0), Vector3(-0.45, 1.1, 2.0), Vector3(-0.45, 1.1, 1.3)], 0.08, "piperust")
 		k.at = keep
-	real.append([Vector3(0.0, 2.6, 3.0), Color(0.2, 1.0, 0.9), 1.9, 13.0])
+	real.append([Vector3(0.0, 2.6, 3.0), ICE, 1.9, 13.0])
 	k.puff(Vector3(0, 5.3, 0), "steam")
 	if level >= 1:                        # a third ring that turns, neon on the foot
 		k.can(Vector3(0, 0.42, 0), 2.38, 0.09, "neon", "", 8)
@@ -1159,8 +1159,8 @@ static func _exchange(k: Kit, _level: int, real: Array) -> void:
 	k.box(Vector3(0, 6.85, -0.2), Vector3(0.12, 0.9, 0.05), "violet", "", {"noshade": 1})
 	k.box(Vector3(-0.29, 6.85, -0.5), Vector3(0.05, 0.9, 0.12), "violet", "", {"noshade": 1})
 	k.can(Vector3(0, 7.9, -0.5), 0.05, 0.95, "violet", "", 5, 0.015)
-	k.halo(Vector3(0, 8.3, -0.4), 0.7, Color(VIOLET, 0.7))
-	k.halo(Vector3(0, 7.3, -0.1), 0.8, Color(VIOLET, 0.55))
+	k.halo(Vector3(0, 8.3, -0.4), 0.7, Color(GOLD, 0.7))
+	k.halo(Vector3(0, 7.3, -0.1), 0.8, Color(GOLD, 0.55))
 	k.can(Vector3(0.45, 6.8, -0.9), 0.025, 1.1, "pipe", "", 4)
 	k.amber(Vector3(-0.45, 6.4, 0.45), 1.1)
 	k.flood(Vector3(0.7, 6.0, 0.5), F, 1.3, 0.55)
@@ -1176,8 +1176,8 @@ static func _exchange(k: Kit, _level: int, real: Array) -> void:
 	k.box(Vector3(1.45, 4.55, -0.35), Vector3(1.25, 0.12, 1.4), "platefine", "plateroof", {"low": true})
 	k.box(Vector3(1.45, 2.0, 0.36), Vector3(1.05, 2.45, 0.1), "beam", "steelflat", {"front": "screen2", "fit": true})
 	for q: Vector3 in [Vector3(-1.45, 2.8, 0.6), Vector3(1.45, 3.2, 0.6), Vector3(-2.3, 2.8, -0.35)]:
-		k.halo(q, 1.3, Color(VIOLET, 0.32))
-		k.lamp(q + Vector3(0, 0, 0.35), VIOLET, 1.1, 2.0)
+		k.halo(q, 1.3, Color(GOLD, 0.32))
+		k.lamp(q + Vector3(0, 0, 0.35), GOLD, 1.1, 2.0)
 	# the front blocks and the entrance
 	k.box(Vector3(-1.45, 0.25, 0.95), Vector3(1.05, 1.6, 1.1), "ribdark", "plateroof", {"front": "wincone", "fit": true, "left": "winlow"})
 	k.box(Vector3(-1.45, 1.85, 0.95), Vector3(1.15, 0.1, 1.2), "platefine", "plateroof", {"low": true})
@@ -1197,8 +1197,8 @@ static func _exchange(k: Kit, _level: int, real: Array) -> void:
 		k.box(Vector3(x, 0.25, 1.6), Vector3(0.2, 1.15, 0.2), "platefine", "steelflat")
 		k.amber(Vector3(x, 1.5, 1.6), 1.1)
 	real.append([Vector3(0.0, 1.8, 3.0), Color(1.0, 0.7, 0.4), 1.8, 8.0])
-	real.append([Vector3(1.6, 3.2, 2.0), Color(0.75, 0.5, 1.0), 1.8, 10.0])
-	real.append([Vector3(-2.6, 2.8, 0.8), Color(0.75, 0.5, 1.0), 1.4, 9.0])
+	real.append([Vector3(1.6, 3.2, 2.0), Color(1.0, 0.78, 0.48), 1.8, 10.0])
+	real.append([Vector3(-2.6, 2.8, 0.8), Color(1.0, 0.78, 0.48), 1.4, 9.0])
 	# a halo of the company's colour around the top
 	for q: Array in [[Vector3(0, 6.14, 0.49), Vector3(1.95, 0.12, 0.04)], [Vector3(-0.99, 6.14, -0.5), Vector3(0.04, 0.12, 1.95)], [Vector3(-1.45, 3.97, 0.36), Vector3(1.25, 0.09, 0.04)], [Vector3(1.45, 4.57, 0.36), Vector3(1.25, 0.09, 0.04)]]:
 		k.box(q[0], q[1], "neon", "", {"noshade": 1})
@@ -1223,10 +1223,10 @@ static func _fence(k: Kit) -> void:
 	k.pivot = Vector3(0, 1.62, 0)
 	k.quad(Vector3(-0.26, 1.88, 0.02), Vector3(0.26, 1.88, 0.02), Vector3(0.26, 1.5, 0.02), Vector3(-0.26, 1.5, 0.02), "arc", true, false)
 	k.move = Kit.STILL
-	k.halo(Vector3(0, 1.72, 0), 0.55, Color(TEAL, 0.35))
+	k.halo(Vector3(0, 1.72, 0), 0.55, Color(ICE, 0.35))
 	k.at = keep
 	k.amber(Vector3(-0.27, 0.64, 0.27), 0.7)
-	k.lamp(Vector3(0, 1.6, 0.3), TEAL, 0.8, 1.3)
+	k.lamp(Vector3(0, 1.6, 0.3), ICE, 0.8, 1.3)
 
 
 # ---------------------------------------------------------------- the siege camp and its mortar

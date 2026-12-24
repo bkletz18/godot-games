@@ -904,7 +904,7 @@ func weapons() -> void:
 		d.act_t = 0.0
 		tick(g, {"attack_hit": k == 0})
 	var took: float = d.max - d.hp
-	ok(absf(took - 15 * 1.3 * 1.14) < 0.2 and g.f.hp > 50.5, "honed and skilled hit: %.1f, leech to %.1f" % [took, g.f.hp])
+	ok(absf(took - Gear.WEAPONS.daggers.dmg * 1.3 * 1.14) < 0.2 and g.f.hp > 50.5, "honed and skilled hit: %.1f, leech to %.1f" % [took, g.f.hp])
 	ok(d.get("bleed", 0.0) > 3.0, "bleeding %.1f" % d.get("bleed", 0.0))
 	d.act = "held"
 	g.sim.foes.ults[9] = {"fid": 1, "t": 99.0, "idle": 0.0}
@@ -2221,6 +2221,21 @@ func kits() -> void:
 	far.hp = 500.0
 	turn(g)
 	ok(other.hp < 500.0 and far.hp == 500.0 and g.sim.log.get("kit:sweep", 0) == 1, "four blade items: a parry strikes all within 4 m (%.0f taken)" % (500.0 - other.hp))
+	# the sweep's own blow may stagger the one who was parried: the parry must still count, and nothing may fail (it read the attack after the sweep had cleared it)
+	for kind: String in ["brute", "crawler", "warden"]:
+		for start: float in [0.0, 60.0, 99.0]:
+			g = two(["edge", "edge", "guard", "guard"], [])
+			var hit := dummy(g, kind, Vector2(52, 50))
+			hit.hp = 5000.0
+			hit.max = 5000.0
+			hit.posture = start
+			hit.act = "attack"
+			hit.act_t = 0.5
+			hit.atk = Attacks.make("swipe" if kind != "warden" else "overhead", Vector2(hit.x, hit.y), PI, 7)
+			var id: int = g.sim.state.foes.keys()[0]
+			g.sim.foes.from_fighter(1, {"kind": "parry", "fid": id, "seq": 7})
+			var want: float = Attacks.FOES[kind].parry * (Attacks.BIG if kind == "warden" else 1.0)
+			ok(g.sim.log.get("kit:sweep", 0) == 1 and hit.hp < 5000.0 and (hit.act == "stagger" or hit.posture >= minf(99.0, start + want)), "four blade items, a parried %s at %d posture: swept and thrown off balance (%s, %.0f)" % [kind, int(start), hit.act, hit.posture])
 
 	# gun: bullets pin, the pinned are slow and soft for blasts and heavies
 	g = two(GUN, [], {"gun": "pistol"})

@@ -3,6 +3,7 @@ shader_type spatial;
 // They follow the land, and are pulled a little towards the camera so no bump swallows them.
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, world_vertex_coords;
 #include "height.gdshaderinc"
+uniform float dim = 1.0;                  // what is left of the light (not of the shadows) when a boss has woken
 varying flat vec4 cu;
 varying flat vec4 co;
 varying vec3 wp;
@@ -45,6 +46,6 @@ void fragment() {
 		float k = smoothstep(1.0, 0.0, abs(wob)) * smoothstep(1.0, -0.2, UV.y) * smoothstep(0.0, 0.08, UV.y);
 		rgb = co.rgb * k * co.a * smoothstep(0.1, 0.7, rip) * 1.1;
 	}
-	ALBEDO = rgb;
+	ALBEDO = rgb * dim;
 	ALPHA = a;
 }

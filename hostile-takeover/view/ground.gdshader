@@ -20,6 +20,10 @@ uniform vec2 map_cells = vec2(96.0, 72.0);
 uniform float tile = 8.0;
 uniform float build_k = 0.0;
 uniform float anger = 0.0;                                      // 0..1
+uniform float wake = 0.0;                                       // 0..1 a boss is awake: the cracks glow a little more, nothing else changes
+uniform float stone = 1.0;                                      // 0 the blue stone of 5.2, 1 charcoal
+const vec3 CHAR = vec3(1.10, 1.0, 0.86);                        // grey that stays grey under the cold moon
+const vec3 CRACK = vec3(0.5, 0.1, 0.85);                        // violet: the Land shows only in the cracks
 varying vec3 wp;
 varying vec3 up;
 
@@ -93,6 +97,7 @@ void fragment() {
 	if (OUTPUT_IS_SRGB) silt *= 2.6;           // the simple renderer mixes light darker
 	silt = mix(silt, col * 0.8, 0.42);             // the gravel shows through
 	col = mix(col * mix(0.7, 1.15, smoothstep(2.9, 3.9, f0)) * vec3(0.98, 1.0, 1.08), silt, dust);
+	col = mix(col, dot(col, vec3(0.30, 0.45, 0.25)) * CHAR, stone);
 	float rough = 0.62;
 	// water lies in the low cracks and in wide shallow pools, never on a slope
 	float pool = smoothstep(0.50, 0.60, n1.b * 0.5 + n2.g * 0.62 - height * 0.35);
@@ -102,7 +107,7 @@ void fragment() {
 	float vein = 1.0 - smoothstep(0.004, 0.018, abs(n1.g - 0.5));
 	vein *= smoothstep(0.55, 0.75, n2.b + anger * 0.22) * step(0.06, height);
 	float beat = 0.6 + 0.4 * sin(TIME * (1.2 + anger * 2.0) + n2.r * 20.0);
-	em += vein * mix(vec3(0.03, 0.42, 0.4), vec3(0.5, 0.1, 0.85), clamp(anger * 1.3 + n2.r * 0.6 - 0.2, 0.0, 1.0)) * (0.25 + anger * 0.55) * beat;
+	em += vein * CRACK * (0.25 + anger * 0.55 + wake * 0.3) * beat;
 
 	float soil = smoothstep(0.22, 0.3, d.r);
 	float lip = smoothstep(0.14, 0.22, d.r) - soil;
@@ -120,6 +125,7 @@ void fragment() {
 		vec2 uv = abs(slope.x) > abs(slope.z) ? wp.zy : wp.xy;
 		vec3 face = texture(rock_tex, grid64(uv, fwidth(uv)) / tile * 1.3).rgb;
 		float band = 0.62 + 0.38 * smoothstep(-0.3, 0.2, sin(wp.y * 5.5 + sin(wp.x * 0.7 + wp.z * 0.5) * 1.6));
+		face = mix(face, dot(face, vec3(0.30, 0.45, 0.25)) * CHAR, stone);
 		col = mix(col, face * 1.05 * band, steep);
 		em *= 1.0 - steep;
 		rough = mix(rough, 0.5, steep);
@@ -177,7 +183,7 @@ void fragment() {
 		wave = texture(noise_tex, big_p * 0.05 + vec2(TIME * 0.012, TIME * 0.02)).r + texture(noise_tex, big_p * 0.09 - vec2(TIME * 0.02, 0.0)).g;
 		col = mix(col, vec3(0.004, 0.012, 0.022), water);
 		rough = mix(rough, 0.16, water);
-		em = em * (1.0 - water) + water * (smoothstep(0.022, 0.0, abs(wave - 1.0)) * vec3(0.02, 0.22, 0.26) + (1.0 - smoothstep(0.5, 0.58, d.g)) * vec3(0.01, 0.2, 0.2) * (0.7 + 0.3 * sin(TIME + p.x)));
+		em = em * (1.0 - water) + water * (smoothstep(0.022, 0.0, abs(wave - 1.0)) * vec3(0.10, 0.17, 0.26) + (1.0 - smoothstep(0.5, 0.58, d.g)) * vec3(0.07, 0.12, 0.18) * (0.7 + 0.3 * sin(TIME + p.x)));
 	}
 	col *= 1.0 - shore * 0.6;
 

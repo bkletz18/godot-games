@@ -7,10 +7,10 @@ extends RefCounted
 const WEAPONS := {
 	"pipe": {"title": "Lead pipe", "dmg": 16, "posture": 10, "speed": 1.0, "reach": 2.3, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 0, "needs": {}, "relic": 0, "about": "Honest work. Does everything, excels at nothing"},
 	"sabre": {"title": "Steel sabre", "dmg": 24, "posture": 12, "speed": 1.12, "reach": 2.6, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 900, "needs": {"steel": 10}, "relic": 0, "about": "Quick and even. The one to learn parries with"},
-	"daggers": {"title": "Letter openers", "dmg": 15, "posture": 6, "speed": 1.6, "reach": 1.9, "half": 0.9, "heavy": "flurry", "bleed": 4, "cost": 1400, "needs": {"steel": 14, "crystal": 4}, "relic": 0, "about": "Very fast and cheap on stamina. Cuts bleed"},
-	"spear": {"title": "Flagpole", "dmg": 26, "posture": 13, "speed": 0.95, "reach": 3.9, "half": 0.35, "heavy": "thrust", "bleed": 0, "cost": 1800, "needs": {"steel": 20, "crystal": 4}, "relic": 0, "about": "Long and narrow. Hits before they reach you"},
+	"daggers": {"title": "Letter openers", "dmg": 18, "posture": 6, "speed": 1.6, "reach": 1.9, "half": 0.9, "heavy": "flurry", "bleed": 4, "cost": 1400, "needs": {"steel": 14, "crystal": 4}, "relic": 0, "about": "Very fast and cheap on stamina. Cuts bleed"},
+	"spear": {"title": "Flagpole", "dmg": 33, "posture": 13, "speed": 0.95, "reach": 3.9, "half": 0.35, "heavy": "thrust", "bleed": 0, "cost": 1800, "needs": {"steel": 20, "crystal": 4}, "relic": 0, "about": "Long and narrow. Hits before they reach you"},
 	"hammer": {"title": "Pile driver", "dmg": 44, "posture": 30, "speed": 0.72, "reach": 2.7, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 2600, "needs": {"parts": 6, "steel": 20}, "relic": 0, "about": "Slow. Breaks posture and shields"},
-	"ripper": {"title": "Ripper saw", "dmg": 30, "posture": 9, "speed": 0.9, "reach": 2.5, "half": 0.8, "heavy": "saw", "bleed": 6, "cost": 4200, "needs": {"parts": 8, "fuel": 15}, "relic": 0, "about": "Hold the attack and it keeps cutting while your stamina lasts"},
+	"ripper": {"title": "Ripper saw", "dmg": 40, "posture": 9, "speed": 0.9, "reach": 2.5, "half": 0.8, "heavy": "saw", "bleed": 6, "cost": 4200, "needs": {"parts": 8, "fuel": 15}, "relic": 0, "about": "Hold the attack and it keeps cutting while your stamina lasts"},
 	"edge": {"title": "Warden's edge", "dmg": 41, "posture": 20, "speed": 1.05, "reach": 3.0, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 6000, "needs": {"arms": 6, "crystal": 20}, "relic": 1, "about": "Cut from the Warden. Perfect parries fill your ultimate faster"},
 	"glaive": {"title": "Foreman's glaive", "dmg": 37, "posture": 15, "speed": 0.98, "reach": 3.6, "half": 1.35, "heavy": "spin", "bleed": 5, "cost": 9000, "needs": {"arms": 8, "parts": 10}, "relic": 2, "about": "A saw on a pole. Sweeps whole packs"}}
 ## Fired with the shoot key while any melee weapon is in hand. Every shot uses "ammo" from the magazine; a reload takes "ammo" goods from your own stock.
@@ -357,3 +357,106 @@ static func klass(kit: Array) -> Dictionary:
 		if n[f] >= 4:
 			best = f
 	return {"id": best, "title": FAMILIES[best].title if best != "" else "", "n": n}
+
+
+# ---------------------------------------------------------------- the class picked at the start (version 5.3)
+
+const START_AMMO := 48                 # bullets a Gunner brings into the company's storage
+const KIT_MOST := 6                    # the same numbers as SimSiege.KIT_SLOTS and KIT_SAME
+const KIT_SAME_MOST := 2
+const PICK_NONE := "none"              # a seat made without a class (practice, tests): never asked
+const PICK_KEEP := "keep"              # an old save whose player chose to keep what they had
+## What a player starts with for each class (the keys are the FAMILIES): a weapon or a gun, two kit items of the family, goods for storage.
+## "play": one line for the card. "start": what works from the first minute. "art": the hero still on the card (clip, frame).
+const STARTERS := {
+	"blade": {"weapon": "sabre", "gun": "", "kit": ["edge", "guard"], "goods": {}, "art": ["f_s2", 5],
+		"play": "Up close. Parry, then cut", "start": "A parry marks an enemy. Marked enemies take 25% more from bullets and blasts", "four": "A parry hits everything within 4 m"},
+	"gun": {"weapon": "", "gun": "pistol", "kit": ["sight", "spring"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
+		"play": "From a distance. Shoot, then step away", "start": "Bullets slow an enemy. Slowed enemies take 25% more from blasts and heavy blows", "four": "Every parry or roll reloads your gun"},
+	"blast": {"weapon": "pipe", "gun": "", "kit": ["fuse", "satchel"], "goods": {}, "art": ["f_sh", 4],
+		"play": "In the thick of it. Roll in, hit hard", "start": "Rolls leave a charge, and heavy blows burst", "four": "Kills explode in a chain"}}
+
+
+## The class a player is seen as, for the health plate and the team list: four of a family names you (klass),
+## and before that the family with the most items, once its first trick is awake (two). {"id","title","n": items of it, at most 4,"full": bool}
+static func playing(kit: Array) -> Dictionary:
+	var k := klass(kit)
+	var best: String = k.id
+	if best == "":
+		for f: String in k.n:
+			if int(k.n[f]) >= 2 and int(k.n[f]) > int(k.n.get(best, 0)):
+				best = f
+	return {"id": best, "title": String(FAMILIES[best].title) if best != "" else "", "n": mini(int(k.n.get(best, 0)), 4), "full": k.id != ""}
+
+
+## "Steel sabre, Whetted edge, Parrying guard"
+static func starter_line(f: String) -> String:
+	var s: Dictionary = STARTERS.get(f, {})
+	var out: PackedStringArray = []
+	if WEAPONS.has(s.get("weapon", "")):
+		out.append(WEAPONS[s.weapon].title)
+	if GUNS.has(s.get("gun", "")):
+		out.append(GUNS[s.gun].title + (" and ammo" if int(s.goods.get("ammo", 0)) > 0 else ""))
+	for id: String in s.get("kit", []):
+		out.append(KIT[id].title)
+	return ", ".join(out)
+
+
+## Hands a player (p) the starter set of a class and writes the pick down. c: their company, which owns what can be held.
+## Nothing in hand is taken away: the weapon only replaces the lead pipe, and an item that does not fit goes into storage.
+static func start_with(p: Dictionary, c: Dictionary, f: String) -> bool:
+	if not STARTERS.has(f):
+		return false
+	var s: Dictionary = STARTERS[f]
+	var owned: Array = c.get("owned_gear", [])
+	var stock: Dictionary = c.get("stock", {})
+	if WEAPONS.has(s.weapon):
+		if int(WEAPONS[s.weapon].cost) > 0 and s.weapon not in owned:
+			owned.append(s.weapon)
+		if p.get("weapon", "pipe") == "pipe" and int(p.get("item", 0)) == 0:
+			p.weapon = s.weapon
+	if GUNS.has(s.gun):
+		if s.gun not in owned:
+			owned.append(s.gun)
+		if p.get("gun", "") == "" and int(p.get("gun_item", 0)) == 0:
+			p.gun = s.gun
+	if not p.get("kit") is Array:
+		p.kit = []
+	for id: String in s.kit:
+		if p.kit.size() < KIT_MOST and p.kit.count(id) < KIT_SAME_MOST:
+			p.kit.append(id)
+		else:
+			stock["k_" + id] = int(stock.get("k_" + id, 0)) + 1
+	for g: String in s.goods:
+		stock[g] = int(stock.get(g, 0)) + int(s.goods[g])
+	p["pick"] = f
+	return true
+
+
+## A player sits down. fresh: a new seat, which is never asked later. A seat from an old save without a pick takes the class picked on the join page.
+static func seat(p: Dictionary, c: Dictionary, f: String, fresh: bool) -> void:
+	if p.has("pick") and String(p.pick) != "":
+		return
+	if not start_with(p, c, f) and fresh:
+		p["pick"] = PICK_NONE
+
+
+## Does this player still have the question to answer? Only seats from saves made before the class pick.
+static func pick_open(p: Dictionary) -> bool:
+	return not p.is_empty() and String(p.get("pick", "")) == ""
+
+
+## The command klass_pick {id}: a class, "keep" (what I have), or "later" (the question was shown: do not bring it up again by itself).
+static func pick_command(p: Dictionary, c: Dictionary, id: String, shared: bool) -> String:
+	if not shared:
+		return "Not in this mode"
+	if id == "later":
+		if not p.has("pick"):
+			p["pick"] = ""
+		return ""
+	if not pick_open(p):
+		return "You picked already. Swap items to change your class"
+	if id == PICK_KEEP:
+		p["pick"] = PICK_KEEP
+		return ""
+	return "" if start_with(p, c, id) else "There is no such class"

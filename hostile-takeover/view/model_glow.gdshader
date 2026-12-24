@@ -3,6 +3,7 @@ shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 
 #include "height.gdshaderinc"
+uniform float dim = 1.0;                  // a woken boss takes the lamps' light away
 instance uniform vec4 i_fx : instance_index(0) = vec4(0.0, 1.0, 0.0, 0.0);
 instance uniform vec4 i_tint : instance_index(2) = vec4(1.0, 1.0, 1.0, 0.0);
 varying flat float kind;
@@ -50,5 +51,5 @@ void fragment() {
 		k = pow(max(1.0 - length(u - 0.5) * 2.0, 0.0), 1.5);
 	}
 	float broken = i_fx.z > 0.45 ? step(0.62, fract(sin(floor(TIME * 11.0) * 12.9898) * 43758.5453)) * i_fx.z : 0.0;
-	ALBEDO = COLOR.rgb * COLOR.a * k * i_fx.y * (1.0 - broken) * (1.0 - i_tint.a * 0.7);
+	ALBEDO = COLOR.rgb * COLOR.a * k * i_fx.y * (1.0 - broken) * (1.0 - i_tint.a * 0.7) * dim;
 }

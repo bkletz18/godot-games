@@ -16,6 +16,7 @@ var _marks: Array[MeshInstance3D] = []
 var _used := 0
 var _timed: Array[Dictionary] = []    # {"born","life","at","dir","set": uniforms, "y"}
 var _still := MultiMesh.new()
+var _still_mat: ShaderMaterial        # the pools of lamp light lie in this one
 var _moving := MultiMesh.new()
 var _buf := PackedFloat32Array()
 var _n := 0
@@ -52,6 +53,8 @@ func _init() -> void:
 		var mat := ShaderMaterial.new()
 		mat.shader = preload("decal.gdshader")
 		mat.render_priority = -3 if m == _still else -2
+		if m == _still:
+			_still_mat = mat
 		_add(m, mat)
 	_moving.instance_count = DECALS
 	_moving.visible_instance_count = 0
@@ -265,6 +268,11 @@ func set_still(list: Array) -> void:
 	if not list.is_empty():
 		_still.buffer = _buf
 	_buf = keep
+
+
+## How much of their light the pools of lamp light keep (a woken boss takes it away). Shadows stay as they are.
+func dim_still(k: float) -> void:
+	_still_mat.set_shader_parameter("dim", k)
 
 
 ## Call last each frame, after everything has been added.

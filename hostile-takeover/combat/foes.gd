@@ -1052,6 +1052,9 @@ func _boss_target(f: Dictionary, a: Dictionary, here: Vector2) -> void:
 			_set_target(a, "fighter", who)
 		return
 	var bid := 0
+	if f.get("lair", false) and not siege().get("down", {}).is_empty():
+		_set_target(a, "", 0)         # somebody lies in his lair and will be back: he waits, and leaves their camp alone
+		return
 	for cid: int in _by_cid:
 		if bid == 0:
 			bid = _near_build(cid, f.home, ARENA - 4.0)
@@ -1628,11 +1631,15 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 				f.served = Gear.TUNE.mark_time
 			if kit(cid).mark:
 				brand(fid, "mark", cid)
+			# the slow, heavy blows cost it more when they're turned. Read now: the sweep below may stagger it, and then its attack is gone
+			var turned: float = d.parry * (Attacks.BIG if f.atk.windup >= 0.95 else 1.0) * (1.0 + Arsenal.stat(self, cid, "parry_posture"))
 			_sweep(cid, at)
+			if not st.foes.has(fid) or f.act == "dead" or f.hp <= 0.0:
+				return                    # the sweep finished it
 			if perks.has("inflammatory"):
 				ignite(fid, Gear.TUNE.burn + Gear.TUNE.burn_part * Gear.WEAPONS.get(owned(cid, "weapon", "pipe"), Gear.WEAPONS.pipe).dmg, cid)
-			# the slow, heavy blows cost it more when they're turned
-			_unbalance(fid, f, a, d, d.parry * (Attacks.BIG if f.atk.windup >= 0.95 else 1.0) * (1.0 + Arsenal.stat(self, cid, "parry_posture")))
+			if f.act != "stagger" and f.act != "roar":
+				_unbalance(fid, f, a, d, turned)
 		"hurt", "block":
 			var who: Dictionary = st.foes.get(int(e.get("by", 0)), {})
 			if not who.is_empty() and has(who, "clawback") and who.act != "dead" and who.hp > 0.0 and _now_and_then("claw%d" % int(e.by), 0.3):

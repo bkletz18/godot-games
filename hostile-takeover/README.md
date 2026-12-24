@@ -1,4 +1,4 @@
-# Hostile Takeover
+# Siege & Desist
 
 One company, stranded in a land that monsters hold. Alone or with up to three friends you build it up, carry supplies to the front
 and take the land back, one region at a time. Money is fuel here, not the score.
@@ -6,7 +6,11 @@ and take the land back, one region at a time. Money is fuel here, not the score.
 Version 5 is a test of that idea: the Lowlands where you start, the Iron Hills next door, and one siege against the Warden who holds them.
 
 ## Run it
-Double-click `Play Hostile Takeover.bat`. To open it in the editor, import `project.godot` in Godot 4.7 or newer.
+Double-click `Play Hostile Takeover.bat` (the launcher still carries the game's first name). To open it in the editor, import `project.godot` in Godot 4.7 or newer.
+
+The game was called Hostile Takeover until version 5.3. The name is written in one place, `application/config/name` in `project.godot`:
+the window, the title page and the built game read it from there. The folder, the launcher and the save files keep the old name,
+and saved games and settings stay in the old folder (`custom_user_dir_name` in `project.godot`), so nothing is lost.
 
 ## Saved games
 There are three save slots. The title page shows each one with the company's name, the time played and the region it has reached.
@@ -17,10 +21,11 @@ A game saved by an older version 5 shows up as slot 1.
 Alone, the game pauses while the Esc menu is open. With friends it never pauses.
 
 ## Play with friends
-Everybody shares one company: one purse, one storage, one base. It takes two steps.
+Everybody shares one company: one purse, one storage, one base. It takes three steps.
 
 1. **Host or join.** One person picks **Host a game** (or **Host a saved game**) and reads out the code on screen. The others type or paste it under **Join**.
 2. **Who you are.** Your name and your character. Use the same name next time to get your seat and your gear back.
+3. **Your class.** Swordsman, Gunner or Explosives expert. It decides what you start with.
 
 The host can switch on **Ask before big spending** in the Esc menu. Friends then need a yes before they spend a lot of the shared money.
 
@@ -35,7 +40,9 @@ forward UDP port 24650 on the router. The code contains the host's internet addr
 | The Engineer | A builder. The base does the heavy work | Everything you build works 15% faster |
 | The Battle Mage | A fighter. Spells from far away | Stronger spells and faster mana |
 
-Everyone starts with a lead pipe and four spells. The Banker's and the Engineer's bonus belong to the company, so they count when the host picks them.
+Everyone starts with four spells. The weapon comes with the class you pick next.
+The Banker's and the Engineer's bonus belong to the company. They count while anyone at the table plays that character, the host or a friend.
+A Banker who joins brings the $500 once.
 
 ## The siege of the Iron Hills
 The Warden sleeps in his lair in the hills. Nothing forces you to go: start when you are ready.
@@ -52,15 +59,18 @@ If everyone falls or leaves the lair, the siege is lost: the camp is wrecked and
 If you leave the game in the middle of a siege, it waits for you from the start of the stage you had reached. What you did in that stage is lost, so the game asks first.
 
 ### Classes
-Carry kit items from the factory, up to six. Two of one kind give a bonus, four make you that class.
+You pick your class when you start or join a game, right after your character. You start with its weapon and two of its items,
+so its first trick works from the first minute. The factory makes the other two for its full power.
 
-| Class | Made from | What it does |
-|---|---|---|
-| Swordsman | Steel | Parries mark creatures, so bullets and blasts hurt them more |
-| Gunner | Parts | Bullets pin creatures, so blasts and heavy blows hurt them more |
-| Explosives expert | Fuel | Blasts crack creatures, so blades hurt them more |
+| Class | You start with | Works from the start | With four items |
+|---|---|---|---|
+| Swordsman | Steel sabre, Whetted edge, Parrying guard | Parries mark creatures, so bullets and blasts hurt them more | A parry hits everything within 4 m |
+| Gunner | Severance pistol and ammo, Long sight, Quick spring | Bullets pin creatures, so blasts and heavy blows hurt them more | Every parry or roll reloads your gun |
+| Explosives expert | Lead pipe, Short fuse, Satchel | Rolls leave a charge, heavy blows burst, and blasts crack creatures so blades hurt them more | Kills explode in a chain |
 
-The classes help each other. Take kit items at headquarters or at the camp.
+You are not locked in. Carry up to six items and swap them at headquarters or at the camp: two of one kind wake its first trick, four make you that class.
+The classes help each other, so a mix is stronger than three of the same.
+A game saved before version 5.3 asks you once, in Gear under Class, and gives you the same starting set.
 
 ### The cannon
 Headquarters has a cannon on its roof. Stand beside it, press **C** and click a spot on the map: any spot in the land.

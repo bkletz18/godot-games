@@ -25,10 +25,18 @@ const ORANGE := Color(1.0, 0.42, 0.06)
 const DANGER := Color(1.0, 0.03, 0.08)
 const TEAL := Color("2ff3d6")
 const VIOLET := Color("9a4dff")
-const LAMP := {"hq": Color(1.0, 0.83, 0.58), "farm": Color(0.25, 1.0, 0.8), "drill": Color(0.2, 1.0, 0.88), "generator": Color(1.0, 0.62, 0.25), "kitchen": Color(0.85, 0.92, 1.0),
+const ICE := Color(0.80, 0.92, 1.0)   # crystal and cold lamps: pale, never the player's teal
+const WAKE_IN := 1.0                  # seconds until a woken boss has taken the light away
+const WAKE_OUT := 1.4                 # and until it is back
+const WAKE_LAMPS := 0.45              # what is left of every lamp then
+const WAKE_AIR := 0.78                # and of the light in the air
+const MOON := Color("b4c0dc")         # cold, pale light (it was 9db1e4)
+const AIR := Color("6c7286")
+## Lamps are warm amber or cold white: teal is the player's colour and violet the Land's
+const LAMP := {"hq": Color(1.0, 0.83, 0.58), "farm": Color(1.0, 0.80, 0.52), "drill": Color(0.85, 0.92, 1.0), "generator": Color(1.0, 0.62, 0.25), "kitchen": Color(0.85, 0.92, 1.0),
 	"camp": Color(1.0, 0.72, 0.4), "mortar": Color(1.0, 0.6, 0.25),
-	"refinery": Color(1.0, 0.5, 0.16), "factory": Color(1.0, 0.66, 0.3), "tower": Color(0.2, 1.0, 0.88), "barracks": Color(0.8, 0.9, 1.0), "warehouse": Color(0.8, 0.9, 1.0),
-	"armory": Color(1.0, 0.55, 0.22), "shield": Color(0.35, 0.65, 1.0), "reactor": Color(0.2, 1.0, 0.9), "exchange": Color(0.75, 0.5, 1.0)}
+	"refinery": Color(1.0, 0.5, 0.16), "factory": Color(1.0, 0.66, 0.3), "tower": ICE, "barracks": Color(0.8, 0.9, 1.0), "warehouse": Color(0.8, 0.9, 1.0),
+	"armory": Color(1.0, 0.55, 0.22), "shield": Color(0.35, 0.65, 1.0), "reactor": ICE, "exchange": Color(1.0, 0.80, 0.50)}
 ## Where smoke or sparks leave a building, in metres from its middle and up
 const STACK := {"generator": Vector2(0.3, 4.3), "refinery": Vector2(1.2, 6.6), "factory": Vector2(-1.6, 5.4), "kitchen": Vector2(0.9, 5.2), "drill": Vector2(0.9, 0.5), "farm": Vector2(0.4, 4.8), "armory": Vector2(1.2, 4.4), "reactor": Vector2(0.0, 6.0)}
 const Held := preload("held.gd")
@@ -269,6 +277,8 @@ var _stop := 0.0                       # hitstop left
 var _hurt := 0.0
 var _down := 0.0
 var _boss := 0.0
+var _wake := 0.0                       # 0..1: a boss is awake and takes the light away (edges black, lamps dim)
+var _dim := 1.0                        # what the lamps were last told
 var _anger := 0.0
 var _tick := 0.0
 var _look_t := 0.0
@@ -335,7 +345,7 @@ func _ready() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("04050a")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("6a7490")
+	env.ambient_light_color = AIR
 	env.ambient_light_energy = 0.5
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
@@ -354,7 +364,7 @@ func _ready() -> void:
 	env.adjustment_contrast = 1.06
 	env.adjustment_saturation = 1.08
 	camera.environment = env
-	_moon.light_color = Color("9db1e4")
+	_moon.light_color = MOON
 	_moon.light_energy = 4.6
 	_moon.light_specular = 0.25
 	_moon.look_at_from_position(Vector3(-0.74, 0.62, 0.26), Vector3.ZERO)      # low, from the left and a little in front: shadows lie to the right and every step in the land shows its shape
@@ -566,6 +576,7 @@ func clear() -> void:
 	_hurt = 0.0
 	_down = 0.0
 	_boss = 0.0
+	_wake = 0.0
 	build_k = 0.0
 	for i in LAMPS:
 		_lamp_of[i] = {}
@@ -738,6 +749,7 @@ func _move_camera(delta: float) -> void:
 		models.set_who(Vector4(you.x, you.y, me_at.y, 0.0 if build_k > 0.3 else 0.115 * PLAY.dist / _dist))
 	terrain.ground.set_shader_parameter("build_k", k)
 	terrain.ground.set_shader_parameter("anger", _anger)
+	terrain.ground.set_shader_parameter("wake", smoothstep(0.0, 1.0, _wake))
 	_motes.set_shader_parameter("mid", Vector3(_focus.x, 0, _focus.y))
 	_motes.set_shader_parameter("anger", _anger)
 
@@ -806,6 +818,9 @@ func show_state(state: Dictionary, delta: float) -> void:
 		delta = 0.0
 	_anger = lerpf(_anger, clampf(float(state.get("anger", 0)) / 100.0, 0, 1), 1.0 - exp(-real * 2.0))
 	_boss = move_toward(_boss, 1.0 if int(state.get("boss", 0)) != 0 else 0.0, real * 0.7)
+	var phase: String = state.get("siege", {}).get("phase", "")
+	var awake := phase == "fight" or (int(state.get("boss", 0)) != 0 and phase != "lost")
+	_wake = move_toward(_wake, 1.0 if awake else 0.0, real / (WAKE_IN if awake else WAKE_OUT))
 	if lock != _lock_was:
 		_lock_was = lock
 		if lock != 0:
@@ -910,7 +925,15 @@ func _mood(delta: float) -> void:
 	_down = move_toward(_down, 1.0 if is_down else 0.0, delta * 1.6)
 	_grade.set_shader_parameter("hurt", _hurt)
 	_grade.set_shader_parameter("low", clampf(1.0 - v.hp / maxf(v.full, 1) / 0.3, 0, 1) if v and not v.down else 0.0)
-	_grade.set_shader_parameter("boss", _boss)
+	var wake := smoothstep(0.0, 1.0, _wake)
+	_grade.set_shader_parameter("wake", wake)
+	var dim := lerpf(1.0, WAKE_LAMPS, wake)
+	if dim != _dim:                         # the lamps on buildings, their light in the air and the pools on the ground
+		_dim = dim
+		if models:
+			models.material().set_shader_parameter("dim", dim)
+			models.glow_material().set_shader_parameter("dim", dim)
+		fx.dim_still(dim)
 	_grade.set_shader_parameter("down", _down)
 	var duel := v != null and v.act == "ult"
 	_ult = move_toward(_ult, 1.0 if duel else 0.0, delta * (4.0 if duel else 2.2))
@@ -926,7 +949,7 @@ func _mood(delta: float) -> void:
 		_grade.set_shader_parameter("tone", v.color)
 	env.adjustment_saturation = lerpf(1.08, 0.0, _down)
 	env.adjustment_brightness = lerpf(1.0, 0.85, _down)
-	var heat := maxf(_anger * 0.6, _boss)
+	var heat := _anger * 0.6                # only the old anger turns the air violet: a boss takes the light away instead
 	if inside:
 		var m := rift.mood()
 		env.background_color = m.back
@@ -935,11 +958,11 @@ func _mood(delta: float) -> void:
 		_moon.light_color = m.light
 		_moon.light_energy = 1.7
 	else:
-		_moon.light_energy = 4.6
+		_moon.light_energy = 4.6 * lerpf(1.0, WAKE_AIR, wake)
 		env.background_color = Color("04050a")
-		env.fog_light_color = Color("0a1020").lerp(Color("1d0a26"), heat)
-		env.ambient_light_color = Color("6a7490").lerp(Color("7a559c"), heat * 0.7)
-		_moon.light_color = Color("9db1e4").lerp(Color("c08aff"), heat * 0.8)
+		env.fog_light_color = Color("0a1020").lerp(Color("1d0a26"), heat).lerp(Color("020203"), wake)
+		env.ambient_light_color = AIR.lerp(Color("7a559c"), heat * 0.7).lerp(Color("3c3e46"), wake * 0.6)
+		_moon.light_color = MOON.lerp(Color("c08aff"), heat * 0.8)
 		if _boss_kind() == "board":               # his office: gold on black
 			env.ambient_light_color = env.ambient_light_color.lerp(Color("8a7a5c"), _boss * 0.7)
 			env.fog_light_color = env.fog_light_color.lerp(Color("1c150a"), _boss)
@@ -1567,9 +1590,14 @@ func _draw_foes(state: Dictionary, delta: float) -> void:
 	for fid: int in foes.keys():
 		if not all.has(fid) or foes[fid].gone > 0.0:
 			var v: FoeView = foes[fid]
+			var melted := 0.0                       # a creature that lay dead in the rules has dissolved once already: go on from there, not from the start
+			if v.gone <= 0.0 and v.act == "dead" and v.kind not in BIG and not Beast.has(v.kind):      # drawn beasts lie there and have not melted yet
+				melted = clampf((v.t - 0.45) / 0.5 if v.from else v.t, 0.0, 1.0)
 			v.act = "dead"
 			v.gone += delta
 			var last := tells.dying(v, delta)      # seconds it takes to go
+			if melted > 0.0:
+				v.gone = maxf(v.gone, melted * last)
 			v.node.set_instance_shader_parameter("i_edge", tells.ash(v))
 			v.node.set_instance_shader_parameter("i_fx", Vector4(0, 1.4, clampf(v.gone / last, 0.02, 1), 0.5))
 			if _rng.randf() < delta * (60.0 if v.kind in BIG else 18.0):
@@ -2299,9 +2327,9 @@ func _lay_near() -> void:
 	_lay_fences()
 	_spots.resize(2)
 	for p: Vector2 in terrain.crystals():
-		still.append([p + Vector2(0, 0.8), Vector2(6.5, 5.5), Color(0.05, 0.75, 0.65, 0.34), 5.0, p.x])
-		still.append([p + Vector2(0, 3.0), Vector2(1.8, 4.0), Color(0.05, 0.9, 0.8, 0.26), 6.0, 0.0])
-		_spots.append({"id": "c%d,%d" % [p.x, p.y], "at": p + Vector2(0, 1.0), "h": 1.6, "c": Color(0.1, 1.0, 0.85), "e": 1.8, "r": 8.5, "w": 0.8})
+		still.append([p + Vector2(0, 0.8), Vector2(6.5, 5.5), Color(ICE * 0.62, 0.26), 5.0, p.x])
+		still.append([p + Vector2(0, 3.0), Vector2(1.8, 4.0), Color(ICE * 0.7, 0.2), 6.0, 0.0])
+		_spots.append({"id": "c%d,%d" % [p.x, p.y], "at": p + Vector2(0, 1.0), "h": 1.6, "c": ICE, "e": 1.5, "r": 8.5, "w": 0.8, "lamp": true})
 	if around.has_point(_gate_at):
 		still.append([_gate_at + Vector2(0, 1.5), Vector2(20, 16), Color(VIOLET, 0.55), 5.0, 0.0])
 		still.append([_gate_at + Vector2(0, 4.6), Vector2(5, 9), Color(VIOLET, 0.6), 6.0, 0.0])
@@ -2329,10 +2357,10 @@ func _lay_near() -> void:
 		var weight := 1.6 if v.kind != "hq" else 2.4
 		var own: Array = models.lamps(v.kind, v.level) if v.solid else []
 		if own.is_empty():
-			_spots.append({"id": "b%d" % v.id, "at": base + Vector2(0, 1.4), "h": 3.2, "c": lamp, "e": 2.4, "r": 11.0, "w": weight})
+			_spots.append({"id": "b%d" % v.id, "at": base + Vector2(0, 1.4), "h": 3.2, "c": lamp, "e": 2.4, "r": 11.0, "w": weight, "lamp": true})
 		for i in mini(own.size(), 3):          # best first; the others only shine when there are lamps to spare
 			var l: Dictionary = own[i]
-			_spots.append({"id": "b%d_%d" % [v.id, i], "at": v.mid + Vector2(l.at.x, l.at.z), "h": l.at.y, "g": v.mid, "c": l.color, "e": l.energy, "r": l.range, "w": weight / (1.0 + i * 1.5)})
+			_spots.append({"id": "b%d_%d" % [v.id, i], "at": v.mid + Vector2(l.at.x, l.at.z), "h": l.at.y, "g": v.mid, "c": l.color, "e": l.energy, "r": l.range, "w": weight / (1.0 + i * 1.5), "lamp": true})
 	fx.set_still(still)
 
 
@@ -2427,7 +2455,7 @@ func _draw_builds(delta: float) -> void:
 				var s: Vector2 = STACK[v.kind]
 				var p := Vector3(v.mid.x + s.x, s.y, v.front)
 				if v.kind == "drill":
-					fx.burst(Vector2(p.x, p.z), 0.4, 4, 3.5, 0.5, 0.1, Color(0.2, 1.0, 0.85), 0, 9.0)
+					fx.burst(Vector2(p.x, p.z), 0.4, 4, 3.5, 0.5, 0.1, ICE, 0, 9.0)
 				else:
 					fx.spark(p, Vector3(0.5, 1.3, 0), 2.6, 1.0, Color(0.10, 0.11, 0.15, 0.5), 1, -0.15)
 					if v.kind == "refinery" or v.kind == "factory":
@@ -2446,7 +2474,7 @@ func _puff(v: BuildView, s: Dictionary) -> void:
 		"steam": fx.spark(p, Vector3(0.3, 1.1, 0), 1.9, 0.75, Color(0.34, 0.38, 0.45, 0.30), 1, -0.1)
 		"fire": fx.spark(p, Vector3(_rng.randf_range(-0.2, 0.2), 1.6, 0), 0.7, 0.2, Color(1, 0.45, 0.1, 0.9), 0, -1.0)
 		"sparks": fx.burst(Vector2(p.x, p.z), p.y, 3, 3.0, 0.5, 0.08, Color(1, 0.7, 0.3), 0, 9.0)
-		"dig": fx.burst(Vector2(p.x, p.z), p.y, 4, 3.5, 0.5, 0.1, Color(0.2, 1.0, 0.85), 0, 9.0)
+		"dig": fx.burst(Vector2(p.x, p.z), p.y, 4, 3.5, 0.5, 0.1, ICE, 0, 9.0)
 		_:
 			fx.spark(p, Vector3(0.5, 1.3, 0), 2.6, 1.0, Color(0.10, 0.11, 0.15, 0.5), 1, -0.15)
 			if v.kind in ["refinery", "factory"]:
@@ -2779,7 +2807,7 @@ func _look_lamps(delta: float, most: int) -> void:
 		l.position = Vector3(at.x, ground_y(s.get("g", at)) + float(s.h), at.y)
 		l.light_color = s.c
 		l.omni_range = s.r
-		l.light_energy = move_toward(l.light_energy, s.e, delta * 9.0)
+		l.light_energy = move_toward(l.light_energy, s.e * (_dim if s.has("lamp") else 1.0), delta * 9.0)
 
 
 # ---------------------------------------------------------------- events
@@ -2937,9 +2965,9 @@ func play_event(e: Dictionary) -> void:
 			for v: BuildView in near_builds:
 				if v.kind == "tower" and v.node and v.solid and v.mid.distance_to(e.from) < 2.0:
 					models.aim(v.node, (at - v.mid).angle())
-			flash(e.from, 4.0, Color(0.25, 1.0, 0.85), 4.0, 9.0, 0.16)
-			fx.bolt(e.from, at, Color(0.25, 1.0, 0.85))
-			fx.burst(e.from, 4.2, 5, 2.0, 0.2, 0.3, Color(0.4, 1, 0.9), 3, 0.0)
+			flash(e.from, 4.0, ICE, 4.0, 9.0, 0.16)
+			fx.bolt(e.from, at, ICE)
+			fx.burst(e.from, 4.2, 5, 2.0, 0.2, 0.3, ICE, 3, 0.0)
 		"boss":
 			_boss_event(e, at)
 		"takeover", "won":

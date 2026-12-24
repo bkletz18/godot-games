@@ -1,6 +1,6 @@
 # Godot games
 
-- `hostile-takeover/`: one company stranded in a land that monsters hold. Build it up and take the land back in sieges, with Souls-like combat. Alone or with up to three friends in the same company
+- `hostile-takeover/`: **Siege & Desist** (called Hostile Takeover until version 5.3). One company stranded in a land that monsters hold. Build it up and take the land back in sieges, with Souls-like combat. Alone or with up to three friends in the same company
 - `crumbton/`: a cozy farm, bakery and market town
 
 ## Play on another Windows PC

@@ -285,7 +285,7 @@ func team() -> Array:
 		var f: Dictionary = ui.net if p == ui.pid else ui.state.get("fighters", {}).get(p, {})
 		var row := {"pid": p, "name": UiSkin.pl_name(ui.state, p), "color": UiSkin.pl_color(ui.state, p), "me": p == ui.pid,
 			"hp": clampf(float(f.get("hp", 0.0)) / maxf(1.0, float(f.get("max", 1.0))), 0.0, 1.0) if f.has("hp") else -1.0,
-			"down": bool(f.get("down", false)), "klass": String(Gear.klass(ui.state.get("players", {}).get(p, {}).get("kit", [])).get("title", ""))}
+			"down": bool(f.get("down", false)), "klass": String(Gear.playing(ui.state.get("players", {}).get(p, {}).get("kit", [])).title)}      # named from two items on
 		if p == ui.pid:
 			out.push_front(row)
 		else:

@@ -76,7 +76,7 @@ void fragment() {
 		float rim = on * step(r - d, 0.12);
 		float runes = on * step(abs(d - r * 0.8), 0.12) * step(0.5, fract((ang + TIME * 0.5) * 2.546));
 		float inner = on * step(abs(d - r * 0.45), 0.05);
-		float k = on * (0.10 + 0.14 * smoothstep(0.0, r, d)) + rim * 0.8 + runes * 0.6 + inner * 0.4;
+		float k = on * (0.10 + 0.14 * smoothstep(0.0, r, d)) * mix(0.12, 1.0, p) + rim * 0.8 + runes * 0.6 + inner * 0.4;      // p 0: the lair's circle, nearly lines only
 		rgb = col * k * (0.85 + 0.15 * sin(TIME * 4.0));
 		a = k * 0.25;
 	} else if (shape == 5) {

@@ -718,7 +718,7 @@ func _draw_team(c: Control) -> void:
 		return
 	if size.x < 1160.0 and not asked().is_empty():      # a low screen: the host's card takes the list's place while it is up
 		return
-	var r := Rect2(8, _goals_end, 316, 10.0 + 22.0 * team.size())
+	var r := Rect2(8, _goals_end, 326, 10.0 + 22.0 * team.size())      # wide enough for "Explosives expert"
 	UiSkin.plate(c, r, Color(UiSkin.PANEL, 0.88), Color("39435a"), 8)
 	for i in team.size():
 		var m: Dictionary = team[i]
@@ -729,7 +729,7 @@ func _draw_team(c: Control) -> void:
 			_t(c, Vector2(r.position.x + 130, y + 13), "Down", UiSkin.RED, 13, "b")
 		elif float(m["hp"]) >= 0.0:
 			_bar(c, Rect2(r.position.x + 130, y + 4, 62, 8), float(m["hp"]), UiSkin.RED.lerp(UiSkin.TEAL, float(m["hp"])))
-		_t(c, Vector2(r.position.x + 202, y + 13), _fit(String(m["klass"]) if m["klass"] != "" else "No class", 106.0, 13), UiSkin.TEXT if m["klass"] != "" else UiSkin.DEAD, 13)
+		_t(c, Vector2(r.position.x + 202, y + 13), _fit(String(m["klass"]) if m["klass"] != "" else "No class", 116.0, 13), UiSkin.TEXT if m["klass"] != "" else UiSkin.DEAD, 13)
 	_team_end = r.end.y + 8.0
 
 
@@ -892,7 +892,7 @@ func klass_now() -> Dictionary:
 	for f: String in count:
 		if best == "" or int(count[f]) > int(count.get(best, 0)):
 			best = f
-	var title := String(k.get("title", ""))
+	var title := String(Gear.playing(ui.my().get("kit", [])).title)      # named from two items on: the class picked at the start shows at once
 	return {"title": title if title != "" else "No class", "n": mini(int(count.get(best, 0)), 4), "family": best, "is": title != ""}
 
 
