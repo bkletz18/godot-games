@@ -137,7 +137,7 @@ func _on_events(list: Array) -> void:
 		elif e.kind == "revive" and int(e.get("pid", 0)) == session.my_pid and fighter:      # a team mate got me up
 			fighter.revive(float(e.hp)) if e.has("hp") else fighter.revive()
 		elif e.kind == "camp" and e.get("what", "") == "mend" and int(e.get("pid", 0)) == session.my_pid and fighter and not fighter.down:
-			fighter.heal(float(e.get("heal", 0.0)))
+			fighter.heal(float(e.get("heal", 0.0)) * fighter.max_hp)       # the camp sends a share of full health
 			fighter.flasks = mini(fighter.flasks + int(e.get("flask", 0)), _most_flasks())
 		view.play_event(e)
 		audio.on_event(e, session.my_cid, session.my_pid)

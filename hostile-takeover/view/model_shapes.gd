@@ -4,7 +4,7 @@ extends RefCounted
 ## build(kind, level) makes the mesh from scratch, which takes seconds: test/models_bake.gd saves them all.
 
 const Kit := preload("model_kit.gd")
-const TILES := "res://test/models_tiles.json"
+const TILES := "res://assets/models/tiles.json"
 const TURNED := {"hq": 35.0, "farm": 35.0, "drill": 32.0, "generator": 35.0, "refinery": 24.0, "kitchen": 33.0, "tower": 45.0, "factory": 33.0, "warehouse": 28.0,
 	"barracks": 32.0, "armory": 30.0, "shield": 45.0, "reactor": 45.0, "exchange": 38.0, "fence": 45.0,
 	"camp": 30.0, "camp_store": 30.0, "mortar": 30.0, "mortar_tube": 30.0}

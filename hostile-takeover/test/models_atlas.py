@@ -1,5 +1,5 @@
 # Paints assets/models/atlas.png (picture, alpha = holes) and glow.png (own light, alpha under 1 = company paint) for the 3D buildings,
-# and test/models_tiles.json, which says where each tile lies (only models_bake.gd reads it).
+# and assets/models/tiles.json, which says where each tile lies (only models_bake.gd reads it).
 # Special pieces (windows, gates, racks, screens) are cut out of the old building pictures and pulled straight.
 # Run from the project folder: python3 test/models_atlas.py
 import json
@@ -437,4 +437,4 @@ print(len(tiles), 'tiles, rows used', used)
 size = 512 if used <= 512 else 1024
 Image.fromarray((atlas[:size] * 255 + 0.5).astype(np.uint8)).save('assets/models/atlas.png', optimize=True)
 Image.fromarray((glow[:size] * 255 + 0.5).astype(np.uint8)).save('assets/models/glow.png', optimize=True)
-json.dump({"size": [W, size], "tiles": where}, open('test/models_tiles.json', 'w'), indent=0)
+json.dump({"size": [W, size], "tiles": where}, open('assets/models/tiles.json', 'w'), indent=0)
