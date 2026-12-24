@@ -185,3 +185,7 @@ Greed: a company strips a living land and the land fights back. Take more, get r
 - WorldView._trace follows the blade in fine steps and _draw_trails draws it (view/slash.gdshader), at the screen's own rate.
 - test/hero_sheet.gd shows any move with any weapon as a strip. test/film.tscn films real play.
 - The ceo_* pictures are still used for faces and hired people.
+
+# VERSION 4.2.1
+- The ground has rises and hollows a few steps wide (`form` in view/ground.gdshader). They exist only as light, shade and material: ash in the hollows, bare stone on the rises. Heights, rules and buildings know nothing of them.
+- Ground must stay calmer than whoever stands on it, or shadows get lost in it. test/land_shots.tscn takes pictures from fixed places for a before and after. A computer without a graphics card starts on low, which has no shadows: that scene sets the quality itself.

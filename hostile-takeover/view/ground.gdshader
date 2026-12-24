@@ -53,6 +53,13 @@ vec2 grid64(vec2 p, vec2 wide) {
 	return (seam + clamp((p - seam) / max(wide * 64.0, vec2(0.0001)), -0.5, 0.5)) / 64.0;
 }
 
+// Rises and hollows a few steps wide, in metres. Only light and material know of them; what stands on the land does not move.
+const vec2 MOON = vec2(-0.943, 0.331);                          // where the moonlight comes from, on the map
+const float FALL = 0.79;                                        // how far it drops on each metre
+float form(vec2 at) {
+	return textureLod(noise_tex, at * 0.013 + 0.11, 2.0).b * 5.0 + textureLod(noise_tex, at * 0.037 + 0.6, 2.0).g * 1.5;
+}
+
 void fragment() {
 	if (peek_n > 0 && !IN_SHADOW_PASS && peeked(wp, 0.35, SCREEN_UV, VIEWPORT_SIZE, FRAGCOORD.xy)) discard;
 	vec2 at = wp.xz;
@@ -72,7 +79,20 @@ void fragment() {
 	vec3 other = textureGrad(rock_tex, vec2(p.y, -p.x) / (tile * 1.31) + 0.3, vec2(dx.y, -dx.x) / (tile * 1.31), vec2(dy.y, -dy.x) / (tile * 1.31)).rgb;
 	vec3 col = mix(rock, other, smoothstep(0.44, 0.54, n2.b));
 	float height = dot(col, vec3(0.6, 0.8, 0.6));
-	col *= mix(0.58, 1.0, smoothstep(0.25, 0.75, n2.r)) * vec3(0.98, 1.0, 1.08);
+	float f0 = form(big_p);
+	float speck = fract(sin(dot(floor(p * 32.0), vec2(12.99, 78.23))) * 43758.5);
+	vec2 fall = (vec2(form(big_p + vec2(0.7, 0.0)), form(big_p + vec2(0.0, 0.7))) - f0) / 0.7;
+	fall = floor(fall * 7.0 + 0.25 + speck * 0.5) / 7.0;      // light falls in steps with a ragged edge, as if drawn
+	float shade = 0.0;                         // a rise keeps the moon off what lies behind it
+	for (float k = 1.0; k < 4.0; k++) shade = max(shade, form(big_p + MOON * k * 0.9) - f0 - k * 0.9 * FALL * 0.45);
+	shade = smoothstep(0.0, 0.5, shade);
+	float dust = smoothstep(3.3, 3.12, f0 + (n1.r - 0.5) * 0.9 + (height - 0.2) * 2.6);      // the wind fills the hollows: only bigger stones stick out
+	float ripple = sin(dot(big_p, vec2(1.1, 4.6)) + n1.g * 26.0) * 0.5 + 0.5;
+	ripple = floor(ripple * 3.0 + speck * 0.6) / 3.0;
+	vec3 silt = mix(vec3(0.012, 0.014, 0.020), vec3(0.025, 0.028, 0.037), ripple * 0.7 + step(0.9, speck) * 0.7) * mix(0.8, 1.15, n2.r);
+	if (OUTPUT_IS_SRGB) silt *= 2.6;           // the simple renderer mixes light darker
+	silt = mix(silt, col * 0.8, 0.42);             // the gravel shows through
+	col = mix(col * mix(0.7, 1.15, smoothstep(2.9, 3.9, f0)) * vec3(0.98, 1.0, 1.08), silt, dust);
 	float rough = 0.62;
 	// water lies in the low cracks and in wide shallow pools, never on a slope
 	float pool = smoothstep(0.50, 0.60, n1.b * 0.5 + n2.g * 0.62 - height * 0.35);
@@ -87,10 +107,14 @@ void fragment() {
 	float soil = smoothstep(0.22, 0.3, d.r);
 	float lip = smoothstep(0.14, 0.22, d.r) - soil;
 	vec3 s = textureGrad(soil_tex, p / tile, dx / tile, dy / tile).rgb;
-	float ember = smoothstep(0.35, 0.7, s.r - s.b) * smoothstep(0.55, 0.85, s.r);
+	float ember = smoothstep(0.35, 0.7, s.r - s.b) * smoothstep(0.55, 0.85, s.r) * smoothstep(0.50, 0.60, n1.b);      // in patches, not everywhere
+	s = mix(s, vec3(0.080, 0.034, 0.022), 0.45 * smoothstep(3.7, 3.0, f0));
 	col = mix(col * (1.0 - lip * 0.6), s * 0.55 * mix(0.6, 1.1, n1.r), soil);
 	em += soil * ember * vec3(0.9, 0.28, 0.04) * 0.7;
 	wet *= 1.0 - soil;
+	vec2 bank = vec2(texture(cells, (at + vec2(0.5, 0.0)) * 0.5 / map_cells + (n1.rg - 0.5) * 1.3 / map_cells).r, texture(cells, (at + vec2(0.0, 0.5)) * 0.5 / map_cells + (n1.rg - 0.5) * 1.3 / map_cells).r) - d.r;
+	wet *= 1.0 - dust * 0.85;
+	fall -= bank * 1.6;                        // fields lie a little lower than the stone around them
 
 	if (steep > 0.0) {                         // the side of a terrace: layered stone, drawn from the side so it isn't smeared
 		vec2 uv = abs(slope.x) > abs(slope.z) ? wp.zy : wp.xy;
@@ -204,11 +228,19 @@ void fragment() {
 	col *= 1.0 - gone * 0.85;
 	em *= 1.0 - gone;
 	wet *= 1.0 - gone;
+	if (pd.a > 0.75) {                         // plates are laid level
+		fall = vec2(0.0);
+		shade = 0.0;
+	}
+	shade *= 1.0 - water;
+	fall *= 1.0 - water;
+	col *= 1.0 - shade * 0.55;
 	ALBEDO = col;
 	EMISSION = em;
 	ROUGHNESS = rough;
 	SPECULAR = mix(0.3, 0.8, max(wet, water));
 	float bump = mix(1.1, 0.35, wet);
-	vec3 nn = normalize(slope + vec3((n1.r - 0.5) * bump + (height - 0.3) * (1.0 - wet) * 0.6 + (wave - 1.0) * water * 0.5, 0.0, (n1.b - 0.5) * bump));
+	bump *= 1.0 - dust * 0.6;
+	vec3 nn = normalize(slope + vec3(-fall.x, 0.0, -fall.y) * 0.9 + vec3((n1.r - 0.5) * bump + (height - 0.3) * (1.0 - wet) * 0.6 + (wave - 1.0) * water * 0.5, 0.0, (n1.b - 0.5) * bump));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
 }
