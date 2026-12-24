@@ -3,6 +3,8 @@ extends RefCounted
 ## kind change; drawing is a small ground texture and a few labels.
 
 const RANGE := {"tower": 14.0, "shield": 14.0}
+const GOOD := Color(0.2, 1.0, 0.75)
+const BAD := Color(1.0, 0.22, 0.2)
 
 var want := ""                         # set by WorldView.set_help
 var kind := ""
@@ -17,6 +19,15 @@ var _checks: Script
 var _ghost_cell := Vector2i(-99, -99)
 var _ghost_link := PackedVector2Array()
 var _icons := {}
+var camp_near := 22.0                  # the rules' own numbers (Checks.CAMP_NEAR, CAMP_FAR, CAMP_GROUND), read in _init
+var camp_far := 60.0
+var camp_ground := 16.0
+var ring_at := Vector2.INF             # the middle of the rings shown this frame while a camp or mortar is placed, INF = none
+var ring_in := 0.0                     # metres: the band runs from here
+var ring_out := 0.0                    # to here
+var ring_ok := false                   # the spot under the mouse lies inside it
+var ring_far := 0.0                    # how far that spot is from the middle
+var _plot := Vector2i(-1, -1)          # the plot of land under the mouse
 
 
 func _init(view: Node3D) -> void:
@@ -24,6 +35,11 @@ func _init(view: Node3D) -> void:
 	for c: Dictionary in ProjectSettings.get_global_class_list():
 		if c["class"] == "Checks":
 			_checks = load(c.path)
+	if _checks:
+		var rules := _checks.get_script_constant_map()
+		camp_near = float(rules.get("CAMP_NEAR", camp_near))
+		camp_far = float(rules.get("CAMP_FAR", camp_far))
+		camp_ground = float(rules.get("CAMP_GROUND", camp_ground))
 
 
 func clear() -> void:
@@ -32,6 +48,25 @@ func clear() -> void:
 	_key = 0
 	for a: Array in [plots, ores, reach, links]:
 		a.clear()
+
+
+## Every frame while something is being placed, before step: a siege camp shows the band round the lair it may stand in, a mortar the
+## ground round the camp. Green when the spot under the mouse is inside, red when it is not.
+func rings(kind_now: String, spot: Vector2) -> void:
+	ring_at = Vector2.INF
+	if kind_now == "camp":
+		ring_at = _view.siege.lair
+		ring_in = camp_near
+		ring_out = camp_far
+	elif kind_now == "mortar" and _checks:
+		ring_at = _checks.camp_at(_view._state, _view.firm)
+		ring_in = 0.0
+		ring_out = camp_ground
+	if ring_at == Vector2.INF:
+		return
+	ring_far = spot.distance_to(ring_at)
+	ring_ok = ring_far >= ring_in and ring_far <= ring_out
+	_view.fx.mark(ring_at, ring_out + 1.0, 0.0, 0.07, {"shape": 18, "r": ring_in, "width": ring_out, "col": GOOD, "p": 0.0 if ring_ok else (1.0 if ring_far < ring_in else 2.0)})
 
 
 ## Every frame
@@ -169,11 +204,36 @@ func _walk(at: Dictionary, from: Object) -> PackedVector2Array:
 	return PackedVector2Array()
 
 
+## The numbers on the rings, and how far the spot under the mouse is
+func _paint_rings(o: Control) -> void:
+	var c := GOOD if ring_ok else BAD
+	var spot: Vector2 = _view.ghost_rect.get_center()
+	var way := (spot - ring_at).normalized() if ring_far > 0.5 else Vector2.DOWN
+	var area := o.get_viewport_rect().grow(-30)
+	for r: float in [ring_in, ring_out]:
+		if r < 0.5:
+			continue
+		var p: Vector2 = _view.world_to_screen(ring_at + way * r, 0.0)      # where the ring passes nearest the spot
+		if area.has_point(p) and absf(ring_far - r) > 4.0:
+			o._text(p + Vector2(0, 5), "%d m" % roundi(r), 15, (BAD if (ring_far < r) == (r == ring_in) else GOOD).lightened(0.3))
+	var what := "the lair" if ring_in > 0.5 else "your camp"
+	var text := "%d m from %s" % [roundi(ring_far), what]
+	if ring_far < ring_in:
+		text += ". Too close: stay %d m away" % roundi(ring_in)
+	elif ring_far > ring_out:
+		text += ". Too far: within %d m" % roundi(ring_out)
+	var g: Rect2 = _view.ghost_rect
+	o._text(_view.world_to_screen(Vector2(g.get_center().x, g.end.y), 0.0) + Vector2(0, 26), text, 16, c.lightened(0.3))
+
+
 ## Labels and thin lines, drawn by the overlay
 func paint(o: Control) -> void:
+	if ring_at != Vector2.INF and _view.ghost_kind in ["camp", "mortar"] and _view.build_k > 0.3:
+		_paint_rings(o)
 	if kind == "" or _view.build_k < 0.3:
 		return
 	var screen := o.get_viewport_rect().grow(40)
+	_plot = Vector2i((_view.mouse_ground(o.get_viewport().get_mouse_position()) / (Defs.CLAIM * Defs.CELL)).floor())
 	if _view.ghost_kind == "field":
 		var cell := Vector2i((_view.ghost_rect.position / Defs.CELL).round())
 		if cell != _ghost_cell:
@@ -200,7 +260,9 @@ func paint(o: Control) -> void:
 			_icons[e.good] = Art.tex("icon_" + e.good)
 		o.draw_texture_rect(_icons[e.good], box.grow(-3), false)
 		o._text(p + Vector2(0, 14), Defs.GOODS[e.good].title, 14, Color(1.0, 0.88, 0.6))
-	for e in plots:
+	for e in plots:                           # only the plot under the mouse says what it holds and costs: side by side they ran into each other
+		if Vector2i((e.at / (Defs.CLAIM * Defs.CELL)).floor()) != _plot:
+			continue
 		var p: Vector2 = _view.world_to_screen(e.at, 0.0)
 		if screen.has_point(p) and e.text != "":
 			o._text(p, e.text, 15, Color(1.0, 0.86, 0.45))

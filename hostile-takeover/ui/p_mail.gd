@@ -38,7 +38,7 @@ func sig() -> String:
 func build() -> void:
 	head("mail", "Mail")
 	if ui.facts.mails().is_empty():
-		empty("mail", "No mail yet. The board, the bank, your rivals and Pam, your assistant, all write to you here.")
+		empty("mail", Defs.mail_note(ui.together()))
 		return
 	var m := _mail(pick)
 	if m.is_empty():

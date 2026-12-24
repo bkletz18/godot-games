@@ -3,6 +3,7 @@ extends SceneTree
 ## godot --headless -s test/sim_siege.gd. The Warden's health is set by hand where a real fight would take too long.
 
 var bad := 0
+var lines := {}                       # every line a siege event showed, for the length check at the end
 const DT := 1.0 / 30.0
 
 
@@ -25,7 +26,10 @@ func _init() -> void:
 	_kit()
 	_revive()
 	_save()
+	_carry_on()
+	_quiet_machines()
 	_fuzz()
+	_texts()
 	print("sim_siege: ", "all fine" if bad == 0 else "%d failed" % bad)
 	quit(bad)
 
@@ -35,6 +39,9 @@ func _run(sim: Sim, seconds: float) -> Array:
 	for i in int(seconds * 30.0):
 		sim.step(DT)
 		seen.append_array(sim.drain_events())
+	for e: Dictionary in seen:
+		if e.get("kind", "") == "siege" and e.get("text") is String:
+			lines[e.text] = true
 	return seen
 
 
@@ -219,7 +226,8 @@ func _camp() -> void:
 	ok(sim.spot_ok(cid, "mortar", cells[0].x, cells[0].y).begins_with("Mortars stand"), "no mortar without a camp")
 	var cash: float = sim.state.companies[cid].cash
 	var camp := _build(sim, a[2], "camp")
-	ok(camp != 0 and sim.state.builds[camp].store == {} and cash - sim.state.companies[cid].cash == 300.0, "the camp stands, for $300")
+	ok(camp != 0 and cash - sim.state.companies[cid].cash == 300.0, "the camp stands, for $300")
+	ok(sim.state.builds[camp].store == {"shell": SimSiege.CAMP_SHELLS}, "the first camp arrives with a few shells: %s" % sim.state.builds[camp].store)
 	ok(sim.spot_ok(cid, "camp", cells[-1].x, cells[-1].y) == "One siege camp at a time", "one at a time")
 	var at := Sim.build_pos(sim.state.builds[camp])
 	for kind: String in ["mortar", "tower", "barracks"]:
@@ -256,7 +264,10 @@ func _supply() -> void:
 	print("camp after %d s: %s, trucks %d" % [roundi(sim.state.t), store, sim.state.trucks.size()])
 	ok(int(store.get("shell", 0)) > 0 and int(store.get("shell", 0)) <= SimSiege.STORE_CAP, "shells reach the camp, 40 at most (%d)" % int(store.get("shell", 0)))
 	ok(int(store.get("ration", 0)) > 0 and int(store.get("k_fuse", 0)) == 2, "rations and kit too")
-	ok(int(store.get("shell", 0)) + int(c.stock.get("shell", 0)) + _on_road(sim, "shell") == 70, "none are lost on the way")
+	ok(int(store.get("shell", 0)) + int(c.stock.get("shell", 0)) + _on_road(sim, "shell") == 70 + SimSiege.CAMP_SHELLS, "none are lost on the way")
+	ok(sim.command(a[2], "demolish", {"bid": camp}) == "", "the camp is taken down")
+	var second := _build(sim, a[2], "camp")
+	ok(second != 0 and int(sim.state.builds[second].store.get("shell", 0)) == 0, "only the first camp comes with shells")
 	ok(not _events(seen, "truck", "supply").is_empty(), "the camp says when a load arrives")
 
 
@@ -590,13 +601,126 @@ func _save() -> void:
 	var text := JSON.stringify(saved)
 	var again := Sim.new(1)
 	ok(again.from_save(JSON.parse_string(text)), "a siege can be saved")
-	ok(SimSiege.on(again.state) and again.state.siege.hard == "blade" and again.state.siege.stage == 1 and again.state.regions.hills.held == "boss", "and loaded")
-	again.state.players[ann].on = true
-	_stand(again, ann, World.lair("hills") + Vector2(6, 0))
-	_run(again, 3.0)
-	ok(SimSiege.on(again.state) and again.state.foes.has(int(again.state.siege.fid)), "and goes on")
+	ok(not SimSiege.on(again.state) and SimSiege.waiting(again.state).get("stage", -1) == 1 and SimSiege.waiting(again.state).get("hard", "") == "blade" and again.state.regions.hills.held == "boss", "and loaded: it waits at the stage it had reached")
 	ok(sim.command(ann, "siege", {"do": "retreat"}) == "", "retreat")
 	ok(sim.state.builds[factory].make == "parts" or sim.state.builds[factory].next == "parts", "afterwards the factory goes back to what it made")
+
+
+## A game loaded in the middle of a siege carries on from the start of the stage it had reached, instead of losing it 20 s later.
+func _carry_on() -> void:
+	for stage in [0, 1, 2]:
+		var a := _fresh()
+		var sim: Sim = a[0]
+		var cid: int = a[1]
+		var ann: int = a[2]
+		var camp := _build(sim, ann, "camp")
+		var f := _begin(sim, ann)
+		var fid: int = sim.state.siege.fid
+		_hit(sim, fid, 100.0, ann, "melee")
+		if stage >= 1:
+			f.hp = f.max * 0.66
+			_run(sim, 4.5)
+			_hit(sim, fid, 80.0, ann, "gun")
+		if stage >= 2:
+			f.hp = f.max * 0.33
+			_run(sim, 4.5)
+		f.hp -= f.max * 0.1                # some way into the stage
+		_stand(sim, ann, World.lair("hills") + Vector2(6, 0))
+		_run(sim, 1.0)
+		ok(int(sim.state.siege.stage) == stage, "stage %d reached before saving" % stage)
+		var hard: String = sim.state.siege.hard
+		var dmg: float = sim.state.siege.stats[ann].dmg
+		var again := Sim.new(1)
+		ok(again.from_save(JSON.parse_string(JSON.stringify(sim.to_save()))), "saved in stage %d and loaded" % stage)
+		var first := again.drain_events()
+		var w := SimSiege.waiting(again.state)
+		ok(again.state.siege.is_empty() and int(w.get("stage", -1)) == stage and w.get("hard", "?") == hard, "stage %d: the siege waits, with his hardening (%s)" % [stage, w])
+		ok(_events(first, "siege", "paused").size() == 1 and _events(first, "siege", "lost").is_empty(), "the player is told it waits")
+		ok(again.state.boss == 0 and again.state.regions.hills.fails == 0 and again.state.builds.has(camp), "no failure counted, the camp stands")
+		ok(SimSiege.next_step(again.state, cid).contains("carry on"), "the next step says so: " + SimSiege.next_step(again.state, cid))
+		var seen := _run(again, 40.0)         # nobody near the lair for twice the old 20 s
+		ok(_events(seen, "siege", "lost").is_empty() and again.state.regions.hills.fails == 0 and again.state.builds.has(camp) and not SimSiege.waiting(again.state).is_empty(), "stage %d: 40 s with nobody there and nothing is lost" % stage)
+		var sleeper = again.state.foes.get(int(again.state.regions.hills.fid))
+		ok(sleeper != null and sleeper.act == "sleep" and sleeper.hp == sleeper.max, "the Warden sleeps in his lair meanwhile")
+		# a save made while it waits keeps it waiting
+		var third := Sim.new(1)
+		ok(third.from_save(JSON.parse_string(JSON.stringify(again.to_save()))) and int(SimSiege.waiting(third.state).get("stage", -1)) == stage, "saved again while waiting: still waits")
+		again.state.players[ann].on = true
+		_stand(again, ann, World.lair("hills") + Vector2(6, 0))
+		ok(again.command(ann, "siege", {"do": "start"}) == "", "back at the lair it starts again")
+		seen = again.drain_events()
+		var g: Dictionary = again.state.siege
+		var boss: Dictionary = again.state.foes[int(g.fid)]
+		var share: float = [1.0, 0.66, 0.33][stage]
+		ok(SimSiege.on(again.state) and int(g.stage) == stage and g.hard == hard and absf(boss.hp / boss.max - share) < 0.001, "stage %d: it carries on from the start of that stage (%.2f of his health, hard '%s')" % [stage, boss.hp / boss.max, g.hard])
+		ok(g.anchors.size() == (3 if stage == 2 else 0), "anchors as that stage has them (%d)" % g.anchors.size())
+		ok(g.stats.has(ann) and is_equal_approx(g.stats[ann].dmg, dmg), "the tally is kept (%.0f)" % g.stats.get(ann, {}).get("dmg", -1.0))
+		var began := _events(seen, "siege", "start")
+		ok(began.size() == 1 and began[0].get("resumed", false) == (true) and SimSiege.waiting(again.state).is_empty(), "told as carrying on, and it waits no longer")
+		for i in 30:
+			_stand(again, ann, World.lair("hills") + Vector2(6, 0))
+			seen.append_array(_run(again, 1.0))
+		ok(SimSiege.on(again.state) and _events(seen, "siege", "lost").is_empty() and again.state.boss == int(g.fid), "30 s later it is still being fought")
+		if stage == 1:                        # and from there the next stage comes as usual
+			again.foes.damage(int(g.fid), 60.0, ann, 0.0, "gun")
+			boss.hp = boss.max * 0.33
+			_run(again, 4.5)
+			ok(int(again.state.siege.stage) == 2 and again.state.siege.anchors.size() == 3, "stage 2 follows as usual after carrying on")
+	# a lost siege in a save stays lost, and an old save without the new fields opens
+	var b := _fresh()
+	var two: Sim = b[0]
+	_begin(two, b[2])
+	two.command(b[2], "siege", {"do": "retreat"})
+	var d: Dictionary = JSON.parse_string(JSON.stringify(two.to_save()))
+	var late := Sim.new(1)
+	ok(late.from_save(d) and late.state.siege.get("phase", "") == "lost" and SimSiege.waiting(late.state).is_empty(), "a lost siege loads as lost")
+
+
+## Quiet machines, together: half of the packs that would come for the trucks stay home. Versus keeps the old meaning.
+func _quiet_machines() -> void:
+	var came := {}
+	for quiet in [false, true]:
+		var a := _fresh(9)
+		var sim: Sim = a[0]
+		var cid: int = a[1]
+		if quiet:
+			ok(sim.command(a[2], "research", {"id": "quiet"}) == "", "Quiet machines can be bought together")
+		_begin(sim, a[2])
+		var road := World.lair("hills") + Vector2(40, 0)
+		var n := 0
+		for i in 200:
+			sim.state.trucks[9000] = {"cid": cid, "state": "out", "x": road.x, "y": road.y, "hp": 100.0, "load": {}}
+			SimSiege._h(sim).pack_at = 0.0
+			SimSiege._packs(sim, cid)
+			sim.state.trucks.erase(9000)
+			for e: Dictionary in sim.drain_events():
+				if e.get("kind", "") == "siege" and e.get("what", "") == "pack" and e.get("to", "") == "road":
+					n += 1
+			for fid: int in SimSiege._h(sim).pack:
+				sim.state.foes.erase(fid)
+			SimSiege._h(sim).pack = []
+		came[quiet] = n
+	print("packs for the trucks in 200 turns: %d without Quiet machines, %d with" % [came[false], came[true]])
+	ok(came[false] == 200, "without it every pack that can goes for the trucks (%d)" % came[false])
+	ok(came[true] >= 70 and came[true] <= 130, "with it about half as many (%d)" % came[true])
+	ok(Defs.research_about("quiet", true).contains("trucks") and Defs.research_about("quiet", false).contains("anger"), "the text says so together, and versus keeps its own")
+	ok(not Defs.insure_note(true).contains("anger") and Defs.insure_note(false).contains("anger") and not Defs.mail_note(true).contains("rivals") and Defs.mail_note(false).contains("rivals"), "insurance and mail texts: together without anger and rivals")
+
+
+## Every line a siege event shows fits the top of the screen.
+func _texts() -> void:
+	for family: String in SimSiege.LINES:
+		lines[SimSiege.LINES[family]] = true
+	lines[SimSiege.lost_line(true, SimSiege.WEAKEST)] = true
+	lines[SimSiege.lost_line(false, SimSiege.WEAKEST)] = true
+	var longest := ""
+	for t: String in lines:
+		ok(t.length() <= SimSiege.TEXT_MOST, "too long for the screen (%d letters): %s" % [t.length(), t])
+		if t.length() > longest.length():
+			longest = t
+	ok(SimSiege.lost_line(true, 0.08) == "Camp lost. He is 8% weaker.", "the lost line: " + SimSiege.lost_line(true, 0.08))
+	ok(lines.size() >= 12, "enough lines were seen to judge (%d)" % lines.size())
+	print("siege lines: %d, longest %d letters: %s" % [lines.size(), longest.length(), longest])
 
 
 ## Nonsense from a guest never breaks a siege.

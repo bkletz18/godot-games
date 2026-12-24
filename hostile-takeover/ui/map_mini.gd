@@ -93,6 +93,13 @@ func _draw_top() -> void:
 					c.draw_arc(p, rad, 0, TAU, 24, UiSkin.RED.lerp(Color.WHITE, beat * 0.5), 1.5, true)
 				else:
 					_dot(c, x["at"], "warn", UiSkin.RED, false)
+	for d: Dictionary in ui._hud.pings():       # a ping waits at the edge while it is further off, with the name of whoever sent it
+		var room := Rect2(Vector2.ZERO, size).grow(-12.0)
+		var p := _spot(d["at"]).clamp(room.position, room.end)
+		UiMap.ping_mark(c, p, d, 8.0)
+		var name_ := ui._hud._fit(String(d["name"]), 70.0, 12, "b")
+		var nw := UiHud._wide(name_, 12, "b")
+		UiSkin.on_map(c, Vector2(clampf(p.x, nw * 0.5 + 4.0, size.x - nw * 0.5 - 4.0), p.y - 13.0 if p.y > 30.0 else p.y + 22.0), name_, (d["color"] as Color).lightened(0.35), 12)
 	for f: Dictionary in ui.facts.friends():
 		var p := _spot(f["at"])
 		if Rect2(Vector2.ZERO, size).grow(-8.0).has_point(p):

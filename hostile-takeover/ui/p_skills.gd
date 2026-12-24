@@ -5,6 +5,21 @@ extends UiPanel
 var pick := "stamina"
 var _sure := false
 
+## What the four columns are called on screen. The classes (Swordsman, Gunner, Explosives expert) come from your kit, so the
+## skills must not sound like classes. Only the names shown change: the ids and the saves stay.
+const NAMES := {"fight": "Body", "gun": "Aim", "magic": "Focus", "trade": "Business"}
+
+
+static func branch(id: String) -> String:
+	return NAMES.get(id, String(Gear.BRANCHES.get(id, id)))
+
+
+## A reason from the rules, with the column names as this page shows them.
+static func plain(why: String) -> String:
+	for id: String in Gear.BRANCHES:
+		why = why.replace(" in %s first" % Gear.BRANCHES[id], " in %s first" % branch(id))
+	return why
+
 
 func opened() -> void:
 	_sure = false
@@ -30,14 +45,14 @@ func build() -> void:
 		var v := UiSkin.col([], 0)
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var n := Gear.spent(_skills(), br)
-		var h := UiSkin.lab(Gear.BRANCHES[br], UiSkin.TEXT, 17)
+		var h := UiSkin.lab(branch(br), UiSkin.TEXT, 17)
 		h.add_theme_font_override("font", UiSkin.font("t"))
 		v.add_child(UiSkin.row([UiW.Glyph.new({"fight": "melee", "gun": "gun", "magic": "spells", "trade": "stocks"}[br], 20, UiSkin.TEAL), h, UiSkin.grow(""), UiSkin.lab("%d spent" % n if n > 0 else "", UiSkin.DIM)], 8))
 		v.add_child(UiTitle.gap(6))
 		var first_ := true
 		for id: String in Gear.SKILLS:
 			if Gear.SKILLS[id]["branch"] == br:
-				var k := Knot.new(id, int(_skills().get(id, 0)), Gear.can_learn(_as_company(), id), n, id == pick, first_)
+				var k := Knot.new(id, int(_skills().get(id, 0)), plain(Gear.can_learn(_as_company(), id)), n, id == pick, first_)
 				k.hit.connect(func() -> void:
 					pick = id
 					_redo_soon())
@@ -93,7 +108,7 @@ func _detail() -> void:
 	var text := words("%s   %d of %d" % [d["title"], have, most], ("Next rank: %s" if have < most else "Each rank gave: %s") % d["about"])
 	var spare := UiSkin.lab("Costs 1 point", UiSkin.DIM)
 	spare.visible = have < most
-	var why := Gear.can_learn(_as_company(), id)
+	var why := plain(Gear.can_learn(_as_company(), id))
 	var no := UiSkin.row([UiW.Glyph.new("ok" if why == "Fully learned" else ("locked" if why.begins_with("Spend") else "warn"), 16, UiSkin.TEAL if why == "Fully learned" else UiSkin.AMBER), UiSkin.lab(why, UiSkin.TEAL if why == "Fully learned" else UiSkin.AMBER)], 6)
 	no.visible = why != ""
 	var b := UiW.Btn.new("Learn", func() -> void: ui.cmd("learn", {"id": id}), "go", why).big(170)

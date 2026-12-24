@@ -9,7 +9,9 @@ const FAM := {
 	"gun": {"word": "bullets", "does": "guns do", "icon": "gun", "col": "ffb938"},
 	"blast": {"word": "blasts", "does": "blasts and shells do", "icon": "blast", "col": "ff8a4a"},
 	"spell": {"word": "spells", "does": "spells do", "icon": "spells", "col": "9aa3ff"}}
-const STEPS := ["refinery", "factory", "shells", "kit", "camp", "mortar", "start"]
+## The road to the first siege. Shells and a first class item are part of the factory step now: a new factory starts on shells
+## and a new camp arrives with a few, so neither is a step of its own (the texts for "refinery", "shells", "kit" stay for old rules).
+const STEPS := ["factory", "camp", "mortar", "start"]
 
 var ui: UiRoot
 
@@ -286,11 +288,13 @@ func _todo(id: String) -> Dictionary:
 	var shell := recipe("shell")
 	match id:
 		"refinery": return {"id": id, "line": "Build a refinery", "more": "Shells and blades start as steel. Iron ore and coal go in.", "nav": "build", "tab": "make"}
-		"factory": return {"id": id, "line": "Build a factory", "more": "It makes shells for the mortar and kit items for you.", "nav": "build", "tab": "make"}
+		"factory":
+			var gift := int(ui.me().get("free", {}).get("factory", 0)) > 0
+			return {"id": id, "line": "Place your free factory" if gift else "Build a factory", "more": "It starts on shells for the mortar. Switch it to class items in Assets when you want a class.", "nav": "build", "tab": "make"}
 		"shells": return {"id": id, "line": "Make shells", "more": "Set a factory to shells, in Assets or on the map.%s" % (" %s." % shell.capitalize() if shell != "" else ""), "nav": "assets", "tab": "work"}
-		"kit": return {"id": id, "line": "Make a kit", "more": "Set a factory to a kit item, then take it in Gear, under Kit. Four of a family make you a class.", "nav": "gear", "tab": "kit"}
-		"camp": return {"id": id, "line": "Set a camp near the lair", "more": "Open ground in the hills, 22 to 60 m from him. Trucks fill it with shells, rations and kit.", "nav": "build", "tab": "siege"}
-		"mortar": return {"id": id, "line": "Bring a mortar", "more": "Build it on camp ground. It lobs a shell every 4 s for as long as the camp has some.", "nav": "build", "tab": "siege"}
+		"kit": return {"id": id, "line": "Make a kit", "more": "Set a factory to a class item, then take it in Gear, under Class. Four of a family make you a class.", "nav": "gear", "tab": "kit"}
+		"camp": return {"id": id, "line": "Set a camp near the lair", "more": "Open ground in the hills, inside the ring round his lair. Trucks fill it with shells, rations and items.", "nav": "build", "tab": "siege"}
+		"mortar": return {"id": id, "line": "Bring a mortar", "more": "Build it inside the ring round your camp. It lobs a shell every 4 s for as long as the camp has some.", "nav": "build", "tab": "siege"}
 	return {"id": "start", "line": "Start the siege", "more": "Walk to the lair. Within %d m, start it here, or just hit him. It costs nothing, and losing only pushes you back." % int(rule("START_REACH", 20.0))}
 
 

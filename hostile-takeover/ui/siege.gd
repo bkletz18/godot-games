@@ -1,26 +1,26 @@
 class_name UiSiege
 extends RefCounted
-## The siege, top middle of the screen: the Warden with his two thresholds, what he is hardened against,
-## his anchors, what the camp holds, and for a player alone one row of orders. Drawn on the HUD's own canvas.
+## The siege on the HUD. Top middle: the Warden with his two thresholds, and ONE thin line for what he is hardened against.
+## Beside the small map: what the camp holds, the trucks on the road and the orders in force. Orders are given with the wheel (ui/wheel.gd).
+## Nothing here takes the mouse. Drawn on the HUD's own canvas.
 
 const SIGNS := {"blade": "melee", "gun": "gun", "blast": "blast", "spell": "spells"}
+const WIDE := 600.0               # the plate at most
+const ROW := 24.0                 # one line of text under the health bar
+const SIDE_ROW := 22.0            # one line beside the small map
 
 var hud: UiHud
 var ui: UiRoot
-var row: HBoxContainer            # the orders: real buttons, placed under the plate
-var _row_sig := "?"
 var _slow := 1.0
 var _fam := ""                    # the warning as the event told it, for a copy of the state that is a moment behind
 var _fam_until := -99.0
 var low := 0.0                    # where the plate ends while he is fought: banners go below it
+var side := Rect2()               # the camp plate beside the small map, empty when it is not shown
 
 
 func _init(hud_: UiHud) -> void:
 	hud = hud_
 	ui = hud_.ui
-	row = UiSkin.row([], 6)
-	row.visible = false
-	hud.add_child(row)
 
 
 func fresh() -> void:
@@ -28,11 +28,7 @@ func fresh() -> void:
 	_fam_until = -99.0
 	low = 0.0
 	_slow = 1.0
-	row.visible = false
-
-
-func over(m: Vector2) -> bool:
-	return row.visible and row.get_global_rect().grow(4).has_point(m)
+	side = Rect2()
 
 
 ## He announced a hardening: family, and seconds until it holds.
@@ -50,33 +46,65 @@ func warning() -> Dictionary:
 	return {"family": _fam, "left": left} if left > 0.0 and ui.venture.fighting() and ui.venture.hard() != _fam else {}
 
 
+## The thin line under his health: [family or "", text, colour, what to do instead or "", is it the warning].
+func hard_now() -> Array:
+	var v := ui.venture
+	var warn := warning()
+	if not warn.is_empty():
+		return [warn["family"], "%s, in %d" % [UiVenture.hard_line(warn["family"], true), ceili(warn["left"])], UiSkin.AMBER, UiVenture.instead(warn["family"]), true]
+	if v.hard() != "":
+		return [v.hard(), UiVenture.hard_line(v.hard()), UiSkin.AMBER, UiVenture.instead(v.hard()), false]
+	var marks: Array = UiVenture.rule("STAGES", [0.66, 0.33])
+	if v.stage() >= 2:
+		return ["", "Not hardened", UiSkin.DIM, "", false]
+	var lead := v.leading()
+	return ["", "Not hardened. At %d%% he hardens against what hurt him most" % roundi(float(marks[mini(v.stage(), marks.size() - 1)]) * 100.0), UiSkin.DIM,
+		"So far: %s" % UiVenture.word(lead) if lead != "" else "", false]
+
+
 ## Draws what there is to show and gives back where it ends, or -1 when there is no siege.
 func draw(c: Control, span: Vector2, y: float) -> float:
 	var v := ui.venture
 	low = 0.0
 	if not v.on() or ui.practice:
-		row.visible = false
 		return -1.0
 	if not v.fighting():
-		row.visible = false
 		return _lost(c, span, y)
 	var b := v.warden()
-	var w := minf(span.y - span.x - 24.0, 600.0)
+	var w := minf(span.y - span.x - 24.0, WIDE)
 	var x := (span.x + span.y - w) * 0.5
-	var all: Array = v.siege().get("anchors", [])
-	var roots: bool = v.stage() >= 2 and not all.is_empty()
-	var h := 66.0 + 30.0 * (3 if roots else 2)
-	UiSkin.plate(c, Rect2(x - 12, y - 4, w + 24, h), Color(UiSkin.BG, 0.88), Color("3a2532"), 9)
+	# the one line: worked out first, because it may need two rows on a narrow screen
+	var now := hard_now()
+	var tw := w - (32.0 if now[0] != "" else 0.0)
+	var rows: Array[String] = UiHud.lines_of(now[1], tw, 14, "b")
+	var tip := String(now[3])
+	var beside: bool = tip != "" and rows.size() == 1 and UiHud._wide(rows[0], 14, "b") + UiHud._wide(tip) + 18.0 <= tw
+	var tips: Array[String] = []
+	if tip != "" and not beside:
+		tips = UiHud.lines_of(tip, tw, 14, "")
+	var h := 62.0 + ROW * (rows.size() + tips.size())
+	var hot: bool = now[4]
+	var beat := 0.5 + 0.5 * sin(UiHud._now() * 12.0)
+	UiSkin.plate(c, Rect2(x - 12, y - 4, w + 24, h), Color(UiSkin.BG, 0.88), UiSkin.AMBER.lerp(Color.WHITE, beat * 0.5) if hot else Color("3a2532"), 9, 2.0 if hot else 1.0)
 	_head(c, b, x, y, w)
-	var ry := y + 64.0
-	_hardening(c, x, ry, w)
-	ry += 30.0
-	if roots:
-		_anchors(c, all, x, ry, w)
-		ry += 30.0
-	_camp(c, x, ry, w)
+	var ry := y + 60.0
+	if hot:
+		c.draw_rect(Rect2(x - 10, ry - 1, w + 20, ROW * (rows.size() + tips.size())), Color(UiSkin.AMBER, 0.10 + 0.12 * beat))
+	var tx := x
+	if now[0] != "":
+		sign_(c, now[0], Vector2(x, ry + 1), 22, UiSkin.AMBER)
+		tx += 32.0
+	var col: Color = (now[2] as Color).lerp(Color.WHITE, beat * 0.5) if hot else now[2]
+	for s in rows:
+		hud._t(c, Vector2(tx, ry + 17), s, col, 14, "b" if now[0] != "" else "")
+		ry += ROW
+	if beside:
+		hud._t(c, Vector2(x, ry - ROW + 17), tip, UiSkin.TEXT, 14, "", w, HORIZONTAL_ALIGNMENT_RIGHT)
+	for s in tips:
+		hud._t(c, Vector2(tx, ry + 17), s, UiSkin.TEXT, 14)
+		ry += ROW
 	low = y + h
-	return _orders(span, low + 4.0)
+	return low + 4.0
 
 
 ## Cannon shells on their way, in or out of a siege: "Dana's cannon shell lands in 3". Gives back where it ends.
@@ -103,21 +131,28 @@ func incoming(c: Control, span: Vector2, y: float) -> float:
 	return y
 
 
-## Name, stage, health with the 66% and 33% marks, and how close he is to a stagger.
+## Name, stage, health with the 66% and 33% marks, and how close he is to a stagger. On the right his anchors once he has rooted.
 func _head(c: Control, b: Dictionary, x: float, y: float, w: float) -> void:
 	var nw := hud._t(c, Vector2(x, y + 17), "The Warden", UiSkin.TEXT, 18, "t")
 	var stage := ui.venture.stage()
 	for i in 3:
 		UiSkin.plate(c, Rect2(x + nw + 14 + i * 16, y + 5, 11, 11), UiSkin.VIOLET if i <= stage else Color("2b2438"), Color.TRANSPARENT, 4)
+	var free := w - nw - 70.0                 # room right of the name and the stage marks
 	var stag := float(b.get("stag", 0.0)) > 0.0
+	var all: Array = ui.venture.siege().get("anchors", [])
 	if stag:
-		hud._t(c, Vector2(x, y + 17), "STAGGERED! HIT HIM HARD", UiSkin.AMBER, 15, "b", w, HORIZONTAL_ALIGNMENT_RIGHT)
+		var s := "STAGGERED! HIT HIM HARD" if UiHud._wide("STAGGERED! HIT HIM HARD", 15, "b") <= free else "STAGGERED!"
+		hud._t(c, Vector2(x, y + 17), s, UiSkin.AMBER, 15, "b", w, HORIZONTAL_ALIGNMENT_RIGHT)
+	elif stage >= 2 and not all.is_empty():
+		_anchors(c, all, x, y, w, free)
 	elif int(ui.net.get("lock", 0)) == int(ui.state.get("boss", -1)):
 		hud._t(c, Vector2(x, y + 16), "Locked on", UiSkin.TEAL, 14, "b", w, HORIZONTAL_ALIGNMENT_RIGHT)
 	else:
 		var s := "to lock on"
-		hud._t(c, Vector2(x, y + 16), s, UiSkin.DIM, 14, "", w, HORIZONTAL_ALIGNMENT_RIGHT)
-		UiW.Key.paint(c, Vector2(x + w - UiHud._wide(s) - UiW.Key.cap_width(UiSkin.key("lock"), 12) - 7, y), UiSkin.key("lock"), 12)
+		var kw := UiW.Key.cap_width(UiSkin.key("lock"), 12)
+		if UiHud._wide(s) + kw + 7.0 <= free:
+			hud._t(c, Vector2(x, y + 16), s, UiSkin.DIM, 14, "", w, HORIZONTAL_ALIGNMENT_RIGHT)
+			UiW.Key.paint(c, Vector2(x + w - UiHud._wide(s) - kw - 7, y), UiSkin.key("lock"), 12)
 	var hp := clampf(float(b.get("hp", 0.0)) / maxf(float(b.get("max", 1.0)), 1.0), 0.0, 1.0)
 	_slow = maxf(hp, _slow - 0.005)
 	var bar := Rect2(x, y + 27, w, 15)
@@ -141,77 +176,32 @@ func sign_(c: Control, family: String, at: Vector2, px: float, col: Color) -> vo
 	hud._g(c, SIGNS.get(family, "info"), at + Vector2(px, px) * 0.16, px * 0.68, col)
 
 
-func _hardening(c: Control, x: float, y: float, w: float) -> void:
-	var v := ui.venture
-	var warn := warning()
-	var hard := v.hard()
-	if not warn.is_empty():
-		var beat := 0.5 + 0.5 * sin(UiHud._now() * 12.0)
-		c.draw_rect(Rect2(x - 6, y - 1, w + 12, 28), Color(UiSkin.AMBER, 0.14 + 0.14 * beat))
-		sign_(c, warn["family"], Vector2(x, y), 26, UiSkin.AMBER)
-		hud._t(c, Vector2(x + 34, y + 19), hud._fit("%s, in %d" % [UiVenture.hard_line(warn["family"], true), ceili(warn["left"])], w - 40.0, 15, "b"), UiSkin.AMBER.lerp(Color.WHITE, beat * 0.5), 15, "b")
-		return
-	if hard != "":
-		sign_(c, hard, Vector2(x, y), 26, UiSkin.AMBER)
-		var tw := hud._t(c, Vector2(x + 34, y + 19), hud._fit(UiVenture.hard_line(hard), w - 40.0, 15, "b"), UiSkin.AMBER, 15, "b")
-		var tip := UiVenture.instead(hard)
-		if UiHud._wide(tip) < w - tw - 56.0:
-			hud._t(c, Vector2(x, y + 19), tip, UiSkin.TEXT, 14, "", w, HORIZONTAL_ALIGNMENT_RIGHT)
-		return
-	hud._g(c, "info", Vector2(x + 3, y + 4), 20, UiSkin.DIM)
-	var marks: Array = UiVenture.rule("STAGES", [0.66, 0.33])
-	var next := roundi(float(marks[mini(v.stage(), marks.size() - 1)]) * 100.0)
-	var s := "Not hardened. At %d%% he hardens against what hurt him most" % next if v.stage() < 2 else "Not hardened"
-	var tw := hud._t(c, Vector2(x + 34, y + 19), hud._fit(s, w - 40.0), UiSkin.DIM)
-	var lead := v.leading()
-	var most := "So far: %s" % UiVenture.word(lead)
-	if lead != "" and v.stage() < 2 and UiHud._wide(most, 14, "b") < w - tw - 56.0:
-		hud._t(c, Vector2(x, y + 19), most, UiSkin.TEXT, 14, "b", w, HORIZONTAL_ALIGNMENT_RIGHT)
-
-
-func _anchors(c: Control, all: Array, x: float, y: float, w: float) -> void:
-	hud._g(c, "anchor", Vector2(x + 3, y + 4), 20, UiSkin.VIOLET)
-	var ax := x + 34.0 + hud._t(c, Vector2(x + 34, y + 19), "Anchors", UiSkin.TEXT, 14, "b") + 12.0
+## Three small bars on the name's line, and in a word what they mean, where there is room for it.
+func _anchors(c: Control, all: Array, x: float, y: float, w: float, free: float) -> void:
 	var up := 0
+	for a: Dictionary in all:
+		if float(a.get("hp", 0.0)) > 0.0:
+			up += 1
+	var s := "He regrows while one stands" if up > 0 else "He regrows no more"
+	var bars := all.size() * 34.0 + 26.0
+	if UiHud._wide(s) + bars + 14.0 > free:
+		s = "%d standing" % up if up > 0 else "All down"
+	if UiHud._wide(s) + bars + 14.0 > free:
+		s = ""
+	var ax := x + w - (UiHud._wide(s) + 10.0 if s != "" else 0.0) - bars
+	hud._g(c, "anchor", Vector2(ax, y + 1), 18, UiSkin.VIOLET)
+	ax += 26.0
 	for a: Dictionary in all:
 		var v := clampf(float(a.get("hp", 0.0)) / maxf(float(a.get("max", 1.0)), 1.0), 0.0, 1.0)
 		if v > 0.0:
-			up += 1
-			hud._bar(c, Rect2(ax, y + 9, 44, 10), v, UiSkin.VIOLET)
+			hud._bar(c, Rect2(ax, y + 6, 28, 9), v, UiSkin.VIOLET)
 		else:
-			c.draw_rect(Rect2(ax, y + 9, 44, 10), Color("1a1f2a"))
-			c.draw_line(Vector2(ax + 16, y + 8), Vector2(ax + 28, y + 20), UiSkin.DEAD, 2.0)
-			c.draw_line(Vector2(ax + 28, y + 8), Vector2(ax + 16, y + 20), UiSkin.DEAD, 2.0)
-		ax += 52.0
-	var s := "He regrows while one stands" if up > 0 else "All down. He regrows no more"
-	if UiHud._wide(s) > x + w - ax:
-		s = "%d standing" % up if up > 0 else "All down"
-	hud._t(c, Vector2(x, y + 19), s, UiSkin.AMBER if up > 0 else UiSkin.TEAL, 14, "", w, HORIZONTAL_ALIGNMENT_RIGHT)
-
-
-## Shells and rations at the camp, and how many trucks are bringing more.
-func _camp(c: Control, x: float, y: float, w: float) -> void:
-	var v := ui.venture
-	var has := v.camp_id() != 0
-	hud._g(c, "camp", Vector2(x + 3, y + 4), 20, UiSkin.TEXT if has else UiSkin.AMBER)
-	if not has:
-		hud._t(c, Vector2(x + 34, y + 19), hud._fit("No camp. No shells, no rations, nowhere to get up", w - 40.0, 14, "b"), UiSkin.AMBER, 14, "b")
-		return
-	var cx := x + 34.0 + hud._t(c, Vector2(x + 34, y + 19), "Camp", UiSkin.TEXT, 14, "b") + 14.0
-	var store := v.store()
-	for g: String in ["shell", "ration"]:
-		var n := int(store.get(g, 0))
-		c.draw_texture_rect(UiSkin.tex("icon_" + g), Rect2(cx, y + 2, 24, 24), false)
-		cx += 28.0
-		cx += hud._t(c, Vector2(cx, y + 20), str(n), UiSkin.RED if n == 0 else UiSkin.TEXT, 16, "b") + 5.0
-		cx += hud._t(c, Vector2(cx, y + 19), ("shell" if g == "shell" else "ration") + ("" if n == 1 else "s"), UiSkin.DIM) + 16.0
-	var road := v.on_road()
-	var s := "%d truck%s on the road" % [road, "" if road == 1 else "s"] if road > 0 else "No truck on the road"
-	if UiHud._wide(s) + 30.0 > x + w - cx:
-		s = str(road)
-	var sw := UiHud._wide(s)
-	hud._g(c, "truck", Vector2(x + w - sw - 26, y + 4), 20, UiSkin.TEAL if road > 0 else UiSkin.DEAD)
-	hud._t(c, Vector2(x + w - sw, y + 19), s, UiSkin.TEXT if road > 0 else UiSkin.DEAD)
+			c.draw_rect(Rect2(ax, y + 6, 28, 9), Color("1a1f2a"))
+			c.draw_line(Vector2(ax + 9, y + 5), Vector2(ax + 19, y + 16), UiSkin.DEAD, 2.0)
+			c.draw_line(Vector2(ax + 19, y + 5), Vector2(ax + 9, y + 16), UiSkin.DEAD, 2.0)
+		ax += 34.0
+	if s != "":
+		hud._t(c, Vector2(x, y + 16), s, UiSkin.AMBER if up > 0 else UiSkin.TEAL, 14, "", w, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 ## After a loss: how long until the next try.
@@ -219,81 +209,70 @@ func _lost(c: Control, span: Vector2, y: float) -> float:
 	var v := ui.venture
 	var w := minf(span.y - span.x - 24.0, 460.0)
 	var x := (span.x + span.y - w) * 0.5
-	UiSkin.plate(c, Rect2(x - 12, y - 4, w + 24, 60), Color(UiSkin.BG, 0.88), UiSkin.AMBER.darkened(0.5), 9)
+	var clock := UiSkin.clock(v.regroup())
+	var s := "Camp lost. He is %d%% weaker." % roundi(v.weaker() * 100.0) if v.fails() > 0 else "Camp lost. He holds the hills."
+	var rows: Array[String] = UiHud.lines_of(s, w - 50.0 - UiHud._wide(clock, 30, "t"), 14, "")
+	UiSkin.plate(c, Rect2(x - 12, y - 4, w + 24, 40.0 + 20.0 * rows.size()), Color(UiSkin.BG, 0.88), UiSkin.AMBER.darkened(0.5), 9)
 	hud._g(c, "time", Vector2(x, y + 10), 28, UiSkin.AMBER)
 	hud._t(c, Vector2(x + 38, y + 20), "Regroup", UiSkin.TEXT, 17, "b")
-	var clock := UiSkin.clock(v.regroup())
 	hud._t(c, Vector2(x, y + 31), clock, UiSkin.AMBER, 30, "t", w, HORIZONTAL_ALIGNMENT_RIGHT)
-	var s := "The Warden holds the hills. He took your camp"
-	if v.fails() > 0:
-		s = "He took your camp, and is %d%% weaker for the next try" % roundi(v.weaker() * 100.0)
-	hud._t(c, Vector2(x + 38, y + 41), hud._fit(s, w - 50.0 - UiHud._wide(clock, 30, "t")), UiSkin.DIM)
-	return y + 68.0
+	for i in rows.size():
+		hud._t(c, Vector2(x + 38, y + 41 + 20.0 * i), rows[i], UiSkin.DIM)
+	return y + 48.0 + 20.0 * rows.size()
 
 
-## Alone, nobody else can run the base: supply, where the guards stand, and shells by themselves.
-func _orders(span: Vector2, y: float) -> float:
+# ---- beside the small map: the camp, the road, the orders ----
+
+## Is there anything to say about the camp or the orders right now?
+func side_wanted() -> bool:
+	return ui.together() and not ui.practice and not ui.facts.inside() and (ui.venture.fighting() or ui.venture.camp_id() != 0)
+
+
+## The orders in force, as three short lines: [[icon, text, is it on]].
+func orders() -> Array:
 	var v := ui.venture
-	var show := v.alone() and not ui.on_stage() and not ui.in_hospital() and not hud.loud()      # a banner needs the room for a moment
-	row.visible = show
-	if not show:
-		return y
 	var supply := bool(v.order("supply", true))
 	var escort := String(v.order("escort", "camp"))
-	var auto := bool(v.order("auto_shells", true))
-	var robots := bool(ui.me().get("robots", false))
-	var s := "%s|%s|%s|%s" % [supply, escort, auto, robots]
-	if s != _row_sig and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-		_row_sig = s
-		for k in row.get_children():
-			row.remove_child(k)
-			k.queue_free()
-		var b := UiW.Btn.new("Supply: %s" % ("on" if supply else "off"), func() -> void: ui.cmd("orders", {"key": "supply", "on": not supply}), "on" if supply else "")
-		b.tooltip_text = "Trucks carry shells and rations to the camp"
-		row.add_child(b)
-		row.add_child(UiSkin.lab("  Guards", UiSkin.DIM, 14, true))
-		for e: Array in [["camp", "Camp"], ["road", "Road"], ["me", "Me"]]:
-			var id: String = e[0]
-			var g := UiW.Btn.new(e[1], func() -> void: ui.cmd("orders", {"key": "escort", "on": id, "value": id}), "on" if escort == id else "")
-			g.tooltip_text = {"camp": "Your guards hold the camp", "road": "Your guards keep the road for the trucks", "me": "Your guards stay with you"}[id]
-			row.add_child(g)
-		row.add_child(UiSkin.lab(" ", UiSkin.DIM))
-		var a := UiW.Btn.new("Auto shells: %s" % ("on" if auto and robots else "off"), func() -> void: ui.cmd("orders", {"key": "auto_shells", "on": not auto}), "on" if auto and robots else "", "" if robots else "That takes robots. Build menu, Farm")
-		a.tooltip_text = "A factory switches to shells by itself when he hardens against anything but blasts"
-		row.add_child(a)
-		for k in row.get_children():
-			if k is UiW.Btn:
-				k.custom_minimum_size = Vector2(0, 30)
-		row.reset_size()
-	var bg := Rect2((span.x + span.y - row.size.x) * 0.5 - 8.0, y, row.size.x + 16.0, row.size.y + 8.0)
-	row.position = bg.position + Vector2(8, 4)
-	UiSkin.plate(hud._fight, bg, Color(UiSkin.BG, 0.88), Color("2b3242"), 7)
-	return bg.end.y + 8.0
+	var auto := bool(v.order("auto_shells", true)) and bool(ui.me().get("robots", false))
+	return [["truck", "Supply on" if supply else "Supply off", supply], ["defend", "Guards: %s" % {"camp": "camp", "road": "road", "me": "with me"}.get(escort, escort), true],
+		["blast", "Auto shells on" if auto else "Auto shells off", auto]]
 
 
-## The four seconds before a hardening holds: across the screen, so nobody misses it.
-func draw_warning(c: Control) -> bool:
-	var warn := warning()
-	if warn.is_empty() or ui.in_hospital():
-		return false
-	var w := ui.free_right()
-	if w < 460.0:
-		return false
-	var fam: String = warn["family"]
-	var left: float = warn["left"]
-	var beat := 0.5 + 0.5 * sin(UiHud._now() * 12.0)
-	var y := maxf(hud.size.y * 0.3, low + 62.0)
-	var big := 40 if w > 1100.0 else 28
-	c.draw_rect(Rect2(0, y - 54, w, 112), Color(0.1, 0.06, 0.0, 0.86))
-	for e: float in [-54.0, 56.0]:
-		c.draw_rect(Rect2(0, y + e, w, 3), Color(UiSkin.AMBER, 0.6 + 0.4 * beat))
-	var s := "HARDENING AGAINST %s" % UiVenture.word(fam).to_upper()
-	var tw := UiHud._wide(s, big, "t")
-	var px := 52.0
-	var x0 := (w - tw - px - 18.0) * 0.5
-	sign_(c, fam, Vector2(x0, y - 44), px, UiSkin.AMBER.lerp(Color.WHITE, beat * 0.5))
-	hud._t(c, Vector2(x0 + px + 18.0, y), s, UiSkin.AMBER.lerp(Color.WHITE, beat * 0.6), big, "t")
-	hud._t(c, Vector2(0, y + 34), "In %d: %s %d%%. %s" % [ceili(left), String(UiVenture.FAM[fam]["does"]), roundi(UiVenture.soft() * 100.0), UiVenture.instead(fam)], UiSkin.TEXT, 18 if w > 900.0 else 15, "b", w, HORIZONTAL_ALIGNMENT_CENTER)
-	var span := minf(w * 0.4, 420.0) * clampf(left / 4.0, 0.0, 1.0)
-	c.draw_rect(Rect2((w - span) * 0.5, y + 46, span, 4), UiSkin.AMBER)
-	return true
+## Shells and rations at the camp, trucks bringing more, and the orders, in the corner under the small map. r: the room it gets.
+func draw_side(c: Control, r: Rect2) -> void:
+	side = Rect2()
+	if not side_wanted():
+		return
+	var v := ui.venture
+	var has := v.camp_id() != 0
+	var list := orders()
+	var x := r.position.x + 10.0
+	var w := r.size.x - 20.0
+	side = Rect2(r.position, Vector2(r.size.x, 20.0 + SIDE_ROW * 3.0 + list.size() * (SIDE_ROW - 2.0)))
+	UiSkin.plate(c, side, Color(UiSkin.BG, 0.88), Color("2b3242"), 9)
+	var y := r.position.y + 6.0
+	hud._g(c, "camp", Vector2(x, y + 2), 17, UiSkin.TEXT if has else UiSkin.AMBER)
+	if not has:
+		hud._t(c, Vector2(x + 24, y + 16), "No camp", UiSkin.AMBER, 14, "b")
+	else:
+		var cx := x + 24.0
+		var store := v.store()
+		for g: String in ["shell", "ration"]:
+			var n := int(store.get(g, 0))
+			c.draw_texture_rect(UiSkin.tex("icon_" + g), Rect2(cx, y, 21, 21), false)
+			cx += 24.0
+			cx += hud._t(c, Vector2(cx, y + 17), str(n), UiSkin.RED if n == 0 else UiSkin.TEXT, 15, "b") + 9.0
+	y += SIDE_ROW
+	var road := v.on_road()
+	hud._g(c, "truck", Vector2(x, y + 2), 17, UiSkin.TEAL if road > 0 else UiSkin.DEAD)
+	hud._t(c, Vector2(x + 24, y + 16), hud._fit("%d on the road" % road if road > 0 else "None on the road", w - 24.0, 13), UiSkin.TEXT if road > 0 else UiSkin.DEAD, 13)
+	y += SIDE_ROW + 3.0
+	c.draw_rect(Rect2(x, y, w, 1), UiSkin.LINE)
+	y += 4.0
+	var kw := UiW.Key.paint(c, Vector2(x, y), "Hold " + UiSkin.cap("orders"), 12, UiSkin.DIM)
+	hud._t(c, Vector2(x + kw + 7, y + 16), hud._fit("Orders", w - kw - 7.0, 13, "b"), UiSkin.DIM, 13, "b")
+	y += SIDE_ROW + 1.0
+	for o: Array in list:
+		hud._g(c, o[0], Vector2(x + 2, y + 3), 14, UiSkin.TEAL if o[2] else UiSkin.DEAD)
+		hud._t(c, Vector2(x + 24, y + 15), hud._fit(o[1], w - 24.0, 13), UiSkin.TEXT if o[2] else UiSkin.DEAD, 13)
+		y += SIDE_ROW - 2.0

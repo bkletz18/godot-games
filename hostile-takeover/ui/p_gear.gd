@@ -9,6 +9,8 @@ var _sure := 0             # the item you are asked about before it is scrapped
 var _swap := -1            # the trait you are asked about before it is changed
 
 const TABS := [["melee", "Melee"], ["guns", "Guns"], ["items", "Loot"], ["armor", "Armor"], ["spells", "Spells"], ["kit", "Kit"]]
+## Together your class is the first thing here: it comes from the six items you carry (the tab's id stays "kit")
+const TABS_TOGETHER := [["kit", "Class"], ["melee", "Melee"], ["guns", "Guns"], ["items", "Loot"], ["armor", "Armor"], ["spells", "Spells"]]
 const FAM_COL := {"blade": Color("e8ecf4"), "gun": Color("ffb938"), "blast": Color("ff8a4a")}
 const KINDS := {"melee": "weapon", "guns": "gun", "armor": "armor"}
 
@@ -63,7 +65,7 @@ func sig() -> String:
 
 func build() -> void:
 	head("gear", "Gear")
-	tabs(TABS)
+	tabs(TABS_TOGETHER if ui.together() else TABS)
 	if tab == "items":
 		_items()
 		return
@@ -383,7 +385,7 @@ func _carried() -> Array:
 
 ## Why nothing can be taken here, "" when you stand where a pile is.
 func _kit_far() -> String:
-	return "" if ui.venture.kit_place()[0] != "" else "Kit is handed out at headquarters and at the siege camp"
+	return "" if ui.venture.kit_place()[0] != "" else "Items are handed out at headquarters and at the siege camp"
 
 
 ## "2 more blade items make you a Swordsman"
@@ -445,7 +447,7 @@ func _kit() -> void:
 	for f: String in Gear.FAMILIES:
 		_family(f, int(n.get(f, 0)), kit, far)
 	body.add_child(UiTitle.gap(2))
-	var go := UiW.Btn.new("Set a factory to a kit item", func() -> void: ui.open("assets", "work"))
+	var go := UiW.Btn.new("Set a factory to a class item", func() -> void: ui.open("assets", "work"))
 	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	body.add_child(go)
 

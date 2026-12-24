@@ -90,7 +90,7 @@ func _ready() -> void:
 	ui.open("chapter")
 	await frames(4)
 	ok(ui._panels["venture"].visible and not ui._panels["chapter"].visible, "the chapter key opens the Venture panel")
-	ok(String(ui.venture.step().id) == "refinery", "first step for the hills: a refinery (%s)" % ui.venture.step().line)
+	ok(String(ui.venture.step().id) == "factory", "first step for the hills: a factory, which starts on shells (%s)" % ui.venture.step().line)
 	await shot("02_venture_first")
 	# everything built and made: the step is to start
 	var home := Vector2i(int(st.builds[sim.hq_bid(cid)].x), int(st.builds[sim.hq_bid(cid)].y))
@@ -98,7 +98,7 @@ func _ready() -> void:
 	var factory := fake("factory", home + Vector2i(5, 3), {"make": "parts"})
 	fake("factory", home + Vector2i(8, 3), {"make": "shell" if Defs.RECIPES.has("shell") else "parts"})
 	fake("kitchen", home + Vector2i(8, 0), {"make": "bread"})
-	ok(String(ui.venture.step().id) in ["kit", "camp"], "shells are being made: next is %s" % ui.venture.step().line)
+	ok(String(ui.venture.step().id) == "camp", "with a factory the next step is the camp: %s" % ui.venture.step().line)
 	c.stock.merge({"steel": 40, "fuel": 22, "parts": 6, "shell": 12, "ration": 9, "k_edge": 2, "k_guard": 1, "k_drum": 2, "k_fuse": 1, "k_satchel": 1}, true)
 	var lair: Vector2 = ui.venture.hills_at()
 	var camp := 0
@@ -126,9 +126,13 @@ func _ready() -> void:
 	net.y = lair.y + 9.0
 	ui.show_fighter(net)
 	siege({"dealt": {"blade": 310.0, "gun": 120.0}, "hp_part": 0.83})
-	ok(ui.venture.fighting() and ui.venture.alone(), "siege on, alone: the orders row shows")
+	await frames(4)
+	ok(ui.venture.fighting() and ui._hud.siege.side.size.y > 0.0, "siege on: camp stock, trucks and orders by the small map")
+	ok(ui._hud.siege.orders().map(func(o: Array) -> String: return o[1]) == ["Supply on", "Guards: camp", "Auto shells off"], "the orders in force, small: %s" % [ui._hud.siege.orders().map(func(o: Array) -> String: return o[1])])
 	await shot("04_siege")
 	siege({"dealt": {"blade": 510.0, "gun": 620.0}, "hp_part": 0.66, "warn": {"family": "gun", "at": float(st.t) + 2.6}})
+	await frames(3)
+	ok(not ui._hud.loud() and String(ui._hud.siege.hard_now()[1]) == "Hardening against bullets: guns do 45%, in 3", "the warning is one thin line, no banner: %s" % ui._hud.siege.hard_now()[1])
 	await shot("05_warning")
 	for f: String in ["blade", "gun", "blast", "spell"]:
 		siege({"stage": 1, "hard": f, "dealt": {"blade": 90.0, "blast": 40.0}, "hp_part": 0.55})
@@ -147,13 +151,16 @@ func _ready() -> void:
 		st.players[q].kit = n[2]
 		st.fighters[q] = {"x": lair.x + 3.0 * q, "y": lair.y + 12.0, "dir": 0.0, "hp": 64.0 if q == 2 else 0.0, "max": 100.0, "down": q != 2, "weapon": "pipe", "armor": "suit"}
 	p.kit = ["edge", "guard", "plate", "edge", "drum", "fuse"]
-	ok(not ui.venture.alone(), "three at the table: no orders row")
+	await frames(3)
+	ok(not ui.venture.alone() and ui._hud.klass_line() == "Swordsman  4 of 4 items", "three at the table, and my class by my health: %s" % ui._hud.klass_line())
 	await shot("11_team")
 	# 1280 x 720, where everything is tighter
 	get_window().size = Vector2i(1280, 720)
 	await shot("12_small_siege")
 	siege({"stage": 1, "dealt": {"blast": 510.0}, "hp_part": 0.34, "hard": "gun", "warn": {"family": "blast", "at": float(st.t) + 3.2}})
+	UiHud.cuts.clear()
 	await shot("12_small_warning")
+	ok(UiHud.cuts.is_empty(), "1280 x 720: no siege line is cut off %s" % [UiHud.cuts])
 	get_window().size = Vector2i(1600, 900)
 	# lost: the countdown, and the card
 	var stats := {pid: {"dmg": 1840.0, "parries": 9, "shells": 14, "hauled": 36, "revives": 1, "built": 5}, 2: {"dmg": 2310.0, "parries": 3, "shells": 0, "hauled": 0, "revives": 0, "built": 0},
@@ -167,7 +174,9 @@ func _ready() -> void:
 	net.y = float(st.builds[sim.hq_bid(cid)].y * Defs.CELL) + 9.0
 	ui.show_fighter(net)
 	ok(String(ui.venture.step().line).begins_with("Regroup: 1:3"), "lost: the hint counts down (%s)" % ui.venture.step().line)
+	UiHud.cuts.clear()
 	await shot("13_lost")
+	ok(UiHud.cuts.is_empty(), "the lost line fits %s" % [UiHud.cuts])
 	ui.show_event({"kind": "siege", "what": "lost", "stats": stats, "fails": 1, "until": st.siege.until})
 	await frames(20)
 	ok(ui._cards.visible, "the card after a lost siege is up")

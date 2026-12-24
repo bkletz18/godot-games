@@ -34,6 +34,26 @@ var _ready_was: Array[bool] = [true, true, true, true]
 var _ready_at: Array[float] = [-9.0, -9.0, -9.0, -9.0]
 var _flags: Array[Rect2] = []       # pointers drawn this frame, so they never cover each other
 var siege: UiSiege
+var _lv_at := -99.0                  # a level was gained: a small note by the level number
+var _lv := 0
+var _guide_was: Variant = null       # state.guide_done as last seen, null before the first look
+var _hills_at := -99.0               # the hills goal just appeared: it glows for a while
+var _feed: Array = []                # short lines about the team: [text, colour, when, key, cost, n]
+var _asks: Array = []                # spending the host is asked about: [{"id","pid","cost","text","until"}]
+var _waiting := {}                   # my own request the host has not answered: {"id","text"}
+var _pings := {}                     # pid -> the ping event, with "born": when it came
+var _ult_known := false              # the ultimate has been full once: no need to say how it fills
+static var cuts: Array[String] = []  # every text _fit had to shorten since this was last emptied (test/ui_hud.gd reads it)
+
+const LEVEL_NOTE := 7.0              # seconds the level note stays
+const HILLS_GLOW := 12.0             # seconds the new hills goal glows
+const FEED_STAY := 6.0               # seconds a team line stays
+const FEED_LOW := 2                  # team lines shown at once on a low screen
+const FEED_MOST := 4
+const SPEND_MERGE := 2.5             # purchases by one player within this many seconds become one line
+const SEEN := "user://seen.cfg"      # small things explained once
+const KEY_YES := KEY_Y               # the host's answer to "may I spend"
+const KEY_NO := KEY_N
 
 
 func _init(ui_: UiRoot) -> void:
@@ -82,11 +102,20 @@ func _ready() -> void:
 		slow(), "Hide the first steps", 30.0)
 	add_child(_goal_x)
 	siege = UiSiege.new(self)
+	var seen := ConfigFile.new()
+	_ult_known = seen.load(SEEN) == OK and bool(seen.get_value("hud", "ult_full", false))
 
 
 func fresh() -> void:
 	siege.fresh()
 	_pops.clear()
+	_feed.clear()
+	_asks.clear()
+	_waiting = {}
+	_pings.clear()
+	_lv_at = -99.0
+	_guide_was = null
+	_hills_at = -99.0
 	_banner_at = -99.0
 	_place_at = -99.0
 	_xp_n = 0
@@ -94,15 +123,15 @@ func fresh() -> void:
 
 
 func over(m: Vector2) -> bool:
-	return m.y < BAR or (_chap.visible and _chap.get_global_rect().has_point(m)) or (_goal_x.visible and _goal_x.get_global_rect().has_point(m)) or siege.over(m)
+	return m.y < BAR or (_chap.visible and _chap.get_global_rect().has_point(m)) or (_goal_x.visible and _goal_x.get_global_rect().has_point(m))
 
 
 ## Something is written across the screen right now.
 func loud() -> bool:
-	return _now() - _banner_at < 3.6 or not siege.warning().is_empty()
+	return _now() - _banner_at < 3.6
 
 
-## He is about to harden against a family: the warning across the screen.
+## He is about to harden against a family: the thin line under his health says so.
 func warn_hard(family: String, left: float) -> void:
 	siege.warned(family, left)
 
@@ -110,6 +139,179 @@ func warn_hard(family: String, left: float) -> void:
 func slow() -> void:
 	_top.queue_redraw()
 	_chap.queue_redraw()
+	_watch_guide()
+	_sync_asks()
+
+
+## Together the hills goal stays away until the first steps are done (state.guide_done), so there is one goal at a time.
+## Rules without that field: until the first-steps card is gone.
+func hills_shown() -> bool:
+	if not ui.together():
+		return true
+	var done: Variant = ui.state.get("guide_done")
+	return bool(done) if done is bool else not ui.goals.active() or ui.goals.to_hills()
+
+
+## The moment the first steps end: the hills goal comes in with its name across the screen and glows for a while.
+func _watch_guide() -> void:
+	if not ui.together() or ui.me().is_empty():
+		return
+	var now := hills_shown()
+	if _guide_was is bool and not _guide_was and now and ui.venture.held("hills") != "ours":
+		_hills_at = _now()
+		place("The Iron Hills", "Your next goal. The Warden holds them: take them from him.")
+	_guide_was = now
+
+
+## A level gained: no banner. The ring by your health flashes and a small note says what you got.
+func level_up(lv: int) -> void:
+	_lv = lv
+	_lv_at = _now()
+
+
+# ---- the team: who spent what, who pinged, and the host's yes or no ----
+
+func say(text: String, col := UiSkin.TEXT, key := "", cost := 0) -> void:
+	if text == "":
+		return
+	_feed.append([text, col, _now(), key, cost, 1])
+	while _feed.size() > FEED_MOST:
+		_feed.pop_front()
+
+
+## "Sam spent $2,900 on a factory". Several from one player at once become "Sam spent $4,100 on 3 things".
+func spent(e: Dictionary) -> void:
+	var p := int(e.get("pid", 0))
+	var who := "You" if p == ui.pid else UiSkin.pl_name(ui.state, p)
+	var cost := int(e.get("cost", 0))
+	var key := "spend%d" % p
+	for l: Array in _feed:
+		if l[3] == key and _now() - float(l[2]) < SPEND_MERGE:
+			l[4] += cost
+			l[5] += 1
+			l[0] = "%s spent %s on %d things" % [who, Defs.fmt(l[4]), l[5]]
+			l[2] = _now()
+			return
+	var text := String(e.get("text", ""))
+	if p == ui.pid or text == "":
+		text = "%s spent %s on %s" % [who, Defs.fmt(cost), String(e.get("what", "something"))]
+	say(text, UiSkin.pl_color(ui.state, p), key, cost)
+
+
+## A ping: a mark on both maps for Sim.PING_TIME seconds, and one short line.
+func ping(e: Dictionary) -> void:
+	if not e.get("at") is Vector2:
+		return
+	var p := int(e.get("pid", 0))
+	var d := e.duplicate()
+	d["born"] = _now()
+	_pings[p] = d
+	var who := "You" if p == ui.pid else String(e.get("name", UiSkin.pl_name(ui.state, p)))
+	var what := String(e.get("label", ""))
+	var far := roundi((e["at"] as Vector2).distance_to(ui.facts.me_at()))
+	var thing := ("the %s" % what.to_lower().trim_prefix("the ") if what != "" else "a spot") if String(e.get("what", "ground")) != "ground" else "a spot"
+	for l: Array in _feed.duplicate():      # one line a player: a new ping replaces the old one
+		if l[3] == "ping%d" % p:
+			_feed.erase(l)
+	say("%s pinged %s, %d m" % [who, thing, far], ping_color(e), "ping%d" % p)
+
+
+static func ping_color(e: Dictionary) -> Color:
+	return Defs.COLORS[posmod(int(e.get("color", 0)), Defs.COLORS.size())]
+
+
+## The pings that still show: [{"pid","at","name","color": Color,"what","left": 0..1}]
+func pings() -> Array:
+	var out := []
+	var stay := float(UiFacts.num("sim", "PING_TIME", 6.0))
+	for p: int in _pings.keys():
+		var e: Dictionary = _pings[p]
+		var age := _now() - float(e["born"])
+		if age >= stay:
+			_pings.erase(p)
+			continue
+		out.append({"pid": p, "at": e["at"], "name": String(e.get("name", UiSkin.pl_name(ui.state, p))), "color": ping_color(e), "what": String(e.get("what", "ground")), "left": 1.0 - age / stay, "age": age})
+	return out
+
+
+func am_host() -> bool:
+	return ui.pid == 1 and ui.together()
+
+
+## A friend wants to spend a lot and the host has switched asking on.
+func ask(e: Dictionary) -> void:
+	var p := int(e.get("pid", 0))
+	if am_host():
+		for a: Dictionary in _asks:
+			if int(a["id"]) == int(e.get("id", 0)):
+				return
+		_asks.append({"id": int(e.get("id", 0)), "pid": p, "cost": int(e.get("cost", 0)), "text": String(e.get("text", "")), "until": float(e.get("until", float(ui.state.get("t", 0.0)) + 30.0))})
+	elif p == ui.pid:
+		_waiting = {"id": int(e.get("id", 0)), "text": "Waiting for the host: %s on %s" % [Defs.fmt(int(e.get("cost", 0))), String(e.get("what", "that"))]}
+
+
+func ask_done(e: Dictionary) -> void:
+	var id := int(e.get("id", 0))
+	for a: Dictionary in _asks.duplicate():
+		if int(a["id"]) == id:
+			_asks.erase(a)
+	var mine := int(e.get("pid", 0)) == ui.pid
+	if mine:
+		_waiting = {}
+	if mine or am_host() or String(e.get("why", "")) in ["late", "gone"]:
+		var text := String(e.get("text", ""))
+		if mine and not (String(e.get("why", "")) == "yes" and not bool(e.get("ok", false))):      # "yes, but it failed" keeps the rules' own sentence
+			text = {"yes": "The host said yes", "no": "The host said no", "late": "The host did not answer. Nothing was bought"}.get(String(e.get("why", "")), text)
+		say(text, UiSkin.TEAL if bool(e.get("ok", false)) else UiSkin.AMBER)
+
+
+## The card follows state.asks where the rules keep it, so it also comes back after a reconnect and goes when it ran out.
+func _sync_asks() -> void:
+	var all: Variant = ui.state.get("asks")
+	if not all is Array:
+		return
+	if am_host():
+		_asks.clear()
+		for a: Variant in all:
+			if a is Dictionary:
+				_asks.append({"id": int(a.get("id", 0)), "pid": int(a.get("pid", 0)), "cost": int(a.get("cost", 0)), "text": String(a.get("text", "")), "until": float(a.get("until", 0.0))})
+	elif not _waiting.is_empty():
+		var still := false
+		for a: Variant in all:
+			still = still or (a is Dictionary and int(a.get("id", 0)) == int(_waiting["id"]))
+		if not still:
+			_waiting = {}
+
+
+## The request the host is looking at now, {} when there is none.
+func asked() -> Dictionary:
+	return _asks[0] if not _asks.is_empty() and am_host() else {}
+
+
+## Yes or no from the host, by key. True when there was something to answer.
+func answer(ok: bool) -> bool:
+	var a := asked()
+	if a.is_empty():
+		return false
+	ui.cmd("spend_answer", {"id": int(a["id"]), "ok": ok})
+	_asks.erase(a)
+	return true
+
+
+## Words broken into lines no wider than w.
+static func lines_of(s: String, w: float, px := 14, f := "") -> Array[String]:
+	var out: Array[String] = []
+	var line := ""
+	for t in s.split(" ", false):
+		var more := t if line == "" else line + " " + t
+		if line != "" and _wide(more, px, f) > w:
+			out.append(line)
+			line = t
+		else:
+			line = more
+	if line != "":
+		out.append(line)
+	return out
 
 
 func fast() -> void:
@@ -140,7 +342,7 @@ func event(e: Dictionary) -> void:
 			_pops[0][0] += float(e["n"])
 			_pops[0][2] = _now()
 			return
-		_pops.push_front([float(e["n"]), String(e.get("why", "")), _now()])
+		_pops.push_front([float(e["n"]), String(e.get("why", "")), _now(), bool(e.get("once", false))])
 		_pops.resize(mini(_pops.size(), 3))
 	elif e.get("kind", "") == "xp":
 		_xp_n = int(e.get("n", 0)) + (_xp_n if _now() - _xp_at < 2.0 else 0)
@@ -164,6 +366,8 @@ func _t(c: Control, at: Vector2, s: String, col := UiSkin.TEXT, px := 14, f := "
 func _fit(s: String, w: float, px := 14, f := "") -> String:
 	if _wide(s, px, f) <= w:
 		return s
+	if cuts.size() < 40 and not cuts.has(s):      # for the tests: a line that had to be cut is a line somebody can't read
+		cuts.append(s)
 	while s.length() > 1 and _wide(s + "...", px, f) > w:
 		s = s.left(-1)
 	return s.strip_edges() + "..."
@@ -195,7 +399,7 @@ func _draw_top() -> void:
 	var tools := 140.0 if _map_x.visible else 100.0
 	_map_x.position = Vector2(w - 122, 7)
 	_map_x.tooltip_text = "Map (%s)" % UiSkin.key("map")
-	_chap.visible = not ui.practice and not ui.left_taken() and not ui.facts.inside() and not ui.on_stage()
+	_chap.visible = not ui.practice and not ui.left_taken() and not ui.facts.inside() and not ui.on_stage() and hills_shown()
 	if ui.practice:             # no company to run here
 		_goal_x.visible = false
 		_goals_end = BAR + 8.0
@@ -207,10 +411,11 @@ func _draw_top() -> void:
 	var x := 18.0
 	x += _t(c, Vector2(x, 33), UiSkin.money(m["cash"]), UiSkin.TEXT if float(m["cash"]) >= 0.0 else UiSkin.RED, 25, "b") + 14.0
 	x = maxf(x, 116.0)
-	var p := float(m["profit"])
+	var even := ui.together() and m.has("steady")      # one big sale must not move this figure: only what comes in minute after minute
+	var p := float(m["steady"]) if even else float(m["profit"])
 	_g(c, "up" if p > 0.5 else ("down" if p < -0.5 else "same"), Vector2(x, 18), 13, UiSkin.updown(p))
 	x += 18.0 + _t(c, Vector2(x + 18, 31), "%s a minute" % UiSkin.money(absf(p)), UiSkin.updown(p), 14, "b")
-	_hover(0, 0, x, "Your cash, and your profit a minute after wages and upkeep.")
+	_hover(0, 0, x, "Your cash, and your steady income a minute: what you sell and pay again and again.\nA single sale or a bounty shows as its own note and does not move it." if even else "Your cash, and your profit a minute after wages and upkeep.")
 	# power
 	x = maxf(x + 26.0, 280.0 if slim else 310.0)
 	var made := int(m["pow_made"])
@@ -311,9 +516,13 @@ func _draw_venture(c: Control, hot: bool) -> void:
 	if ui.goals.active() and not ui.goals.to_hills() and st["id"] in UiVenture.STEPS:      # one piece of advice at a time: the first steps come first
 		st = {"id": "later", "line": "The Warden holds them. Later"}
 	var hotc := UiSkin.DIM if st["id"] == "later" else UiSkin.AMBER if st["id"] in ["fight", "regroup"] else (UiSkin.TEAL if st["id"] == "won" else UiSkin.TEXT)
-	UiSkin.plate(c, Rect2(Vector2.ZERO, c.size), UiSkin.CELL_HI if hot else UiSkin.PANEL, Color("5a667f") if hot else Color("39435a"), 8)
+	var glow := clampf(1.0 - (_now() - _hills_at) / HILLS_GLOW, 0.0, 1.0)      # it just became the goal
+	var beat := glow * (0.5 + 0.5 * sin(_now() * 5.0))
+	UiSkin.plate(c, Rect2(Vector2.ZERO, c.size), UiSkin.CELL_HI if hot else UiSkin.PANEL, (Color("5a667f") if hot else Color("39435a")).lerp(UiSkin.AMBER, beat), 8, 2.0 if glow > 0.0 else 1.0)
+	if glow > 0.0:
+		c.queue_redraw()
 	var x := UiW.Key.paint(c, Vector2(8, 5), UiSkin.cap("chapter"), 13, UiSkin.DIM) + 16.0
-	x += _t(c, Vector2(x, 22), "Hills", UiSkin.DIM, 14, "b") + 8.0
+	x += _t(c, Vector2(x, 22), "Hills", UiSkin.DIM.lerp(UiSkin.AMBER, glow), 14, "b") + 8.0
 	_t(c, Vector2(x, 22), _fit(String(st["line"]), c.size.x - x - 10.0, 14, "b"), hotc, 14, "b")
 
 
@@ -369,7 +578,7 @@ func _draw_goals(c: Control) -> void:
 	var how := ui.goals.how()
 	var key := UiSkin.key(how[1]) if how[1] != "" else ""
 	var kw := UiW.Key.cap_width(key, 15) + 10.0 if key != "" else 0.0
-	var r := Rect2(8, BAR + 50, 316, 0)
+	var r := Rect2(8, BAR + (50 if _chap.visible else 8), 316, 0)      # together the hills line waits until these are done
 	var f := UiSkin.font("b")
 	var tw := r.size.x - 28.0 - kw
 	var th := f.get_multiline_string_size(how[0], HORIZONTAL_ALIGNMENT_LEFT, tw, 15).y
@@ -417,6 +626,7 @@ func _draw_fight() -> void:
 		if _now() - _banner_at > 3.4 and not ui.in_hospital():
 			_draw_pointers(c, n)
 	_draw_middle(c)
+	_draw_side(c)
 	_draw_team(c)
 	_draw_pops(c)
 	_draw_place_name(c)
@@ -432,8 +642,8 @@ func _middle() -> Vector2:
 	var side: bool = _goal_x.visible or (ui.facts.inside() or _chap.visible) and (size.x < 1240.0 or ui.free_right() < size.x)      # with a menu open the middle starts beside the chapter line
 	var l := 356.0 if ui.left_taken() else (332.0 if side else 8.0)
 	var r := ui.free_right()
-	if r >= size.x and ui._mini.visible and (side or ui.left_taken() or size.x < 1000.0):
-		r = ui._mini.position.x - 8.0         # the small map keeps its corner
+	if r >= size.x and (ui._mini.visible or _corner_taken()) and (side or ui.left_taken() or size.x < 1000.0 or _corner_taken()):
+		r = _corner().position.x - 8.0        # the small map and the camp plate keep their corner
 	elif r >= size.x and not side and not ui.left_taken():
 		return Vector2(8, size.x - 8.0)
 	return Vector2(l, r) if r - l > 300.0 else Vector2.ZERO
@@ -506,6 +716,8 @@ func _draw_team(c: Control) -> void:
 	var team: Array = ui.facts.team() if ui.together() and not ui.practice else []
 	if team.size() < 2 or ui.left_taken() or ui.on_stage():
 		return
+	if size.x < 1160.0 and not asked().is_empty():      # a low screen: the host's card takes the list's place while it is up
+		return
 	var r := Rect2(8, _goals_end, 316, 10.0 + 22.0 * team.size())
 	UiSkin.plate(c, r, Color(UiSkin.PANEL, 0.88), Color("39435a"), 8)
 	for i in team.size():
@@ -526,20 +738,105 @@ func _draw_pops(c: Control) -> void:
 	if ui._panels["skills"].visible or ui.practice:
 		return
 	var y := BAR + 8.0 if ui.left_taken() else maxf(_goals_end, _team_end)
+	if _goal_x.visible or _chap.visible or _team_end > 0.0:
+		x = 12.0 if not ui.left_taken() else x
+	var low := y
 	for i in _pops.size():
 		var age: float = _now() - float(_pops[i][2])
 		if age < 3.0:
 			var al := clampf(3.0 - age, 0, 1)
 			var a := UiSkin.signed(_pops[i][0])
 			var w1 := _wide(a, 15, "b")
-			UiSkin.plate(c, Rect2(x, y + i * 29, w1 + _wide(_pops[i][1]) + 32.0, 26), Color(UiSkin.BG, 0.82 * al), Color.TRANSPARENT, 5)
+			var once: bool = _pops[i].size() > 3 and _pops[i][3]        # a single sale or a bounty: its own note, lined in gold
+			UiSkin.plate(c, Rect2(x, y + i * 29, w1 + _wide(_pops[i][1]) + 32.0, 26), Color(UiSkin.BG, 0.82 * al), Color(UiSkin.AMBER, 0.8 * al) if once else Color.TRANSPARENT, 5)
 			_t(c, Vector2(x + 10, y + 18 + i * 29), a, Color(UiSkin.updown(_pops[i][0]), al), 15, "b")
 			_t(c, Vector2(x + 20 + w1, y + 18 + i * 29), _pops[i][1], Color(UiSkin.TEXT, al))
+			low = y + (i + 1) * 29.0
+	_draw_feed(c, x, maxf(low, y))
+
+
+## Short lines about the team under the cash notes: who spent what, who pinged, what the host answered.
+func _draw_feed(c: Control, x: float, y: float) -> void:
+	var room := (ui.free_right() if ui.free_right() < size.x else size.x) - x - 12.0
+	y = _draw_ask(c, x, y)
+	if not _waiting.is_empty():
+		var s := _fit(String(_waiting["text"]), room - 44.0, 14, "b")
+		var r := Rect2(x, y, _wide(s, 14, "b") + 42.0, 26)
+		UiSkin.plate(c, r, Color(UiSkin.BG, 0.88), UiSkin.AMBER.darkened(0.3), 5)
+		_g(c, "time", r.position + Vector2(8, 5), 16, UiSkin.AMBER)
+		_t(c, r.position + Vector2(32, 18), s, UiSkin.TEXT, 14, "b")
+		y += 29.0
+	var skip := maxi(_feed.size() - FEED_LOW, 0) if size.x < 1160.0 else 0      # a low screen has room for the newest few
+	for l: Array in _feed.duplicate():
+		var age := _now() - float(l[2])
+		if age >= FEED_STAY:
+			_feed.erase(l)
+			continue
+		skip -= 1
+		if skip >= 0:
+			continue
+		var al := clampf(FEED_STAY - age, 0.0, 1.0) * minf(age * 6.0 + 0.2, 1.0)
+		var s := _fit(String(l[0]), room - 36.0)
+		var r := Rect2(x, y, _wide(s) + 36.0, 26)
+		UiSkin.plate(c, r, Color(UiSkin.BG, 0.82 * al), Color.TRANSPARENT, 5)
+		c.draw_circle(r.position + Vector2(13, 13), 5.0, Color(l[1] as Color, al))
+		_t(c, r.position + Vector2(26, 18), s, Color(UiSkin.TEXT, al))
+		y += 29.0
+
+
+## The host's card: a friend wants to spend a lot. Two keys answer it. It never takes the mouse. Left, under the team's lines.
+func _draw_ask(c: Control, x: float, y: float) -> float:
+	var a := asked()
+	if a.is_empty() or ui.in_hospital():
+		return y
+	var w := 316.0
+	var rows: Array[String] = lines_of(String(a["text"]), w - 28.0, 15, "b")
+	var h := 22.0 + 20.0 * rows.size() + 40.0
+	var r := Rect2(x - 4.0, y + 2.0, w, h)
+	UiSkin.plate(c, r, UiSkin.PANEL, UiSkin.pl_color(ui.state, int(a["pid"])), 10, 2.0)
+	for i in rows.size():
+		_t(c, r.position + Vector2(14, 26 + 20.0 * i), rows[i], UiSkin.TEXT, 15, "b")
+	var ky := r.position.y + 16.0 + 20.0 * rows.size()
+	var kx := r.position.x + 14.0
+	kx += UiW.Key.paint(c, Vector2(kx, ky), OS.get_keycode_string(KEY_YES), 14, UiSkin.TEAL) + 7.0
+	kx += _t(c, Vector2(kx, ky + 18), "Yes", UiSkin.TEAL, 15, "b") + 20.0
+	kx += UiW.Key.paint(c, Vector2(kx, ky), OS.get_keycode_string(KEY_NO), 14, UiSkin.RED) + 7.0
+	kx += _t(c, Vector2(kx, ky + 18), "No", UiSkin.RED, 15, "b") + 14.0
+	var left := maxf(float(a["until"]) - float(ui.state.get("t", 0.0)), 0.0)
+	var more := "%d more, %d s" % [_asks.size() - 1, ceili(left)] if _asks.size() > 1 else "%d s, then no" % ceili(left)
+	_t(c, Vector2(r.position.x, ky + 17), more, UiSkin.DIM, 13, "", w - 14.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	c.draw_rect(Rect2(r.position.x + 10, r.end.y - 5, (w - 20.0) * clampf(left / 30.0, 0.0, 1.0), 2), UiSkin.AMBER)
+	return r.end.y + 6.0
+
+
+## The corner under the small map: the camp's stock, the trucks and the orders (UiSiege.draw_side).
+func _corner() -> Rect2:
+	var px := 176.0 if size.x >= 1160.0 else 138.0
+	if ui._mini.visible:
+		return Rect2(ui._mini.position, Vector2(ui._mini.size.x, ui._mini.size.y + (siege.side.size.y + 8.0 if siege.side.size.y > 0.0 else 0.0)))
+	return Rect2(size.x - px - 10.0, BAR + 10.0, px, siege.side.size.y)
+
+
+## The camp plate is up while the small map is not (switched off in the settings).
+func _corner_taken() -> bool:
+	return siege.side.size.y > 0.0 and not ui._mini.visible
+
+
+func _draw_side(c: Control) -> void:
+	siege.side = Rect2() if not _side_ok() else siege.side
+	if not _side_ok():
+		return
+	var px := 176.0 if size.x >= 1160.0 else 138.0
+	var at := Vector2(ui._mini.position.x, ui._mini.position.y + ui._mini.size.y + 8.0) if ui._mini.visible else Vector2(size.x - px - 10.0, BAR + 10.0)
+	siege.draw_side(c, Rect2(at, Vector2(ui._mini.size.x if ui._mini.visible else px, 0)))
+
+
+## Room for the camp plate: nothing else wants that corner.
+func _side_ok() -> bool:
+	return siege.side_wanted() and ui.free_right() >= size.x and not ui._cards.visible and not ui.map_open() and not ui.on_stage() and not ui.in_hospital()
 
 
 func _draw_banner(c: Control) -> void:
-	if siege.draw_warning(c):
-		return
 	var age := _now() - _banner_at
 	if age > 3.6 or ui.in_hospital():
 		return
@@ -581,6 +878,51 @@ func _draw_place_name(c: Control) -> void:
 
 # ---- your body ----
 
+const BAR_SIGN := 16.0               # room for the small sign in front of the stamina and the mana bar
+const TAB_H := 24.0                  # the tabs on top of the body plate: your class, a level gained
+
+
+## Your class and how far along it is: {"title": "Swordsman" or "No class", "n": items of the leading family, "family", "is": bool}. {} in versus.
+func klass_now() -> Dictionary:
+	if not ui.together() or ui.practice:
+		return {}
+	var k := Gear.klass(ui.my().get("kit", []))
+	var count: Dictionary = k.get("n", {})
+	var best := String(k.get("id", ""))
+	for f: String in count:
+		if best == "" or int(count[f]) > int(count.get(best, 0)):
+			best = f
+	var title := String(k.get("title", ""))
+	return {"title": title if title != "" else "No class", "n": mini(int(count.get(best, 0)), 4), "family": best, "is": title != ""}
+
+
+## "Swordsman  4 of 4 items", right beside the health bar. Gear, under Class, says what the items do.
+func klass_line() -> String:
+	var k := klass_now()
+	return "" if k.is_empty() else "%s  %d of 4 items" % [k["title"], k["n"]]
+
+
+## On top of the plate with your bars: your class and its items, and for a few seconds the level you just gained.
+func _draw_tabs(c: Control, top: float, up: float) -> void:
+	var x := 8.0
+	var k := klass_now()
+	if not k.is_empty():
+		var col: Color = UiGear.FAM_COL.get(k["family"], UiSkin.DIM) if int(k["n"]) > 0 else UiSkin.DIM
+		var s := String(k["title"])
+		var num := "%d of 4 items" % int(k["n"])
+		var w := 34.0 + _wide(s, 13, "b") + 8.0 + _wide(num, 13) + 10.0
+		UiSkin.plate(c, Rect2(x, top - TAB_H - 2.0, w, TAB_H), Color(UiSkin.BG, 0.88), col.darkened(0.45) if k["is"] else Color("2b3242"), 6)
+		_g(c, UiSiege.SIGNS.get(k["family"], "people"), Vector2(x + 8, top - TAB_H + 2.0), 16, col)
+		var tw := _t(c, Vector2(x + 30, top - 9.0), s, col if k["is"] else UiSkin.DIM, 13, "b")
+		_t(c, Vector2(x + 38 + tw, top - 9.0), num, UiSkin.TEXT if int(k["n"]) > 0 else UiSkin.DEAD, 13)
+		x += w + 6.0
+	if up < LEVEL_NOTE:
+		var al := clampf(LEVEL_NOTE - up, 0.0, 1.0) * minf(up * 5.0 + 0.2, 1.0)
+		var s := "Level %d. 1 skill point: press %s" % [_lv, UiSkin.key("skills")]
+		var w := _wide(s, 13, "b") + 20.0
+		UiSkin.plate(c, Rect2(x, top - TAB_H - 2.0, w, TAB_H), Color(UiSkin.BG, 0.9 * al), Color(UiSkin.TEAL, al), 6)
+		_t(c, Vector2(x + 10, top - 9.0), s, Color(UiSkin.TEXT, al), 13, "b")
+
 func _draw_body(c: Control, n: Dictionary) -> void:
 	var m := ui.me()
 	var h := size.y
@@ -602,9 +944,18 @@ func _draw_body(c: Control, n: Dictionary) -> void:
 	var xp := clampf(float(m.get("xp", 0.0)) / need, 0.0, 1.0)
 	if xp > 0.0:
 		c.draw_arc(at, 25, -PI * 0.5, -PI * 0.5 + TAU * xp, 40, UiSkin.TEAL, 5, true)
+	var up := _now() - _lv_at           # a level just gained: the ring flashes, and a small note sits on the plate
+	if up < LEVEL_NOTE:
+		var k := clampf(1.0 - up / 1.2, 0.0, 1.0)
+		c.draw_arc(at, 27.0 + up * 26.0 * k, 0, TAU, 40, Color(UiSkin.TEAL, k), 4.0, true)
+		c.draw_arc(at, 25, 0, TAU, 40, UiSkin.TEAL.lerp(Color.WHITE, 0.5 + 0.5 * sin(up * 9.0)), 5, true)
 	_t(c, at + Vector2(-26, 8), str(lv), UiSkin.TEXT, 21, "t", 52, HORIZONTAL_ALIGNMENT_CENTER)
 	var fresh := _now() - _xp_at
-	_t(c, Vector2(14, y + 76), "+%d xp" % _xp_n if fresh < 2.0 else "Level", UiSkin.TEAL if fresh < 2.0 else UiSkin.DIM, 14, "b" if fresh < 2.0 else "", 60, HORIZONTAL_ALIGNMENT_CENTER)
+	if up < LEVEL_NOTE:
+		_t(c, Vector2(14, y + 76), "Level up", UiSkin.AMBER, 14, "b", 60, HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		_t(c, Vector2(14, y + 76), "+%d xp" % _xp_n if fresh < 2.0 else "Level", UiSkin.TEAL if fresh < 2.0 else UiSkin.DIM, 14, "b" if fresh < 2.0 else "", 60, HORIZONTAL_ALIGNMENT_CENTER)
+	_draw_tabs(c, y - 8.0, up)
 	# health, stamina, mana
 	var hp := float(n["hp"]) / maxf(float(n["max"]), 1.0)
 	_hp_slow = maxf(hp, _hp_slow - 0.008)
@@ -614,8 +965,11 @@ func _draw_body(c: Control, n: Dictionary) -> void:
 		c.draw_rect(Rect2(x, y - 3, hp_w * clampf(ward / 40.0, 0, 1), 4), Color("8fe9ff"))
 	_t(c, Vector2(x + 8, y + 17), "%d" % ceili(n["hp"]), UiSkin.TEXT, 15, "b")
 	var sta := float(n["sta"])
-	_bar(c, Rect2(x, y + 28, st_w, 9), sta / maxf(float(n.get("max_sta", 100.0)), 1.0), Color("8bd450") if sta > 20.0 else UiSkin.AMBER)
-	_bar(c, Rect2(x, y + 43, mn_w, 9), float(n["mana"]) / maxf(float(n.get("max_mana", 100.0)), 1.0), Color("6f7bff"))
+	# a small sign in front of each of the two thin bars says which is which: a runner's bolt for stamina, a star for mana
+	_g(c, "power", Vector2(x - 1, y + 26), 13, Color("8bd450") if sta > 20.0 else UiSkin.AMBER)
+	_g(c, "spells", Vector2(x - 1, y + 41), 13, Color("8f99ff"))
+	_bar(c, Rect2(x + BAR_SIGN, y + 28, st_w - BAR_SIGN, 9), sta / maxf(float(n.get("max_sta", 100.0)), 1.0), Color("8bd450") if sta > 20.0 else UiSkin.AMBER)
+	_bar(c, Rect2(x + BAR_SIGN, y + 43, mn_w - BAR_SIGN, 9), float(n["mana"]) / maxf(float(n.get("max_mana", 100.0)), 1.0), Color("6f7bff"))
 	# flasks
 	var fl := int(n["flasks"])
 	var fx := x + UiW.Key.paint(c, Vector2(x, y + 65), UiSkin.cap("flask"), 13, UiSkin.TEXT if fl > 0 else UiSkin.DEAD) + 8.0
@@ -655,9 +1009,9 @@ func _draw_spells(c: Control, n: Dictionary) -> void:
 	var w := px * 4.0 + 24.0 + 96.0
 	var cx := size.x * 0.5
 	var y := size.y - px - 10.0
-	if small:             # no room between the bars and the buttons: sit above the bars
+	if small:             # no room between the bars and the buttons: sit above the bars and the tabs on them
 		cx = 8.0 + w * 0.5
-		y -= 122.0
+		y -= 122.0 + TAB_H + 6.0
 	else:
 		cx = minf(cx, size.x - 8.0 - 8 * 61.0 - 10.0 - w * 0.5)
 	var ids: Array = n.get("spells", ui.my().get("spells", Gear.SPELLS.keys().slice(0, 4)))
@@ -707,6 +1061,12 @@ func _draw_ult(c: Control, at: Vector2, rad: float, ult: float) -> void:
 	var full := ult >= 100.0
 	if full and _ult_was < 100.0:
 		_ult_at = now
+		if not _ult_known and not ui.practice:
+			_ult_known = true
+			var seen := ConfigFile.new()
+			seen.load(SEEN)
+			seen.set_value("hud", "ult_full", true)
+			seen.save(SEEN)
 	_ult_was = ult
 	var key := UiSkin.cap("ultimate")
 	var pulse := 0.5 + 0.5 * sin(now * 6.0)
@@ -733,6 +1093,11 @@ func _draw_ult(c: Control, at: Vector2, rad: float, ult: float) -> void:
 	else:
 		_t(c, at + Vector2(-rad, 7), "%d%%" % int(ult), UiSkin.DIM, 16, "b", rad * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
 		UiW.Key.paint(c, at + Vector2(-UiW.Key.cap_width(key, 12) * 0.5, -rad - 11.0), key, 12, UiSkin.DIM)
+		if not _ult_known:              # said until it has been full once, on this computer
+			var s := "Ultimate: hit things to fill"
+			var w := _wide(s, 13) + 16.0
+			UiSkin.plate(c, Rect2(at.x - w * 0.5, at.y - rad - 35.0, w, 21), Color(UiSkin.BG, 0.86), Color("2b3242"), 5)
+			_t(c, Vector2(at.x - w * 0.5, at.y - rad - 20.0), s, UiSkin.DIM, 13, "", w, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 # ---- where things are ----
@@ -742,6 +1107,9 @@ func _screen(at: Vector2, me: Vector2) -> Array:
 	var cam := get_viewport().get_camera_3d()
 	var area := Rect2(Vector2(70, BAR + 70), size - Vector2(140, BAR + 250))
 	var foot := Vector3(at.x, UiRules.ground_y(at), at.y)
+	area.size.x = minf(area.end.x, ui.free_right() - 70.0) - area.position.x      # what a side menu covers is not in view
+	if ui.left_taken():
+		area = area.grow_individual(-286.0, 0, 0, 0)
 	if cam != null and not cam.is_position_behind(foot):
 		var p := cam.unproject_position(foot + Vector3(0, 0.8, 0))
 		return [p, area.has_point(p) and not (ui._mini.visible and ui._mini.get_rect().grow_individual(90, 0, 0, 80).has_point(p)) and not (_goal_x.visible and p.x < 440.0 and p.y < _goals_end + 90.0)]      # not behind the guide
@@ -753,6 +1121,8 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 	_flags.clear()
 	if ui._mini.visible:
 		_flags.append(ui._mini.get_rect())
+	if siege.side.size.y > 0.0:
+		_flags.append(siege.side)
 	var graves: Dictionary = ui.state.get("graves", {})
 	var g: Dictionary = graves.get(ui.pid, {})
 	if not g.is_empty():
@@ -798,6 +1168,9 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 			_pointer(c, hills, me, "boss", "The Warden's lair" if ui.venture.lair() is Vector2 else "The Iron Hills", "%d m, %s" % [roundi(hills.distance_to(me)), UiFacts.walk(hills.distance_to(me))], UiSkin.RED)
 
 
+const EDGE := 10.0                   # how far an edge marker keeps from the edge of the free screen
+
+
 func _pointer(c: Control, at: Vector2, me: Vector2, icon: String, top: String, low: String, col: Color) -> void:
 	var s := _screen(at, me)
 	var w := maxf(_wide(top, 15, "b"), _wide(low)) + 50.0
@@ -815,7 +1188,7 @@ func _pointer(c: Control, at: Vector2, me: Vector2, icon: String, top: String, l
 	if right - left < w + 80.0:
 		return            # a menu covers that side
 	var high := BAR + (150.0 if ui.rules.wave().is_empty() else 170.0) + (50.0 if ui.rules.boss_awake() else 0.0)
-	var area := Rect2(left + w * 0.5 + 24.0, high, right - left - w - 48.0, maxf(size.y - high - 270.0, 20.0))
+	var area := Rect2(left + w * 0.5 + EDGE, high, right - left - w - EDGE * 2.0, maxf(size.y - high - 270.0, 20.0))      # the edge of what no menu covers
 	var mid := area.get_center()
 	var u := (p - mid).normalized()
 	var k := INF
@@ -825,6 +1198,11 @@ func _pointer(c: Control, at: Vector2, me: Vector2, icon: String, top: String, l
 		k = minf(k, area.size.y * 0.5 / absf(u.y))
 	var q := mid + u * k
 	var r := Rect2(q - Vector2(w * 0.5, 22), Vector2(w, 44))
+	# never on top of yourself: with a menu open the free part is narrow, and you stand close to its edge
+	var body := Rect2(_screen(me, me)[0] - Vector2(46, 96), Vector2(92, 132))
+	if body.intersects(r):
+		q.y = body.position.y - 30.0 if u.y <= 0.3 or body.end.y + 30.0 > area.end.y + 22.0 else body.end.y + 30.0
+		r.position.y = q.y - 22.0
 	for f in _flags:
 		if f.grow(6.0).intersects(r):
 			q.y = f.end.y + 34.0

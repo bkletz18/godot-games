@@ -34,6 +34,12 @@ func trouble(b: Dictionary) -> String:
 func sig() -> String:
 	var parts := PackedStringArray([tab, str(_open), _choose])
 	var own := mine()
+	if _choose != "":                     # the list that is folded out greys what storage can't feed
+		for bid: int in ui.state["builds"]:
+			if str(bid) == _choose or String(ui.state["builds"][bid]["kind"]) == _choose:
+				for g: String in goods_at(String(ui.state["builds"][bid]["kind"])):
+					parts.append(missing(ui, g))
+				break
 	for kind: String in own:
 		for bid: int in own[kind]:
 			var b: Dictionary = ui.state["builds"][bid]
@@ -185,39 +191,90 @@ static func goods_at(kind: String) -> Array:
 	return out
 
 
-## One choice for each good these plants can make. A click sets all of them and calls done. Also used on the map.
+## What a plant can make, in the groups the list shows: [[title, [goods]]]. Sell: goods for the market. Siege: shells and rations.
+## Class: the items you carry. A group with nothing in it is left out.
+const GROUP_NAMES := ["Sell", "Siege", "Class"]
+
+
+static func groups_at(kind: String) -> Array:
+	var by := [[], [], []]
+	for g: String in goods_at(kind):
+		by[{"siege": 1, "kit": 2}.get(String(Defs.GOODS.get(g, {}).get("kind", "")), 0)].append(g)
+	var out := []
+	for i in 3:
+		if not by[i].is_empty():
+			out.append([GROUP_NAMES[i], by[i]])
+	return out
+
+
+## What storage is short of for one batch of this good: "Needs 2 more parts", or "" when it can be made right now.
+static func missing(ui_: UiRoot, good: String) -> String:
+	var stock: Dictionary = ui_.me().get("stock", {})
+	var short: Array[String] = []
+	for g: String in Defs.RECIPES.get(good, {}).get("in", {}):
+		var miss := int(Defs.RECIPES[good]["in"][g]) - int(stock.get(g, 0))
+		if miss > 0:
+			short.append("%d more %s" % [miss, UiSkin.good(g).to_lower()])
+	return "" if short.is_empty() else "Needs " + " and ".join(short)
+
+
+## The line under a good's name: what goes in, and for a class item whose it is.
+static func recipe_line(good: String) -> String:
+	var r: Dictionary = Defs.RECIPES[good]
+	var low := "from " + UiSkin.goods_list(r["in"]) + (", makes %d" % int(r["n"]) if int(r["n"]) != 1 else "")
+	var id := good.trim_prefix("k_")
+	if String(Defs.GOODS.get(good, {}).get("kind", "")) == "kit" and Gear.KIT.has(id):
+		return "%s, %s" % [String(Gear.FAMILIES[Gear.KIT[id]["family"]]["title"]), low]
+	return low.left(1).to_upper() + low.substr(1)
+
+
+## A small heading over a group of the list.
+static func group_head(title: String) -> Control:
+	var l := UiSkin.lab(title, UiSkin.DIM, 12, true)
+	l.set_meta("group", title)
+	return l
+
+
+## One choice for each good these plants can make, in the groups Sell, Siege and Class. What storage can't feed right now is grey
+## and says what is missing (it can still be picked: the plant waits). A click sets all of them and calls done. Also used on the map.
 static func recipes(ui_: UiRoot, kind: String, ids: Array, done: Callable) -> Control:
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 4)
-	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var all := UiSkin.col([], 4)
 	var now := ""
 	for id: int in ids:
 		var m := String(ui_.state["builds"].get(id, {}).get("make", ""))
 		now = m if now in ["", m] else "?"
-	for g: String in goods_at(kind):
-		var r: Dictionary = Defs.RECIPES[g]
-		var sort := String(Defs.GOODS.get(g, {}).get("kind", ""))
-		var tag := {"siege": "Siege", "kit": "Kit"}.get(sort, "") as String
-		if sort == "kit" and Gear.KIT.has(g.trim_prefix("k_")):
-			tag = "%s kit" % String(Gear.KIT[g.trim_prefix("k_")]["family"]).capitalize()
-		var low := UiSkin.goods_list(r["in"]) + (" for %d" % int(r["n"]) if int(r["n"]) != 1 else "")
-		var name_ := UiSkin.grow(UiSkin.good(g), UiSkin.TEXT, 14, true)
-		name_.clip_text = true
-		var sub := UiSkin.grow(low if tag == "" else "%s. %s" % [tag, low], UiSkin.AMBER if tag != "" else UiSkin.DIM, 12)
-		sub.clip_text = true
-		var v := UiSkin.col([name_, sub], 0)
-		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var l := UiW.Line.new([UiSkin.icon("icon_" + g, 26), v], func() -> void:
-			for id: int in ids:
-				ui_.cmd("make", {"bid": id, "good": g})
-			done.call(), 7, 3)
-		l.on = g == now
-		l.set_meta("good", g)
-		l.tooltip_text = "%s: %s make %d in %d s" % [UiSkin.good(g), UiSkin.goods_list(r["in"]), int(r["n"]), roundi(float(r["time"]))]
-		grid.add_child(l)
-	return grid
+	var groups := groups_at(kind)
+	for gr: Array in groups:
+		if groups.size() > 1:
+			all.add_child(group_head(gr[0]))
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 6)
+		grid.add_theme_constant_override("v_separation", 4)
+		grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for g: String in gr[1]:
+			var r: Dictionary = Defs.RECIPES[g]
+			var miss := missing(ui_, g)
+			var name_ := UiSkin.grow(UiSkin.good(g), UiSkin.TEXT if miss == "" else UiSkin.DEAD, 14, true)
+			name_.clip_text = true
+			var sub := UiSkin.para(recipe_line(g) if miss == "" else miss, UiSkin.DIM if miss == "" else UiSkin.AMBER.darkened(0.15), 12)
+			var v := UiSkin.col([name_, sub], 0)
+			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var pic := UiSkin.icon("icon_" + g, 26)
+			pic.modulate = Color.WHITE if miss == "" else Color(0.5, 0.52, 0.58)
+			var l := UiW.Line.new([pic, v], func() -> void:
+				for id: int in ids:
+					ui_.cmd("make", {"bid": id, "good": g})
+				done.call(), 7, 3)
+			l.on = g == now
+			l.set_meta("good", g)
+			l.set_meta("missing", miss)
+			l.tooltip_text = "%s: %s make %d in %d s%s" % [UiSkin.good(g), UiSkin.goods_list(r["in"]), int(r["n"]), roundi(float(r["time"])), "" if miss == "" else ". %s. It waits until that is in storage" % miss]
+			grid.add_child(l)
+		if grid.get_child_count() % 2 == 1:
+			grid.add_child(UiSkin.grow(""))
+		all.add_child(grid)
+	return all
 
 
 ## Fields by crop, and one press to replant a whole crop.

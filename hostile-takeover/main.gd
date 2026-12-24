@@ -34,6 +34,7 @@ func _ready() -> void:
 	Settings.load_all()
 	RenderingServer.set_default_clear_color(Color("08080d"))
 	add_child(session)
+	process_mode = Node.PROCESS_MODE_PAUSABLE      # a solo game stops while the Esc menu is open: the world, the fighter and the sounds
 	view = WorldView.new()
 	add_child(view)
 	audio = Audio.new()
@@ -43,6 +44,7 @@ func _ready() -> void:
 	add_child(layer)
 	ui = UiRoot.new()
 	ui.send = session.command
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS    # the menus go on while the world waits
 	layer.add_child(ui)
 	_prompt.add_theme_stylebox_override(&"panel", UiSkin.box(Color(0.04, 0.05, 0.08, 0.92), UiSkin.VIOLET, 14, 8))
 	_prompt_text.add_theme_font_size_override(&"font_size", 16)
@@ -57,7 +59,11 @@ func _ready() -> void:
 		view.set_mode("build" if kind != "" else "play"))
 	ui.crop_picked.connect(func(good: String) -> void:
 		_crop = good)
-	ui.panel_changed.connect(func(open: bool) -> void: _panel_open = open)
+	ui.panel_changed.connect(func(open: bool) -> void:
+		_panel_open = open
+		if ui.pause_menu().visible:
+			_prompt.visible = false
+		session.set_paused(ui.pause_menu().visible))      # only a solo game really stops, see Session.can_pause
 	session.started.connect(_on_started)
 	session.events.connect(_on_events)
 	session.reply.connect(ui.show_reply)
@@ -68,6 +74,9 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if fighter != null and ui.pause_menu().ask(true):      # in a siege: the menu asks first, staying is the default
+			session.set_paused(true)
+			return
 		session.save()
 		get_tree().quit()
 
@@ -81,7 +90,7 @@ func _on_menu(what: String, info: Dictionary) -> void:
 		"host": problem = session.play(info, true)
 		"join": problem = session.join(String(info.get("code", info.get("address", ""))), info)
 		"practice": problem = session.play({"name": info.get("name", "Acme"), "ceo": info.get("ceo", "mage"), "rivals": 0, "practice": true}, false)
-		"continue": problem = session.resume(info.get("open", false))
+		"continue": problem = session.resume(info.get("open", false), int(info.get("slot", 1)))
 		"menu": session.stop()
 		"quit":
 			session.save()
@@ -106,6 +115,8 @@ func _on_started(pid: int, seed_number: int) -> void:
 	view.setup(world, pid, cid)
 	ui.setup(pid, cid)
 	ui.practice = _practice
+	ui.pause_menu().solo = session.can_pause()
+	ui.pause_menu().joined = session.role == Session.Role.GUEST
 	if _practice:
 		var p: Dictionary = session.state.players[pid]
 		p.weapon = "sabre"
@@ -274,6 +285,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"ride"):
 		if _ride_to() != "" and not _riding():
 			session.command("ride", {"to": _ride_to()})
+	elif event.is_action_pressed(&"ping"):
+		_ping()
 	elif event.is_action_pressed(&"lock"):
 		_lock = 0 if _lock != 0 else _pick_lock()
 	elif _lock != 0 and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -282,6 +295,32 @@ func _unhandled_input(event: InputEvent) -> void:
 		audio.toggle()
 	elif event.is_action_pressed(&"fullscreen"):
 		Settings.put("fullscreen", DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
+# ---------------------------------------------------------------- ping
+
+const PING_GRAB := 2.5                    # metres round the mouse within which a creature is what you mean
+
+## Shows everybody what is under the mouse: the nearest creature, else the building there, else the spot on the ground.
+func _ping() -> void:
+	if _practice or not Sim.together(session.state) or get_viewport().gui_get_focus_owner() is LineEdit:
+		return
+	var at := view.mouse_ground(get_viewport().get_mouse_position())
+	var what := "ground"
+	var id := 0
+	var near := PING_GRAB
+	for fid: int in session.state.foes:
+		var f: Dictionary = session.state.foes[fid]
+		var seen: Object = view.foes.get(fid)      # the mouse on its body counts too: on the ground that lies behind its feet
+		var d := Geometry2D.get_closest_point_to_segment(at, Vector2(f.x, f.y), Vector2(f.x, f.y - (seen.top if seen else 2.0))).distance_to(at)
+		if f.act != "dead" and not Attacks.on_side(f, session.my_cid) and d < near:
+			near = d
+			what = "foe"
+			id = fid
+	if id == 0 and not _build_at(Vector2i((at / Defs.CELL).floor())).is_empty():
+		what = "build"
+		id = int(_cells.get(Vector2i((at / Defs.CELL).floor()), 0))
+	session.command("ping", {"at": [at.x, at.y], "what": what, "id": id})
 
 
 # ---------------------------------------------------------------- target lock
@@ -370,7 +409,7 @@ func _click() -> void:
 func _show_prompt() -> void:
 	## Says what E does here.
 	var text := ""
-	if not fighter.down and fighter.stage.is_empty() and not ui.is_building() and not _panel_open:
+	if not fighter.down and fighter.stage.is_empty() and not ui.is_building() and not _panel_open and not ui.pause_menu().visible:
 		var at_portal: Array = ui.prompt()
 		var ride := _riding()
 		if not ride.is_empty():

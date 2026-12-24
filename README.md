@@ -1,6 +1,6 @@
 # Godot games
 
-- `hostile-takeover/`: companies exploit a magical land that fights back. Business sim plus Souls-like combat, solo or with friends
+- `hostile-takeover/`: one company stranded in a land that monsters hold. Build it up and take the land back in sieges, with Souls-like combat. Alone or with up to three friends in the same company
 - `crumbton/`: a cozy farm, bakery and market town
 
 ## Play on another Windows PC

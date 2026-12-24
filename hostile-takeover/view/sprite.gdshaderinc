@@ -29,6 +29,7 @@ instance uniform vec4 i_fx = vec4(0.0, 1.0, 0.0, 0.25);   // white flash, glow o
 instance uniform vec4 i_tint = vec4(1.0, 1.0, 1.0, 0.0);  // colour and how much of it
 instance uniform float i_flip = 1.0;
 instance uniform vec4 i_edge = vec4(0.0);                 // a thin glowing outline: colour and strength
+instance uniform vec4 i_tone = vec4(1.0, 1.0, 1.0, 0.0);  // this one picture recoloured by brightness, a = how much: the Warden's hardened skin
 instance uniform vec2 i_foot = vec2(0.0);                 // from this card's origin to the feet it belongs to: for what is held in a hand
 varying float base_z;
 varying vec3 real;                             // where this point is without the stretch: what light and shadow go by
@@ -126,6 +127,10 @@ void fragment() {
 	}
 	if (violet.a > 0.0 && c.b > c.g * 1.2 && c.r > c.g * 1.05) c.rgb = mix(c.rgb, c.b * 1.15 * mix(violet.rgb, vec3(1.0), smoothstep(0.55, 1.0, c.g)), violet.a);
 	if (tone.a > 0.0) c.rgb = mix(c.rgb, max(c.r, max(c.g, c.b)) * mix(tone.rgb, vec3(1.0), smoothstep(0.75, 1.0, max(c.r, max(c.g, c.b))) * 0.5), tone.a);
+	if (i_tone.a > 0.0) {
+		float lum = max(c.r, max(c.g, c.b));
+		c.rgb = mix(c.rgb, lum * mix(i_tone.rgb, vec3(1.0), smoothstep(0.7, 1.0, lum) * 0.6) * 1.15, i_tone.a);
+	}
 	float rim = 1.0 - solid(uv + vec2(-i_flip * px.x, -px.y) * 1.5);
 	float hi = max(c.r, max(c.g, c.b));
 	float lo = min(c.r, min(c.g, c.b));

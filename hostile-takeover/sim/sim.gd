@@ -4,6 +4,7 @@ extends RefCounted
 ## market.gd, finance.gd, council.gd, anger.gd and rival.gd hold the rest as static functions on this object.
 ## `state` is what everybody sees. `hid` is the host's private bookkeeping (saved, never sent).
 
+const Crew := preload("res://sim/crew.gd")      # SimCrew: shared money, pings, the end of the tutorial
 const VERSION := 5                    # of saved games. Older ones had no players apart from their companies
 const MOST_PLAYERS := 4               # at the table of one shared company
 ## What belongs to a player. In "versus" a company and its one player are the same Dictionary, so these sit beside the company's own fields
@@ -34,6 +35,10 @@ const HQ_POWER := 5
 const WAGES := 0.017                  # of what the buildings cost, per minute. Big companies pay more per building
 const GRAND := ["armory", "shield", "reactor", "exchange"]     # nearly nobody works in these
 const BIG := 1000000000
+const PING_TIME := 6.0                # seconds a ping stays on screen (SimCrew sends them)
+## Money that comes and goes by itself, minute after minute: what "steady income" counts. Everything else is a one-off
+const STEADY := ["Sales", "Wages", "Insurance premium", "Interest", "Repairs", "Hired a guard"]
+const STEADY_SPAN := 24               # buckets of 5 s the steady income is averaged over: two minutes
 
 var state := {}
 var hid := {}
@@ -65,6 +70,7 @@ var paths := 0                        # routes that may still be worked out in t
 var _foes_tried := false
 var _mortars: Array = []              # bids, kept by _index
 var _camps := {}                      # cid -> its siege camp
+var _spent: Variant = null            # while a purchase command runs: [[dollars, why]] it paid (SimCrew)
 
 
 func _init(world_seed: int = 1) -> void:
@@ -104,6 +110,10 @@ func set_mode(mode: String) -> void:
 	state.mode = "together" if mode == "together" else "versus"
 	state.players = {} if state.mode == "together" else state.companies
 	state.regions = SimSiege.regions() if state.mode == "together" else {}
+	for k: String in ["rules", "asks", "guide_done", "guide_gift"]:
+		state.erase(k)
+	if state.mode == "together":
+		state.merge({"rules": Crew.rules(), "asks": [], "guide_done": false, "guide_gift": false})
 
 
 static func together(st: Dictionary) -> bool:
@@ -280,7 +290,7 @@ func add_company(name: String, ai: bool, ceo: String) -> int:
 		"ceo": ceo, "stock": {}, "cap": STORE, "auto": auto, "keep": {} if ai else Defs.KEEP.duplicate(), "machine": 0, "robots": false, "research": [], "loans": [], "insured": false,
 		"shares": {cid: 60, 0: 40}, "shorts": [], "price": 0.0, "price_hist": [], "profit": 0.0, "worth": 0.0, "relics": 0,
 		"weapon": "pipe", "armor": "suit", "owned_gear": ["pipe", "suit"], "hq_level": 0, "orders": {"sell": true, "repair": true, "guard": true},
-		"pow_made": 0, "pow_used": 0, "owner": 0, "anger": 0.0, "offers": [], "weak": false, "debt_limit": 0, "wages": 0.0}
+		"pow_made": 0, "pow_used": 0, "owner": 0, "anger": 0.0, "offers": [], "weak": false, "debt_limit": 0, "wages": 0.0, "steady": 0.0}
 	state.companies[cid].merge(SimGrowth.fields())
 	if together(state):
 		for k: String in HELD:
@@ -319,11 +329,20 @@ func pay(cid: int, n: float, why: String, op := true, at := Vector2.INF, quiet :
 	var c: Dictionary = state.companies[cid]
 	n = maxf(n, -c.cash)
 	c.cash += n
+	var steady := op and (why in STEADY or why.begins_with("Interest from"))
 	if op:
 		var led: Array = hid.led[cid]
 		led[-1] += n
+	if steady:
+		var even: Array = hid.get_or_add("steady", {}).get_or_add(cid, [0.0])
+		even[-1] += n
+	if n < 0.0 and _spent != null:
+		_spent.append([-n, why])
 	if not quiet and absf(n) >= 1.0:
-		_events.append({"kind": "cash", "cid": cid, "n": roundi(n), "why": why, "at": hq_pos(cid) if at == Vector2.INF else at})
+		var e := {"kind": "cash", "cid": cid, "n": roundi(n), "why": why, "at": hq_pos(cid) if at == Vector2.INF else at}
+		if op and not steady and n > 0.0:
+			e.once = true                 # a one-off: a manual sale, a bounty, a contract. Not part of the steady income
+		_events.append(e)
 
 
 func hq_pos(cid: int) -> Vector2:
@@ -509,8 +528,14 @@ func _build(cid: int, kind: String, x: int, y: int) -> String:
 	var no := can_build(cid, kind, x, y)
 	if no != "":
 		return no
+	var gift := Crew.has_free(state, cid, kind)
 	pay(cid, -Checks.build_cost(state, cid, kind), Defs.BUILDS[kind].title, false, (Vector2(x, y) + Vector2(Defs.BUILDS[kind].size) * 0.5) * Defs.CELL)
 	var bid := _place(cid, kind, x, y)
+	if gift:                              # the tutorial's reward: placed for nothing, and a factory starts on shells for the first mortar
+		state.companies[cid].free[kind] = int(state.companies[cid].free[kind]) - 1
+		state.builds[bid].gift = true
+		if kind == "factory" and Defs.RECIPES.has("shell"):
+			state.builds[bid].make = "shell"
 	if kind == "farm" or kind == "field":
 		_join_fields(cid)
 	_refresh(cid)
@@ -855,6 +880,8 @@ func step(dt: float) -> void:
 	need_foes()
 	if together(state):
 		SimSiege.step(self, dt)
+		if _tick % 15 == 9:
+			Crew.step(self)
 	for pid in state.fighters.keys():
 		if not _sane(state.fighters[pid]) or not state.players.has(pid) or not state.players[pid].get("on", true):
 			state.fighters.erase(pid)
@@ -1253,6 +1280,17 @@ func command(pid: int, what: String, args: Dictionary) -> String:
 	var cid := firm(state, pid) if pid > 0 else 0
 	if not state.companies.has(cid):
 		return "No such company"
+	if together(state):                   # shared money: SimCrew shows purchases, asks the host when the rule is on, and takes pings
+		return Crew.command(self, pid, what, args)
+	if what in ["rule", "spend_answer", "ping", "guide"]:
+		return "Not in this mode"
+	return _command(pid, what, args)
+
+
+func _command(pid: int, what: String, args: Dictionary) -> String:
+	var cid := firm(state, pid) if pid > 0 else 0
+	if not state.companies.has(cid):
+		return "No such company"
 	var c: Dictionary = state.companies[cid]
 	var p: Dictionary = state.players[pid]
 	if together(state) and what in SimSiege.NOT_TOGETHER and not (what == "wake" and args.get("practice") is bool and args.practice):
@@ -1502,12 +1540,16 @@ func from_save(d: Dictionary) -> bool:
 	_marked = {}
 	_catch_up()
 	_index()
+	_spent = null
 	for cid: int in state.companies:
 		_join_fields(cid)
 		var wages: float = state.companies[cid].wages
 		_refresh(cid)
 		state.companies[cid].wages = wages      # worked out from a slightly newer worth than the saved one
 	SimRift.rescue(self)
+	if together(state):
+		Crew.loaded(self)
+		SimSiege.loaded(self)
 	return true
 
 
@@ -1517,6 +1559,17 @@ func _catch_up() -> void:
 	state.merge(fresh)
 	if together(state) and state.regions.is_empty():
 		state.regions = SimSiege.regions()
+	if together(state):
+		if not state.has("guide_done"):       # a save from before the tutorial had an end: a company with a factory or a camp is past it
+			var past: bool = not state.siege.is_empty() or state.regions.get(SimSiege.REGION, {}).get("held", "boss") != "boss"
+			var made := false
+			for b: Dictionary in state.builds.values():
+				made = made or b.kind == "factory"
+				past = past or b.kind == "camp"
+			state.guide_done = past or made
+			state.guide_gift = made
+		state.merge({"rules": Crew.rules(), "asks": [], "guide_gift": false})
+		state.rules.merge(Crew.rules())
 	for b: Dictionary in state.builds.values():
 		if (b.kind in SimTrucks.PRODUCERS or b.kind == "camp") and not b.has("load"):
 			b.load = {}

@@ -15,7 +15,12 @@ const MOST_PLAYERS := 4
 const STEP := 1.0 / 30.0
 const FAST := ["t", "anger", "foes", "shots", "zones", "fighters", "boss", "trucks", "rift"]
 const RARE := ["seen", "caches"]          # sent only when they have changed
-const SAVE := "user://hostile-takeover-5.json"
+const SAVE := "user://hostile-takeover-5.json"      # slot 1: the one save older versions wrote
+const SLOTS := 3
+const SLOT_FILES := ["hostile-takeover-5.json", "hostile-takeover-5-slot2.json", "hostile-takeover-5-slot3.json"]
+const SAVE_EVERY := 30.0                 # seconds between autosaves, into the slot in use only
+
+static var folder := "user://"           # tests keep their saves somewhere else
 
 var port := PORT                         # tests that run side by side each take their own
 var role: Role = Role.NONE
@@ -32,6 +37,9 @@ var _slow := 0.0
 var _save := 0.0
 var _hello := {}
 var _practice := false
+var slot := 1                            # the save slot this game lives in, 1..SLOTS
+var paused := false                      # solo only: the Esc menu is open and the world waits
+var _open := false                       # friends can join, so nothing ever pauses
 var code := ""                           # what friends type to join, "" while it is being worked out
 var code_note := ""                      # why friends outside your home may not get in
 var _router: Thread
@@ -42,6 +50,7 @@ var _trying := 0.0
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS      # it stops its own clock while paused, see set_paused
 	multiplayer.peer_disconnected.connect(_on_guest_left)
 	multiplayer.connected_to_server.connect(func() -> void: _join.rpc_id(1, String(_hello.get("me", _hello.get("name", ""))), String(_hello.get("ceo", "engineer"))))
 	multiplayer.connection_failed.connect(_next_try)
@@ -59,6 +68,8 @@ func play(info: Dictionary, open_to_friends: bool) -> String:
 		multiplayer.multiplayer_peer = peer
 		_open_door()
 	_practice = info.get("practice", false)
+	_open = open_to_friends
+	slot = clampi(int(info.get("slot", 1)), 1, SLOTS)
 	sim = Sim.new(int(info.get("seed", randi() % 1000000)))
 	sim.set_mode("together")              # one company for everybody at the table; info.rivals is no longer read
 	my_cid = sim.add_company(info.get("name", "Acme"), false, info.get("ceo", "engineer"))
@@ -67,8 +78,10 @@ func play(info: Dictionary, open_to_friends: bool) -> String:
 	return ""
 
 
-func resume(open_to_friends := false) -> String:
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE)) if FileAccess.file_exists(SAVE) else null
+func resume(open_to_friends := false, from_slot := 1) -> String:
+	from_slot = clampi(from_slot, 1, SLOTS)
+	var file := slot_path(from_slot)
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(file)) if FileAccess.file_exists(file) else null
 	if not data is Dictionary:
 		return "There's no saved game"
 	var no := Sim.save_ok(data.get("sim"))
@@ -83,6 +96,8 @@ func resume(open_to_friends := false) -> String:
 	my_cid = Sim.firm(sim.state, pid)
 	sim.state.players[pid].on = true      # friends who come back under the same name get their seat back (Sim.add_player)
 	_practice = false
+	_open = open_to_friends
+	slot = from_slot
 	if open_to_friends:
 		var peer := ENetMultiplayerPeer.new()
 		if peer.create_server(port, MOST_PLAYERS - 1) != OK:
@@ -196,8 +211,10 @@ func _begin() -> void:
 
 
 func stop(why := "") -> void:
+	set_paused(false)
 	if role == Role.HOST:
 		save()
+	_open = false
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	role = Role.NONE
 	sim = null
@@ -215,11 +232,91 @@ func stop(why := "") -> void:
 func save() -> void:
 	if role != Role.HOST or _practice or sim == null:
 		return
-	var f := FileAccess.open(SAVE + ".tmp", FileAccess.WRITE)
+	var file := slot_path(slot)
+	var f := FileAccess.open(file + ".tmp", FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"seed": state.seed, "pid": my_pid, "sim": sim.to_save()}))
+		f.store_string(JSON.stringify({"seed": state.seed, "pid": my_pid, "head": head(state, my_pid), "sim": sim.to_save()}))
 		f.close()
-		DirAccess.rename_absolute(SAVE + ".tmp", SAVE)
+		DirAccess.rename_absolute(file + ".tmp", file)
+
+
+# ---------------------------------------------------------------- save slots
+
+static func slot_path(n: int) -> String:
+	return folder + SLOT_FILES[clampi(n, 1, SLOTS) - 1]
+
+
+## The few lines the title page shows for a save: {"name","t": seconds played,"region","crew": how many players,"when": unix time}
+static func head(st: Dictionary, pid: int) -> Dictionary:
+	var c: Dictionary = st.get("companies", {}).get(Sim.firm(st, pid), {})
+	var hills: bool = st.get("regions", {}).get("hills", {}).get("held", "") == "ours" or not st.get("siege", {}).is_empty()
+	return {"name": String(c.get("name", "")), "t": float(st.get("t", 0.0)), "region": String(Defs.REGIONS[1 if hills else 0].title),
+		"crew": st.get("players", {}).size(), "when": int(Time.get_unix_time_from_system())}
+
+
+## What is in a slot: {"slot","used","ok","why": why it can't be opened,"name","t","region","crew","when"}.
+## Saves from before the slots have no head, so theirs is read out of the game itself.
+static func slot_info(n: int) -> Dictionary:
+	var out := {"slot": n, "used": false, "ok": false, "why": "", "name": "", "t": 0.0, "region": "", "crew": 1, "when": 0}
+	var file := slot_path(n)
+	if not FileAccess.file_exists(file):
+		return out
+	out.used = true
+	out.when = int(FileAccess.get_modified_time(file))
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
+	out.why = Sim.save_ok(data.get("sim")) if data is Dictionary else "The saved game is damaged. Start a new one"
+	if out.why != "":
+		return out
+	var h: Variant = data.get("head")
+	if not h is Dictionary:
+		var st: Variant = JSON.to_native(data.sim.get("state")) if data.sim.get("state") is Dictionary and data.sim.state.has("type") else null
+		if not st is Dictionary or not st.get("companies") is Dictionary:
+			out.why = "The saved game is damaged. Start a new one"
+			return out
+		if not st.get("players") is Dictionary:
+			st.players = st.companies
+		h = head(st, int(data.get("pid", 0)))
+		h.erase("when")
+	out.ok = true
+	for k: String in ["name", "t", "region", "crew", "when"]:
+		if h.has(k) and typeof(h[k]) in [TYPE_STRING, TYPE_FLOAT, TYPE_INT]:
+			out[k] = String(h[k]) if out[k] is String else float(h[k]) if out[k] is float else int(h[k])
+	return out
+
+
+## All of them, slot 1 first.
+static func slots() -> Array:
+	var out := []
+	for n in SLOTS:
+		out.append(slot_info(n + 1))
+	return out
+
+
+## "2 hours 10 minutes", for the slot cards
+static func played(t: float) -> String:
+	var m := int(t / 60.0)
+	if m < 1:
+		return "Just started"
+	if m < 60:
+		return "%d minute%s played" % [m, "" if m == 1 else "s"]
+	return "%.1f hours played" % (m / 60.0)
+
+
+# ---------------------------------------------------------------- pause
+
+## Only a game nobody else can be in may stop: alone, or a practice fight.
+func can_pause() -> bool:
+	return role == Role.HOST and sim != null and not _open and _seats.is_empty()
+
+
+## The Esc menu calls this when it opens and closes. Solo: the rules stop here, and everything else through the tree's own pause.
+func set_paused(on: bool) -> void:
+	on = on and can_pause()
+	if on == paused:
+		return
+	paused = on
+	if is_inside_tree():
+		get_tree().paused = on
 
 
 # ---------------------------------------------------------------- what players do
@@ -246,7 +343,7 @@ func fighter(net: Dictionary, happened: Array) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if role != Role.HOST or sim == null:
+	if role != Role.HOST or sim == null or paused:
 		return
 	_left += delta
 	while _left >= STEP:
@@ -258,7 +355,7 @@ func _physics_process(delta: float) -> void:
 		if not _seats.is_empty():
 			_events.rpc(news)
 	_save += delta
-	if _save > 30.0:
+	if _save > SAVE_EVERY:
 		_save = 0.0
 		save()
 	if _seats.is_empty():

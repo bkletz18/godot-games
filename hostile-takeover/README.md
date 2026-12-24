@@ -1,65 +1,113 @@
 # Hostile Takeover
 
-Modern companies rush through a portal to get rich off a magical land that fights back.
-Build an empire, bet against your rivals, and parry the thing you woke up.
+One company, stranded in a land that monsters hold. Alone or with up to three friends you build it up, carry supplies to the front
+and take the land back, one region at a time. Money is fuel here, not the score.
+
+Version 5 is a test of that idea: the Lowlands where you start, the Iron Hills next door, and one siege against the Warden who holds them.
 
 ## Run it
 Double-click `Play Hostile Takeover.bat`. To open it in the editor, import `project.godot` in Godot 4.7 or newer.
 
-**Practice** on the title screen goes straight to any of the four bosses.
+## Saved games
+There are three save slots. The title page shows each one with the company's name, the time played and the region it has reached.
+The game saves by itself, every half minute and when you leave, and only into the slot you are playing in.
+A new game goes into the first empty slot. If you pick a used slot, the game asks before it replaces anything.
+A game saved by an older version 5 shows up as slot 1.
+
+Alone, the game pauses while the Esc menu is open. With friends it never pauses.
 
 ## Play with friends
-One person clicks **Host a game**, or **With friends** under Continue, and shares the join code on screen. The others paste it under **Join**.
-Everyone needs the same version of the game. Windows may ask the host to allow it through the firewall.
+Everybody shares one company: one purse, one storage, one base. It takes two steps.
 
+1. **Host or join.** One person picks **Host a game** (or **Host a saved game**) and reads out the code on screen. The others type or paste it under **Join**.
+2. **Who you are.** Your name and your character. Use the same name next time to get your seat and your gear back.
+
+The host can switch on **Ask before big spending** in the Esc menu. Friends then need a yes before they spend a lot of the shared money.
+
+Everyone needs the same version of the game. Windows may ask the host to allow it through the firewall.
 The game asks the host's router to let friends in. If the router refuses, the code still works on the same home network. For friends elsewhere,
 forward UDP port 24650 on the router. The code contains the host's internet address, so only share it with people you trust.
 
-## Fighting
-| Input | Does |
+## Characters
+| Character | Plays like | Gives |
+|---|---|---|
+| The Banker | Money first. Buy early and grow fast | Cheaper loans and $500 more at the start |
+| The Engineer | A builder. The base does the heavy work | Everything you build works 15% faster |
+| The Battle Mage | A fighter. Spells from far away | Stronger spells and faster mana |
+
+Everyone starts with a lead pipe and four spells. The Banker's and the Engineer's bonus belong to the company, so they count when the host picks them.
+
+## The siege of the Iron Hills
+The Warden sleeps in his lair in the hills. Nothing forces you to go: start when you are ready.
+
+1. Build a **factory**. It makes shells, and the kit items that give you a class.
+2. Put a **siege camp** in the hills, near the lair. Trucks carry shells and rations to it. The camp heals you and refills your flasks.
+3. Build a **mortar** on the camp's ground. It fires the camp's shells by itself.
+4. Walk to the lair and press **E** to wake him.
+
+He adapts. Twice in the fight he hardens against whatever hurt him most: blades, bullets, blasts or spells. Change how you hit him, or let the shells do it.
+In the last third three anchors rise around the lair and he heals while any of them stands.
+
+If everyone falls or leaves the lair, the siege is lost: the camp is wrecked and he takes some ground back. He is a little weaker each time you come back, and the run goes on.
+If you leave the game in the middle of a siege, it waits for you from the start of the stage you had reached. What you did in that stage is lost, so the game asks first.
+
+### Classes
+Carry kit items from the factory, up to six. Two of one kind give a bonus, four make you that class.
+
+| Class | Made from | What it does |
+|---|---|---|
+| Swordsman | Steel | Parries mark creatures, so bullets and blasts hurt them more |
+| Gunner | Parts | Bullets pin creatures, so blasts and heavy blows hurt them more |
+| Explosives expert | Fuel | Blasts crack creatures, so blades hurt them more |
+
+The classes help each other. Take kit items at headquarters or at the camp.
+
+### The cannon
+Headquarters has a cannon on its roof. Stand beside it, press **C** and click a spot on the map: any spot in the land.
+One shot takes four shells and lands five seconds later. **G** is a quick ride between the camp and headquarters, so going home for a shot is worth it.
+
+## Keys
+Every key can be changed in Settings, under Keys.
+
+| Fighting | Does |
 |---|---|
-| Left-click | Attack. Hold for the weapon's heavy attack |
-| Right-click | Guard. Press just before a hit lands to parry |
+| Left click | Attack. Hold for the heavy attack |
+| Right click | Guard. Press just before a hit lands to parry |
 | Space | Roll. For a moment nothing can hit you |
 | Middle mouse | Lock on to one enemy. The wheel switches target |
-| F, R | Shoot, reload. Ammo comes from your own storage |
+| F, R | Shoot, reload. Ammo comes from the company's storage |
 | V | Ultimate, when the meter is full: click the circles as the rings close |
-| 1 to 4 | The four spells you have ready |
+| 1 to 4 | Your four spells |
 | Q | Drink a flask |
 
-**X** opens the map. East of the farmland lie the Iron Hills: richer ore, creature nests and a place for an outpost.
+A gold ring closes in on you before a hit: **guard as it touches you.** A broken red ring can't be parried: **roll.**
+Settings has Easy, Normal and Hard fights. **Fight a boss** on the title page is free practice. Three of the four bosses there are for practice only.
 
-**H** calls a pack of creatures to beat for cash. Settings has Easy, Normal and Hard fights.
-
-A gold ring closes in on you before a hit: **guard as it touches you.** A broken red ring means you can't parry: **roll.**
-Fall in battle and you drop cash where you died. Walk back to pick it up.
-
-## Running the company
-| Key | Does |
+| The company | Does |
 |---|---|
-| E | Open the nearest building, or the portal (the Rift and the bosses) |
+| E | Open the nearest building or the portal. At the lair: start the siege |
 | B | Build and buy land. Hold and drag for fences |
-| M, N, K | Market, bank, stocks |
-| Tab, I, O | Company, gear, skills |
-| J, P | Chapter goals, mail |
-| Right-click or Esc | Close a menu |
+| M, N | Market, bank |
+| U, Tab | Your buildings, company |
+| I, O | Gear and class, skills |
+| J, P | Venture (the regions and the next step), mail |
+| X | Map |
+| C, G | Cannon at headquarters, ride between camp and headquarters |
+| Z | Ping a spot, an enemy or a building for your team |
+| T (hold) | Siege orders: supply, where the guards stand, automatic shells |
+| H | Call a pack of creatures to fight for cash |
+| Right click or Esc | Close a menu. Esc with nothing open: the menu |
 | L, F11 | Sound, full screen |
 
-Every key can be changed in Settings.
-
-## The story
-Four chapters: Startup, Expansion, Monopoly, Takeover. Finish a chapter's goals, then beat its boss at the portal: the Repo Man, the Warden, the Foreman, the Chairman.
-The **Rift**, also at the portal, is a fighting trip for rare materials and weapons with traits. Go deeper for more, or go home before you lose it.
-Rivals hold grudges and send thugs. You can send some back, under Stocks, Rivals.
-
-The game never pauses. Standing orders, under Company, keep things running while you fight.
-
 ## Change things
-Prices, recipes and buildings are in `data/defs.gd`. Weapons, guns, spells, skills and traits are in `data/gear.gd`. Attack timings are in `combat/attacks.gd`.
+Prices, recipes and buildings are in `data/defs.gd`. Weapons, guns, spells, kit items and classes are in `data/gear.gd`.
+The siege's numbers are at the top of `sim/siege.gd`. Attack timings are in `combat/attacks.gd`.
 
 ## How it's organised
-- `sim/` the land, industries, market, bank, stocks and rivals
+- `sim/` the rules: the land, the company, the market, the bank, trucks and the siege
 - `combat/` your fighter, the creatures and the bosses
-- `net/` hosting and joining. The host runs the rules, and each player runs their own fighter
+- `net/` saving, hosting and joining. The host runs the rules, and each player runs their own fighter
 - `view/` everything you see and hear, `ui/` the menus
 - `CONTRACT.md` how the parts talk to each other
+
+An older way to play, with rival companies, stocks and chapters, is still in the code for the tests (`versus`). New games don't use it.

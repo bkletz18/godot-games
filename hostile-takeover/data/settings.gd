@@ -18,7 +18,7 @@ const LEVELS := [
 	{"lines": 1620, "lamps": 12, "cast": 2, "moon": 4096, "aa": 2, "ao": 1, "fog": false, "motes": 170},
 	{"lines": 4320, "lamps": 16, "cast": 4, "moon": 4096, "aa": 4, "ao": 2, "fog": true, "motes": 170}]
 const KEYS: Array[String] = ["move_up", "move_down", "move_left", "move_right", "attack", "guard", "roll", "shoot", "reload", "ultimate", "lock", "flask", "spell_1", "spell_2", "spell_3", "spell_4",
-	"use", "hunt", "cannon", "ride", "build", "market", "bank", "stocks", "assets", "company", "gear", "skills", "chapter", "mail", "map", "mute", "fullscreen"]
+	"use", "hunt", "cannon", "ride", "ping", "orders", "build", "market", "bank", "stocks", "assets", "company", "gear", "skills", "chapter", "mail", "map", "mute", "fullscreen"]
 static var _all := {}
 static var changes := 0              # goes up with every change, so whoever sets things up from these knows to do it again
 static var _keys := {}               # action -> ["key", physical keycode] or ["mouse", button]

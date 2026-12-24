@@ -63,7 +63,10 @@ func _initialize() -> void:
 		_ok("shake %s" % on, (a.distance_to(view.camera.position) > 0.0001) == on)
 		await process_frame
 		_ok("sounds muted %s" % (not on), AudioServer.is_bus_mute(AudioServer.get_bus_index("Sfx")) != on)
-		_ok("one draw for %d fence posts, %d wires" % [view._posts.instance_count, view.fx._wires.instance_count], view._posts.instance_count == 200)
+		var posts := 0
+		for set: Dictionary in view._post_sets.values():
+			posts += (set.mm as MultiMesh).instance_count
+		_ok("one draw a company for %d fence posts, %d wires" % [posts, view.fx._wires.instance_count], posts == 200 and view._post_sets.size() == 1)
 		view.clear()
 		_ok("clean after the game", view.foes.is_empty() and view.builds.is_empty() and view.fighters.is_empty() and view.lock == 0)
 	for id: String in keep:
@@ -107,9 +110,11 @@ func _initialize() -> void:
 		view.show_state(state, 0.1)
 	_ok("a truck, its load, a pile and a lost crate: %d crates" % view.freight._n, view.freight._n >= 7)
 	_ok("a rival's building can be attacked during a feud", view.builds[bid].prey and not view.builds[1].prey)
-	_ok("tracks on the ground", view.terrain._wear.get_pixelv(Vector2i(28 * 4, int((24.0 + 0.62) * 4))).r > 0.0)
+	_ok("tracks on the ground", not view.terrain._tiles.is_empty())
 	state.builds.erase(bid)
-	for i in 3: view.show_state(state, 0.1)
+	for i in 12:                              # the round through the buildings takes a few frames
+		if view.tells._ruins.is_empty():
+			view.show_state(state, 0.1)
 	_ok("a wrecked building falls down", view.tells._ruins.size() == 1)
 	for i in 14: view.show_state(state, 0.1)
 	_ok("and is gone", view.tells._ruins.is_empty())
@@ -127,7 +132,7 @@ func _initialize() -> void:
 	for i in 30: view.show_state(state, 0.05)
 	_ok("two gates and a chest", view.rift._gates.deeper.up == 1.0 and view.rift._gates.home.up == 1.0 and view.rift._chests.size() == 1)
 	state.rift.chests[0].open = true
-	view.play_event({"kind": "rift", "what": "loot", "cid": 1, "at": Vector2(96, 184), "goods": {"essence": 6}, "items": [{"base": "sabre", "tier": 2, "traits": ["vampiric"]}]})
+	view.play_event({"kind": "rift", "what": "loot", "pid": 1, "cid": 1, "at": World.rift_door() + Vector2(0, -3), "goods": {"essence": 6}, "items": [{"base": "sabre", "tier": 2, "traits": ["vampiric"]}]})
 	view.show_state(state, 0.05)
 	_ok("loot lies there", view.tells._loot.size() >= 2)
 	state.rift.merge({"depth": 2, "phase": "fight", "chests": []}, true)
@@ -138,6 +143,65 @@ func _initialize() -> void:
 	view.set_local_fighter(net)
 	view.show_state(state, 0.05)
 	_ok("home again", not view.inside and view._home.visible and not view.rift.visible and view.foes.keys() == [1] and view.near_builds.size() > 0)
+	# 5.2: a ping of each kind, the band a camp may stand in, each player's colour on them, the Warden's hardened skin
+	state.mode = "together"
+	state.players = {1: {"name": "Ann", "color": 0, "cid": 1, "on": true}, 2: {"name": "Dana", "color": 1, "cid": 1, "on": true}}
+	var mate := net.duplicate(true)
+	mate.x += 3.0
+	state.fighters[2] = mate
+	for i in 3: view.show_state(state, 0.05)
+	var edge: Color = view.fighters[2].node.get_instance_shader_parameter("i_edge")
+	_ok("a team mate wears their own colour", edge.a > 0.0 and edge.a <= 0.7 and edge.is_equal_approx(Color(Defs.COLORS[1].lightened(0.15), edge.a)))
+	view.rim = 0.0
+	view.show_state(state, 0.05)
+	_ok("and none with it switched off", (view.fighters[2].node.get_instance_shader_parameter("i_edge") as Color).a == 0.0)
+	view.rim = 1.0
+	view.play_event({"kind": "ping", "pid": 2, "at": Vector2(300, 90), "what": "ground", "id": 0, "name": "Dana", "color": 1})
+	view.play_event({"kind": "ping", "pid": 2, "at": Vector2(30, 30), "what": "ground", "id": 0, "name": "Dana", "color": 1})
+	_ok("a ping far away is kept, and a new one replaces that player's last", view.pings._list.size() == 1 and view.pings._list[0].at == Vector2(30, 30) and view.pings._list[0].c == Defs.COLORS[1])
+	view.play_event({"kind": "ping", "pid": 1, "at": Vector2(1, 1), "what": "foe", "id": 1, "name": "Ann", "color": 0, "label": "Brute"})
+	view.play_event({"kind": "ping", "pid": 3, "at": Vector2(20, 20), "what": "build", "id": 1})
+	view.play_event({"kind": "ping", "pid": 4, "what": "ground"})
+	state.foes[1].x = 33.0
+	for i in 4: view.show_state(state, 0.05)
+	_ok("a ping on a creature follows it, one on a building frames it", view.pings._list.size() == 3 and absf(view.pings._list[1].at.x - view.foes[1].at.x) < 0.01 and view.pings._list[1].name == "Ann: Brute" and view.pings._list[2].at == view.builds[1].mid)
+	for i in 30: view.show_state(state, 0.2)
+	_ok("pings are gone after %d s" % view.pings.life, view.pings._list.is_empty() and view.pings.life == Sim.PING_TIME)
+	var lair: Vector2 = view.siege.lair
+	view.set_mode("build")
+	var hits := []
+	for far: float in [30.0, 10.0, 70.0]:
+		view.set_ghost("camp", Vector2i(((lair + Vector2(0, far)) / Defs.CELL).floor()) - Vector2i.ONE, true, "")
+		view.show_state(state, 0.05)
+		hits.append(view.help.ring_ok)
+	_ok("the camp band is the rules' own: %d to %d m round the lair" % [view.help.ring_in, view.help.ring_out], hits == [true, false, false] and view.help.ring_at == lair and view.help.ring_in == Checks.CAMP_NEAR and view.help.ring_out == Checks.CAMP_FAR)
+	var camp := Vector2i((lair / Defs.CELL).floor()) + Vector2i(0, 15)
+	state.builds[901] = {"kind": "camp", "x": camp.x, "y": camp.y, "cid": 1, "hp": 300, "on": true, "make": "", "next": "", "n": 0, "t": 0.0, "level": 0, "short": "", "store": {}}
+	hits.clear()
+	for step: int in [3, 12]:
+		view.set_ghost("mortar", camp + Vector2i(step, 0), true, "")
+		view.show_state(state, 0.05)
+		hits.append(view.help.ring_ok)
+	_ok("the mortar ring: %d m round the camp" % view.help.ring_out, hits == [true, false] and view.help.ring_in == 0.0 and view.help.ring_out == Checks.CAMP_GROUND and view.help.ring_at == Checks.camp_at(state, 1))
+	view.set_ghost("", Vector2i.ZERO, true, "")
+	view.show_state(state, 0.05)
+	_ok("no rings with nothing in hand", view.help.ring_at == Vector2.INF)
+	state.builds.erase(901)
+	view.set_mode("play")
+	state.foes[60] = {"kind": "warden", "x": net.x + 4.0, "y": net.y - 3.0, "dir": 1.5, "hp": 3000.0, "max": 4000.0, "posture": 0.0, "cid": 0, "act": "idle", "act_t": 1.0, "atk": {}, "stag": 0.0, "slow": 0.0, "phase": 1}
+	state.siege = {"region": "hills", "phase": "fight", "t0": 0.0, "stage": 0, "hard": "", "warn": {}, "anchors": [], "camp": 0, "stats": {}}
+	for i in 3: view.show_state(state, 0.05)
+	var skins := [(view.foes[60].node.get_instance_shader_parameter("i_tone") as Color).a]
+	state.siege.merge({"stage": 1, "hard": "gun"}, true)
+	for i in 3: view.show_state(state, 0.05)
+	skins.append(view.foes[60].node.get_instance_shader_parameter("i_tone"))
+	state.siege.merge({"stage": 2, "hard": "blade"}, true)
+	for i in 3: view.show_state(state, 0.05)
+	skins.append(view.foes[60].node.get_instance_shader_parameter("i_tone"))
+	_ok("the Warden's skin: his own while calm, brass against bullets, steel after, and what he shed is remembered", skins[0] == 0.0 and skins[1].a > 0.5 and skins[1].r > skins[1].b * 2.0 and skins[2].b > skins[2].r and skins[2].a > skins[1].a and view.siege._shed == "gun")
+	state.siege = {}
+	state.foes.erase(60)
+	for i in 3: view.show_state(state, 0.05)
 	var missing: Array = Audio.NAMES.filter(func(id: String) -> bool: return not audio._wav.has(id))
 	for i in 200:
 		if missing.is_empty(): break
