@@ -17,6 +17,10 @@ const AIM := 4                        # turns with i_aim: a gun
 const RISE := 5                       # its picture slides along v: a drill's thread
 const FLICK := 6                      # flutters: flames
 const BOB := 7                        # goes up and down a little
+const WAVE := 8                       # a flag: ripples further out from its pole, and leans over with damage. Pivot = the foot of the pole
+const SWING := 9                      # hangs from the pivot and swings in the wind
+const SAG := 10                       # sinks and leans once damage passes `speed` / 8: cloth and tents
+const KICK := 11                      # slides by i_aim times the pivot, which holds a direction here: a gun that recoils
 
 var tiles := {}
 var at := Transform3D()               # where the next pieces go, in picture metres
@@ -59,7 +63,7 @@ func stretch(p: Vector3) -> Vector3:
 
 func _tri(a: Array, b: Array, c: Array, tile: String, size: Vector2) -> void:
 	var t: Array = tiles[tile]
-	var pv := stretch(at * pivot)
+	var pv := stretch(at.basis * pivot if move == KICK else at * pivot)
 	for v: Array in [a, b, c]:
 		pos.append(v[0])
 		nrm.append(v[1])
@@ -76,8 +80,8 @@ func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, tile: String, fit: boo
 	var t: Array = tiles[tile]
 	var w: float = t[2] if fit else wide * TEXEL
 	var h: float = t[3] if fit else high * TEXEL
-	var nx := maxi(1, roundi(wide / seg)) if move == STILL else 1
-	var ny := maxi(1, roundi(high / seg)) if move == STILL else 1
+	var nx := maxi(1, roundi(wide / seg)) if move == STILL or move == WAVE else 1
+	var ny := maxi(1, roundi(high / seg)) if move == STILL or move == WAVE else 1
 	var p := [stretch(at * a), stretch(at * b), stretch(at * c), stretch(at * d)]
 	var n: Vector3 = (p[3] - p[0] + p[2] - p[1]).cross(p[1] - p[0] + p[2] - p[3]).normalized()
 	var size := Vector2(w, h) if edges else Vector2.ZERO

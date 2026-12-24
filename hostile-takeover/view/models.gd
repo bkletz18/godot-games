@@ -11,7 +11,7 @@ extends RefCounted
 ## set_ghost(n, color, much)                  the preview while placing, much 0 = a real building again
 ## set_edge(n, color, much)                   glowing edges: marked as prey
 ## set_store(n, full)                         a camp: how full its store is, 0..1 (the pile of crates grows)
-## fire(n, dir)                               a mortar: turns that way and recoils. aim(n, dir) only turns it, slowly
+## fire(n, dir)                               a mortar: turns that way and recoils. aim(n, dir) only turns it, slowly. Headquarters: its cannon recoils
 ## lamps(kind, level) -> [{"at","color","energy","range"}]     places for real lights, best first
 ## smoke(kind, level) -> [{"at": Vector3, "kind": "smoke" | "steam" | "fire" | "sparks" | "dig"}]
 ## top(kind, level) -> float                  height in real metres of the highest solid point
@@ -102,6 +102,10 @@ static func make(kind: String, level: int = 0, color: Color = Color("2ff3d6")) -
 	n.set_meta("on", 1.0)
 	n.set_meta("seen", -1.0)
 	n.set_meta("way", INF)
+	n.set_meta("hurt", 0.0)
+	if kind == "hq":
+		n.set_meta("kick", -9.0)
+		n.set_instance_shader_parameter("i_aim", 0.0)      # how far its cannon has slid back
 	if PARTS.has(kind):
 		var part := MeshInstance3D.new()
 		part.name = "part"
@@ -125,8 +129,15 @@ static func set_store(n: Node3D, full: float) -> void:
 		(n.get_meta("part") as MeshInstance3D).mesh = mesh("camp_store", level)
 
 
+## Where a camp's pile lies, from the middle of the camp, in metres on the map
+static func store_at() -> Vector3:
+	return Vector3(1.0, 0.0, 0.55).rotated(Vector3.UP, deg_to_rad(Shapes.TURNED.get("camp_store", 35.0)))
+
+
 ## A mortar lobs a shell that way
 static func fire(n: Node3D, dir: float) -> void:
+	if n.get_meta("kind") == "hq":
+		n.set_meta("kick", n.get_meta("seen"))
 	if n.get_meta("kind") != "mortar":
 		return
 	n.set_meta("way", dir)
@@ -140,7 +151,9 @@ static func set_state(n: Node3D, on: bool, hurt: float = 0.0, flash: float = 0.0
 	if n.get_meta("seen") < 0.0:           # never drawn yet: no fading in
 		fx.y = _lit(n)
 	fx.x = flash
-	fx.z = clampf(hurt, 0.0, 1.0)
+	n.set_meta("hurt", clampf(hurt, 0.0, 1.0))
+	if n.get_meta("kind") != "camp" or n.get_meta("seen") < 0.0:      # a camp caves in, it does not jump there
+		fx.z = n.get_meta("hurt")
 	if fx != n.get_meta("fx"):
 		n.set_meta("fx", fx)
 		_all(n, "i_fx", fx)
@@ -165,6 +178,8 @@ static func step(n: Node3D, now: float) -> void:
 	fx.y = lerpf(fx.y, want, 1.0 - exp(-gone * 5.0)) if absf(fx.y - want) > 0.004 else want
 	if n.get_meta("on") > 0.5 and fx.z < 0.98:
 		fx.w = fmod(fx.w + gone, 4000.0)
+	if n.get_meta("kind") == "camp" and fx.z != n.get_meta("hurt"):
+		fx.z = move_toward(lerpf(fx.z, n.get_meta("hurt"), 1.0 - exp(-gone * 5.0)), n.get_meta("hurt"), gone * 0.05)
 	if fx != was:
 		n.set_meta("fx", fx)
 		_all(n, "i_fx", fx)
@@ -177,6 +192,9 @@ static func step(n: Node3D, now: float) -> void:
 		var t: float = now - n.get_meta("kick")
 		var back := (exp(-t * 7.0) * minf(1.0, t * 40.0) if t >= 0.0 and t < 1.2 else 0.0) * 0.34      # down its own barrel and back up
 		part.position = Vector3(-cos(aim) * 0.55, -0.83 * Shapes.Kit.UP, -sin(aim) * 0.55) * back
+	if n.get_meta("kind") == "hq":
+		var t: float = now - n.get_meta("kick")
+		(n as MeshInstance3D).set_instance_shader_parameter("i_aim", exp(-t * 2.6) * minf(1.0, t * 30.0) * 0.8 if t >= 0.0 and t < 2.5 else 0.0)
 	if n.get_meta("kind") == "tower" and n.get_meta("way") == INF:
 		(n as MeshInstance3D).set_instance_shader_parameter("i_aim", PI * 0.5 + 0.9 * sin(now * 0.45 + n.position.x))
 

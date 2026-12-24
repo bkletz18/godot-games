@@ -30,6 +30,11 @@ instance uniform vec4 i_tint = vec4(1.0, 1.0, 1.0, 0.0);  // colour and how much
 instance uniform float i_flip = 1.0;
 instance uniform vec4 i_edge = vec4(0.0);                 // a thin glowing outline: colour and strength
 instance uniform vec4 i_tone = vec4(1.0, 1.0, 1.0, 0.0);  // this one picture recoloured by brightness, a = how much: the Warden's hardened skin
+#ifdef WHEELS
+uniform vec4 wheel_a;                                     // where the wheels are in the picture, in its pixels: middle and half size
+uniform vec4 wheel_b;
+instance uniform float i_roll = 0.0;                      // how far they have turned, in rounds
+#endif
 instance uniform vec2 i_foot = vec2(0.0);                 // from this card's origin to the feet it belongs to: for what is held in a hand
 varying float base_z;
 varying vec3 real;                             // where this point is without the stretch: what light and shadow go by
@@ -87,6 +92,19 @@ vec4 crisp(vec2 uv, vec2 dx, vec2 dy) {
 #endif
 }
 
+#ifdef WHEELS
+// Spokes and treads are painted as light and dark over the tyre, so nothing of the picture itself is moved
+float rolled(vec2 p, vec4 w) {
+	vec2 q = (floor(p) + 0.5 - w.xy) / w.zw;
+	float d = length(q);
+	if (d > 1.0 || q.y < -0.6) return 1.0;                // the mudguard hides the top
+	float a = atan(q.y, q.x) / TAU - i_roll;
+	if (d > 0.76) return mix(0.55, 1.9, step(0.5, fract(a * 11.0)));
+	if (d > 0.26 && d < 0.62) return mix(0.6, 1.8, step(0.62, fract(a * 5.0)));
+	return 1.0;
+}
+#endif
+
 float solid(vec2 uv) {
 #ifdef HERO
 	return min(1.0, place(ivec2(floor(uv * FRAME))));
@@ -106,6 +124,9 @@ void fragment() {
 	vec2 px = 1.0 / vec2(textureSize(tex, 0));
 #endif
 	bool line = false;
+#ifdef WHEELS
+	c.rgb *= rolled(uv / px, wheel_a) * rolled(uv / px, wheel_b);
+#endif
 	if (IN_SHADOW_PASS) {
 		if (c.a < 0.5) discard;
 	} else {
@@ -127,9 +148,28 @@ void fragment() {
 	}
 	if (violet.a > 0.0 && c.b > c.g * 1.2 && c.r > c.g * 1.05) c.rgb = mix(c.rgb, c.b * 1.15 * mix(violet.rgb, vec3(1.0), smoothstep(0.55, 1.0, c.g)), violet.a);
 	if (tone.a > 0.0) c.rgb = mix(c.rgb, max(c.r, max(c.g, c.b)) * mix(tone.rgb, vec3(1.0), smoothstep(0.75, 1.0, max(c.r, max(c.g, c.b))) * 0.5), tone.a);
-	if (i_tone.a > 0.0) {
+	float much = i_tone.a;
+	float front = 0.0;
+	if (much >= 2.0) {                                    // plates growing over it from the feet up: 2 + how far (0..100) + the amount
+		float far = floor(much - 2.0) / 100.0;
+		much = fract(much);
+		vec2 g = vec2(uv.x, uv.y) / px / 13.0;
+		vec2 cell = floor(g);
+		float near = 9.0;
+		vec2 mine = cell;
+		for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+			vec2 o = cell + vec2(float(x), float(y));
+			vec2 s = o + fract(sin(vec2(dot(o, vec2(127.1, 311.7)), dot(o, vec2(269.5, 183.3)))) * 43758.5453);
+			float d = distance(g, s);
+			if (d < near) { near = d; mine = o; }
+		}
+		float turn = (1.0 - (mine.y + 0.5) * 13.0 * px.y) * 0.8 + fract(sin(dot(mine, vec2(12.9898, 78.233))) * 43758.5453) * 0.2;
+		front = far < 1.0 ? smoothstep(0.10, 0.0, far - turn) * step(turn, far) : 0.0;      // each plate is bright as it sets
+		much *= step(turn, far);
+	}
+	if (much > 0.0) {
 		float lum = max(c.r, max(c.g, c.b));
-		c.rgb = mix(c.rgb, lum * mix(i_tone.rgb, vec3(1.0), smoothstep(0.7, 1.0, lum) * 0.6) * 1.15, i_tone.a);
+		c.rgb = mix(c.rgb, lum * mix(i_tone.rgb, vec3(1.0), smoothstep(0.7, 1.0, lum) * 0.6) * 1.15 + i_tone.rgb * front * 0.5, much);
 	}
 	float rim = 1.0 - solid(uv + vec2(-i_flip * px.x, -px.y) * 1.5);
 	float hi = max(c.r, max(c.g, c.b));

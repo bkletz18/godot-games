@@ -12,6 +12,7 @@ const MARKS := {"mark": [Color(0.92, 0.95, 1.0), 6.0], "pin": [Color(1.0, 0.80, 
 const HIS := Color("9a4dff")
 const WARN := 4.0                      # seconds a hardening is announced ahead
 const SKIN := 0.85                      # how far his whole body turns to the family's colour once he is hardened: steel, brass, scorched
+const GROW := 0.9                      # seconds the plates take to close over him
 const SKIN_WARN := 0.7                 # and at the top of each beat while it is announced
 const SKIN_OF := {"blade": Color(0.88, 0.93, 1.0), "gun": Color(1.0, 0.76, 0.22), "blast": Color(1.0, 0.36, 0.08), "spell": Color(0.25, 0.75, 1.0)}
 const BADGE := 30.0                    # half the size of the sign over him, pixels
@@ -21,6 +22,10 @@ const CANNON_FLIGHT := 5.0             # seconds a cannon shell is on its way (S
 const CANNON_FALL := 1.1               # of which it is seen coming down
 const RING := 15.0                     # metres from the middle of the lair to its stones
 const STONES := 11
+
+const Crew := preload("crew.gd")
+const CAVES := [0.34, 0.62, 0.85]      # how hurt a camp is when the small tent, the big one and the flag go (model_shapes.gd)
+const SNAP := 0.7                      # seconds a root takes to whip back
 
 var lair := Vector2.INF                # the middle of his place, metres
 var _view: Node3D
@@ -39,11 +44,15 @@ var _slept := {}                       # fid -> it was asleep a frame ago
 var _lord: Object                      # the Warden's FoeView, while he is drawn
 var _lord_t := -1.0
 var _roots := 0.0                      # how far the roots have grown out, 0..1
+var _snapped: Array[Dictionary] = []   # roots whose anchor broke, whipping back: {"to","t"}
+var _caved := {}                       # building's id -> how many parts of that camp have come down
+var _crew: Crew
 
 
 func _init(view: Node3D) -> void:
 	_view = view
 	_rng.seed = 5
+	_crew = Crew.new(view)
 
 
 func clear() -> void:
@@ -52,6 +61,9 @@ func clear() -> void:
 	_shells.clear()
 	_help.clear()
 	_slept.clear()
+	_snapped.clear()
+	_caved.clear()
+	_crew.clear()
 	_lord = null
 	_hard = ""
 	_shed = ""
@@ -160,6 +172,8 @@ func foe(fid: int, v: Object, f: Dictionary, delta: float, d: Dictionary) -> Dic
 			d.edge = Color(c, 1.0)
 			d.glow = maxf(d.glow, 1.0 + flare)
 		skin = Color(SKIN_OF[hard], SKIN + (0.1 if twice else 0.0))         # his skin itself turns, by family
+		if _since < GROW:                         # plate by plate, from the feet up
+			skin.a += 2.0 + floorf(100.0 * minf(0.99, _since / GROW))
 		if d.tint.w == 0.0:
 			d.tint = Vector4(c.r, c.g, c.b, 0.14 + 0.4 * minf(flare, 1.0))
 		fx.glow(4, mid, w * 3.4 + 1.2, v.top * 1.06, Color(c, 0.6 + 0.5 * minf(flare, 1.0)), 1.0, float(fid))
@@ -175,7 +189,7 @@ func foe(fid: int, v: Object, f: Dictionary, delta: float, d: Dictionary) -> Dic
 			d.edge = Color(c, 0.3 + 0.7 * beat)
 			d.glow = maxf(d.glow, 1.0 + 0.8 * beat)
 		var through := SKIN_WARN * beat * (0.4 + 0.6 * k)      # the new colour beats through his skin, over the old one if there is one
-		skin = Color(Color(skin, 1.0).lerp(SKIN_OF[warn.family], through if skin.a > 0.0 else 1.0), maxf(skin.a, through))
+		skin = Color(Color(skin, 1.0).lerp(SKIN_OF[warn.family], through if skin.a > 0.0 else 1.0), maxf(skin.a, through)) if _since >= GROW else skin
 		d.sq = d.sq * (1.0 + 0.02 * beat)
 		fx.glow(4, mid, w * 3.4 + 1.2, v.top * 1.06, Color(c, 0.35 + 0.35 * beat), k, float(fid))
 		fx.mark(v.at, w * 2.2 + 1.6, 0.0, 0.07, {"shape": 17, "r": w * 1.8 + 1.0, "width": 0.2, "p": k, "col": c})
@@ -239,6 +253,7 @@ func step(state: Dictionary, delta: float, real: float) -> void:
 	_step_lair(state, s)
 	_step_anchors(s, delta)
 	_step_roots(s, delta)
+	_crew.step(_view.near_builds)
 	for b: Object in _view.near_builds:          # the camp's pile and where the mortars point
 		if not b.solid or b.node == null or not is_instance_valid(b.node):
 			continue
@@ -246,7 +261,9 @@ func step(state: Dictionary, delta: float, real: float) -> void:
 			var held := 0.0
 			for good: String in b.store:
 				held += float(b.store[good])
-			BuildModels.set_store(b.node, clampf(held / 80.0, 0.0, 1.0))
+			if _view.freight.coming(b.id) == 0:       # it grows when the crates have landed
+				BuildModels.set_store(b.node, clampf(held / 80.0, 0.0, 1.0))
+			_step_cave(b)
 		elif b.kind == "mortar" and _lord and not s.is_empty() and b.node.get_meta("way") == INF:
 			BuildModels.aim(b.node, (_lord.at - b.mid).angle())
 
@@ -314,6 +331,7 @@ func _step_anchors(s: Dictionary, delta: float) -> void:
 				fx.burst(at, 1.4, 8, 5.0, 0.5, 0.13, HIS.lightened(0.2), 0, 10.0)
 			if v.alive and hp <= 0.0:
 				_break(at)
+				_snapped.append({"to": at, "t": 0.0})
 			v.alive = hp > 0.0
 			v.hp = hp
 			v.at = at
@@ -322,8 +340,14 @@ func _step_anchors(s: Dictionary, delta: float) -> void:
 			var beat := 0.5 + 0.5 * sin(fx.now * 3.0 + at.x)
 			var rise := clampf(v.age / 1.2, 0.0, 1.0)
 			var node: MeshInstance3D = v.node
-			_view._dress(node, "anchor" if v.alive else "anchor_dead")
-			node.position = Vector3(at.x, -1.6 * (1.0 - rise) * (1.0 - rise), at.y + 0.3)
+			var worn := 0 if hp > full * 0.66 else (1 if hp > full * 0.33 else 2)
+			if worn > int(v.get("worn", worn)) and v.alive:      # a piece splits off
+				fx.burst(at, 1.8, 16, 6.0, 0.8, 0.22, Color(0.2, 0.2, 0.26), 0, 14.0)
+				fx.burst(at, 1.8, 14, 6.0, 0.6, 0.14, HIS.lightened(0.3), 2)
+				fx.dust(at, 6, 1.6)
+			v.worn = worn
+			_view._dress(node, ["anchor", "anchor_1", "anchor_2"][worn] if v.alive else "anchor_dead")
+			node.position = Vector3(at.x + sin(fx.now * 70.0) * 0.10 * v.flash, -1.6 * (1.0 - rise) * (1.0 - rise), at.y + 0.3)
 			node.set_instance_shader_parameter("i_fx", Vector4(v.flash, 0.9 + 0.9 * beat if v.alive else 0.0, 0.0, 0.2))
 			node.set_instance_shader_parameter("i_edge", Color(1.0, 0.3, 0.45, 0.55 if v.alive else 0.0))      # the outline of everything you can strike
 			fx.decal(at + Vector2(0, 0.3), Vector2(4.6, 2.6), Color(0, 0, 0, 0.85), 0)
@@ -338,6 +362,7 @@ func _step_anchors(s: Dictionary, delta: float) -> void:
 			var v: Dictionary = _anchors[id]
 			if v.alive:
 				_break(v.at)
+				_snapped.append({"to": v.at, "t": 0.0})
 			v.node.queue_free()
 			_anchors.erase(id)
 
@@ -362,7 +387,9 @@ func _break(at: Vector2) -> void:
 
 ## Stage 2: roots run over the ground from him to every anchor that stands
 func _step_roots(s: Dictionary, delta: float) -> void:
-	var on := int(s.get("stage", 0)) >= 2 and _lord != null and not _anchors.is_empty()
+	var second := int(s.get("stage", 0)) >= 2 and _lord != null
+	_step_snapped(delta, second)
+	var on := second and not _anchors.is_empty()
 	_roots = clampf(_roots + delta / 2.2, 0.0, 1.0) if on else 0.0
 	if not on:
 		return
@@ -387,6 +414,46 @@ func _step_roots(s: Dictionary, delta: float) -> void:
 				fx.line(16, Vector3(last.x, 0.24, last.y), Vector3(p.x, 0.24, p.y), 1.8, HIS.lightened(0.1), 1.0, long * (i - 1) / n)
 			last = p
 		fx.decal(from.lerp(to, 0.04), Vector2(3.0, 2.2), Color(HIS, 0.3), 5, to.x)
+
+
+## The roots of a broken anchor whip back to him
+func _step_snapped(delta: float, on: bool) -> void:
+	var i := 0
+	while i < _snapped.size():
+		var r := _snapped[i]
+		r.t += delta
+		var k: float = r.t / SNAP
+		if k >= 1.0 or not on:
+			_snapped.remove_at(i)
+			continue
+		i += 1
+		var from: Vector2 = _lord.at
+		var long: float = from.distance_to(r.to) * (1.0 - k * k)
+		var u: Vector2 = (r.to - from).normalized()
+		var side := Vector2(-u.y, u.x)
+		var n := maxi(2, ceili(long / 1.2))
+		var last := from + u * 1.2
+		for q in range(1, n + 1):
+			var m := long * q / n
+			var loose := float(q) / n                 # the free end lashes about and lifts off the ground
+			var p := from + u * m + side * sin(m * 0.9 - r.t * 26.0) * 1.5 * loose * (1.0 - k)
+			_view.fx.line(16, Vector3(last.x, 0.24 + 1.1 * loose * sin(k * PI), last.y), Vector3(p.x, 0.24 + 1.1 * loose * sin(k * PI), p.y), 1.8 * (1.0 - 0.5 * k), HIS.lightened(0.3), 1.0, m)
+			last = p
+
+
+## A camp that is hurt comes down piece by piece
+func _step_cave(b: Object) -> void:
+	var hurt: float = 1.0 - b.hp / maxf(b.full, 1.0)
+	var n := 0
+	for at: float in CAVES:
+		n += 1 if hurt > at else 0
+	if n > int(_caved.get(b.id, n)):
+		var fx: ViewFx = _view.fx
+		fx.dust(b.mid, 16, 2.4)
+		fx.burst(b.mid, 1.2, 14, 5.0, 0.9, 0.2, Color(0.36, 0.3, 0.22), 0, 12.0)      # planks and cloth
+		fx.burst(b.mid, 1.0, 16, 4.0, 0.9, 0.1, Color(1.0, 0.55, 0.15), 0, 4.0)
+		_view.shake(0.35 * clampf(1.0 - b.mid.distance_to(_view.me_at) / 24.0, 0.0, 1.0))
+	_caved[b.id] = n
 
 
 # ---------------------------------------------------------------- shells
@@ -454,6 +521,9 @@ func _cannon_fire(e: Dictionary) -> void:
 		return
 	var fx: ViewFx = _view.fx
 	var from: Vector2 = e.from
+	for b: Object in _view.near_builds:
+		if b.kind == "hq" and b.solid and b.node and is_instance_valid(b.node) and b.mid.distance_to(from) < 6.0:
+			BuildModels.fire(b.node, 0.0)
 	var top := Vector3(from.x, 6.5, from.y)
 	fx.spark(top, Vector3.ZERO, 0.2, 4.5, Color(1.0, 0.8, 0.5), 3)
 	for i in 12:
@@ -496,6 +566,7 @@ func _fire(e: Dictionary) -> void:
 	for b: Object in _view.builds.values():
 		if b.kind == "mortar" and b.solid and b.node and is_instance_valid(b.node) and b.mid.distance_to(from) < 3.0:
 			BuildModels.fire(b.node, way)
+			_crew.fire(b.id)
 			from = b.mid
 	var u := Vector2.from_angle(way)
 	fx.spark(Vector3(from.x + u.x * 0.5, 1.9, from.y + u.y * 0.5 + 0.2), Vector3.ZERO, 0.14, 2.2, Color(1.0, 0.8, 0.5), 3)

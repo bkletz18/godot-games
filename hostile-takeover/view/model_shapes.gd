@@ -207,8 +207,11 @@ static func _cannon(k: Kit, p: Vector3) -> void:
 	k.box(p + Vector3(-0.1, 0.12, -0.1), Vector3(0.55, 0.3, 0.5), "platefine", "plateroof", {"in": Vector2(0.03, 0.03)})
 	var foot := p + Vector3(-0.15, 0.3, -0.2)
 	var mouth := p + Vector3(0.55, 2.0, 0.85)
+	k.move = Kit.KICK                     # the barrel slides back along itself when it fires
+	k.pivot = (foot - mouth).normalized()
 	k.pipe([foot, mouth], 0.15, "stack", 7)
 	k.pipe([foot.lerp(mouth, 0.9), foot.lerp(mouth, 1.03)], 0.2, "piperust", 7)
+	k.move = Kit.STILL
 	k.pipe([foot.lerp(mouth, 0.05), foot.lerp(mouth, 0.4)], 0.2, "beamrust", 7)
 	for x: float in [-0.3, 0.3]:          # two struts hold it up
 		k.bar(foot.lerp(mouth, 0.5), p + Vector3(x + 0.25, 0.12, 0.38), 0.05, "beam")
@@ -1237,6 +1240,9 @@ static func _tent(k: Kit, p: Vector3, s: Vector3, wall: float, yaw: float, lit: 
 	k.at = k.on(p, yaw)
 	var w := s.x * 0.5
 	var d := s.z * 0.5
+	k.move = Kit.SAG                      # it caves in when the camp is badly hurt, the small one first
+	k.speed = (0.62 if lit else 0.34) * 8.0
+	k.pivot = Vector3.ZERO
 	var over := 0.08                      # the cloth hangs over the walls a little
 	k.quad(Vector3(-w, wall, -d), Vector3(-w, wall, d), Vector3(-w, 0, d), Vector3(-w, 0, -d), "sandbag")
 	k.quad(Vector3(w, wall, d), Vector3(w, wall, -d), Vector3(w, 0, -d), Vector3(w, 0, d), "sandbag")
@@ -1249,6 +1255,8 @@ static func _tent(k: Kit, p: Vector3, s: Vector3, wall: float, yaw: float, lit: 
 	k.quad(Vector3(-w * 0.3, wall, d - 0.01), Vector3(w * 0.3, wall, d - 0.01), Vector3(w * 0.3, 0, d - 0.01), Vector3(-w * 0.3, 0, d - 0.01), "doorwarm" if lit else "dark", lit, false)
 	k.bar(Vector3(0, s.y + 0.03, -d - over), Vector3(0, s.y + 0.03, d + over), 0.05, "paint")      # the ridge in the company's colour
 	k.bar(Vector3(0, 0, d + 0.02), Vector3(0, s.y + 0.12, d + 0.02), 0.05, "beam")
+	k.move = Kit.STILL
+	k.speed = 0.0
 	k.block(Vector3(0, s.y * 0.4, 0), Vector3(w * 0.8, s.y * 0.4, d))
 	if lit:
 		k.halo(Vector3(0, wall * 0.7, d + 0.1), 0.6, Color(WARM, 0.7))
@@ -1259,14 +1267,24 @@ static func _tent(k: Kit, p: Vector3, s: Vector3, wall: float, yaw: float, lit: 
 static func _camp(k: Kit, real: Array) -> void:
 	_tent(k, Vector3(-0.75, 0, -0.55), Vector3(1.7, 1.3, 1.6), 0.5, 0.0, true)
 	_tent(k, Vector3(0.95, 0, -1.0), Vector3(1.2, 0.95, 1.2), 0.36, -0.35, false)
-	# the flag in the company's colour
+	# the flag in the company's colour, on a pole that leans over when the camp is hurt
+	k.move = Kit.WAVE
+	k.pivot = Vector3(-1.55, 0, 1.0)
+	var seg := k.seg
+	k.seg = 0.12
 	k.can(Vector3(-1.55, 0, 1.0), 0.04, 3.0, "tank", "", 5)
 	k.both(Vector3(-1.52, 2.98, 1.0), Vector3(-0.62, 2.9, 1.06), Vector3(-0.62, 2.36, 1.06), Vector3(-1.52, 2.4, 1.0), "paint", true)
 	k.both(Vector3(-1.52, 2.4, 1.0), Vector3(-0.95, 2.37, 1.04), Vector3(-0.95, 2.22, 1.04), Vector3(-1.52, 2.25, 1.0), "chevron", true)
+	k.seg = seg
+	k.move = Kit.STILL
 	# a lantern on a post between the tents and the store
 	k.can(Vector3(0.2, 0, 0.55), 0.045, 1.75, "stack", "", 5)
 	k.bar(Vector3(0.2, 1.72, 0.55), Vector3(0.52, 1.72, 0.55), 0.05, "beam")
-	k.box(Vector3(0.5, 1.42, 0.55), Vector3(0.16, 0.24, 0.16), "amber", "steelflat", {"noshade": 1})
+	k.move = Kit.SWING
+	k.pivot = Vector3(0.5, 1.72, 0.55)
+	k.bar(Vector3(0.5, 1.72, 0.55), Vector3(0.5, 1.58, 0.55), 0.03, "beam")
+	k.box(Vector3(0.5, 1.34, 0.55), Vector3(0.16, 0.24, 0.16), "amber", "steelflat", {"noshade": 1})
+	k.move = Kit.STILL
 	k.halo(Vector3(0.5, 1.52, 0.6), 1.1, Color(WARM, 0.75))
 	k.lamp(Vector3(0.5, 1.4, 0.75), WARM, 1.5, 2.6)
 	k.pool(Vector3(0.5, 0.02, 0.75), Vector2(2.2, 1.8), Color(WARM, 0.22))
