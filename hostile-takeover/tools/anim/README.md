@@ -1,0 +1,48 @@
+# Animating creatures
+
+One 3D body in, one packed sheet of small pictures out. The hero's moves are copied onto the body, so a new creature needs a model and no new moves.
+
+You need Python 3.13 with `pip install bpy numpy pillow` (bpy is Blender as a Python package). Godot skips this folder.
+
+## A new creature
+
+1. **A clean picture** of it from the front in a T-pose: arms straight out, legs apart, nothing hanging between them, plain background. About 1 Higgsfield credit.
+2. **A rigged model** from that picture: Higgsfield `generate_3d`, model `auto`, use case `low_poly`, `enable_rigging` and `texture` on, no animation. 26.5 credits. Its skeleton has the same 24 joints as the hero's.
+3. **A settings file** in `creatures/`. Copy `brute.json`.
+4. **A draft** to choose moments and colours, from the front only:
+   `python film.py creatures/brute.json brute.glb --only swipe,heavy --every 4 --look look.png`
+5. **The whole thing:** `python film.py creatures/brute.json brute.glb`. It writes `assets/art/beast_<kind>.png` and `.json`. The game uses them as soon as they exist. A 6.5 m boss takes about 15 minutes. For quick drafts of one, halve `wide`, `tall` and `feet` and double `per` in a copy of its settings.
+6. Say in `BLOWS` in `view/beast.gd` which move each attack uses.
+
+The tool prints `LOOK AT` when a picture is cut off at the edge or the feet slide. To see the creature in the game, run `test/beast_film.gd`.
+
+## The settings
+
+- `height`: metres from the ground to the top of the model in its T-pose.
+- `wide`, `tall`, `feet`: pixels of a whole picture, and the row its feet stand on. Empty edges are cut off, so being generous costs nothing.
+- `per`: metres a pixel.
+- `sheet`: pixels across the packed sheet, 4096 unless a big creature needs 8192. `thin`: 2 keeps every second picture of a blow but all of them around the hit, so a boss stays a reasonable size.
+- `colors_from`: older pictures whose colours it borrows. `glow`: which colour of its skin shines; `wide` thickens thin cracks (pixels of the skin, an odd number) and `eyes` is how much harder the head shines.
+- `light`, `gamma`, `bright`, `crisp`, `hue`: the look. `crisp` draws edges and cracks harder. `hue` above 1 makes it keep to the right tint before the right brightness.
+- `spread` and `nod`: turn a joint away from the trunk, or forward (less than 0 is up), for bodies that are too wide or too hunched. `always` is the same in every direction ([forward, turned, sideways] from the way it faces), for example a crouch.
+- `front`, `back`: how far the body is turned from the camera in the two views. 40 shows the face, 60 more of its side.
+- `tail`: a tail for a body that was made without one. `path` goes down its middle in metres, each point as behind the hips, above them, how thick. `swing` is how many degrees the tip sways, `aside` turns the whole tail so the camera sees it.
+- `clips`: each move. `move` is one from `moves.npz`; `from`, `to` and `hit` are seconds in it, `hit` being when the blow lands. `lead` and `home` are pictures added to get there from standing and back. `loop` is for idle and walk, `stay` takes out the steps of a blow, `arms` borrows the arms of another moment (outside `clips` it counts for every move that does not say `false`), `breath` lifts the shoulders a few degrees once a round.
+- `keys`: a move made by hand, for free, when the hero has none that fits. Each key gives the picture it is `at` and the `turn` of some joints in degrees: forward, turned, sideways, measured from the way the creature faces. A leg goes up in front with less than 0. `fast` is for the blow itself. See `stomp` in `brute.json`; `n` and `hit` are pictures here, not seconds.
+
+## A creature on many legs
+
+The crawler has six legs, so the hero's moves do not fit it. `legs.py` gives its body bones and moves it; `creatures/crawler.json` is the example.
+
+1. Its picture shows every leg apart from the others, and its model is bought without rigging: 19.75 credits instead of 26.5.
+2. `legs` lists four places for each leg in the model's own units: hip, knee, claw joint, tip. `thick` is how far the skin reaches from each of the three bones. `neck`, `jaw`, `middle` (what the body turns about) and `floor` (the height of the tips) are in the same units.
+3. `stance` pulls the feet in or out, `raise` lifts the body off the ground in metres, `step` says when in the walk each leg starts.
+4. A clip is a walk (`span` metres a foot stays down for, `duty` the part of the round it is down, `lift`, `bob`), a still `pose` with `breath`, or `keys`. A key says where the `body` is [ahead, up, left], its `tilt` and `head` [nose down, turned left, leaning right], how far the `jaws` open, and where `feet` are [ahead, up, outward, claw reaching out] from where they stand. Knees follow from that, so feet on the ground never slide. `loose` lets go of the ground and `curl` pulls the legs in, for dying. `fast` and `soft` change how it gets to a key.
+
+## Clips the game knows
+
+`idle`, `walk`, `stagger` and `down` are needed, and one per blow in `BLOWS`. `hurt` is for light creatures. `run` is played while an attack that travels covers its ground, or `leap` once from start to end, beginning and ending in the pose the blow's own clip has at `hit`. `roar` is for bosses. A sleeping creature kneels as in `stagger`.
+
+## The moves
+
+`moves.npz` holds the hero's ten: idle, walk, run, roll, parry, combo, heavy, cast, hurt, down. `python moves.py slam=slam.glb` adds another one from any model with the same skeleton.

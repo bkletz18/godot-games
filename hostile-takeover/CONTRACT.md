@@ -182,6 +182,7 @@ Greed: a company strips a living land and the land fights back. Take more, get r
 # VERSION 4.2
 - The hero is drawn from 740 pictures: assets/art/hero.png (places in a palette, not colours) and hero.json: clips {move: [first, count]}, at (place in hero.png), box (kept part of a 240 x 192 picture), hand ([x, y, angle, length, behind]).
 - view/hero.gd turns an act and its seconds into a picture (`blow`, `move`), so Fighter.SWINGS stays the only place for timing. A new act needs a line there. The four looks are one set of pictures with different palettes.
+- Creatures get drawn moves the same way, one at a time: assets/art/beast_<kind>.png and .json, made by tools/anim/film.py (read tools/anim/README.md). view/beast.gd turns an act and its seconds into a picture, so Attacks.MOVES stays the only place for timing. A kind without a beast sheet keeps its foe_<kind>_<pose> stills; those of a drawn kind are still used for sizes and menus. test/beast_film.gd films one in the game.
 - WorldView._trace follows the blade in fine steps and _draw_trails draws it (view/slash.gdshader), at the screen's own rate.
 - test/hero_sheet.gd shows any move with any weapon as a strip. test/film.tscn films real play.
 - The ceo_* pictures are still used for faces and hired people.

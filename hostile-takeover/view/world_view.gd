@@ -41,6 +41,7 @@ const LAMP := {"hq": Color(1.0, 0.83, 0.58), "farm": Color(1.0, 0.80, 0.52), "dr
 const STACK := {"generator": Vector2(0.3, 4.3), "refinery": Vector2(1.2, 6.6), "factory": Vector2(-1.6, 5.4), "kitchen": Vector2(0.9, 5.2), "drill": Vector2(0.9, 0.5), "farm": Vector2(0.4, 4.8), "armory": Vector2(1.2, 4.4), "reactor": Vector2(0.0, 6.0)}
 const Held := preload("held.gd")
 const Hero := preload("hero.gd")
+const Beast := preload("beast.gd")
 const Help := preload("help.gd")
 const Tells := preload("tells.gd")
 const Freight := preload("freight.gd")
@@ -126,6 +127,9 @@ class FoeView:
 	var traits: Array = []
 	var scale := 1.0
 	var spin := 0.0
+	var walked := 0.0                  # metres, for creatures with drawn moves
+	var woke := 99.0                   # seconds since it slept
+	var back := false                  # seen from behind
 
 
 class FighterView:
@@ -512,6 +516,8 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 		for pose: String in ["idle", "walk", "windup", "strike", "stagger", "hurt", "slam"]:
 			if pose not in ["hurt", "slam"] or (pose == "slam") == (kind in BIG):
 				_mat("foe_%s_%s" % [kind, pose])
+		if Beast.has(kind):
+			_mat("beast_" + kind)
 	for look in 4:
 		_mat("hero_%d" % look)
 	if models:                               # the first of each kind costs up to 0.2 s
@@ -586,6 +592,10 @@ func _mat(id: String) -> ShaderMaterial:
 	if not _mats.has(id) and id.begins_with("hero_"):
 		_mats[id] = Hero.material(Defs.COLORS[int(id.right(1))])
 		_mats[id].set_shader_parameter("stretch", _stretch)
+	if not _mats.has(id) and id.begins_with("beast_"):
+		_mats[id] = Beast.material(id.trim_prefix("beast_"))
+		_mats[id].set_shader_parameter("stretch", _stretch)
+		_mats[id].set_shader_parameter("tall", id.trim_prefix("beast_") in BULKY)
 	if not _mats.has(id):
 		var m := ShaderMaterial.new()
 		m.shader = _sprite
@@ -1765,7 +1775,22 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 		pose = "stagger"
 	elif pose == "slam" and not Art.is_real("foe_%s_slam" % v.kind):
 		pose = "windup"
-	_dress(v.node, "foe_%s_%s" % [v.kind, pose])
+	var drawn := Beast.has(v.kind)
+	if drawn:                                    # the body moves by itself, so the card only leans, shakes and steps a little
+		v.walked += v.at.distance_to(was) / v.scale if act in ["walk", "attack"] else 0.0
+		v.woke = 0.0 if act == "sleep" else v.woke + delta
+		if absf(look.y) > 0.2:
+			v.back = look.y < 0.0
+		var got := Beast.pick(v.kind, act, v.t, f.atk, float(f.get("stag", 0.0)), v.walked, fx.now + fid * 0.37, v.woke)
+		v.node.material_override = _mat("beast_" + v.kind)
+		Beast.show(v.node, v.kind, ("b_" if v.back else "f_") + String(got[0]), got[1])
+		tilt = 0.0
+		sq = sq if act == "sleep" else Vector2.ONE      # its breath
+		lift = (lift if act in ["held", "spawn"] else 0.0) - Beast.sole(v.kind) * v.scale
+		if act == "dead":
+			melt = 0.0                               # it falls and lies there; it dissolves once the rules have let go of it
+	else:
+		_dress(v.node, "foe_%s_%s" % [v.kind, pose])
 	v.node.scale *= Vector3(sq.x * v.scale, sq.y * v.scale, 1)
 	var q := v.at + push
 	v.node.transform.basis = Basis(Vector3.BACK, -tilt * v.flip) * Basis.from_scale(v.node.scale)
@@ -1827,6 +1852,8 @@ func _glint(v: FoeView, f: Dictionary, a: Dictionary, look: Vector2, fid: int) -
 		return                                     # your own guards need no warning
 	var size := minf(v.top, 3.4) * 0.9 + 0.7
 	var at := Vector3(v.at.x - look.x * v.top * 0.10, v.top * 0.80, v.at.y + 0.35)
+	if Beast.has(v.kind):
+		at += Vector3(0, 0.64, 0.9)             # raised arms reach further forward: the same place on the screen, but in front of them
 	if a.dmg <= 0:                             # a shot being drawn: the hit itself signals when the bullet comes
 		Audio.cue("foe_draw", v.at)
 		fx.spark(at, Vector3.ZERO, 0.25, size * 0.7, Color(0.7, 1.0, 0.7), 3)

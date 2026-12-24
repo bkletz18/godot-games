@@ -158,7 +158,7 @@ func _shadow(v: Object, c: Color) -> void:
 		e = {"node": _view._stand("foe_%s_idle" % v.kind), "past": []}
 		_echo[fid] = e
 	e.seen = _view._clock
-	e.past.append([v.node.transform, v.node.material_override, v.flip])
+	e.past.append([v.node.transform, v.node.material_override, v.flip, v.node.get_instance_shader_parameter("i_box"), v.node.get_instance_shader_parameter("i_at")])
 	if e.past.size() > 9:
 		var p: Array = e.past.pop_front()
 		var n: MeshInstance3D = e.node
@@ -166,6 +166,9 @@ func _shadow(v: Object, c: Color) -> void:
 		n.position += Vector3(-p[2] * 0.35, 0.05, -0.12)
 		n.material_override = p[1]
 		n.set_instance_shader_parameter("i_flip", p[2])
+		if p[3] != null:                      # a drawn move: the same small picture too
+			n.set_instance_shader_parameter("i_box", p[3])
+			n.set_instance_shader_parameter("i_at", p[4])
 		n.set_instance_shader_parameter("i_tint", Vector4(c.r, c.g, c.b, 1.0))
 		n.set_instance_shader_parameter("i_edge", Color(c, 0.8))
 		n.set_instance_shader_parameter("i_fx", Vector4(0, 1.5, 0.45, 0.6))
