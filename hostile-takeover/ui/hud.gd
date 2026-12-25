@@ -1163,6 +1163,9 @@ func _draw_body(c: Control, n: Dictionary) -> void:
 	_g(c, "power", Vector2(x - 1, y + 27), 13, UiSkin.STAMINA.lightened(0.25) if sta > 20.0 else UiSkin.AMBER)
 	_g(c, "spells", Vector2(x - 1, y + 43), 13, UiSkin.MANA.lightened(0.3))
 	_bar(c, Rect2(x + BAR_SIGN, y + 29, st_w - BAR_SIGN, 9), sta / maxf(float(n.get("max_sta", 100.0)), 1.0), UiSkin.STAMINA if sta > 20.0 else UiSkin.AMBER)
+	var got := clampf(float(n.get("swap_glow", 0.0)), 0.0, 1.0)      # stamina for a swap right after a hit: the bar lights up
+	if got > 0.0:
+		c.draw_rect(Rect2(x + BAR_SIGN - 1, y + 28, st_w - BAR_SIGN + 2, 11), Color(1, 1, 1, got * 0.75))
 	_bar(c, Rect2(x + BAR_SIGN, y + 45, mn_w - BAR_SIGN, 9), float(n["mana"]) / maxf(float(n.get("max_mana", 100.0)), 1.0), UiSkin.MANA)
 	# power in the weapon: three pips after the stamina bar, the next one fills as hits land. All red at the top level
 	var pw := clampf(float(n.get("power", 0.0)), 0.0, float(Fighter.POWER_MAX))
@@ -1205,7 +1208,7 @@ func _draw_body(c: Control, n: Dictionary) -> void:
 		var dry := stock <= 0
 		_t(c, Vector2(gx, y + 82), "No ammo" if dry else "%s reload" % UiSkin.cap("reload"), UiSkin.RED if dry else UiSkin.AMBER, 14, "b")
 	else:
-		var t := _t(c, Vector2(gx, y + 83), str(mag), UiSkin.TEXT, 19, "b")
+		var t := _t(c, Vector2(gx, y + 83), str(mag), UiSkin.TEXT.lerp(UiSkin.AMBER, clampf(float(n.get("load_glow", 0.0)) * 1.5, 0.0, 1.0)), 19, "b")      # it lights up when a blade hit loads a bullet
 		_t(c, Vector2(gx + t + 5, y + 83), "/ %d" % stock, UiSkin.DIM if stock > full else UiSkin.RED)
 
 

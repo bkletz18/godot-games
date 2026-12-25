@@ -98,6 +98,10 @@ const FLASH_MODE := "together"        # the shared game only: versus fights as b
 # The special moves (5.9): from power 2 on the heavy key gives the move that is on the weapon in the hand. See combat/specials.gd; the host's part is in combat/moves.gd
 const Specials := preload("res://combat/specials.gd")
 const SP_ACTS := {"slash": {"w": 0.36, "end": 0.78}, "toss": {"w": 0.28, "end": 0.6}}      # seconds until it leaves the hand, and the whole move
+const SWAP_STA := 30.0                # 5.10: stamina for swapping blade and gun right after a hit (together only)
+const SWAP_HIT := 0.6                 # seconds after the hit in which it counts
+const SWAP_WAIT := 6.0                # and at most once in so many seconds
+const GLOW := 0.6                     # seconds the stamina bar and the magazine show what they just got
 const SP_STA := 26.0                  # stamina with a blade in the hand
 const SLASH_LEN := [8.0, 12.0]        # metres the wave flies, at power 2 and 3
 const SLASH_WIDE := [1.1, 1.7]        # half its width
@@ -385,6 +389,11 @@ var _buf_hold := false                # the remembered press came from a button 
 var _moves := {}                      # "moves" and "move_on" as the player's record has them, see Specials
 var _sp_due := false                  # a special move is out and has not landed on anybody yet
 var _stuck := {}                      # a leader's charges on the ground: number -> [seconds left by our own clock, resolved, where, how wide, damage, whose]
+var _hit_ago := 99.0                  # 5.10: seconds since something of ours last hit a creature
+var _swap_rest := 0.0                 # seconds until a swap gives stamina again
+var _swap_glow := 0.0
+var _load_glow := 0.0
+var _blow_n := 0                      # number of the blow under way, so the host counts one bullet for a swing and not one for each creature
 var _slipped := {}                    # blows already rolled through: fid or "s" + shot id -> its number
 
 
@@ -519,7 +528,27 @@ func _gain(n: float) -> void:
 
 ## The host says one of our bullets landed (main passes the foe_hit on)
 func shot_landed() -> void:
+	hit_landed()
 	_gain(POWER_GUN / maxf(1.0, float(Gear.GUNS.get(gun, {}).get("shots", 1))))
+
+
+## Something of ours hit a creature: a swap right now gives stamina. Blows tell it themselves, for the rest main passes the host's word on
+func hit_landed() -> void:
+	_hit_ago = 0.0
+
+
+## The host put a bullet in this gun for a blade hit (move/load). It keeps the count, ours only follows
+func loaded(id: String) -> void:
+	if id != gun:
+		if _mags.has(id):
+			_mags[id] += 1                # cut down to the magazine when that gun is taken out again
+		return
+	if mag >= mag_max:
+		return
+	mag += 1
+	_load_glow = GLOW
+	if mag >= mag_max:
+		reload_left = 0.0                 # full: nothing left to reload
 
 
 func to_net() -> Dictionary:
@@ -528,7 +557,7 @@ func to_net() -> Dictionary:
 		"down": down, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
 		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0),
 		"klass": klass, "caught": caught, "pts": path, "marks": marks, "cuts": _cut_n, "armed": _carpet_left > 0.0,
-		"flash": flash_left, "flash_fid": flash_fid, "special": special()}
+		"flash": flash_left, "flash_fid": flash_fid, "special": special(), "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW}
 
 
 ## Resting at headquarters: call it every tick while there. Flasks come back after a second of it
@@ -658,6 +687,10 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_gun_wait -= dt
 	_next_blow -= dt
 	_riposte -= dt
+	_hit_ago += dt
+	_swap_rest -= dt
+	_swap_glow = maxf(0.0, _swap_glow - dt)
+	_load_glow = maxf(0.0, _load_glow - dt)
 	_parried += dt
 	_dodged -= dt
 	_rolled += dt
@@ -1115,6 +1148,7 @@ func _begin(blow: String, shape: String, input: Dictionary) -> void:
 	if aim.distance_to(pos) > 0.05:
 		dir = (aim - pos).angle()
 	_struck = {}
+	_blow_n += 1
 	_shape = shape
 	_cur = swing_of(blow, weapon, shape)
 	_cur_act = blow
@@ -1129,7 +1163,13 @@ func _swap(ev: Array) -> void:
 		ev.append({"kind": "fx", "what": "no_gun", "at": pos})
 		return
 	hand = "gun" if hand == "blade" else "blade"
-	ev.append({"kind": "fx", "what": "swap", "at": pos, "hand": hand})
+	var e := {"kind": "fx", "what": "swap", "at": pos, "hand": hand}
+	if flash_can() and _hit_ago <= SWAP_HIT and _swap_rest <= 0.0 and stamina < max_stamina:      # with a full bar there is nothing to give, so it is not used up
+		e.sta = minf(SWAP_STA, max_stamina - stamina)
+		stamina += float(e.sta)
+		_swap_rest = SWAP_WAIT
+		_swap_glow = GLOW
+	ev.append(e)
 
 
 func _turn(aim: Vector2, dt: float) -> void:
@@ -1287,7 +1327,7 @@ func _cut(s: Dictionary, foes: Dictionary, ev: Array) -> void:
 		if _stats.leech > 0.0:
 			heal(n * _stats.leech)
 		_fill(FILL.hit * s.dmg * (1.0 + 0.08 * mini(chain, 12)))      # a long chain fills the ultimate faster
-		var e := {"kind": "strike", "fid": fid, "dmg": n, "posture": w.posture * s.posture, "heavy": heavy, "act": act}
+		var e := {"kind": "strike", "fid": fid, "dmg": n, "posture": w.posture * s.posture, "heavy": heavy, "act": act, "blow": _blow_n}
 		if lvl > 0:
 			e.lvl = lvl
 		if push != 0.0:
@@ -1298,6 +1338,7 @@ func _cut(s: Dictionary, foes: Dictionary, ev: Array) -> void:
 	if power > 0.0 and not heavy:
 		_gain((POWER_LAST if act == "swing3" else POWER_GAIN) / s.hits)
 	if power > 0.0:
+		hit_landed()
 		mana = minf(max_mana, mana + mana_for(heavy, int(s.hits)))      # once a swing, not once for each enemy in it
 		stacks += 1
 		chain += 1
@@ -1454,6 +1495,7 @@ func special_landed() -> void:
 	if not _sp_due or down:
 		return
 	_sp_due = false
+	hit_landed()
 	mana = minf(max_mana, mana + mana_for(true, 1))
 	_fill(FILL.hit * float(SLASH_DMG[0]))
 	stacks += 1
@@ -2048,6 +2090,7 @@ func _flashing(input: Dictionary, ev: Array) -> void:
 			return
 		_parried = maxf(_parried, COUNTER_TIME)      # it stood in for the Counter
 		if there:
+			hit_landed()
 			_gain(POWER_GAIN)
 			mana = minf(max_mana, mana + MANA_HIT)
 			_fill(FILL.hit * FLASH_DMG)

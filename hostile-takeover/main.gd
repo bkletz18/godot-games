@@ -171,6 +171,10 @@ func _on_events(list: Array) -> void:
 			fighter.shot_landed()            # bullets that land build power, as blows do
 		elif fighter and int(e.get("pid", 0)) == session.my_pid and (e.kind == "foe_hit" and e.has("special") or e.kind == "move" and e.get("what", "") == "stick_burst" and int(e.get("hit", 0)) > 0):
 			fighter.special_landed()         # 5.9: a Flying slash or a Sticky charge that hit
+		elif fighter and e.kind == "move" and e.get("what", "") == "load" and int(e.get("pid", 0)) == session.my_pid:
+			fighter.loaded(String(e.gun))    # 5.10: the host put a bullet back in for a blade hit
+		if fighter and e.kind == "foe_hit" and int(e.get("pid", 0)) == session.my_pid and e.get("how", "") in ["gun", "melee", "heavy"] and float(e.get("n", 0.0)) > 0.0:
+			fighter.hit_landed()             # 5.10: a swap right after it gives stamina
 		view.play_event(e)
 		audio.on_event(e, session.my_cid, session.my_pid)
 		ui.show_event(e)
@@ -566,6 +570,8 @@ func _physics_process(delta: float) -> void:
 		if e.kind == "fx":
 			view.play_event(e)
 			audio.on_event(e, session.my_cid, session.my_pid)
+			if e.what == "swap" and e.has("sta"):      # 5.10: the swap bonus
+				view.overlay.number(e.at, 2.0, "+%d stamina" % roundi(e.sta), UiSkin.STAMINA.lightened(0.35), 16, 0.9)
 			if e.what == "takeover" or e.what == "beam" or (e.what == "power" and int(e.get("lvl", 0)) >= Fighter.POWER_MAX):
 				_slow("light" if e.what == "power" else e.what)
 			elif e.what == "draw" or (e.what == "ult_go" and fighter.act == "call"):      # 5.6: alone, the world slows while you draw

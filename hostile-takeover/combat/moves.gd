@@ -454,7 +454,9 @@ static func _step_specials(h: Foes, dt: float) -> void:
 				n *= 0.35
 				f.open = maxf(f.get("open", 0.0), 1.0)
 				more.blocked = true
-			h.damage(fid, n, w.pid, w.posture * Attacks.power_posture(f.kind, w.lvl), "heavy", more)
+			if h.damage(fid, n, w.pid, w.posture * Attacks.power_posture(f.kind, w.lvl), "heavy", more) > 0.0 and not more.has("blocked") and not w.has("fed"):
+				w.fed = true              # 5.10: one bullet for the whole wave
+				Arsenal.feed(h, w.pid)
 		for id: Variant in h._nests_near((from + to) * 0.5, from.distance_to(to) * 0.5 + w.wide):
 			if not w.hit.has("n%s" % id):
 				w.hit["n%s" % id] = true
@@ -654,6 +656,7 @@ static func _flash_lands(h: Foes, d: Dictionary) -> void:
 		posture *= Arsenal.LIGHT
 		more.blocked = true
 	h.add_power(pid, Foes.POWER_TRUST)
-	h.damage(int(d.fid), n, pid, posture, "melee", more)
+	if h.damage(int(d.fid), n, pid, posture, "melee", more) > 0.0 and not more.has("blocked"):
+		Arsenal.feed(h, pid)              # 5.10
 	if h.st.foes.has(int(d.fid)) and f.act != "dead" and not f.has("fly"):
 		h._nudge(f, to)

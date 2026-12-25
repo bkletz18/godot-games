@@ -30,7 +30,7 @@ const STORE_AMMO := 150               # rounds a Gunner has put by on top of the
 const CAMP_AMMO := 60                 # and what the trucks have brought to the camp
 const CAMP_HOLDS_AMMO := true         # false: a game from before 5.8, where the same rounds all lie in storage
 const GUN_NEAR := 4.0                 # the Gunner steps back when the enemy is nearer than this
-const GUN_FAR := 7.0                  # and walks up when it is further (the Warden shrugs off bullets from 8 m on)
+const GUN_FAR := 7.0                  # and walks up when it is further (the Warden shrugs off bullets from 12 m on)
 const ROWS := [
 	["sabre, no mortar", -1, [], false],
 	["sabre, mortar level 1", 0, [], false],
@@ -207,6 +207,8 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "")
 					f.shot_landed()
 				elif e.kind == "foe_hit" and e.has("special") or e.kind == "move" and e.get("what", "") == "stick_burst" and int(e.get("hit", 0)) > 0:
 					f.special_landed()
+			if e.kind == "move" and e.get("what", "") == "load" and int(e.get("pid", 0)) == pid:
+				f.loaded(String(e.gun))      # 5.10
 			match e.kind:
 				"warp":
 					if int(e.get("pid", 0)) == pid:

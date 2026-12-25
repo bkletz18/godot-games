@@ -31,6 +31,13 @@ const PACKS := [
 	[{"bulwark": 1, "needler": 2, "stalker": 1}, {"brute": 2, "stalker": 2}, {"bulwark": 2, "needler": 2}],
 	[{"bulwark": 1, "needler": 2, "stalker": 2}, {"brute": 2, "stalker": 3}, {"bulwark": 2, "needler": 2, "spitter": 1}]]
 
+## 5.10, together only: what the first two rows are there. Three packs in four have somebody who shoots from the back
+const MIXED := [
+	[{"crawler": 3}, {"crawler": 2, "spitter": 1}, {"crawler": 3, "spitter": 1}, {"crawler": 2, "needler": 1}],
+	[{"crawler": 3, "stalker": 1}, {"spitter": 2, "crawler": 3}, {"brute": 1, "crawler": 1, "spitter": 1}, {"needler": 1, "crawler": 3}]]
+const BACK := 5.0                     # metres behind the middle of their pack that the shooters stand, seen from whoever it came for
+const FRONT := 1.0                    # and the others in front of it
+
 
 static func step(sim: Sim) -> void:
 	var s := sim.state
@@ -106,8 +113,9 @@ static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float,
 	if Sim.together(s) and s.get("regions", {}).get("hills", {}).get("held", "") == "ours":
 		tier += 1      # 5.8: a shared company has no chapters. The Iron Hills taken, the packs come one step harder and pay for it
 	tier = clampi(tier, 0, PACKS.size() - 1)
-	var packs: Array = PACKS[tier]
-	var pack: Dictionary = packs[0] if h.get("sent", 0) == 0 else packs[int(sim.rnd(0, packs.size())) % packs.size()]      # the first one is always an easy one
+	var packs: Array = MIXED[tier] if Sim.together(s) and tier < MIXED.size() else PACKS[tier]
+	var easy: bool = h.get("sent", 0) == 0 and not (Sim.together(s) and s.get("guide_done", false))      # a loaded game counts from nought again, but its guide is long over
+	var pack: Dictionary = packs[0] if easy else packs[int(sim.rnd(0, packs.size())) % packs.size()]      # the first one is always an easy one
 	var brute: bool = Sim.together(s) and s.get("guide_done", false) and not s.companies[cid].get("brute_met", false)
 	if brute:
 		pack = BRUTE_PACK
@@ -116,6 +124,8 @@ static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float,
 		pack = pack.duplicate()
 		var top := ""
 		for kind: String in pack:
+			if tier < MIXED.size() and _shoots(kind):
+				continue                  # an early pack keeps its shooter
 			if top == "" or SimAnger.BOUNTY.get(kind, 0) > SimAnger.BOUNTY.get(top, 0):
 				top = kind
 		pack[top] -= 1
@@ -130,11 +140,15 @@ static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float,
 		return false
 	var fids := []
 	var pay := 0.0
+	var ways := _ways(sim, cid, at, from, by) if Sim.together(s) else []
 	var share := call_share(sim, cid) if by != 0 and Sim.together(s) else 1.0
 	var crowd := sim.present() if Sim.together(s) else 1      # a shared company's pack is sized for everyone at the table: half as many again for each
 	for kind: String in pack:
 		for i: int in pack[kind] + (pack[kind] * (crowd - 1) + 1) / 2:
-			var fid: int = sim.foes.spawn(kind, SimAnger._free(sim, at + Vector2.from_angle(sim.rnd(0, TAU)) * sim.rnd(0.5, 2.5)), 0)
+			var off := Vector2.from_angle(sim.rnd(0, TAU)) * sim.rnd(0.5, 2.5)
+			if not ways.is_empty():       # shooters at the back, a little apart, the others in front of them
+				off = ways[1] + ways[0].orthogonal() * off.y * 0.8 if _shoots(kind) else ways[0] * FRONT + off
+			var fid: int = sim.foes.spawn(kind, SimAnger._free(sim, at + off), 0)
 			if fid != 0:
 				fids.append(fid)
 				pay += SimAnger.BOUNTY.get(kind, 10) * PAY[tier]
@@ -144,7 +158,7 @@ static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float,
 					s.foes[fid].dealt[by] = 0.0      # a called pack comes to whoever called it
 	var boss := 0
 	if lead != "":
-		boss = sim.foes.spawn(Specials.LEADERS[lead].foe, SimAnger._free(sim, at), 0)
+		boss = sim.foes.spawn(Specials.LEADERS[lead].foe, SimAnger._free(sim, at + (ways[1] if _shoots(Specials.LEADERS[lead].foe) else Vector2.ZERO)), 0)
 	if boss != 0:
 		var f: Dictionary = s.foes[boss]
 		sim.foes.make_leader(boss, lead, 1.0 + LEAD_CROWD * (crowd - 1))
@@ -186,6 +200,27 @@ static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float,
 			sim.news(line)
 	sim.emit_event(e)
 	return true
+
+
+static func _shoots(kind: String) -> bool:
+	return Attacks.FOES.get(kind, {}).get("ranged", false)
+
+
+## [the way from a pack at this place to whoever it came for, where its back is from there]. By itself it comes for the nearest of the company, else for headquarters
+static func _ways(sim: Sim, cid: int, at: Vector2, from: Vector2, by: int) -> Array:
+	var goal := from
+	if by == 0:
+		var near := 60.0
+		for pid: int in Sim.crew(sim.state, cid):
+			var p := sim.where(pid)
+			if p != Vector2.INF and p.distance_to(at) < near:
+				near = p.distance_to(at)
+				goal = p
+	var way := at.direction_to(goal)
+	for turn: float in [0.0, 0.5, -0.5, 1.0, -1.0]:      # straight behind, or a bit to the side when a rock or a house is there
+		if _fine(sim, at - way.rotated(turn) * BACK):
+			return [way, -way.rotated(turn) * BACK]
+	return [way, -way * BACK]
 
 
 ## Open ground, away from every building, the portal and the edge of the land

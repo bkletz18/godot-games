@@ -456,6 +456,16 @@ func _net() -> void:
 	guest.fighter(fb.to_net(), [])
 	await _wait(0.8)
 	ok(moved.guest.any(func(e: Dictionary) -> bool: return e.what == "storm_end"), "and both see it end")
+	# a blade hit of the guest loads their gun: the host says so, and the guest's own word for it counts for nothing (version 5.10)
+	host.sim.foes.mags[2] = {"gun": "pistol", "n": 2, "t": -9.0, "kept": {}}
+	host.state.players[2]["gun"] = "pistol"
+	var hog: int = host.sim.foes.spawn("brute", fb.pos + Vector2(1.6, 0), 0)
+	moved.guest.clear()
+	guest.fighter(fb.to_net(), [{"kind": "move", "what": "load", "gun": "pistol"}, {"kind": "strike", "fid": hog, "dmg": 5.0, "posture": 1.0, "heavy": false, "act": "swing1", "blow": 1}])
+	await _wait(0.6)
+	var fed: Array = moved.guest.filter(func(e: Dictionary) -> bool: return e.what == "load")
+	ok(host.sim.foes.mags[2].n == 3 and fed.size() == 1 and int(fed[0].pid) == 2 and fed[0].gun == "pistol", "the guest's blade hit loads one bullet on the host, and the guest hears of it: %d in the gun, %d word" % [host.sim.foes.mags[2].n, fed.size()])
+	host.state.foes.erase(hog)
 	ok(heard.said.any(func(t: String) -> bool: return t.begins_with("The cannon is reloading")) and heard.said.any(func(t: String) -> bool: return t.contains("Set a camp")), "refusals reach the guest in words: %s" % [heard.said.filter(func(t: String) -> bool: return t != "")])
 	# shared money over the wire: the rule, the request, the answer and a ping reach both machines
 	var crew := {"host": [], "guest": []}

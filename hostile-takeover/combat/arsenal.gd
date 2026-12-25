@@ -4,10 +4,11 @@ extends RefCounted
 
 const LIGHT := 0.1                    # what a light blow or a bullet does to a raised stone shield
 const MAGIC_LIGHT := 0.4              # and a bolt
-const FAR := 8.0                      # bosses shrug off bullets from further than this, more and more
+const FAR := 12.0                     # bosses shrug off bullets from further than this, more and more (8 before 5.10)
 const FAR_LEAST := 0.12
 const BLAST_SKILL := 38.0
 const METEOR_MAX := 14.0
+const FEED_MOST := 2.0                # blade hits that may load a bullet at once: a guest's messages can bunch up
 const REST := 8.0                     # seconds between the end of one ultimate and the start of the next that the host accepts
 
 
@@ -201,6 +202,46 @@ static func take_ammo(h: Foes, cid: int, me: Dictionary, e: Dictionary) -> void:
 	m.n += n
 	if n > 0:
 		m.hot = m.n if e.get("hot", false) and Gear.held(c).traits.has("justintime") else 0
+
+
+## 5.10, together only: a blade hit the host accepted puts one bullet back in the gun they carry, out of nothing and never above the magazine
+static func feed(h: Foes, pid: int) -> void:
+	var c := h.company(pid)
+	var id: String = h.owned(pid, "gun", h.st.fighters.get(pid, {}).get("gun", ""))
+	var m: Dictionary = h.mags.get(pid, {})
+	if not Foes.Moves.flash_on(h) or not Gear.GUNS.has(id) or m.is_empty():
+		return                        # (no count yet: it hasn't fired, so it's still full)
+	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))
+	if m.gun == id:
+		if m.n >= most:
+			return
+		m.n += 1
+	else:                             # they changed guns and this one hasn't fired since
+		var kept: Dictionary = m.get("kept", {})
+		if int(kept.get(id, most)) >= most:
+			return
+		kept[id] += 1
+	h.emit({"kind": "move", "what": "load", "cid": pid, "gun": id})
+
+
+## The same for a strike a fighter reports. Its number says which cuts belong to one swing; how fast swings can follow each other is the host's own sum
+static func feed_blow(h: Foes, pid: int, weapon: String, blow: Variant) -> void:
+	if not blow is int or not Foes.Moves.flash_on(h):
+		return
+	var f: Array = h.feeds.get(pid, [null, FEED_MOST, h.t])      # [the last swing that gave a bullet, bullets it may still give, when that was counted]
+	h.feeds[pid] = f
+	if f[0] == blow:
+		return
+	var gap := INF
+	for a: String in ["swing1", "swing2", "swing3"]:
+		gap = minf(gap, float(Fighter.swing_of(a, weapon).end))
+	f[1] = minf(FEED_MOST, float(f[1]) + (h.t - float(f[2])) / (gap / Gear.TUNE.fast * 0.8))
+	f[2] = h.t
+	if f[1] < 1.0:
+		return
+	f[0] = blow
+	f[1] -= 1.0
+	feed(h, pid)
 
 
 # ---- spells ----

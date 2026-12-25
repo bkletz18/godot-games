@@ -64,6 +64,7 @@ var shot_n := 1
 var shot_info := {}                   # shot id -> what only the host needs to know
 var spiked := {}
 var cast_n := 0
+var feeds := {}                       # pid -> see Arsenal.feed_blow: which swing loaded a bullet last
 var mags := {}                        # cid -> {"gun","n","t"}: the host's own count of what's loaded
 var manas := {}
 var ults := {}                        # cid -> its running ultimate
@@ -1812,7 +1813,8 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			if w.bleed > 0 and not more.has("blocked"):
 				f.bleed = minf(w.bleed * 14.0, f.get("bleed", 0.0) + w.bleed * part)
 				_mind(fid, f).bleed_by = cid
-			damage(fid, n, cid, posture, "heavy" if heavy else "melee", more)
+			if damage(fid, n, cid, posture, "heavy" if heavy else "melee", more) > 0.0 and not more.has("blocked"):
+				Arsenal.feed_blow(self, cid, weapon, e.get("blow"))      # 5.10: blade hits load the gun
 			if st.foes.has(fid) and f.act != "dead" and not more.has("blocked"):
 				var push: Variant = e.get("push")
 				if push is Vector2 and push.is_finite() and (heavy and lvl > 0 or act in Fighter.LAUNCHERS or Fighter.SHAPES.get(shape, {}).has("pull")):
