@@ -418,6 +418,10 @@ func hold_orders(down: bool) -> void:
 		_wheel.release()
 
 
+func _state_fighters() -> int:
+	return state.get("fighters", {}).size()
+
+
 ## The turns of a siege, across the screen. Won and lost get a card of their own (UiCards).
 func _siege(e: Dictionary) -> void:
 	var fam := String(e.get("family", ""))
@@ -428,14 +432,15 @@ func _siege(e: Dictionary) -> void:
 				_hud.warn_hard(fam, float(e.get("in", e.get("left", UiVenture.rule("WARN", 4.0)))))
 		"stage":
 			if int(e.get("stage", 0)) >= 2:       # a note, not a banner: the middle of the fight stays free
-				show_reply("He takes root. Break the three anchors: he regrows while one stands")
+				show_reply("He takes root. Split up and break all three anchors within %d s" % int(SimSiege.ANCHOR_WITHIN) if _state_fighters() >= SimSiege.BIG_TEAM else "He takes root. Break the three anchors: he regrows while one stands")
 		"anchor":
 			if not e.get("up", false):          # one fell. Rising ones come with the stage
 				var left := int(e.get("left", venture.anchors().size()))
-				show_reply("Anchor down. %d left" % left if left > 0 else "The last anchor is down. He regrows no more", true)
+				var within := ceili(float(e.get("within", 0.0)))
+				show_reply("Anchor down. %d left, %d seconds" % [left, within] if left > 0 and within > 0 else "Anchor down. %d left" % left if left > 0 else "The last anchor is down. He regrows no more", true)
 		"retreat": show_reply(String(e.get("text", "Retreat. Everybody out")))
 		"ready", "auto_shells": show_reply(String(e.get("text", "")), true)
-		"pack": show_reply(String(e.get("text", "")))
+		"pack", "anchors_back": show_reply(String(e.get("text", "")))
 
 
 ## 5.12: the raid on the ore depot. Taking it gets a card of its own (UiCards).

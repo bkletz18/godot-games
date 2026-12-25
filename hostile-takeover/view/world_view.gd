@@ -562,7 +562,7 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 			_mat("body_" + kind)
 		elif Beast.has(kind):
 			_mat("beast_" + kind)
-	for look in 4:
+	for look in Sim.MOST_PLAYERS:
 		_mat(("body_hero_%d" if Body.has("hero") else "hero_%d") % look)
 		for f: String in Gear.STARTERS:
 			if Body.has("hero"):
@@ -1285,8 +1285,8 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 		var c: Dictionary = state.get("players", state.get("companies", {})).get(cid, {})      # the ring and the name tag are the player's own
 		var n := int(c.get("color", cid - 1)) % Defs.COLORS.size()
 		v.color = Defs.COLORS[n]
-		v.look = n % 4
-		v.tint = 0.0 if n < 4 else 0.3
+		v.look = n % Sim.MOST_PLAYERS
+		v.tint = 0.0 if n < Sim.MOST_PLAYERS else 0.3
 		v.title = c.get("name", "")
 		v.hp = net.hp
 		fighters[cid] = v

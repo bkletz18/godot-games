@@ -2,29 +2,22 @@ class_name UiTitle
 extends Control
 ## First screen: one question at a time. What do you want to do, then who are you, then go.
 ## Pages: main, slots (continue a saved game), solo, join (friends, step 1: host or join), host and who (step 2: who you are),
-## klass (the last step of every new seat: your class), replace (the question before a new game takes a used slot), practice,
+## replace (the question before a new game takes a used slot), practice,
 ## learn (the lessons of ui/lessons.gd) and learn_klass (the class to learn, before the lesson about it).
+## Who you are is one pick: the character and the class are the same card.
 
 const Hero := preload("res://view/hero.gd")
 const Lessons := preload("res://ui/lessons.gd")
 const UiSchool := preload("res://ui/school.gd")
 const NAMES: Array[String] = ["Grindstone Global", "Synergy & Sons", "Apex Extraction", "Limitless Holdings", "Bright Future Mining", "Good Neighbor Oil"]
-const CEO_ICON := {"banker": "bank", "engineer": "make", "mage": "spells"}
-## How each character plays, in one line, and the drawn move that stands for it on its card.
-const STYLE := {"banker": "Money first. Buy early and grow fast", "engineer": "A builder. The base does the heavy work", "mage": "A fighter. Spells from far away"}
-const POSE := {"banker": ["f_idle", 0], "engineer": ["f_guard", 0], "mage": ["f_cast", 23]}
 const KLASS_ICON := {"blade": "melee", "gun": "gun", "blast": "blast"}      # the same signs the fight uses (UiSiege.SIGNS)
 const KLASS_COL := {"blade": Color("d9c0a0"), "gun": Color("ffb938"), "blast": Color("ff8a4a")}      # UiGear.FAM_COL
 const KLASS_FIRST := "blade"           # the card that is lit when the page opens
-const NEXT := "Next: your class"       # the button that leads to the class page
-const KLASS_W := 198.0                 # a class card: a little wider than a character's, for "Explosives expert"
-const KLASS_ART_PX := 84.0
+const KLASS_W := 198.0                 # a card you pick yourself from: wide enough for "Explosives expert"
+const KLASS_ART_PX := 72.0
 const KLASS_GEAR_PX := 52.0            # the weapon beside the hero
-const KLASS_ICON_PX := 22.0
 const PRACTICE_ONLY: Array[String] = ["repo", "foreman", "board"]      # bosses that are not in the shared game
 const ART_PART := Rect2i(60, 46, 120, 132)      # the part of a hero picture a card shows
-const CARD_W := 184.0
-const ART_PX := 80.0
 const EDIT_W := 340.0
 const EDIT_W_PAIR := 276.0            # two text boxes side by side on the host's page
 
@@ -33,9 +26,7 @@ var _name: LineEdit
 var _me: LineEdit                      # the player's own name: it is how a friend who dropped gets their seat back
 var _addr: LineEdit
 var _hint: Label
-var _ceo := "banker"
 var _klass := KLASS_FIRST              # a Gear.STARTERS key
-var _klass_for := "solo"               # what the class page finishes: "solo", "host" or "join"
 var _pklass := KLASS_FIRST             # the class for a practice fight: a Gear.STARTERS key, or "" for none
 var _boss := "repo"
 var _rivals := 3
@@ -165,7 +156,7 @@ static func gap(h: float) -> Control:
 
 ## Shows one page, see the list at the top.
 func page(id: String) -> void:
-	if id in ["solo", "host"] and not _at in ["replace", "solo", "host", "klass"]:
+	if id in ["solo", "host"] and not _at in ["replace", "solo", "host"]:
 		_slot = _free_slot()
 	if id != _at:
 		_note.text = ""                   # a warning belongs to the page it was given on
@@ -186,7 +177,6 @@ func _fill() -> void:
 		"solo", "host": _setup(_at)
 		"join": _join_page()
 		"who": _who_page()
-		"klass": _klass_page()
 		"slots": _slots_page()
 		"replace": _replace_page()
 		"practice": _practice()
@@ -219,7 +209,7 @@ func _main() -> void:
 	if fresh:
 		_box.add_child(learn)
 	_box.add_child(_choice("company", "New game", "Alone, against what holds the land", func() -> void: page("solo"), "" if saved or fresh else "go"))
-	_box.add_child(_choice("people", "Play with friends", "Host or join: one company, up to 4 of you", func() -> void: page("join")))
+	_box.add_child(_choice("people", "Play with friends", "Host or join: one company, up to 6 of you", func() -> void: page("join")))
 	if not fresh:
 		_box.add_child(learn)
 	_box.add_child(_choice("boss", "Fight a boss", "Practice for free, straight away", func() -> void: page("practice")))
@@ -368,11 +358,11 @@ func _slot_row() -> void:
 		var p := PanelContainer.new()
 		p.set_meta("slot", n)
 		p.add_theme_stylebox_override("panel", UiSkin.box(Color("2a1016") if on else UiSkin.PANEL, UiSkin.BONE if on else Color("54403a"), 12, 8, 2 if on else 1))
-		p.custom_minimum_size = Vector2(CARD_W, 0)
+		p.custom_minimum_size = Vector2(KLASS_W, 0)
 		p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var what := UiSkin.lab(slot_line(d).replace("\n", ", ") if d.used else "Empty", UiSkin.TEXT if d.used else UiSkin.DIM, 13)
 		what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		what.custom_minimum_size.x = CARD_W - 26.0
+		what.custom_minimum_size.x = KLASS_W - 26.0
 		p.add_child(UiSkin.col([UiSkin.lab("Slot %d%s" % [n, "  will be replaced" if on and d.used else ""], UiSkin.AMBER if on and d.used else UiSkin.BONE if on else UiSkin.DIM, 13, true), what], 2))
 		p.gui_input.connect(func(e: InputEvent) -> void:
 			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
@@ -407,14 +397,14 @@ func _replace_page() -> void:
 	p.add_child(UiSkin.col([UiSkin.row([UiW.Glyph.new("warn", 22, UiSkin.AMBER), held], 10), UiSkin.para("Your new game takes its place. The old one is gone for good.", UiSkin.AMBER, 15)], 6))
 	_box.add_child(p)
 	_box.add_child(gap(8))
-	var keep := UiW.Btn.new("Keep it", func() -> void: page("klass"), "go").big(220, 48, 18)
+	var keep := UiW.Btn.new("Keep it", func() -> void: page(_pending), "go").big(220, 48, 18)
 	var gone := UiW.Btn.new("Replace it", func() -> void: choose(_pending), "bad").big(150, 48)
 	_box.add_child(UiSkin.row([keep, gone], 10))
 
 
 # ---------------------------------------------------------------- who you are
 
-## One picture of the hero out of the big sheet, in the first player colour. All three characters wear the same coat: what differs is how they play.
+## One picture of the hero out of the big sheet, in the first player colour. Everybody wears the same coat for now.
 static func hero_art(clip: String, frame: int) -> Texture2D:
 	var key := "%s|%d" % [clip, frame]
 	if _hero_art.has(key):
@@ -457,34 +447,6 @@ static func class_art(id: String) -> Texture2D:
 	return load(path) as Texture2D if ResourceLoader.exists(path) else hero_art(Gear.STARTERS[id].art[0], Gear.STARTERS[id].art[1])
 
 
-## One character: the drawn hero, the name, how it plays and what it gives. The weapon comes with the class, on the next page.
-func _character(id: String, guest: bool) -> Control:
-	var on := id == _ceo
-	var p := PanelContainer.new()
-	p.set_meta("ceo", id)
-	p.add_theme_stylebox_override("panel", UiSkin.box(Color("2a1016") if on else UiSkin.PANEL, UiSkin.BLOOD if on else UiSkin.LINE, 12, 10, 2))
-	p.custom_minimum_size = Vector2(CARD_W, 0)
-	p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var art := TextureRect.new()
-	art.texture = hero_art(POSE[id][0], POSE[id][1])
-	art.custom_minimum_size = Vector2(ART_PX, ART_PX)
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	art.modulate = Color.WHITE if on else Color(0.8, 0.8, 0.8)
-	var style := UiSkin.para(STYLE[id], UiSkin.TEXT, 13)
-	var perk := UiSkin.para(Defs.CEOS[id]["about"].replace("you start", "the company starts").replace("you build", "the company builds") if guest else Defs.CEOS[id]["about"], UiSkin.DIM, 12)      # a guest's bonus counts for the company too (Sim.perk)
-	for l: Label in [style, perk]:
-		l.custom_minimum_size.x = CARD_W - 22.0
-	p.add_child(UiSkin.col([art, UiSkin.row([UiW.Glyph.new(CEO_ICON.get(id, "people"), 18, UiSkin.BONE if on else UiSkin.DIM), UiSkin.lab(Defs.CEOS[id]["title"], UiSkin.TEXT, 16, true)], 6), style, perk], 3))
-	p.gui_input.connect(func(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			_ceo = id
-			_fill.call_deferred())
-	return p
-
-
 ## company: you found one (solo, host). A guest joins the host's company and only says who they are.
 func _you(company := true) -> void:
 	var pair := company and _at == "host"      # the host names the company and themselves: side by side, so the page stays on the screen
@@ -500,10 +462,10 @@ func _you(company := true) -> void:
 	else:
 		_box.add_child(UiSkin.lab("Your name. Use the same one to get your seat back later", UiSkin.DIM, 15))
 		_box.add_child(_me)
-	_box.add_child(UiSkin.lab("Character", UiSkin.DIM, 15))
+	_box.add_child(UiSkin.lab("Who are you?" + ("" if _at == "solo" else " Two of the same is fine, but a mix is stronger"), UiSkin.DIM, 15))
 	var r := UiSkin.row([], 8)
-	for id: String in Defs.CEOS:
-		r.add_child(_character(id, not company))
+	for id: String in Gear.STARTERS:
+		r.add_child(_klass_card(id, not company))
 	_box.add_child(r)
 
 
@@ -511,15 +473,15 @@ func _setup(what: String) -> void:
 	if what == "solo":
 		_title("New game", "One company in a land that is already taken. Take it back, region by region.")
 	else:
-		_title("Host a game", "Step 2 of 3: who you are. You get a short code, and up to 3 friends join your company with it.")
+		_title("Host a game", "Step 2 of 2: who you are. You get a short code, and up to 5 friends join your company with it.")
 	_you()
 	_slot_row()
-	_buttons(UiW.Btn.new(NEXT, func() -> void: _to_klass(what), "go").big(220, 48, 18), "main" if what == "solo" else "join")
+	_buttons(UiW.Btn.new("Start solo" if what == "solo" else "Start hosting", func() -> void: _start(what), "go").big(220, 48, 18), "main" if what == "solo" else "join")
 
 
 ## Friends, step 1: host or join. Joining asks for the code here, who you are comes on the next page.
 func _join_page() -> void:
-	_title("Play with friends", "Step 1 of 3: host or join. One company, up to 4 of you.")
+	_title("Play with friends", "Step 1 of 2: host or join. One company, up to 6 of you.")
 	_box.add_child(_choice("people", "Host a game", "You get a code to read out to your friends", func() -> void: page("host")))
 	if _slots.any(func(d: Dictionary) -> bool: return d.ok):
 		_box.add_child(_choice("play", "Host a saved game", "Open a company you already have to friends", func() -> void: _open_slots("join")))
@@ -532,36 +494,16 @@ func _join_page() -> void:
 	_buttons(null)
 
 
-## Friends, step 2 for a guest: name and character.
+## Friends, step 2 for a guest: your name and who you play.
 func _who_page() -> void:
-	_title("Join a game", "Step 2 of 3: who you are. You join your host's company.")
+	_title("Join a game", "Step 2 of 2: who you are. You join your host's company.")
 	_you(false)
-	_buttons(UiW.Btn.new(NEXT, func() -> void: _to_klass("join"), "go").big(220, 48, 18), "join")
+	_buttons(UiW.Btn.new("Join the game", _join, "go").big(220, 48, 18), "join")
 
 
-# ---------------------------------------------------------------- your class
-
-## From the page about who you are to the class page. A new game needs its save slot first.
-func _to_klass(what: String) -> void:
-	if what != "join" and _slot < 1:
-		say("Pick a save slot first")
-		return
-	_klass_for = what
-	page("klass")
-
-
-## One thing you start with: its picture and its name.
-static func _starts_with(icon: String, name_: String, lit: bool) -> Control:
-	var l := UiSkin.lab(name_, UiSkin.TEXT if lit else UiSkin.DIM, 13)
-	l.clip_text = true
-	l.custom_minimum_size.x = KLASS_W - 22.0 - KLASS_ICON_PX - 6.0
-	var r := UiSkin.row([UiSkin.icon(icon, KLASS_ICON_PX), l], 6)
-	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return r
-
-
-## One class: a still of the hero, the name, how it plays, what you start with, what works at once and what four items add.
-func _klass_card(id: String) -> Control:
+## One card: a still of the hero with the weapon, the character, the class, how it plays, what you start with, what works at once
+## and what the character gives the company. guest: the company is the host's.
+func _klass_card(id: String, guest: bool) -> Control:
 	var on := id == _klass
 	var s: Dictionary = Gear.STARTERS[id]
 	var col: Color = KLASS_COL.get(id, UiSkin.BONE)
@@ -584,24 +526,14 @@ func _klass_card(id: String) -> Control:
 	var top := UiSkin.row([art, tool], 10)
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var kids: Array = [top, UiSkin.row([UiW.Glyph.new(KLASS_ICON.get(id, "people"), 18, col if on else UiSkin.DIM), UiSkin.lab(Gear.FAMILIES[id].title, UiSkin.TEXT, 16, true)], 6)]
-	var play := UiSkin.para(s.play, UiSkin.TEXT, 13)
-	kids.append(play)
-	kids.append(UiSkin.lab("You start with", UiSkin.BONE if on else UiSkin.DIM, 12, true))
-	if Gear.WEAPONS.has(s.weapon):
-		kids.append(_starts_with("gear_" + s.weapon, Gear.WEAPONS[s.weapon].title, on))
-	if Gear.GUNS.has(s.gun):
-		kids.append(_starts_with("gear_" + s.gun, Gear.GUNS[s.gun].title, on))
-	for k: String in s.kit:
-		kids.append(_starts_with("icon_k_" + k, Gear.KIT[k].title, on))
-	for g: String in s.goods:
-		kids.append(_starts_with("icon_" + g, "%d %s" % [int(s.goods[g]), String(Defs.GOODS[g].title).to_lower()], on))
-	var first := UiSkin.para("From the start: %s" % s.start, UiSkin.TEXT if on else UiSkin.DIM, 12)
-	var later := UiSkin.para("Later, with four items: %s" % s.four, UiSkin.DIM, 12)
-	kids.append(first)
-	kids.append(later)
-	for l: Label in [play, first, later]:
+	var who: Dictionary = Defs.CEOS[s.ceo]
+	var lines: Array[Label] = [UiSkin.para(s.play, UiSkin.TEXT, 13), UiSkin.para("You start with: %s" % Gear.starter_line(id), UiSkin.DIM, 12),
+		UiSkin.para("In a fight: %s" % s.start, UiSkin.TEXT, 12), UiSkin.para("For the company: %s" % _perk(who.about, guest), UiSkin.BONE, 12)]
+	var kids: Array = [top, UiSkin.lab(who.title, UiSkin.TEXT, 17, true),
+		UiSkin.row([UiW.Glyph.new(KLASS_ICON.get(id, "people"), 16, col if on else UiSkin.DIM), UiSkin.lab(Gear.FAMILIES[id].title, col if on else UiSkin.DIM, 14, true)], 6)]
+	for l in lines:
 		l.custom_minimum_size.x = KLASS_W - 22.0
+		kids.append(l)
 	p.add_child(UiSkin.col(kids, 3))
 	p.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
@@ -610,26 +542,9 @@ func _klass_card(id: String) -> Control:
 	return p
 
 
-## The last step of every new seat, alone, hosting or joining: three cards, then go.
-func _klass_page() -> void:
-	var what := _klass_for
-	if what == "solo":
-		_title("Pick your class", "It decides the weapon and the two items you start with.")
-	elif what == "host":
-		_title("Host a game", "Step 3 of 3: your class. It decides the weapon and the two items you start with.")
-	else:
-		_title("Join a game", "Step 3 of 3: your class. It decides the weapon and the two items you start with.")
-	var r := UiSkin.row([], 8)
-	for id: String in Gear.STARTERS:
-		r.add_child(_klass_card(id))
-	_box.add_child(r)
-	var free := UiSkin.para("Your class is yours from the first minute. Items you make in your factory unlock its stronger powers. You can change class at headquarters."
-		+ ("" if what == "solo" else " Two of the same class is fine, but a mix is stronger."), UiSkin.DIM, 13)
-	free.custom_minimum_size.x = KLASS_W * 3.0 + 16.0
-	free.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_box.add_child(free)
-	var go := UiW.Btn.new({"solo": "Start solo", "host": "Start hosting"}.get(what, "Join the game"), (func() -> void: _start(what)) if what != "join" else _join, "go").big(220, 48, 18)
-	_buttons(go, {"solo": "solo", "host": "host"}.get(what, "who"))
+## What a character gives, as the card says it.
+static func _perk(about: String, guest: bool) -> String:
+	return about.replace("you start", "it starts" if guest else "you start").replace("your own building", "its own building" if guest else "your own building")
 
 
 # ---------------------------------------------------------------- learning
@@ -679,7 +594,7 @@ func _learn_klass() -> void:
 	_title("Which class?", "The lesson shows what this class does and how it grows. Try the others too.")
 	var r := UiSkin.row([], 8)
 	for id: String in Gear.STARTERS:
-		r.add_child(_klass_card(id))
+		r.add_child(_klass_card(id, false))
 	_box.add_child(r)
 	_buttons(UiW.Btn.new("Start the lesson", func() -> void: learn("klass"), "go").big(220, 48, 18), "learn")
 
@@ -732,7 +647,7 @@ func _practice() -> void:
 func back() -> bool:
 	if _at == "main":
 		return false
-	page({"host": "join", "who": "join", "slots": _slots_from, "learn_klass": "learn", "replace": "klass", "klass": "who" if _klass_for == "join" else _klass_for}.get(_at, "main"))
+	page({"host": "join", "who": "join", "slots": _slots_from, "learn_klass": "learn", "replace": _pending}.get(_at, "main"))
 	return true
 
 
@@ -792,7 +707,8 @@ func choose(what: String, open := false) -> void:
 		ui.practice = what == "practice"
 	get_viewport().gui_release_focus()
 	ui.hosting = what == "host" or open
-	var info := {"name": n if n != "" else NAMES[0], "me": _me.text.strip_edges(), "ceo": _ceo, "klass": _pklass if what == "practice" else _klass, "rivals": _rivals, "boss": _boss}
+	var k := _pklass if what == "practice" else _klass
+	var info := {"name": n if n != "" else NAMES[0], "me": _me.text.strip_edges(), "ceo": Gear.character(k, "banker"), "klass": k, "rivals": _rivals, "boss": _boss}
 	if what in ["solo", "host", "continue"]:
 		info["slot"] = clampi(_slot, 1, Session.SLOTS)
 	if open:

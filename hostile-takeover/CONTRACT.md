@@ -669,3 +669,23 @@ The owner approved new looks for these three (worn paper, wax, rusted steel). At
 - `ui/map.gdshader` works in big pixels of 2 screen pixels that belong to the land. Its colours come from `UiSkin.SHEET["paper"|"ink"]` and `UiSkin.ORE`; `UiMapLand.material(sheet)` picks one. When a cell is about a pixel or smaller (`small`) strokes and dots turn into plain tints.
 - **Signs**: `UiMap._badge` draws a square for what belongs to people and a diamond for the Land and its creatures. A new sign of the Land goes in `UiMap.OF_THE_LAND`; anything else is a square by itself. Names on a map are `UiSkin.tag`, lines round something are `UiMap._ring` (ink under the colour, or it is lost on the paper), your marker is `UiMap.seal`.
 - `UiMapLand.fields` lists every field of ore, [middle in cells, good, cells]; the map puts the good's icon on it from 11 pixels a cell.
+
+## Six players notes
+Up to six at the table, and a siege with enough to do for all of them. With one or two players every rule is as before.
+- **Seats.** `Sim.MOST_PLAYERS` 6 is the only number; `Session.MOST_PLAYERS` reads it. The server opens `Session.SPARE_DOORS` 2 more connections, so a seventh player is let in long enough to hear "That game is full".
+- **Packs, from `SimSiege.TWO_WAYS` 3 players.** A pack goes half to the road and half to the camp at once, also in the third stage. From `BIG_TEAM` 5 players up to `PACK_MOST_BIG` 16 of them are alive (else `PACK_MOST`).
+- **Thrown charges, from `Foes.THROW_FROM` 4 players.** Every `THROW_EVERY` 7 s (`THROW_LESS` 1 s fewer for each player above four) the Warden lobs a `stick` at somebody he is not fighting. It lies there and bursts (`Attacks.STUCK`): walk or roll away. Event `siege` / `throw` {fid, at, to, pid}.
+- **Anchors, from `BIG_TEAM` 5 players.** All three must fall within `ANCHOR_WITHIN` 15 s of the first. `state.siege.within` is the game time when it runs out (absent = no clock); fallen anchors stay in `anchors` with hp 0 meanwhile. Too slow: they return with `ANCHOR_BACK` half their health, event `siege` / `anchors_back` {n}. The `anchor` event has `within`, the seconds left. When fewer than five are present the clock is dropped.
+- **Shown.** "All down within N s" beside the anchors on the Warden's plate. The team list holds six.
+- **Saves.** Nothing new is saved except `siege.within`, and only while that clock runs; an old save has none and loads as before.
+- **Measured** with scripted players (`test/sim_party.gd`, Normal, starting gear, 3 to 6 sieges each, so only a rough guide): six players with a mortar win in about 3 minutes and lose the camp when all stand on the Warden, and keep it when they split up. They win every time, also without a mortar. Scripts do not dodge the charges on purpose.
+- **Tests.** `test/six.gd` (seats, packs, anchors, charges, six over the network; `-- rules` leaves out the network), `test/sim_party.gd -- players mortar(-1 none, 0 one) fights first_seed [all|split]` (prints, checks nothing), one stage in `test/ui_hud.gd`.
+
+## One pick notes
+- **One card is both.** `Gear.STARTERS[id].ceo` names the character who plays a class: blade the Lawyer, gun the Banker, blast the Liquidator (`Gear.character(id, other)`). The title page has no class page any more: `solo`, `host` and `who` hold the cards, and "Start" is on the same page. Two steps for friends, one for a game alone.
+- **The host decides.** `Sim.add_player` and `Session.play` take the character from the class; the `ceo` a guest sends only counts for a seat without a class. A returning player keeps the class and the character of their old seat.
+- **What the characters give** (while they are at the table, `Sim.perk`): Lawyer, insurance costs half (`SimFinance.premium`); Liquidator, knocking down a building pays back `Sim.SCRAP_MORE` 80% of its price instead of `Sim.SCRAP` 40%; Banker as before. The Engineer's 15% and the Battle Mage's spells can't be picked until those classes exist.
+- **Changing class** at headquarters changes the character too (`Sim.change_character`). For the host that is also the company's (`companies[cid].ceo`). The Banker's $500 is for starting, never for changing.
+- **Old saves** keep their character and its bonus until the class is changed.
+- **Players 5 and 6** have their own colour on the outfit now (world_view.gd made four before, and dyed the rest).
+- **Tests.** `test/klass.gd` `_one_pick`, `test/safety.gd`, `test/ui_look.gd`; `test/six_shots.tscn` takes a picture of six players.

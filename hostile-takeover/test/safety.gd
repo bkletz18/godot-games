@@ -92,7 +92,6 @@ func slots() -> void:
 	T.page("solo")
 	await wait(0.2)
 	check(T._slot == 1, "a first game goes into slot 1")
-	await hit(UiTitle.NEXT, T)
 	await hit("Start solo", T)
 	await wait(0.6)
 	check(S.role == Session.Role.HOST and S.slot == 1, "it runs in slot 1")
@@ -122,7 +121,6 @@ func slots() -> void:
 	await wait(0.2)
 	check(T._slot == 2, "a new game picks the first empty slot")
 	await shot("3_new_game")
-	await hit(UiTitle.NEXT, T)
 	await hit("Start solo", T)
 	await wait(0.6)
 	check(S.role == Session.Role.HOST and S.slot == 2, "the new game runs in slot 2")
@@ -143,16 +141,14 @@ func slots() -> void:
 	T._slot = 1
 	T._fill()
 	await wait(0.2)
-	await hit(UiTitle.NEXT, T)
 	await hit("Start solo", T)
 	check(T._at == "replace" and S.role == Session.Role.NONE, "a used slot asks before anything starts")
 	check(text_of(T).contains("Old Guard") and text_of(T).contains("gone for good"), "the question names what would be replaced")
 	await shot("4_replace")
 	await hit("Keep it", T)
-	check(T._at == "klass" and S.role == Session.Role.NONE and bytes(1) == before, "Keep it goes back, and slot 1 is as it was")
+	check(T._at == "solo" and S.role == Session.Role.NONE and bytes(1) == before, "Keep it goes back, and slot 1 is as it was")
 	main.ui.right_click()
-	main.ui.right_click()
-	check(T._at == "main", "two steps back is the first page")
+	check(T._at == "main", "one step back is the first page")
 	# the old save loads
 	await hit("Continue", T)
 	var go: UiW.Btn = null
@@ -175,7 +171,6 @@ func slots() -> void:
 	T._slot = 2
 	T._fill()
 	await wait(0.2)
-	await hit(UiTitle.NEXT, T)
 	await hit("Start solo", T)
 	await hit("Replace it", T)
 	await wait(0.6)
@@ -194,8 +189,8 @@ func slots() -> void:
 	T.page("solo")
 	await wait(0.2)
 	check(T._slot == 0, "with three used slots none is picked for you")
-	await hit(UiTitle.NEXT, T)
-	check(T._at == "solo" and S.role == Session.Role.NONE, "and the next step waits for a pick")
+	await hit("Start solo", T)
+	check(T._at == "solo" and S.role == Session.Role.NONE, "and the start waits for a pick")
 	await shot("3_new_game_full")
 	DirAccess.remove_absolute(Session.slot_path(3))
 	T.refresh()
@@ -205,7 +200,7 @@ func friends() -> void:
 	T.page("join")
 	await wait(0.2)
 	var words := text_of(T)
-	check(btn("Host a game", T) != null and btn("Join", T) != null and not words.contains("Character") and not words.contains("Your name"), "friends, step 1: host or join, nothing about who you are")
+	check(btn("Host a game", T) != null and btn("Join", T) != null and not words.contains("Who are you") and not words.contains("Your name"), "friends, step 1: host or join, nothing about who you are")
 	await shot("5_friends_step1")
 	await hit("Join", T)
 	check(T._at == "join" and S.role == Session.Role.NONE, "Join without a code stays on step 1")
@@ -213,17 +208,17 @@ func friends() -> void:
 	T._typed(T._addr.text)
 	await hit("Join", T)
 	words = text_of(T)
-	check(T._at == "who" and words.contains("Character") and words.contains("Your name") and not words.contains("Your look"), "step 2 asks who you are, and calls it Character")
+	check(T._at == "who" and words.contains("Who are you") and words.contains("Your name") and not words.contains("Your look"), "step 2 asks who you are")
 	var cards := 0
 	for p in T.find_children("*", "PanelContainer", true, false):
-		if p.has_meta("ceo"):
+		if p.has_meta("klass"):
 			cards += 1
 			var has_art := false
 			for r in p.find_children("*", "TextureRect", true, false):
 				has_art = has_art or r.texture != null
 			var t := text_of(p)
-			check(has_art and not t.contains("First weapon") and not t.contains("only for the host") and t.contains(UiTitle.STYLE[p.get_meta("ceo")]), "the %s card has a picture and a play style, and a guest's bonus counts" % p.get_meta("ceo"))
-	check(cards == Defs.CEOS.size(), "every character has a card (%d)" % cards)
+			check(has_art and not t.contains("First weapon") and not t.contains("only for the host") and t.contains(Gear.STARTERS[p.get_meta("klass")].play) and t.contains("For the company"), "the %s card has a picture, how it plays, and what it gives the company" % p.get_meta("klass"))
+	check(cards == Gear.STARTERS.size(), "every class has a card (%d)" % cards)
 	await shot("6_friends_step2_join")
 	main.ui.right_click()
 	check(T._at == "join", "right click goes back to step 1")
@@ -269,19 +264,18 @@ func klass() -> void:
 	T._name.text = "Class Act"
 	T._me.text = "Dana"
 	await hit("New game", T)
-	check(T._at == "solo" and btn("Start solo", T) == null, "a new game first asks who you are")
+	check(T._at == "solo" and btn("Start solo", T) != null, "a new game asks everything on one page")
 	var free := T._slot                   # the empty slot this part of the test plays in, and empties again
-	await hit(UiTitle.NEXT, T)
 	var cards := klass_cards()
-	check(T._at == "klass" and cards.size() == 3 and cards.keys() == Gear.STARTERS.keys(), "then your class: three cards")
+	check(cards.size() == 3 and cards.keys() == Gear.STARTERS.keys(), "one pick: three cards")
 	for id: String in cards:
 		var t := text_of(cards[id])
 		var has_art := 0
 		for r in cards[id].find_children("*", "TextureRect", true, false):
 			has_art += 1 if r.texture != null else 0
 		var s: Dictionary = Gear.STARTERS[id]
-		check(has_art >= 4 and t.contains(Gear.FAMILIES[id].title) and t.contains(s.play) and t.contains(Gear.KIT[s.kit[0]].title) and t.contains(Gear.KIT[s.kit[1]].title) and t.contains(s.start),
-			"the %s card: a still, the weapon, both items, how it plays and what works at once" % Gear.FAMILIES[id].title)
+		check(has_art >= 2 and t.contains(Defs.CEOS[s.ceo].title) and t.contains(Defs.CEOS[s.ceo].about) and t.contains(Gear.FAMILIES[id].title) and t.contains(s.play) and t.contains(Gear.KIT[s.kit[0]].title) and t.contains(Gear.KIT[s.kit[1]].title) and t.contains(s.start),
+			"the %s card: a still, the character and the class, the weapon, both items, how it plays, what works at once and what the company gets" % Gear.FAMILIES[id].title)
 	on_screen("the class page alone")
 	await shot("k2_class_solo_%s" % size_)
 	# clicking a card picks it
@@ -293,8 +287,8 @@ func klass() -> void:
 	await wait(0.2)
 	check(T._klass == "gun", "a click picks the Gunner")
 	main.ui.right_click()
-	check(T._at == "solo", "right click goes back to who you are")
-	await hit(UiTitle.NEXT, T)
+	check(T._at == "main", "right click goes back to the first page")
+	await hit("New game", T)
 	check(T._klass == "gun" and T._slot == free and free > 0, "and the pick and the slot are kept")
 	main.ui.menu_choice.connect(hear)
 	await hit("Start solo", T)
@@ -315,8 +309,7 @@ func klass() -> void:
 	T.page("join")
 	await wait(0.1)
 	await hit("Host a game", T)
-	await hit(UiTitle.NEXT, T)
-	check(T._at == "klass" and text_of(T).contains("Step 3 of 3") and text_of(T).contains("a mix is stronger") and btn("Start hosting", T) != null, "hosting: step 3 is the class, with the note about a mix")
+	check(T._at == "host" and text_of(T).contains("Step 2 of 2") and text_of(T).contains("a mix is stronger") and btn("Start hosting", T) != null, "hosting: step 2 is the pick, with the note about a mix")
 	on_screen("the class page for a host")
 	await shot("k4_class_host_%s" % size_)
 	T._klass = "blast"
@@ -338,17 +331,15 @@ func klass() -> void:
 	T._addr.text = "192.168.1.20"
 	T._typed(T._addr.text)
 	await hit("Join", T)
-	check(T._at == "who" and btn("Join the game", T) == null, "joining: step 2 is who you are")
-	await hit(UiTitle.NEXT, T)
-	check(T._at == "klass" and text_of(T).contains("Step 3 of 3") and btn("Join the game", T) != null and klass_cards().size() == 3, "joining: step 3 is the class")
+	check(T._at == "who" and text_of(T).contains("Step 2 of 2") and btn("Join the game", T) != null and klass_cards().size() == 3, "joining: step 2 is your name and the pick")
 	on_screen("the class page for a guest")
 	await shot("k5_class_guest_%s" % size_)
 	main.ui.right_click()
-	check(T._at == "who", "right click goes back to who you are")
+	check(T._at == "join", "right click goes back to the code")
+	await hit("Join", T)
 	main.ui.menu_choice.disconnect(hear)
 	# what a guest's last button sends, without a host to reach
 	T._klass = "blade"
-	await hit(UiTitle.NEXT, T)
 	var sent := []
 	var hear2 := func(w: String, i: Dictionary) -> void: sent.append([w, i])
 	main.ui.menu_choice.disconnect(main._on_menu)
@@ -356,7 +347,7 @@ func klass() -> void:
 	await hit("Join the game", T)
 	main.ui.menu_choice.disconnect(hear2)
 	main.ui.menu_choice.connect(main._on_menu)
-	check(sent.size() == 1 and sent[0][0] == "join" and sent[0][1].get("klass", "") == "blade" and sent[0][1].get("address", "") == "192.168.1.20", "Join the game sends the class with the address")
+	check(sent.size() == 1 and sent[0][0] == "join" and sent[0][1].get("klass", "") == "blade" and sent[0][1].get("ceo", "") == "lawyer" and sent[0][1].get("address", "") == "192.168.1.20", "Join the game sends the class with the address")
 	T.page("main")
 	# an old save: asked once, in Gear
 	DirAccess.copy_absolute("res://test/klass_old_save.json", Session.slot_path(free))

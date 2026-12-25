@@ -11,7 +11,8 @@ signal code_ready(code: String, note: String)
 enum Role { NONE, HOST, GUEST }
 
 const PORT := 24650
-const MOST_PLAYERS := 4
+const MOST_PLAYERS := Sim.MOST_PLAYERS
+const SPARE_DOORS := 2                    # connections beyond the seats, so that somebody too many is told "That game is full"
 const STEP := 1.0 / 30.0
 const FAST := ["t", "anger", "foes", "shots", "zones", "fighters", "boss", "trucks", "rift"]
 const RARE := ["seen", "caches"]          # sent only when they have changed
@@ -69,7 +70,7 @@ func play(info: Dictionary, open_to_friends: bool) -> String:
 	## Starts a new game on this machine.
 	if open_to_friends:
 		var peer := ENetMultiplayerPeer.new()
-		if peer.create_server(port, MOST_PLAYERS - 1) != OK:
+		if peer.create_server(port, MOST_PLAYERS - 1 + SPARE_DOORS) != OK:
 			return "Couldn't open the game. Is another one running?"
 		multiplayer.multiplayer_peer = peer
 		_open_door()
@@ -78,8 +79,9 @@ func play(info: Dictionary, open_to_friends: bool) -> String:
 	slot = clampi(int(info.get("slot", 1)), 1, SLOTS)
 	sim = Sim.new(int(info.get("seed", randi() % 1000000)))
 	sim.set_mode("together")              # one company for everybody at the table; info.rivals is no longer read
-	my_cid = sim.add_company(info.get("name", "Acme"), false, info.get("ceo", "engineer"))
-	my_pid = sim.add_player(my_cid, String(info.get("me", "")) if String(info.get("me", "")).strip_edges() != "" else "Boss", info.get("ceo", "engineer"),
+	var ceo := Gear.character("" if info.get("practice", false) else String(info.get("klass", "")), String(info.get("ceo", "engineer")))      # one pick: the class brings its character
+	my_cid = sim.add_company(info.get("name", "Acme"), false, ceo)
+	my_pid = sim.add_player(my_cid, String(info.get("me", "")) if String(info.get("me", "")).strip_edges() != "" else "Boss", ceo,
 		"" if info.get("practice", false) else String(info.get("klass", "")))      # the class picked on the title page: its weapon and two of its items
 	_begin()
 	return ""
@@ -107,7 +109,7 @@ func resume(open_to_friends := false, from_slot := 1) -> String:
 	slot = from_slot
 	if open_to_friends:
 		var peer := ENetMultiplayerPeer.new()
-		if peer.create_server(port, MOST_PLAYERS - 1) != OK:
+		if peer.create_server(port, MOST_PLAYERS - 1 + SPARE_DOORS) != OK:
 			return "Couldn't open the game. Is another one running?"
 		multiplayer.multiplayer_peer = peer
 		_open_door()
