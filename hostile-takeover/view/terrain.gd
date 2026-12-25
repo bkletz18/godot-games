@@ -93,7 +93,7 @@ func build(w: Object, sprite_shader: Shader, mats: Dictionary) -> void:
 	for q: Array in [["rock_tex", Art.tex("ground_rock")], ["soil_tex", Art.tex("ground_soil")], ["noise_tex", noise], ["wear", _window_tex], ["wear_size", WEAR_TILES * 16.0], ["closed", shut],
 			["cells", _cells_picture()], ["pads", _pads_tex], ["claims", _claims_tex], ["help", _help_tex], ["map_cells", Vector2(Defs.LAND)]]:
 		ground.set_shader_parameter(q[0], q[1])
-	for id: String in ["rock_h", "soil_h"]:
+	for id: String in ["rock_h", "soil_h", "plate_h"]:
 		var im: Image = (load("res://assets/art/ground_%s.png" % id) as Texture2D).get_image()
 		im.convert(Image.FORMAT_L8)
 		im.generate_mipmaps()
@@ -560,6 +560,12 @@ func _litter(x: int, y: int, v: PackedVector3Array, n: PackedVector3Array, col: 
 		var at := Vector2(x + h(x, y, 50 + i), y + h(x, y, 70 + i)) * Defs.CELL
 		var big := pow(h(x, y, 90 + i), 3.0)
 		_stone(at, 0.07 + big * (0.36 if near else 0.24), x * 31 + i, y, v, n, col)
+	if calm >= 0.45 and not soil and not near:                 # and a few lie about on the open floor, in loose handfuls: knee-high at most, so nothing hides behind them
+		var few := int(clampf((heap - 0.60) * 26.0, 0.0, 5.0)) + (1 if h(x, y, 130) < 0.22 else 0)
+		var mid := Vector2(x + h(x, y, 131), y + h(x, y, 132))
+		for i in few:
+			var off := Vector2.from_angle(h(x, y, 140 + i) * TAU) * (0.08 + 0.55 * h(x, y, 150 + i)) if i > 0 else Vector2.ZERO
+			_stone((mid + off) * Defs.CELL, 0.07 + 0.27 * pow(h(x, y, 160 + i), 2.0), x * 13 + i, y, v, n, col)
 	if calm < 0.6 and h(x, y, 41) < (0.03 if not near else 0.09):
 		_root(Vector2(x + 0.5, y + 0.5) * Defs.CELL, x, y, v, n, col)
 
