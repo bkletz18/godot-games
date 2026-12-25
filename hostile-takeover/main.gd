@@ -26,6 +26,7 @@ var _no_guard := false                    # this right click closed a menu, so i
 var _gesture := Gesture.new()             # what the mouse draws round the fighter, for the shape of a blow
 var _slow_left := 0.0                     # real seconds of slow time left (solo only, see Fighter.slow_time)
 var _ult_full := false
+var _slow_act := ""                       # the fighter's act that the slow time belongs to ("draw", "call"): it ends when the act does
 var _rift := ""
 var _ask_class := false                   # set when a game starts, see UiGear.ask_once
 var _fence_from := Vector2i(-1, -1)
@@ -139,6 +140,7 @@ func _on_started(pid: int, seed_number: int) -> void:
 func _on_ended(why: String) -> void:
 	fighter = null
 	_slow_left = 0.0
+	_slow_act = ""
 	Engine.time_scale = 1.0
 	_prompt.visible = false
 	ui.set_code("", "")
@@ -273,7 +275,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	for a: StringName in [&"attack", &"heavy", &"swap", &"guard", &"roll", &"flask", &"shoot", &"reload", &"ultimate", &"spell_1", &"spell_2", &"spell_3", &"spell_4"]:
+	for a: StringName in [&"attack", &"heavy", &"swap", &"guard", &"roll", &"flask", &"shoot", &"reload", &"ultimate", &"draw", &"spell_1", &"spell_2", &"spell_3", &"spell_4"]:
 		if event.is_action_pressed(a):
 			_pressed[a] = true
 	if fighter == null:
@@ -537,7 +539,9 @@ func _physics_process(delta: float) -> void:
 	var shape := _gesture.feed(view.mouse_ground(get_viewport().get_mouse_position()) - fighter.pos, delta) if Settings.v("blade_moves") else ""
 	var no_guard := _no_guard and _on_right(&"guard")
 	var no_heavy := busy or (_no_guard and _on_right(&"heavy"))
-	var input := {"state": state, "move": move, "aim": aim, "lock": _lock, "tap": tap, "ammo": int(c.stock.get("ammo", 0)), "hold": Settings.v("hold_attack"), "shape": shape,
+	var mouse := view.mouse_ground(get_viewport().get_mouse_position())
+	var input := {"state": state, "move": move, "aim": aim, "mouse": mouse, "solo": session.can_pause(), "lock": _lock, "tap": tap,
+		"draw": Input.is_action_pressed(&"draw") and not typing, "draw_hit": _pressed.has(&"draw") and not typing, "ammo": int(c.stock.get("ammo", 0)), "hold": Settings.v("hold_attack"), "shape": shape,
 		"heavy": Input.is_action_pressed(&"heavy") and not no_heavy and not typing, "heavy_hit": _pressed.has(&"heavy") and not no_heavy and not typing,
 		"swap_hit": _pressed.has(&"swap") and not typing, "use_hit": _pressed.has(&"use") and not typing,
 		"shoot": Input.is_action_pressed(&"shoot") and not typing and not busy, "shoot_hit": _pressed.has(&"shoot") and not typing and not busy,
@@ -554,8 +558,15 @@ func _physics_process(delta: float) -> void:
 			audio.on_event(e, session.my_cid, session.my_pid)
 			if e.what == "takeover" or e.what == "beam" or (e.what == "power" and int(e.get("lvl", 0)) >= Fighter.POWER_MAX):
 				_slow("light" if e.what == "power" else e.what)
+			elif e.what == "draw" or (e.what == "ult_go" and fighter.act == "call"):      # 5.6: alone, the world slows while you draw
+				_slow(fighter.act)
+				_slow_act = fighter.act if _slow_left > 0.0 else ""
 		else:
 			to_host.append(e)
+	if _slow_act != "" and fighter.act != _slow_act:
+		_slow_act = ""
+		_slow_left = 0.0
+		Engine.time_scale = 1.0
 	if fighter.down:
 		_down_for += delta
 		if _down_for > RESPAWN:

@@ -137,7 +137,7 @@ func on_event(e: Dictionary, my_cid: int = 0, my_pid: int = -1) -> void:
 				"hurt": play("hurt", at)
 				"flask": play("heal", at)
 				"shoot": pass                      # the view knows which gun
-				"no_stamina", "no_mana", "no_room", "no_target": play("no")
+				"no_stamina", "no_mana", "no_room", "no_target", "no_draw": play("no")
 				"ward": play("block" if e.has("n") else "ward", at)
 				"dry", "reload", "reloaded", "ult_ready", "blink": play(e.what)
 		"foe_hit":

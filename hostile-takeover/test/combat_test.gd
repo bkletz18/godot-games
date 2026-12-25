@@ -55,6 +55,14 @@ class Bot:
 						tap_at[k] = INF
 					break
 			return i
+		if f.act == "sheathe":
+			# Thousand Cuts: the one click that sheathes the sword, about as well as it taps the notes
+			if not tap_at.has(-1):
+				tap_at[-1] = Fighter.SHEATHE_AT + rng.randfn(0.0, err * 1.3) + (9.0 if rng.randf() < miss else 0.0)
+			if f.act_t >= tap_at[-1]:
+				i.attack_hit = true
+				tap_at[-1] = INF
+			return i
 		tap_at.clear()
 		var who := 0
 		var near := INF
@@ -1262,7 +1270,7 @@ func newcomers() -> void:
 			b.dir = c[0]
 			g.sim.foes.step(DT)
 		ok(absf(b.max - b.hp - 13 * c[1]) < 0.2, "bulwark, bullet: %.1f damage" % (b.max - b.hp))
-	# a needler's shot goes back
+	# a needler's shot goes back: caught by the parry, thrown by the next attack
 	var g := ring()
 	g.sim.foes.spawn("needler", Vector2(60, 50), 0)
 	var back := 0
@@ -1272,7 +1280,7 @@ func newcomers() -> void:
 		if foe.is_empty():
 			break
 		var now: bool = not c.is_empty() and c.sure and c.left <= g.f.parry_window()
-		tick(g, {"guard_hit": now and g.f.act != "guard", "guard": now, "aim": Vector2(foe.x, foe.y)})
+		tick(g, {"guard_hit": now and g.f.act != "guard", "guard": now, "aim": Vector2(foe.x, foe.y), "attack_hit": g.f.caught > 0 and not now})      # 5.6: a parried shot is caught, the next attack throws it
 	back = g.ev.filter(func(e: Dictionary) -> bool: return e.kind == "parry" and e.has("shot")).size()
 	ok(back >= 1 and g.sim.log.get("foe_dead", 0) == 1, "needler killed with its own needles after %d parries" % back)
 	# bosses

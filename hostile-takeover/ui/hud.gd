@@ -1203,7 +1203,7 @@ func _draw_spells(c: Control, n: Dictionary) -> void:
 		if flash > 0.0:
 			UiSkin.plate(c, r, Color(1, 1, 1, flash * 0.35), UiSkin.BONE.lerp(Color.WHITE, flash), 8, 2.0)
 		UiW.Key.paint(c, Vector2(x - 3, y - 9), UiSkin.cap("spell_%d" % (i + 1)), 12, UiSkin.TEXT if ok else UiSkin.DIM)
-	_draw_ult(c, Vector2(cx, y + px * 0.5 - 2.0), 33.0 if small else 36.0, ult)
+	_draw_ult(c, Vector2(cx, y + px * 0.5 - 2.0), 33.0 if small else 36.0, ult, String(n.get("klass", "")))
 
 
 ## Hits in a row without being hurt. It jumps a little with every one.
@@ -1221,7 +1221,11 @@ func _draw_chain(c: Control, n: int) -> void:
 	_t(c, at + Vector2(0, 20), "hits in a row", UiSkin.DIM, 13)
 
 
-func _draw_ult(c: Control, at: Vector2, rad: float, ult: float) -> void:
+## 5.6: the meter has three bars. One buys a drawn attack (the draw key under it lights up), all three the ultimate of your class
+const ULT_NAMES := {"blade": "Thousand Cuts", "gun": "Bullet Storm", "blast": "Carpet Bomb"}
+const ULT_GAP := 0.09                  # radians between two bars
+
+func _draw_ult(c: Control, at: Vector2, rad: float, ult: float, klass := "") -> void:
 	var now := _now()
 	var full := ult >= 100.0
 	if full and _ult_was < 100.0:
@@ -1246,11 +1250,21 @@ func _draw_ult(c: Control, at: Vector2, rad: float, ult: float) -> void:
 			c.draw_arc(at, rad + burst * 260.0, 0, TAU, 64, Color(UiSkin.BLOOD, 1.0 - burst / 0.7), 6.0, true)
 	c.draw_circle(at, rad, UiSkin.BLOOD if full else Color("1d1614"), true, -1.0, true)
 	c.draw_arc(at, rad - 3.0, 0, TAU, 48, Color("5c0f18") if full else Color("3a2c28"), 6.0, true)
-	if ult > 0.0 and not full:
-		c.draw_arc(at, rad - 3.0, -PI * 0.5, -PI * 0.5 + TAU * ult / 100.0, 48, UiSkin.BONE, 6.0, true)
+	var bars := Fighter.BARS
+	for i in bars:                        # three bars round the ring, filling one after another
+		var from := -PI * 0.5 + TAU * i / bars + ULT_GAP * 0.5
+		var part := clampf(ult / 100.0 * bars - i, 0.0, 1.0)
+		if not full:
+			c.draw_arc(at, rad - 3.0, from - ULT_GAP, from, 6, Color("1d1614"), 7.0, true)
+		if part > 0.0 and not full:
+			c.draw_arc(at, rad - 3.0, from, from + (TAU / bars - ULT_GAP) * part, 20, UiSkin.BONE if part >= 1.0 else UiSkin.TAN, 6.0, true)
+	if klass != "" and InputMap.has_action("draw"):      # the draw key, lit once a bar is full
+		var can := ult >= Fighter.DRAW_COST - 0.01
+		var dk := UiSkin.cap("draw")
+		UiW.Key.paint(c, at + Vector2(-UiW.Key.cap_width(dk, 11) * 0.5, 13.0), dk, 11, UiSkin.BONE if can else UiSkin.DEAD)
 	if full:
 		_t(c, at + Vector2(-rad, 10), key, UiSkin.BONE, 30 if key.length() < 2 else 16, "t", rad * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
-		var s := "Ultimate ready"
+		var s := "%s ready" % ULT_NAMES.get(klass, "Ultimate")
 		var w := _wide(s, 17, "t") + 24.0
 		var y := at.y - rad - 46.0 - 3.0 * pulse
 		UiSkin.plate(c, Rect2(at.x - w * 0.5, y, w, 27), UiSkin.WAX.lerp(UiSkin.BLOOD, pulse), UiSkin.BONE, 6)
@@ -1259,7 +1273,7 @@ func _draw_ult(c: Control, at: Vector2, rad: float, ult: float) -> void:
 		_t(c, at + Vector2(-rad, 7), "%d%%" % int(ult), UiSkin.DIM, 16, "b", rad * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
 		UiW.Key.paint(c, at + Vector2(-UiW.Key.cap_width(key, 12) * 0.5, -rad - 11.0), key, 12, UiSkin.DIM)
 		if not _ult_known:              # said until it has been full once, on this computer
-			var s := "Ultimate: hit things to fill"
+			var s := "Ultimate: hit things to fill" if klass == "" else "Hit things: 1 bar to draw, 3 for the ultimate"
 			var w := _wide(s, 13) + 16.0
 			UiSkin.plate(c, Rect2(at.x - w * 0.5, at.y - rad - 35.0, w, 21), Color(UiSkin.BG, 0.86), Color("3a2c28"), 5)
 			_t(c, Vector2(at.x - w * 0.5, at.y - rad - 20.0), s, UiSkin.DIM, 13, "", w, HORIZONTAL_ALIGNMENT_CENTER)

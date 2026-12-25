@@ -89,7 +89,8 @@ Every key can be changed in Settings, under Keys.
 | Space | Roll. For a moment nothing can hit you |
 | Middle mouse | Lock on to one enemy. The wheel switches target |
 | R | Reload. Ammo comes from the company's storage |
-| V | Ultimate, when the meter is full: click the circles as the rings close |
+| V | Ultimate, when the meter is full. With no class: click the circles as the rings close. Swordsman: Thousand Cuts, flick the mouse to choose who is cut, then click once to sheathe. Gunner: Bullet Storm, just aim. Explosives expert: Carpet Bomb, draw the bomber's path, then click to set the bombs off |
+| Shift (hold) | Drawn attack, for one bar of the meter and only with a class. Hold, draw with the mouse, let go. Swordsman: a dash along the line. Gunner: every creature you pass over is shot. Explosives expert: bombs along the trail |
 | 1 to 4 | Your four spells |
 | Q | Drink a flask |
 
