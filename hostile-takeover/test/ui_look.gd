@@ -347,6 +347,10 @@ func game_pages() -> void:
 		ui.right_click()
 		ui.my()["kit"] = ["edge", "guard", "plate"] if Gear.klass_of(ui.my()) == "blade" else (["sight", "spring", "drum"] if Gear.klass_of(ui.my()) == "gun" else ["fuse", "satchel", "powder"])
 		await frames(6)
+	await frames(60)                      # the work orders come up by themselves once the first steps are over
+	if ui._cards.visible:
+		ok(ui.right_click() != false and not ui._cards.visible, "the work orders can be put off")
+		await frames(6)
 	await click(hud._chap.get_global_rect().get_center())
 	await frames(6)
 	ok(venture.visible, "a click on the goal line opens the Venture")
