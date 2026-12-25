@@ -8,6 +8,7 @@ extends SceneTree
 ## godot --headless --path . -s test/sim_wins.gd -- [fights each, 24] [only rows whose name holds this, - for all] [first seed, 1] [rations at the camp, 10]
 ## A fifth word plays the heavy key as well (5.9): "first" = the blow everybody has, at three power marks; "slash", "ricochet" or "sticky" = that
 ## won move, on every weapon it fits, at two marks. Without it the player only makes normal blows.
+## "weave_rail" (or another gun): normal blows, and that gun fired in between whenever a hit has put a bullet back.
 ## The row filter "class" plays the twelve class rows only (the table the balance is tuned on).
 ## It checks nothing: the numbers are for whoever tunes the siege. One fight takes 3 to 8 seconds here.
 
@@ -167,7 +168,11 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "")
 		if CAMP_HOLDS_AMMO:
 			sim.state.builds[camp].store["ammo"] = CAMP_AMMO
 	c.cash = CASH
-	if heavy != "" and heavy != "first":
+	if heavy.begins_with("weave"):        # "weave_rail": the blade in hand, and the gun fired between blows whenever a hit has loaded it
+		p["gun"] = heavy.trim_prefix("weave_")
+		if p.gun not in c.owned_gear:
+			c.owned_gear.append(p.gun)
+	elif heavy != "" and heavy != "first":
 		p["moves"] = [heavy]
 		p["move_on"] = {}
 		for id: String in [String(p.weapon), String(p.gun)]:
@@ -255,7 +260,14 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "")
 			elif inp.has("anchor") and beat <= 0.0 and f.stamina > 30.0:
 				inp.attack_hit = true
 				beat = 0.3
-			if heavy != "" and f.level() >= (Fighter.POWER_MAX if heavy == "first" else 2) and not inp.has("walk") and not inp.has("anchor") and (inp.get("attack_hit", false) or inp.get("attack", false)):
+			if heavy.begins_with("weave"):
+				if f.mag > 0 and not inp.has("walk") and not inp.has("anchor") and (inp.get("attack_hit", false) or inp.get("attack", false)):
+					inp.attack = false
+					inp.attack_hit = false
+					inp.shoot = true
+					inp.shoot_hit = true
+					used += 1
+			elif heavy != "" and f.level() >= (Fighter.POWER_MAX if heavy == "first" else 2) and not inp.has("walk") and not inp.has("anchor") and (inp.get("attack_hit", false) or inp.get("attack", false)):
 				inp.attack = false
 				inp.attack_hit = false
 				inp.heavy = true

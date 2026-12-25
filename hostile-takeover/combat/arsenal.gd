@@ -36,7 +36,7 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 		var kept: Dictionary = m.get("kept", {})
 		if m.has("gun"):
 			kept[m.gun] = m.n
-		m = {"gun": id, "n": kept.get(id, Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))), "t": -9.0, "kept": kept}
+		m = {"gun": id, "n": kept.get(id, Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))), "t": -9.0, "kept": kept, "since": m.get("since", {})}
 		h.mags[cid] = m
 	# a guest's messages can bunch up, so shots are counted against time rather than spaced exactly
 	m.t = maxf(m.t, h.t - g.wait * 1.5)
@@ -65,7 +65,13 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 			return
 		m.t += g.wait * (Fighter.GUN_HEAVY_WAIT - 1.0) * 0.9
 	var cost: int = 1 if heavy < 0 else (int(Fighter.RICO_COST[rico]) if rico >= 0 else int(Fighter.GUN_HEAVY[heavy].cost))
-	var last: bool = (perks.has("final") or kit.burst) and m.n <= cost and not free
+	# the burst of the last bullet also needs a whole magazine fired since the one before: blade hits put bullets back one at a time (5.10),
+	# and a gun kept nearly empty would burst with every shot. since: {gun: rounds fired since its last burst}, missing = ready
+	var since: Dictionary = m.get_or_add("since", {})
+	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))
+	var last: bool = (perks.has("final") or kit.burst) and m.n <= cost and not free and int(since.get(id, most)) + cost >= most
+	if not free:
+		since[id] = 0 if last else mini(int(since.get(id, most)) + cost, most)
 	m.n = maxi(0, m.n - (0 if free else cost))
 	at = h.near_me(at, e, 3.0)
 	var info := {"perks": perks, "of": g.shots}

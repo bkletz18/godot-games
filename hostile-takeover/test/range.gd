@@ -112,10 +112,41 @@ func swing(g: Dictionary, wait := 1.4) -> void:
 func _init() -> void:
 	bullets()
 	claims()
+	bursts()
 	swaps()
 	packs()
 	print("range: ", "all fine" if bad == 0 else "%d wrong" % bad)
 	quit(bad)
+
+
+# ---------------------------------------------------------------- the last bullet's burst: once a magazine, also for a gun kept nearly empty
+
+## Fires n times. single: a hit put one bullet back before every shot, else the magazine is emptied and filled again. Returns how many shots burst
+func _burst_count(gun: String, n: int, single: bool) -> int:
+	var g := game(1, "together", "sabre", {"gun": gun, "kit": ["fuse", "satchel"], "klass": "blast"})
+	var h: Foes = g.sim.foes
+	var full := Fighter.mag_of(gun, {}, ["fuse", "satchel"])
+	h.mags[1] = {"gun": gun, "n": full, "t": -9.0, "kept": {}}
+	var found := 0
+	for i in n:
+		if single:
+			h.mags[1].n = 1
+		elif h.mags[1].n <= 0:
+			h.mags[1].n = full
+		h.t += 5.0
+		g.sim.state.shots.clear()
+		h.from_fighter(1, {"kind": "shoot", "gun": gun, "at": g.f.pos, "dir": 0.0})
+		for s: Dictionary in g.sim.state.shots:
+			found += 1 if h.shot_info[int(s.id)].has("last") else 0
+	return found
+
+
+func bursts() -> void:
+	for gun: String in ["pistol", "rail", "cannon"]:
+		var most := Fighter.mag_of(gun, {}, ["fuse", "satchel"])
+		var by_mag := _burst_count(gun, most * 2, false)
+		var by_hit := _burst_count(gun, most * 2, true)
+		ok(by_mag == 2 and by_hit >= 1 and by_hit <= by_mag, "%s: two magazines burst %d times, the same shots fed one hit at a time %d" % [gun, by_mag, by_hit])
 
 
 # ---------------------------------------------------------------- 1. blade hits load the gun
