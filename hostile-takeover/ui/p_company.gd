@@ -227,7 +227,7 @@ func _crew() -> void:
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		body.add_child(UiW.Line.new([UiW.Glyph.new("people", 22, m["color"]), text, UiSkin.lab("Down" if m["down"] else "", UiSkin.RED, 14, true)], Callable(), 10, 6))
 	_spend_rule()
-	body.add_child(note("info", "Friends join with the code in the menu (%s). Up to 4 of you." % UiSkin.key("close")))
+	body.add_child(note("info", "Friends join with the code in the menu (%s). Up to %d of you." % [UiSkin.key("close"), Sim.MOST_PLAYERS]))
 
 
 ## Shared money: everybody sees what is spent. The host may ask to be asked first when a friend spends a lot.

@@ -209,7 +209,7 @@ func _main() -> void:
 	if saved:
 		_box.add_child(_choice("play", "Continue", "%s, %s" % [last.name, Session.played(last.t).to_lower()], func() -> void: _open_slots("main"), "go"))
 	_box.add_child(_choice("company", "New game", "Alone, against what holds the land", func() -> void: page("solo"), "" if saved else "go"))
-	_box.add_child(_choice("people", "Play with friends", "Host or join: one company, up to 4 of you", func() -> void: page("join")))
+	_box.add_child(_choice("people", "Play with friends", "Host or join: one company, up to 6 of you", func() -> void: page("join")))
 	_box.add_child(_choice("boss", "Fight a boss", "Practice for free, straight away", func() -> void: page("practice")))
 	_box.add_child(gap(2))
 	_box.add_child(UiSkin.row([_small("settings", "Settings", func() -> void: ui.open_settings("play")), _small("gear", "Keys", func() -> void: ui.open_settings("keys")), _small("quit", "Quit", func() -> void: choose("quit"))], 8))
@@ -493,7 +493,7 @@ func _setup(what: String) -> void:
 	if what == "solo":
 		_title("New game", "One company in a land that is already taken. Take it back, region by region.")
 	else:
-		_title("Host a game", "Step 2 of 3: who you are. You get a short code, and up to 3 friends join your company with it.")
+		_title("Host a game", "Step 2 of 3: who you are. You get a short code, and up to 5 friends join your company with it.")
 	_you()
 	_slot_row()
 	_buttons(UiW.Btn.new(NEXT, func() -> void: _to_klass(what), "go").big(220, 48, 18), "main" if what == "solo" else "join")
@@ -501,7 +501,7 @@ func _setup(what: String) -> void:
 
 ## Friends, step 1: host or join. Joining asks for the code here, who you are comes on the next page.
 func _join_page() -> void:
-	_title("Play with friends", "Step 1 of 3: host or join. One company, up to 4 of you.")
+	_title("Play with friends", "Step 1 of 3: host or join. One company, up to 6 of you.")
 	_box.add_child(_choice("people", "Host a game", "You get a code to read out to your friends", func() -> void: page("host")))
 	if _slots.any(func(d: Dictionary) -> bool: return d.ok):
 		_box.add_child(_choice("play", "Host a saved game", "Open a company you already have to friends", func() -> void: _open_slots("join")))
