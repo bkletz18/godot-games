@@ -15,6 +15,9 @@ const CATCH_R := 0.95                  # how far from you a caught shot hangs
 const SHEATHE_FROM := 3.4              # the ring that closes in on the moment to click, metres
 const SHEATHE_TO := 1.2
 const GRADES := ["", "SHEATHED", "CLEAN", "PERFECT"]
+const FLASH_COL := Color(0.86, 0.97, 1.0)      # 5.8: the flash: the streak, and the mark on whoever a click would take you to
+const FLASH_STREAK := 0.28             # seconds the streak stays
+const FLASH_RING := 0.7                # metres the mark stands off the creature's edge
 
 var _view: Node3D
 var _rng := RandomNumberGenerator.new()
@@ -57,6 +60,8 @@ func fighter(v: RefCounted, net: Dictionary, act: String, delta: float, own: boo
 		var p := Vector3(v.at.x + cos(a) * CATCH_R, 1.5 + 0.12 * sin(now * 5.0 + i), v.at.y + sin(a) * CATCH_R * 0.6)
 		fx.glow(2, p, 0.55, 0.55, Color(0.75, 1.0, 0.45))
 		fx.glow(2, p, 0.24, 0.24, Color.WHITE)
+	if own and float(net.get("flash", 0.0)) > 0.0:
+		_flash_mark(v, net, c)
 	if bool(net.get("armed", false)) and fmod(now, 0.5) < 0.25:
 		fx.decal(v.at, Vector2(2.2, 2.2), Color(COL.blast, 0.7), 4, 0.0, 0.06)      # bombs are lying: a click sets them off
 	match act:
@@ -72,6 +77,12 @@ func fighter(v: RefCounted, net: Dictionary, act: String, delta: float, own: boo
 			fx.decal(v.at, Vector2(2.6, 2.6), Color(c, 0.5 * pulse), 4, 0.0, 0.06)
 		"volley":
 			_marks(net, c, 1.0)
+		"flash":                               # 5.8: light trails behind him while he is on the way
+			if float(net.get("act_t", 0.0)) < Fighter.FLASH_TIME + 0.05:
+				var back := Vector2.from_angle(float(net.get("dir", 0.0)))
+				var a3 := Vector3(v.at.x, 1.1, v.at.y + 0.1)
+				fx.line(13, a3 - Vector3(back.x, 0, back.y) * 3.0, a3, 0.7, Color(c, 0.9))
+				fx.line(12, a3 - Vector3(back.x, 0, back.y) * 4.0, a3, 0.25, Color.WHITE)
 		"dash":
 			if pts.size() > 1:
 				ground(pts, Color(c, 0.9), LINE_WIDE)
@@ -117,6 +128,55 @@ func fighter(v: RefCounted, net: Dictionary, act: String, delta: float, own: boo
 	return false
 
 
+## While the flash is open: a ring that runs out round your own feet, and a bright mark on the enemy a click would take you to
+func _flash_mark(v: RefCounted, net: Dictionary, c: Color) -> void:
+	var fx: Node3D = _view.fx
+	var left := clampf(float(net.get("flash", 0.0)) / Fighter.FLASH_WINDOW, 0.0, 1.0)
+	fx.mark(v.at, 2.6, fx.now * 3.0, 0.07, {"shape": 11, "r": 0.7 + 0.5 * left, "col": Color(FLASH_COL, 0.55), "fade": 0.5 + 0.5 * left})
+	var f: RefCounted = _view.foes.get(int(net.get("flash_fid", 0)))
+	if f == null:
+		return
+	var rad: float = Attacks.radius_of({"kind": f.kind}) + FLASH_RING
+	var pulse := 0.75 + 0.25 * sin(fx.now * 16.0)
+	fx.mark(f.at, rad * 2.0 + 1.0, -fx.now * 4.0, 0.07, {"shape": 11, "r": rad, "col": FLASH_COL, "fade": pulse})
+	fx.mark(f.at, rad * 2.0 + 1.0, fx.now * 4.0, 0.07, {"shape": 11, "r": rad * 0.72, "col": c, "fade": pulse})
+	fx.decal(f.at, Vector2(rad * 2.4, rad * 2.4), Color(FLASH_COL, 0.35 * pulse), 4, 0.0, 0.06)
+	fx.glow(2, Vector3(f.at.x, f.top + 0.55, f.at.y), 0.7 * pulse, 0.7 * pulse, FLASH_COL)
+	fx.glow(2, Vector3(f.at.x, f.top + 0.55, f.at.y), 0.3, 0.3, Color.WHITE)
+	var way: Vector2 = f.at - v.at
+	if way.length() > rad + 1.2:           # a thin line of light on the ground from you to it
+		ground(PackedVector2Array([v.at + way.normalized() * 0.9, f.at - way.normalized() * rad]), Color(FLASH_COL, 0.3 * pulse), 0.16)
+
+
+## What only the player who did it sees and hears at once (the fighter's own "fx"): the window opening, the streak, the strike
+func fx_own(what: String, at: Vector2, e: Dictionary, c: Color) -> void:
+	var fx: Node3D = _view.fx
+	match what:
+		"flash_open":
+			fx.ring(at, 1.8, 0.22, FLASH_COL)
+			fx.spark(Vector3(at.x, 1.4, at.y + 0.3), Vector3.ZERO, 0.2, 2.4, FLASH_COL, 3)
+			Audio.cue("lock", at, 0.5)
+		"flash":
+			_streak(at, e.get("to", at), c)
+			Audio.cue("thrust", at, 0.35)
+		"flash_cut":
+			if e.get("hit", false):
+				fx.ring(at, 1.6, 0.18, FLASH_COL)
+				_view.shake(0.22)
+
+
+## The line of light a flash leaves between where it began and where it ended
+func _streak(from: Vector2, to: Vector2, c: Color) -> void:
+	var fx: Node3D = _view.fx
+	var a := Vector3(from.x, 1.1, from.y + 0.1)
+	var b := Vector3(to.x, 1.1, to.y + 0.1)
+	fx.cut(13, a, b, 0.7, FLASH_STREAK, Color(c, 0.85))
+	fx.cut(12, a, b, 0.22, FLASH_STREAK * 0.8, Color.WHITE)
+	fx.burst(from, 1.0, 8, 3.0, 0.3, 0.09, FLASH_COL, 2)
+	fx.ring(to, 1.4, 0.2, c)
+	_keep(PackedVector2Array([from, to]), FLASH_COL, 0.35, 0.3)
+
+
 ## The Gunner's marks: a ring on each marked creature, wider for every mark it carries
 func _marks(net: Dictionary, c: Color, k: float) -> void:
 	var fx: Node3D = _view.fx
@@ -139,6 +199,10 @@ func _marks(net: Dictionary, c: Color, k: float) -> void:
 func event(e: Dictionary, at: Vector2, c: Color, own: bool, near: float) -> void:
 	var fx: Node3D = _view.fx
 	match String(e.get("what", "")):
+		"flash":                               # 5.8. Your own was drawn the moment you clicked (fx_own)
+			if not own:
+				_streak(at, e.get("to", at), c)
+				Audio.cue("thrust", at, 0.35)
 		"dash":
 			fx.ring(at, 2.0, 0.25, COL.blade)
 			_keep(e.get("pts"), COL.blade, 0.45, LINE_WIDE)

@@ -141,7 +141,7 @@ static func move(act: String, t: float, steps: float, pace: float, now: float) -
 			return ["guard", fposmod(now / 1.8, 1.0) * 16.0]
 		"roll":
 			return ["roll", _at(t / Fighter.ROLL, 24)]
-		"shoot", "beam", "storm", "volley", "dash":       # 5.6: the arm out, as in a shot or a thrust
+		"shoot", "beam", "storm", "volley", "dash", "flash":       # 5.6: the arm out, as in a shot or a thrust (5.8: the flash too)
 			return ["s2", 5.0]
 		"draw", "call":                               # a hand raised while the line is drawn
 			return ["cast", lerpf(4.0, 10.0, smoothstep(0.0, 0.2, t))]

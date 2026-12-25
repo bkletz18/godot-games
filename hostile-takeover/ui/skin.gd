@@ -148,6 +148,14 @@ static func diamond(c: CanvasItem, at: Vector2, r := 5.0, col := BLOOD) -> void:
 	c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]), col)
 
 
+## The box of the prompt over the world ("E   Headquarters", "5   Man the cannon"): ink with a blood rule along the bottom, square corners.
+static func prompt_box() -> StyleBoxFlat:
+	var b := box(Color(BG, 0.92), BLOOD, 16, 8, 0)
+	b.border_width_bottom = 2
+	b.set_corner_radius_all(0)
+	return b
+
+
 static func box(bg: Color, line := Color.TRANSPARENT, pad_x := 8, pad_y := 4, w := 1) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg

@@ -527,6 +527,17 @@ func panel_open() -> bool:
 	return not _stack.is_empty() or _menu.visible or _settings.visible or _map.visible
 
 
+## Is something open that the "what E does here" prompt (main.gd) would be drawn over? Any page (also Skills and the target page,
+## which stand on the left), the map, settings, the pause menu and the orders wheel. Asked every frame, so no signal can be missed.
+func covers_prompt() -> bool:
+	if panel_open() or wheel_open():
+		return true
+	for id: String in _panels:
+		if _panels[id].visible:
+			return true
+	return false
+
+
 ## Right click, and Esc: puts down what you are placing, else closes the top menu. True when it did something.
 func right_click() -> bool:
 	if _settings.visible:

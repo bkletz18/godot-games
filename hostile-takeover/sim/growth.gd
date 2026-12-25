@@ -129,6 +129,8 @@ static func command(sim: Sim, pid: int, what: String, args: Dictionary) -> Strin
 				c.hone[id] = step + 1
 			return no
 		"learn":
+			if Sim.together(sim.state) and id in Gear.NOT_TOGETHER:
+				return "Not in this mode"
 			var no := Gear.can_learn(c, id)
 			if no == "":
 				c.points -= 1

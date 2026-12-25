@@ -1162,7 +1162,7 @@ func _draw_body(c: Control, n: Dictionary) -> void:
 	var mag := int(n.get("mag", 0))
 	var full := maxi(int(n.get("mag_max", 1)), 1)
 	var load := float(n.get("reload", 0.0))
-	var stock := int(m.get("stock", {}).get("ammo", 0))
+	var stock := SimSiege.ammo_for(ui.state, ui.pid)      # storage, and the camp's crate in the hills
 	var held := String(n.get("hand", "")) == "gun"      # the gun is the one in hand: its picture is lit
 	gx += UiW.Key.paint(c, Vector2(gx, y + 65), UiSkin.cap("swap"), 13, UiSkin.TEXT if mag > 0 else UiSkin.DEAD) + 6.0
 	c.draw_texture_rect(UiSkin.tex("gear_" + gun), Rect2(gx, y + 61, 30, 30), false, Color(0.6, 0.6, 0.66) if mag <= 0 else (Color.WHITE if held else Color(0.72, 0.68, 0.64)))

@@ -22,7 +22,12 @@ func sig() -> String:
 func build() -> void:
 	head("bank", "Bank")
 	var n: int = ui.state["auctions"].size()
-	tabs([["loans", "Loans"], ["insure", "Insurance"], ["lend", "Lend"], ["auctions", "Auctions" + (" (%d)" % n if n > 0 else "")]])
+	if Sim.together(ui.state):            # one shared company: nobody to lend to and no land is seized, so those two tabs are not offered
+		if tab in ["lend", "auctions"]:
+			tab = "loans"
+		tabs([["loans", "Loans"], ["insure", "Insurance"]])
+	else:
+		tabs([["loans", "Loans"], ["insure", "Insurance"], ["lend", "Lend"], ["auctions", "Auctions" + (" (%d)" % n if n > 0 else "")]])
 	match tab:
 		"insure": _insure()
 		"lend": _lend()

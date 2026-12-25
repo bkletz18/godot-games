@@ -26,7 +26,7 @@ const STORE_CAP := 40                 # shells and rations a camp holds, each
 const KIT_CAP := 4                    # of each kit item
 const MORTAR_EVERY := 4.0
 const MORTAR_RANGE := 70.0
-const SHELL_DMG := 60.0               # 15 a second: about a third of a fighter
+const SHELL_DMG := 54.0               # 13.5 a second: about a third of a fighter (60 before 5.8: the Swordsman won 22 of 24 with one mortar)
 const SHELL_R := 3.5                  # metres of blast
 const SHELL_SPEED := 22.0             # metres a second through the air, 1 to 3 seconds in all
 const SHELL_HOMES := 7.0              # the Warden is still hit when he walked this far from where it was aimed
@@ -74,6 +74,10 @@ const KEPT_FOR := 90.0                # and counts for what reaches the camp thi
 const SUPPLIES := {"steel": 30, "fuel": 24, "bread": 16}
 const START_MORE := 600.0             # dollars on top of Defs.START_CASH
 const CAMP_SHELLS := 8                # the first camp of a venture arrives with these, so the first mortar has something to fire
+const AMMO_CAP := 120                 # rounds a camp holds (three trucks of it would leave no room for shells)
+const CAMP_AMMO := 60                 # the first camp arrives with these when somebody in the company carries a gun
+const AMMO_HOME := 24                 # rounds the trucks leave in storage, for a fight away from the hills
+const BLADE_LETTER := "blade_offer"    # the letter (SimLetters) sent once after a company's first siege
 const CAMP_RATIONS := 10              # and with these: twice back on your feet. Without any, one death alone ends the siege
 const QUIET_SKIPS := 0.5              # with Quiet machines: this share of the packs that would go for the trucks stay home
 const TEXT_MOST := 40                 # letters: every line an event shows fits the screen (test/sim_siege.gd checks them)
@@ -413,6 +417,9 @@ static func built(sim: Sim, pid: int, kind: String, bid: int) -> void:
 		if b != null and int(r.get("camps", 0)) == 0:      # the first one comes with a few shells
 			b.store["shell"] = mini(CAMP_SHELLS, cap("shell"))
 			b.store["ration"] = mini(CAMP_RATIONS, cap("ration"))
+			for q: int in Sim.crew(s, cid):       # and rounds, when somebody carries a gun
+				if String(Gear.held(Sim.look(s, q)).gun) != "":
+					b.store["ammo"] = mini(CAMP_AMMO, cap("ammo"))
 		r.camps = int(r.get("camps", 0)) + 1
 	elif kind in Checks.ON_CAMP and camp != Vector2.INF and (b == null or Sim.build_pos(b).distance_to(camp) <= Checks.CAMP_GROUND + 2.0):
 		count(sim, pid, "built", 1.0)
@@ -765,6 +772,7 @@ static func _lost(sim: Sim, why: String, pid: int) -> void:
 	var s := sim.state
 	var g: Dictionary = s.siege
 	var cid := _cid(sim)
+	_offer_blade(sim, cid)
 	var r: Dictionary = s.regions[REGION]
 	var lair := World.lair(REGION)
 	_clear(sim, cid)
@@ -823,10 +831,20 @@ static func lost_line(camp: bool, weak_: float) -> String:
 	return "%s lost. He is %d%% weaker." % ["Camp" if camp else "Siege", roundi(weak_ * 100.0)]
 
 
+## After the first siege, won or lost, one letter offers the blade that follows the mouse (it is off by default since 5.8). Once a company.
+static func _offer_blade(sim: Sim, cid: int) -> void:
+	var c = sim.state.companies.get(cid)
+	if c == null or c.get("blade_told", false):
+		return
+	c["blade_told"] = true
+	SimMail.on(sim, cid, BLADE_LETTER)
+
+
 static func _won(sim: Sim, e: Dictionary) -> void:
 	var s := sim.state
 	var g: Dictionary = s.siege
 	var cid := _cid(sim)
+	_offer_blade(sim, cid)
 	_clear(sim, cid)
 	s.regions[REGION].held = "ours"
 	s.regions[REGION].fid = 0
@@ -877,7 +895,51 @@ static func camp_gone(sim: Sim, camp: Dictionary, back: bool) -> void:
 
 
 static func cap(good: String) -> int:
+	if good == "ammo":
+		return AMMO_CAP
 	return KIT_CAP if Defs.GOODS[good].kind == "kit" else STORE_CAP
+
+
+## Shells, rations, kit and (5.8) ammo: what a truck leaves at a camp.
+static func camp_takes(good: String) -> bool:
+	return Defs.GOODS.has(good) and (Defs.for_siege(good) or good == "ammo")
+
+
+## What storage can send to the camp of a good: all of it, but AMMO_HOME rounds stay home.
+static func spare(stock: Dictionary, good: String) -> int:
+	return maxi(0, int(stock.get(good, 0)) - (AMMO_HOME if good == "ammo" else 0))
+
+
+## The camp whose ammo this player can load from: their company's, while they stand in the hills. null anywhere else and in versus.
+static func ammo_camp(state: Dictionary, pid: int) -> Variant:
+	if not Sim.together(state):
+		return null
+	var f = state.get("fighters", {}).get(pid)
+	if f == null or not _in_region(Vector2(f.get("x", 0.0), f.get("y", 0.0))):
+		return null
+	return state.get("builds", {}).get(Checks.camp_bid(state, Sim.firm(state, pid)))
+
+
+## The rounds a player can reload from: the company's storage, and in the hills what the trucks brought to the camp. Works on a guest's state.
+static func ammo_for(state: Dictionary, pid: int) -> int:
+	var n := int(Sim.look(state, pid).get("stock", {}).get("ammo", 0))
+	var camp = ammo_camp(state, pid)
+	return n + (int(camp.get("store", {}).get("ammo", 0)) if camp != null else 0)
+
+
+## A reload takes n rounds: from storage first, then from the camp. Returns how many it got.
+static func ammo_take(state: Dictionary, pid: int, n: int) -> int:
+	var stock: Dictionary = Sim.look(state, pid).get("stock", {})
+	var home := clampi(int(stock.get("ammo", 0)), 0, n)
+	if home > 0:
+		stock["ammo"] = int(stock.get("ammo", 0)) - home
+	var camp = ammo_camp(state, pid)
+	var far := 0
+	if camp != null and n > home:
+		far = clampi(int(camp.store.get("ammo", 0)), 0, n - home)
+		if far > 0:
+			camp.store["ammo"] = int(camp.store.get("ammo", 0)) - far
+	return home + far
 
 
 ## What a truck should bring a camp from the storage: kit first (it is small), then shells and rations. {} when the order is off or nothing is missing.
@@ -890,12 +952,12 @@ static func wants(c: Dictionary, camp: Dictionary, hold: int, coming := {}) -> D
 	for g: String in c.stock:
 		if Defs.GOODS.has(g) and Defs.GOODS[g].kind == "kit":
 			goods.append(g)
-	goods.append_array(["shell", "ration"])
+	goods.append_array(["shell", "ration", "ammo"])
 	var food := mini(mini(int(c.stock.get("ration", 0)), STORE_CAP - int(camp.store.get("ration", 0)) - int(coming.get("ration", 0))), hold / 3)      # shells leave room for it
 	var worth := false
 	for g: String in goods:
 		var has: int = int(camp.store.get(g, 0)) + int(coming.get(g, 0))
-		var n := mini(mini(int(c.stock.get(g, 0)), cap(g) - has), hold - (maxi(0, food) if g == "shell" else 0))
+		var n := mini(mini(spare(c.stock, g), cap(g) - has), hold - (maxi(0, food) if g == "shell" else 0))
 		if n > 0:
 			out[g] = n
 			hold -= n
@@ -908,7 +970,7 @@ static func unload(sim: Sim, camp: Dictionary, tr: Dictionary) -> void:
 	var got := {}
 	var sum := 0
 	for g: String in tr.load.keys():
-		if not Defs.for_siege(g):
+		if not camp_takes(g):
 			continue
 		var n := mini(int(tr.load[g]), cap(g) - int(camp.store.get(g, 0)))
 		if n > 0:
@@ -1538,13 +1600,13 @@ static func rush_load(state: Dictionary, cid: int, only := "") -> Dictionary:
 		if Defs.GOODS.has(g) and Defs.GOODS[g].kind == "kit":
 			goods.append(g)
 	goods.sort()
-	goods.append_array(["shell", "ration"])
+	goods.append_array(["shell", "ration", "ammo"])
 	var hold := RUSH_LOAD
 	var food := 0 if only != "" else mini(mini(int(stock.get("ration", 0)), STORE_CAP - int(camp.store.get("ration", 0))), RUSH_LOAD / 3)
 	for g: String in goods:
 		if only != "" and g != only:
 			continue
-		var n := mini(mini(int(stock.get(g, 0)), cap(g) - int(camp.store.get(g, 0))), hold - (maxi(0, food) if g == "shell" else 0))
+		var n := mini(mini(spare(stock, g), cap(g) - int(camp.store.get(g, 0))), hold - (maxi(0, food) if g == "shell" else 0))
 		if n > 0:
 			out[g] = n
 			hold -= n
@@ -1558,7 +1620,7 @@ static func can_rush(state: Dictionary, pid: int, only := "") -> String:
 	var cid := Sim.firm(state, pid)
 	if Checks.camp_bid(state, cid) == 0:
 		return "Set a siege camp first"
-	if only != "" and not (Defs.GOODS.has(only) and Defs.for_siege(only)):
+	if only != "" and not camp_takes(only):
 		return "The camp has no use for that"
 	var left := float(state.get("rush", {}).get("ready", 0.0)) - float(state.t)
 	if left > 0.0:

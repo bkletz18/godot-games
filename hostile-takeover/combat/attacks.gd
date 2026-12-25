@@ -12,6 +12,7 @@ const BIG := 1.35                     # posture bonus for parrying the slow, hea
 
 ## gun: share of gun damage a boss takes while on its feet. shield: half-angle of a front that shrugs off light blows and bullets. circle: how fast it strafes
 ## gun_sway: share of a bullet's posture damage. phases: share of health at which each phase begins. phase_of: moves borrowed from others, and the phase they join in. opens: seconds its shield hangs aside after a parry
+## power_posture (5.8): how many times the posture damage a full-power blow (level Fighter.POWER_MAX) does to it. Missing = 1. Read by Attacks.power_posture
 ## resist: how much of a hit's posture damage gets through. parry: posture damage taken when parried. calm: posture recovered a second
 const FOES := {
 	"crawler": {"hp": 45, "speed": 5.2, "rad": 0.5, "turn": 9.0, "resist": 2.6, "parry": 100, "calm": 8.0, "stagger": 1.8, "keep": 3.8, "gap": Vector2(0.7, 1.7), "flinch": true, "vs_build": 1.0,
@@ -23,7 +24,7 @@ const FOES := {
 	"guard": {"hp": 160, "speed": 4.4, "rad": 0.45, "turn": 8.0, "resist": 1.0, "parry": 0, "calm": 10.0, "stagger": 1.5, "keep": 3.0, "gap": Vector2(0.5, 1.1), "flinch": false, "vs_build": 0.0,
 		"moves": ["baton", "shove"]},
 	"warden": {"hp": 4000, "speed": 3.5, "rad": 1.5, "turn": 3.6, "resist": 0.22, "parry": 17, "calm": 2.2, "stagger": 4.5, "keep": 4.5, "gap": Vector2(0.5, 1.1), "flinch": false, "vs_build": 3.0,
-		"moves": ["fist1", "overhead", "sweep", "charge", "quake", "grab", "rocks", "summon"], "boss": true, "gun": 0.33},
+		"moves": ["fist1", "overhead", "sweep", "charge", "quake", "grab", "rocks", "summon"], "boss": true, "gun": 0.78, "power_posture": 2.0},
 	"bulwark": {"hp": 230, "speed": 2.4, "rad": 0.8, "turn": 2.6, "resist": 0.85, "parry": 45, "calm": 4.0, "stagger": 3.2, "keep": 3.6, "gap": Vector2(0.7, 1.5), "flinch": false, "vs_build": 1.8,
 		"moves": ["bash", "crush", "ram"], "shield": 1.15},
 	"stalker": {"hp": 95, "speed": 6.0, "rad": 0.5, "turn": 10.0, "resist": 1.9, "parry": 65, "calm": 8.0, "stagger": 2.2, "keep": 4.6, "gap": Vector2(0.7, 1.7), "flinch": true, "vs_build": 0.8, "circle": 0.85,
@@ -223,3 +224,8 @@ static func phases_of(kind: String) -> Array:
 ## Hired by this company to hurt someone else: they leave each other alone. Also true for its own guards and tamed creatures
 static func on_side(f: Dictionary, cid: int) -> bool:
 	return f.get("cid", 0) != 0 or (cid != 0 and int(f.get("from", 0)) == cid)
+
+
+## How much more posture damage a blow with this much power does to this kind of creature: FOES[kind].power_posture at full power, else 1
+static func power_posture(kind: String, lvl: int) -> float:
+	return float(FOES.get(kind, {}).get("power_posture", 1.0)) if lvl >= 3 else 1.0

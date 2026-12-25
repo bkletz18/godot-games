@@ -142,7 +142,7 @@ func tick() -> void:
 	if _wait > 0 or hidden or ui.practice or ui.me().is_empty():
 		return
 	_wait = 5
-	var k := Guide.look(ui.state, ui.rules.sim().world, ui.cid)
+	var k := Guide.look(ui.state, ui.rules.sim().world, ui.cid, ui.pid)
 	if ui._panels["venture"].visible:
 		seen_venture = true
 	k["seen"] = seen_venture

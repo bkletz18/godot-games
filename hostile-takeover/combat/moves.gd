@@ -6,11 +6,15 @@ extends RefCounted
 const BAR_TRUST := 6.0                # seconds in which the host believes one bar of the meter can fill
 const CUT_TRUST := 0.75               # share of CUTS_GAP that must lie between two cuts
 const HOLD_MOST := 1.5                # seconds after its last word that a running ultimate is given up
-const FROM := ["dash", "volley", "trail", "cuts", "cut", "sheathe", "storm", "spray", "carpet", "blow", "throw"]
+const FLASH_TRUST := 0.4              # seconds longer than the fighter's own window that the host still believes a flash: a guest's click is on its way
+const SLIP_TIME := 0.5                # a roll must have been seen this short a while ago for a blow to have gone through it
+const FLASH_LATE := 1.5               # metres a creature may have moved since the fighter chose where to land
+const FROM := ["dash", "volley", "trail", "cuts", "cut", "sheathe", "storm", "spray", "carpet", "blow", "throw", "flash", "slip"]
 
 
 static func fresh() -> Dictionary:
-	return {"bars": {}, "dash": [], "volleys": [], "cuts": {}, "storms": {}, "carpets": {}, "caught": {}}
+	return {"bars": {}, "dash": [], "volleys": [], "cuts": {}, "storms": {}, "carpets": {}, "caught": {},
+		"flash": {}, "flashes": [], "mute": {}}      # 5.8: pid -> [open until, opened by], the flashes on their way, pid -> no window opens before this time
 
 
 ## The class a player is: what the rules stored for them (Gear.klass_of)
@@ -155,6 +159,10 @@ static func from_fighter(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dict
 				_blow(h, pid, true)
 		"throw":
 			_throw(h, pid, at, _number(e, "dir", NAN))
+		"slip":
+			_slip(h, pid, me, at, e)
+		"flash":
+			_flash(h, pid, me, at, e)
 
 
 ## A number a fighter sent, or the fallback when it sent something else
@@ -239,6 +247,12 @@ static func step(h: Foes, dt: float) -> void:
 	for pid: int in mv.caught.keys():
 		if h.st.fighters.get(pid, {}).get("down", true):
 			mv.caught.erase(pid)          # down or gone: what hung beside them falls
+	# flashes that have arrived: the one strike, or the Gunner's shot
+	for i in range(mv.flashes.size() - 1, -1, -1):
+		if h.t >= float(mv.flashes[i].t):
+			var d: Dictionary = mv.flashes[i]
+			mv.flashes.remove_at(i)
+			_flash_lands(h, d)
 
 
 static func _cut(h: Foes, pid: int, at: Vector2, fid: int) -> void:
@@ -253,6 +267,7 @@ static func _cut(h: Foes, pid: int, at: Vector2, fid: int) -> void:
 		return
 	c.n += 1
 	c.last = h.t
+	h.mv.mute[pid] = h.t                  # no flash opens from inside Thousand Cuts
 	if not c.on.has(fid):
 		c.on[fid] = [0, _others(f, pid)]
 		if f.act != "held":
@@ -280,6 +295,7 @@ static func _sheathe(h: Foes, pid: int, at: Vector2, grade: int) -> void:
 		grade = 0                         # no click can come before the cutting is over
 	h.mv.cuts.erase(pid)
 	h.ult_end[pid] = h.t
+	h.mv.mute[pid] = h.t
 	var whole: float = c.each * c.most
 	var hit := 0
 	var more := 0.0
@@ -362,3 +378,156 @@ static func _throw(h: Foes, pid: int, at: Vector2, dir: float) -> void:
 			{"back_dmg": worth, "left": k.left, "spd": k.spd * 1.5})
 		h.st.shots[-1].back = true
 	h.emit({"kind": "move", "what": "throw", "cid": pid, "at": at, "dir": dir, "n": got.size()})
+
+
+# ---- the flash (5.8) ----
+
+## Is the flash part of this game? Only where players share one company
+static func flash_on(h: Foes) -> bool:
+	return String(h.st.get("mode", "")) == Fighter.FLASH_MODE
+
+
+## The host's own word that a player may flash: by "parry", "roll" or "kill". True when it now stands open.
+## One at a time: a new reason starts the time again and never adds a second flash
+static func flash_open(h: Foes, pid: int, by: String) -> bool:
+	if not flash_on(h) or pid <= 0 or not h.st.fighters.has(pid) or h.st.fighters[pid].get("down", false):
+		return false
+	if h.mv.cuts.has(pid) or h.t <= float(h.mv.mute.get(pid, -9.0)):
+		return false                      # Thousand Cuts hides the hero: nothing opens from inside it
+	var w: Array = h.mv.flash.get(pid, [-9.0, ""])
+	if not (by == "kill" and h.t < float(w[0]) and String(w[1]) in Fighter.FLASH_BOSS):
+		w[1] = by                         # a kill never takes away what a parry or a roll opened
+	w[0] = h.t + Fighter.FLASH_WINDOW + FLASH_TRUST
+	h.mv.flash[pid] = w
+	return true
+
+
+## Seconds a player's flash is still open as the host sees it, 0 when it is not
+static func flash_left(h: Foes, pid: int) -> float:
+	return maxf(0.0, float(h.mv.flash.get(pid, [-9.0])[0]) - h.t)
+
+
+## A hostile creature died. Whoever struck last gets a flash, and the creature says so ("slain": pid), which is how that fighter learns of it
+static func killed(h: Foes, f: Dictionary, by: int) -> void:
+	if by > 0 and not Attacks.on_side(f, h.firm(by)) and flash_open(h, by, "kill"):
+		f.slain = by
+
+
+## A fighter says a blow went through their roll. Believed when the host saw the roll and that blow, or that shot, is really there; once for each blow
+static func _slip(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dictionary) -> void:
+	if me.get("act", "") != "roll" and h.t - float(h.rolled.get(pid, -9.0)) > SLIP_TIME:
+		return
+	if e.has("shot"):
+		var id := _whole(e, "shot")
+		for s: Dictionary in h.st.shots:
+			if int(s.id) == id and int(s.cid) == 0 and at.distance_to(Vector2(s.x, s.y)) < 5.0:
+				flash_open(h, pid, "roll")
+				return
+		return
+	var fid := _whole(e, "fid")
+	var f: Dictionary = h.st.foes.get(fid, {})
+	if f.is_empty() or Attacks.on_side(f, h.firm(pid)) or f.act != "attack" or f.atk.is_empty() or float(f.atk.get("dmg", 0.0)) <= 0.0:
+		return
+	if at.distance_to(Vector2(f.x, f.y)) > float(f.atk.r) + 5.0:
+		return
+	var a: Dictionary = h._mind(fid, f)
+	var seen: Dictionary = a.get("slipped", {})
+	var seq := _whole(e, "seq")
+	if seq > int(f.atk.seq) or int(seen.get(pid, -1)) >= int(f.atk.seq):
+		return
+	seen[pid] = int(f.atk.seq)
+	a["slipped"] = seen
+	flash_open(h, pid, "roll")
+
+
+## Is the straight way from a to b open ground for somebody of that company? Rocks, cliffs, water, buildings and other people's fences are not
+static func walkable(h: Foes, a: Vector2, b: Vector2, own: int) -> bool:
+	var n := maxi(1, ceili(a.distance_to(b) / 0.5))
+	for i in range(1, n + 1):
+		if h.blocked(a.lerp(b, float(i) / n), own):
+			return false
+	return true
+
+
+## A fighter flashes. The host checks the window, the enemy, the range and the way; then the strike lands by itself when they arrive
+static func _flash(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dictionary) -> void:
+	var w: Array = h.mv.flash.get(pid, [])
+	var fid := _whole(e, "fid")
+	var f: Dictionary = h.st.foes.get(fid, {})
+	var to: Variant = e.get("to")
+	if not flash_on(h) or w.is_empty() or h.t > float(w[0]) or f.is_empty() or not to is Vector2 or not to.is_finite():
+		_no(h, pid, "flash")              # no window: a guest cannot make one up
+		return
+	if f.act == "dead" or f.hp <= 0.0 or f.act == "sleep" or f.has("back") or f.has("rider") or Attacks.on_side(f, h.firm(pid)):
+		_no(h, pid, "flash")
+		return
+	if Attacks.FOES.get(f.kind, {}).get("boss", false) and not String(w[1]) in Fighter.FLASH_BOSS:
+		_no(h, pid, "flash")              # on a boss only a parry or a roll opens it
+		return
+	var from := h.near_me(at, e, 3.0)
+	var there := Vector2(f.x, f.y)
+	var rad := Attacks.radius_of(f)
+	var gun: bool = e.get("gun", false) == true
+	var id := h.owned(pid, "gun", me.get("gun", ""))
+	var fits := from.distance_to(there) - rad <= Fighter.FLASH_REACH + 0.5
+	if gun:        # the Gunner's: away from it, never closer
+		fits = fits and klass(h, pid) == "gun" and Gear.GUNS.has(id) and from.distance_to(to) <= Fighter.FLASH_BACK + 0.5 and to.distance_to(there) >= from.distance_to(there) - 0.5
+	else:
+		fits = fits and to.distance_to(there) <= rad + Fighter.RADIUS + Fighter.FLASH_GAP + FLASH_LATE
+	if not fits or not walkable(h, from, to, h.firm(pid)):
+		_no(h, pid, "flash")
+		return
+	h.mv.flash.erase(pid)                 # one flash each
+	var d := {"pid": pid, "fid": fid, "t": h.t + Fighter.FLASH_TIME, "to": to, "gun": gun}
+	if gun:
+		var g: Dictionary = Gear.GUNS[id]
+		d.id = id
+		d.n = g.dmg * Fighter.FLASH_DMG * (1.0 + Arsenal.stat(h, pid, "gun")) * Arsenal.hone(h, pid, id)
+	else:
+		var weapon := h.owned(pid, "weapon", me.get("weapon", "pipe"))
+		var wp: Dictionary = Defs.WEAPONS.get(weapon, Defs.WEAPONS.pipe)
+		var counter := String(w[1]) == "parry"
+		d.n = wp.dmg * (Fighter.FLASH_COUNTER if counter else Fighter.FLASH_DMG) * (1.0 + Arsenal.stat(h, pid, "melee")) * Arsenal.hone(h, pid, weapon)
+		d.posture = wp.posture * (Fighter.FLASH_COUNTER_POSTURE if counter else Fighter.FLASH_POSTURE)
+	h.mv.flashes.append(d)
+	var said := {"kind": "move", "what": "flash", "cid": pid, "at": from, "to": to, "fid": fid, "gun": gun, "by": String(w[1])}
+	if klass(h, pid) == "blast":          # the Explosives expert leaves a charge where they stood
+		h.charge(from, pid, Gear.KIT_TUNE.charge_fuse, Gear.KIT_TUNE.charge_dmg, Gear.KIT_TUNE.charge_r, Gear.KIT_TUNE.charge_posture)
+		said.charge = true
+	h.emit(said)
+
+
+static func _flash_lands(h: Foes, d: Dictionary) -> void:
+	var pid: int = d.pid
+	var f: Dictionary = h.st.foes.get(int(d.fid), {})
+	var me: Dictionary = h.st.fighters.get(pid, {})
+	if f.is_empty() or me.is_empty() or me.get("down", false) or f.act == "dead" or f.hp <= 0.0:
+		return
+	var to: Vector2 = d.to
+	var there := Vector2(f.x, f.y)
+	if d.gun:
+		var id := String(d.id)
+		var g: Dictionary = Gear.GUNS[id]
+		var dir := (there - to).angle()
+		var info := {"perks": Gear.held(h.company(pid)).traits, "of": g.shots, "extra": 1.0, "flash": true}
+		if h.kit(pid).pin:
+			info.pin = true
+		for i: int in g.shots:
+			var way: float = dir + (i - (g.shots - 1) * 0.5) * g.spread / maxf(1.0, g.shots - 1)
+			var mine := info.duplicate()
+			mine.merge({"spd": g.speed, "left": g.range / g.speed, "dmg": float(d.n), "posture": g.posture,
+				"pierce": 0 if g.has("blast") else int(g.pierce) + int(Arsenal.stat(h, pid, "pierce")), "blast": g.get("blast", 0.0), "how": "gun"})
+			Arsenal.add_shot(h, Attacks.GUN_SHOT[id], to + Vector2.from_angle(dir) * 0.5, way, pid, 0, mine)
+		h.emit({"kind": "shot", "cid": pid, "gun": id, "at": to, "dir": dir, "flash": true})
+		return
+	var more := {"flash": true}
+	var n := float(d.n)
+	var posture := float(d.posture)
+	if h.shielded(f, to):
+		n *= Arsenal.LIGHT
+		posture *= Arsenal.LIGHT
+		more.blocked = true
+	h.add_power(pid, Foes.POWER_TRUST)
+	h.damage(int(d.fid), n, pid, posture, "melee", more)
+	if h.st.foes.has(int(d.fid)) and f.act != "dead" and not f.has("fly"):
+		h._nudge(f, to)

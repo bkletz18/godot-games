@@ -52,8 +52,10 @@ func _ready() -> void:
 	ui.send = session.command
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS    # the menus go on while the world waits
 	layer.add_child(ui)
-	_prompt.add_theme_stylebox_override(&"panel", UiSkin.box(Color(0.04, 0.05, 0.08, 0.92), UiSkin.VIOLET, 14, 8))
-	_prompt_text.add_theme_font_size_override(&"font_size", 16)
+	_prompt.add_theme_stylebox_override(&"panel", UiSkin.prompt_box())      # ink, a bronze line and a blood rule under it: the menus' look
+	_prompt_text.add_theme_font_override(&"font", UiSkin.font("b"))
+	_prompt_text.add_theme_color_override(&"font_color", UiSkin.BONE)
+	_prompt_text.add_theme_font_size_override(&"font_size", 17)
 	_prompt.add_child(_prompt_text)
 	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt.visible = false
@@ -428,7 +430,7 @@ func _click() -> void:
 func _show_prompt() -> void:
 	## Says what E does here.
 	var text := ""
-	if not fighter.down and fighter.stage.is_empty() and not ui.is_building() and not _panel_open and not ui.pause_menu().visible:
+	if not fighter.down and fighter.stage.is_empty() and not ui.is_building() and not _panel_open and not ui.covers_prompt() and not ui.pause_menu().visible:
 		var at_portal: Array = ui.prompt()
 		var ride := _riding()
 		if fighter.act == "ride":
@@ -547,7 +549,7 @@ func _physics_process(delta: float) -> void:
 	var no_heavy := busy or (_no_guard and _on_right(&"heavy"))
 	var mouse := view.mouse_ground(get_viewport().get_mouse_position())
 	var input := {"state": state, "move": move, "aim": aim, "mouse": mouse, "solo": session.can_pause(), "lock": _lock, "tap": tap,
-		"draw": Input.is_action_pressed(&"draw") and not typing, "draw_hit": _pressed.has(&"draw") and not typing, "ammo": int(c.stock.get("ammo", 0)), "hold": Settings.v("hold_attack"), "shape": shape,
+		"draw": Input.is_action_pressed(&"draw") and not typing, "draw_hit": _pressed.has(&"draw") and not typing, "ammo": SimSiege.ammo_for(state, fighter.pid), "hold": Settings.v("hold_attack"), "shape": shape,
 		"heavy": Input.is_action_pressed(&"heavy") and not no_heavy and not typing, "heavy_hit": _pressed.has(&"heavy") and not no_heavy and not typing,
 		"swap_hit": _pressed.has(&"swap") and not typing, "use_hit": _pressed.has(&"use") and not typing,
 		"shoot": Input.is_action_pressed(&"shoot") and not typing and not busy, "shoot_hit": _pressed.has(&"shoot") and not typing and not busy,

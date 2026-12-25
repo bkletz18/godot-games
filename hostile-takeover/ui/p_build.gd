@@ -232,7 +232,7 @@ func _gets(id: String) -> String:
 		"armory": return "Better weapons, tougher guards"
 		"shield": return "Half damage to everything near it"
 		"exchange": return "12% more for everything you sell"
-		"camp": return "Holds shells and rations. You get up there, and change items"
+		"camp": return "Holds shells, rations and ammo. You get up there, and change items"
 		"mortar": return "A shell every 4 s, at the Warden, his anchors or the nearest pack"
 		"claim":
 			var p := ui.rules.plot_prices()

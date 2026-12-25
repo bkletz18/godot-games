@@ -15,6 +15,8 @@ const CALL_XP := [1.0, 0.5, 0.0]      # experience from the first, second and ev
 const CALL_LINES := ["", "Called again so soon, this pack teaches half", "Called packs teach nothing more for now"]
 const OFF_ARENA := 10.0               # metres outside a lair's arena (Foes.ARENA) where no pack gathers
 const ARENA := 34.0                   # the same number as Foes.ARENA, for a game without the fighting code
+const BRUTE_PACK := {"brute": 1, "crawler": 2}      # together, the first pack after the guide: one brute, to try the Takeover on before the siege
+const BRUTE_LINE := "A brute leads this pack. Break its balance, then take it over"
 const PACKS := [
 	[{"crawler": 3}, {"crawler": 2, "spitter": 1}, {"crawler": 4}],
 	[{"crawler": 3, "stalker": 1}, {"spitter": 2, "crawler": 3}, {"brute": 1, "crawler": 2}],
@@ -96,6 +98,9 @@ static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float,
 	var tier := SimStory.chapter(s, cid) - (1 if _region(from) == Checks.HOME else 0)
 	var packs: Array = PACKS[tier]
 	var pack: Dictionary = packs[0] if h.get("sent", 0) == 0 else packs[int(sim.rnd(0, packs.size())) % packs.size()]      # the first one is always an easy one
+	var brute: bool = Sim.together(s) and s.get("guide_done", false) and not s.companies[cid].get("brute_met", false)
+	if brute:
+		pack = BRUTE_PACK
 	var at := Vector2.INF
 	for i in 40:
 		var p := from + Vector2.from_angle(sim.rnd(0, TAU)) * sim.rnd(near, far)
@@ -127,13 +132,18 @@ static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float,
 	h.sent = h.get("sent", 0) + 1
 	s.hunt[cid] = {"x": at.x, "y": at.y, "left": fids.size(), "all": fids.size(), "pay": roundi(pay * (1.0 + BONUS)), "ends": s.t + STAYS, "xp": share}
 	var e := {"kind": "hunt", "what": "start", "cid": cid, "n": s.hunt[cid].pay, "at": at, "xp": share, "called": by != 0}
+	if brute:
+		s.companies[cid]["brute_met"] = true
+		e["brute"] = true
+		e["text"] = BRUTE_LINE
+		sim.news(BRUTE_LINE)
 	if by != 0 and Sim.together(s):
 		var calls: Array = sim.hid.get_or_add("hunt_calls", {}).get_or_add(cid, [])
 		calls.append(s.t)
 		while calls.size() > 8:
 			calls.pop_front()
 		var line: String = CALL_LINES[CALL_XP.find(share)] if CALL_XP.has(share) else ""
-		if line != "":
+		if line != "" and not brute:
 			e["text"] = line
 			sim.news(line)
 	sim.emit_event(e)
