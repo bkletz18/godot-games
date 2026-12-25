@@ -159,6 +159,7 @@ static func step(sim: Sim, dt: float) -> void:
 	_rides(sim)
 	_rushes(sim)
 	Sim.Raid.step(sim, part)
+	Sim.Spoils.step(sim, part)
 	if sim._tick % 30 == 9:
 		_mend(sim, cid)
 		_escort(sim, cid)
@@ -1072,6 +1073,9 @@ static func _mortars(sim: Sim, dt: float) -> void:
 		if not b.on:
 			b.short = "Switched off"
 			continue
+		if Sim.Spoils.silent(s, Sim.build_pos(b)):
+			b.short = "The depot is shut. Repair it"
+			continue
 		b.t = minf(1.0, b.t + dt / mortar_every(int(b.get("level", 0))))
 		var crate: Dictionary = camp.store if camp != null else s.companies[b.cid].stock      # 5.12: without a camp it lives off storage
 		if int(crate.get("shell", 0)) < 1:
@@ -1082,7 +1086,7 @@ static func _mortars(sim: Sim, dt: float) -> void:
 			continue
 		var from := Sim.build_pos(b)
 		var aim: Dictionary = Sim.Raid.aim(sim, from)      # what was pinged at the ore depot comes first
-		if aim.is_empty() and (camp != null or on(s)):
+		if aim.is_empty() and (camp != null or on(s) or Sim.Spoils.storm(s).get("on", false)):
 			aim = _target(sim, from)
 		if aim.is_empty():
 			b.short = "Nothing to shoot at" if camp != null else "Ping a target"
@@ -1219,6 +1223,7 @@ static func _shells(sim: Sim) -> void:
 					_blast(sim, fid, SHELL_DMG, who)
 					hit = true
 		hit = Sim.Raid.shell(sim, at, SHELL_R, SHELL_DMG, int(x.cid)) or hit
+		Sim.Spoils.landed(sim, at, SHELL_R, false)
 		sim.emit_event({"kind": "shell_hit", "at": at, "r": SHELL_R, "hit": hit, "bid": int(x.bid), "cid": int(x.cid)})
 		if hit:
 			for pid: int in x.by:
@@ -1596,6 +1601,7 @@ static func _cannon(sim: Sim) -> void:
 					_blast(sim, fid, CANNON_DMG, who)
 					hit = true
 		hit = Sim.Raid.shell(sim, at, r, CANNON_DMG, cid) or hit
+		Sim.Spoils.landed(sim, at, r, true)
 		sim.emit_event({"kind": "cannon", "what": "land", "id": int(x.get("id", 0)), "at": at, "r": r, "hit": hit, "pid": pid, "cid": cid})
 		if hit:
 			count(sim, pid, "shells", 1.0)

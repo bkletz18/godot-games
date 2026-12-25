@@ -213,6 +213,11 @@ func on_event(e: Dictionary, my_cid: int = 0, my_pid: int = -1) -> void:
 				"aim": play("harden_warn", at, 1.5)
 				"shot": play("shell_fire", at, 1.3)
 				"broken": play("wreck", at)
+				"mend": play("spawn", at)
+				"mended": play("build", at)
+				"storm": play("raid")
+				"held", "fixed": play("chapter")
+				"shut": play("siege_lost")
 				"won": play("siege_won")
 		"cache":
 			if e.get("what", "") == "open":

@@ -328,6 +328,24 @@ static func _pick_move(sim: Sim, cid: int) -> String:
 	return from[int(sim.rnd(0, from.size())) % from.size()]
 
 
+## A special move this player does not own yet, one of their own class's first. "" = they have them all
+static func lacks(p: Dictionary) -> String:
+	var out := ""
+	for move: String in Specials.LEADERS:
+		if not Specials.owns(p, move) and (out == "" or Specials.MOVES[move].klass == Gear.klass_of(p) and Specials.MOVES[out].klass != Gear.klass_of(p)):
+			out = move
+	return out
+
+
+static func teach(sim: Sim, pid: int, move: String, at: Vector2) -> void:
+	var p: Dictionary = sim.state.players[pid]
+	if not p.get("moves") is Array:
+		Specials.settle(p)
+	p.moves.append(move)
+	sim.emit_event({"kind": "special", "what": "won", "pid": pid, "cid": Sim.firm(sim.state, pid), "id": move, "at": at,
+		"text": "%s is yours. Put it on at headquarters" % Specials.title(move)})
+
+
 ## Every event passes here (Sim.emit_event). A leader is dead: its move goes to whoever fought it and does not own it yet
 static func saw(sim: Sim, e: Dictionary) -> void:
 	if e.get("kind") != "foe_dead" or sim.hid.get("practice", false):
@@ -348,11 +366,7 @@ static func saw(sim: Sim, e: Dictionary) -> void:
 		var p: Dictionary = sim.state.players[id]
 		if Specials.owns(p, move):
 			continue
-		if not p.get("moves") is Array:
-			Specials.settle(p)
-		p.moves.append(move)
-		sim.emit_event({"kind": "special", "what": "won", "pid": id, "cid": Sim.firm(sim.state, id), "id": move, "at": e.get("at", Vector2.INF),
-			"text": "%s is yours. Put it on at headquarters" % Specials.title(move)})
+		teach(sim, id, move, e.get("at", Vector2.INF))
 		sim.news("%s won %s from the %s" % [sim.who(id), Specials.title(move), Specials.carrier(move)])
 
 

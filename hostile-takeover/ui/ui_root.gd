@@ -446,6 +446,10 @@ func _base(e: Dictionary) -> void:
 			if int(e.get("pid", 0)) == pid:
 				show_reply(text, e.get("fires", false))
 		"won": _hud.banner("THE ORE DEPOT IS YOURS", UiSkin.BONE)
+		"mend", "mended": show_reply(text)
+		"mend_off", "picked", "held", "fixed": show_reply(text, true)
+		"storm": _hud.banner("HOLD THE DEPOT", UiSkin.RED, "They want it back. Don't leave them alone on the yard")
+		"shut": _hud.banner("THE DEPOT IS SHUT", UiSkin.RED, "It is still yours. Drive them off, then repair it")
 
 
 func _raid(e: Dictionary) -> void:

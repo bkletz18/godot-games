@@ -440,7 +440,9 @@ static func loaded(sim: Sim) -> void:
 			s.bases[ID].held = "ours"
 	if s.bases.has(ID):
 		s.bases[ID].marks = []
-	sim.hid.get("raid", {}).erase("jobs")
+	Sim.Spoils.loaded(sim)
+	for k: String in ["jobs", "fix", "fell"]:
+		sim.hid.get("raid", {}).erase(k)
 	for fid: int in s.foes.keys():         # its people go back in: nobody is near in a game that was just opened
 		if s.foes[fid].has("base"):
 			s.foes.erase(fid)
@@ -529,6 +531,7 @@ static func step(sim: Sim, dt: float) -> void:
 				h.guns[i] = {"next": t + 1.5 + k * 1.2, "fire": 0.0, "to": Vector2.ZERO}
 				k += 1
 	if h.awake and near <= RESTS:
+		Sim.Mend.step(sim, b, h, dt)
 		var spawners: int = left(b).spawner
 		if b.hp[CORE] < HP.core and spawners > 0:
 			b.hp[CORE] = minf(HP.core, b.hp[CORE] + HP.core * MEND * spawners * dt)
@@ -713,6 +716,8 @@ static func _lose(sim: Sim, b: Dictionary, i: int, n: float, pid: int, how: Stri
 	if k == "core":
 		_taken(sim, b, pid)
 		return
+	if k in ["wall", "gun"]:
+		Sim.Mend.fell(sim, h, i)
 	var n_left := left(b)
 	var text: String = {"wall": "A wall is down", "gate": "The gate is open", "gun": "A gun is gone. %d left" % n_left.gun if n_left.gun > 0 else "All the guns are gone",
 		"spawner": "A spawner is gone. %d left" % n_left.spawner if n_left.spawner > 0 else "The last spawner is gone. Break the core"}[k]
@@ -731,6 +736,7 @@ static func _taken(sim: Sim, b: Dictionary, pid: int) -> void:
 		if s.foes.has(x[0]):
 			sim.foes.damage(x[0], 9999.0, 0, 0.0, "blast")
 	_yours(sim, b)
+	Sim.Spoils.taken(sim, b)
 	sim.pay(cid, PAY, "Ore depot taken", true, at)
 	SimGrowth.add_xp(sim, cid, XP, "Ore depot taken")
 	for g: String in GOODS:

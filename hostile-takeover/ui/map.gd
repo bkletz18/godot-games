@@ -581,6 +581,9 @@ func _draw_live() -> void:
 		elif not aim:
 			_spots.append([at / Defs.CELL, "The ore depot", true])
 		UiSkin.on_map(c, pixel(at / Defs.CELL) + Vector2(0, -Sim.Raid.SIZE.y * 0.5 * k - 10.0), "Ore depot: " + ui.venture.depot_line().to_lower(), UiSkin.RED.lightened(0.35), 13)
+	var want: Dictionary = ui.venture.depot_call() if ui.together() else {}
+	if not want.is_empty():
+		_sign(c, Sim.Raid.middle(st), "defend", UiSkin.RED if want["red"] else UiSkin.AMBER, "The ore depot. %s" % want["line"], 13.0)
 	var lair: Variant = ui.venture.lair() if ui.together() and ui.venture.held("hills") != "ours" else null
 	if lair is Vector2:
 		if ui.venture.step()["id"] == "camp" and Sim.Raid.ours(st) and not ui.venture.depot().get("free", false):      # 5.12: on the ground of the depot

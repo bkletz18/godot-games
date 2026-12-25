@@ -11,7 +11,7 @@ func opened() -> void:
 
 func sig() -> String:
 	var v := ui.venture
-	var s := "%s|%s|%s|%d|%s|%s" % [v.step()["id"], v.held("farm"), v.held("hills"), v.fails(), v.siege().get("phase", ""), _sure]
+	var s := "%s|%s|%s|%d|%s|%s" % [v.step()["id"], v.held("farm"), v.held("hills"), v.fails(), v.siege().get("phase", ""), _sure] + str([Sim.Spoils.shut(ui.state), Sim.Spoils.offers(ui.state).size()])
 	for id: String in v.steps():
 		s += "1" if v._done(id) else "0"
 	return s
@@ -72,6 +72,14 @@ func _hills(kids: Array) -> void:
 		btns.add_child(UiW.Btn.new("Show the lair", func() -> void:
 			ui.set_mark(ui.venture.lair(), "The Warden's lair")
 			ui.open_map()).big(140, 40, 15))
+	if not Sim.Spoils.offers(ui.state).is_empty():
+		btns.add_child(UiW.Btn.new("Choose the prize", func() -> void:
+			ui.close_panel(self)
+			ui._cards.push({"kind": "prize"}), "go").big(160, 40, 15))
+	if Sim.Spoils.shut(ui.state):
+		var fix := UiW.Btn.new("Repair the depot, %s" % Defs.fmt(Sim.Spoils.FIX), func() -> void: ui.cmd("depot_fix", {}), "go").big(230, 40, 15)
+		live(func() -> void: fix.put("Repair the depot, %s" % Defs.fmt(Sim.Spoils.FIX), Sim.Spoils.can_fix(ui.state, ui.pid)))
+		btns.add_child(fix)
 	if st["id"] == "depot":
 		btns.add_child(UiW.Btn.new("Show the depot", func() -> void:
 			ui.set_mark(Sim.Raid.middle(ui.state), "The ore depot")

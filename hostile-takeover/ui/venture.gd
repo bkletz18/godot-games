@@ -82,6 +82,22 @@ func raiding() -> bool:
 	return Sim.Raid.stands(ui.state) and not fighting() and Sim.Raid.off(depot(), ui.facts.me_at()) < 45.0
 
 
+## What the counterattack and the repair want from you, {} when neither does: {"line","top","low","red": bool}
+func depot_call() -> Dictionary:
+	var w := Sim.Spoils.storm(ui.state)
+	if not Sim.Raid.ours(ui.state) or fighting():
+		return {}
+	var n := int(w.get("n", 0))
+	if Sim.Spoils.shut(ui.state):
+		return {"line": "Shut down. Clear %d off it" % n if n > 0 else "Shut down. Repair it", "top": "The depot is shut", "low": "%d left" % n if n > 0 else "Repair it", "red": true}
+	if w.is_empty():
+		return {}
+	if w.get("on", false):
+		return {"line": "Hold it! %d left, held %d%%" % [n, ceili(float(w.get("hold", 1.0)) * 100.0)], "top": "Hold the depot", "low": "%d left" % n, "red": true}
+	var left := maxf(0.0, float(w.get("at", 0.0)) - float(ui.state.get("t", 0.0)))
+	return {"line": "Counterattack in %s" % UiSkin.clock(left), "top": "The ore depot", "low": "Attack in %s" % UiSkin.clock(left), "red": false}
+
+
 ## What is left of it in a few words: "3 guns, 2 spawners, core 80%"
 func depot_line() -> String:
 	return Sim.Raid.line(ui.state)

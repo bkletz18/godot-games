@@ -13,7 +13,7 @@ const PING_SPAN := 5.0                # in this many seconds
 const GUIDE_EVERY := 1.0              # seconds between looks at the tutorial steps
 const FREE := {"factory": 1}          # the reward for finishing the tutorial
 ## Commands that buy something. Paying a loan back, shares and the like are not purchases
-const BUYS := ["claim", "build", "upgrade", "hq", "machine", "robots", "research", "gear", "hone", "spell_learn", "respec", "trucks", "buy", "item_reroll", "rift", "rush"]
+const BUYS := ["claim", "build", "upgrade", "hq", "machine", "robots", "research", "gear", "hone", "spell_learn", "respec", "trucks", "buy", "item_reroll", "rift", "rush", "depot_fix"]
 
 
 static func rules() -> Dictionary:
@@ -120,6 +120,7 @@ static func cost_of(sim: Sim, pid: int, what: String, args: Dictionary) -> int:
 		"spell_learn":
 			return int(Gear.SPELLS.get(Sim.word(args, "id"), {}).get("cost", 0))
 		"respec": return SimGrowth.respec_cost(c)
+		"depot_fix": return Sim.Spoils.FIX if Sim.Spoils.can_fix(s, pid) == "" else 0
 		"rush": return SimSiege.RUSH_COST if SimSiege.can_rush(s, pid, Sim.word(args, "good")) == "" else 0
 		"buy":
 			var good := Sim.word(args, "good")

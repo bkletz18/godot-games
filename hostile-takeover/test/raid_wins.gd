@@ -19,8 +19,11 @@ const GUN_FAR := 7.0
 const SHELLS := 40                    # in storage when the raid starts
 const ROWS := [["Swordsman, no mortar", "blade", false], ["Swordsman, mortar", "blade", true], ["Gunner, no mortar", "gun", false], ["Explosives, no mortar", "blast", false]]
 
+const STORMS := [["Storm blade", "blade"], ["Storm gun", "gun"], ["Storm blast", "blast"]]
+
 var _way := AStarGrid2D.new()
 var _way_v := -1
+var no_crews := false                  # the fourth argument "nocrews"
 var by := Vector2.ZERO                 # where the player stands to run the mortar
 
 
@@ -29,7 +32,18 @@ func _init() -> void:
 	var n := int(args[0]) if args.size() > 0 and int(args[0]) > 0 else 12
 	var only: String = args[1] if args.size() > 1 and args[1] != "-" else ""
 	var first := int(args[2]) if args.size() > 2 else 1
+	no_crews = args.size() > 3 and args[3] == "nocrews"
 	print("raids of %d on the ore depot, alone on %s, the average player, class start" % [n, EASE])
+	for row: Array in STORMS:              # the counterattack on the yard (sim/spoils.gd), one player and nothing built
+		if only == "" or String(row[0]).find(only) < 0:
+			continue
+		var held := 0
+		var each := []
+		for i in n:
+			var r := storm(first + i, row[1])
+			held += 1 if r.held else 0
+			each.append("%s%d/%d/%d%%" % ["" if r.held else "shut ", roundi(r.time), r.downs, roundi(r.hold * 100.0)])
+		print("%-24s held %2d/%d  seconds/downs/least hold %s" % [row[0], held, n, " ".join(each)])
 	for row: Array in ROWS:
 		if only != "" and String(row[0]).find(only) < 0:
 			continue
@@ -38,6 +52,7 @@ func _init() -> void:
 		var downs := 0
 		var fired := 0
 		var lost := 0
+		var crews := [0, 0]
 		var each := []
 		for i in n:
 			var r := raid(first + i, row[1], row[2])
@@ -45,9 +60,10 @@ func _init() -> void:
 			time += r.time
 			downs += r.downs
 			fired += r.shells
+			crews = [crews[0] + r.mend, crews[1] + r.mended]
 			lost += 1 if r.mortar_lost else 0
 			each.append("%d:%s%d/%d" % [first + i, "" if r.win else "lost ", roundi(r.time), r.downs])
-		print("%-24s won %2d/%d  %4.1f min  down %.1f times  shells %d  mortars lost %d  seed:seconds/downs %s" % [row[0], wins, n, time / n / 60.0, float(downs) / n, fired / n, lost, " ".join(each)])
+		print("%-24s won %2d/%d  %4.1f min  down %.1f times  shells %d  mortars lost %d  crews %s  seed:seconds/downs %s" % [row[0], wins, n, time / n / 60.0, float(downs) / n, fired / n, lost, crews, " ".join(each)])
 	quit(0)
 
 
@@ -86,7 +102,7 @@ func raid(world_seed: int, klass: String, mortar: bool) -> Dictionary:
 	_way_v = -1
 	var sim := Sim.new(world_seed)
 	sim.set_mode("together")
-	var out := {"win": false, "time": 0.0, "downs": 0, "shells": 0, "mortar_lost": false}
+	var out := {"win": false, "time": 0.0, "downs": 0, "shells": 0, "mend": 0, "mended": 0, "mortar_lost": false}
 	var cid := sim.add_company("Acme", false, "")
 	var pid := sim.add_player(cid, "Ann", "", klass)
 	var c: Dictionary = sim.state.companies[cid]
@@ -123,6 +139,8 @@ func raid(world_seed: int, klass: String, mortar: bool) -> Dictionary:
 	for i in 6:
 		sim.step(DT)
 	sim.drain_events()
+	if no_crews:
+		Raid._h(sim)["fix_at"] = INF
 	if mortar:
 		_roads(sim)
 		by = _by_gun(sim, gun)
@@ -148,6 +166,8 @@ func raid(world_seed: int, klass: String, mortar: bool) -> Dictionary:
 				out.win = true
 			if e.kind == "shell":
 				out.shells += 1
+			if e.kind == "base" and e.what in ["mend", "mended"]:
+				out[e.what] += 1
 			if e.kind == "move" and e.get("what", "") == "load" and int(e.get("pid", 0)) == pid:
 				f.loaded(String(e.gun))
 		out.mortar_lost = out.mortar_lost or (gun != 0 and not Raid.ours(sim.state) and not sim.state.builds.has(gun))
@@ -161,7 +181,7 @@ func raid(world_seed: int, klass: String, mortar: bool) -> Dictionary:
 		if shelling and t >= ping_at and not f.down:
 			ping_at = t + 6.0
 			sim.command(pid, "ping", {"at": Raid.at_of(b, _next_shell(b))})
-		for sub in 2:
+		for half in 2:
 			var h := DT * 0.5
 			beat -= h
 			var inp := _idle(f, f.pos)
@@ -189,6 +209,78 @@ func raid(world_seed: int, klass: String, mortar: bool) -> Dictionary:
 			down_for = 0.001
 		sim.state.fighters[pid] = f.to_net()
 	out.time = t
+	return out
+
+
+## The counterattack against one player who waits on the yard. Falling costs RESPAWN and the walk from headquarters.
+func storm(world_seed: int, klass: String) -> Dictionary:
+	_way_v = -1
+	var sim := Sim.new(world_seed)
+	sim.set_mode("together")
+	var cid := sim.add_company("Acme", false, "")
+	var pid := sim.add_player(cid, "Ann", "", klass)
+	var c: Dictionary = sim.state.companies[cid]
+	c.owned_gear.append("vest")
+	sim.state.players[pid].armor = "vest"
+	c.stock["ammo"] = 600 if klass == "gun" else 0
+	Raid.take(sim)
+	var b := Raid.base(sim.state)
+	Sim.Spoils.taken(sim, b)
+	b.storm.at = 1.0
+	_roads(sim)
+	var mid := Raid.spot(b, Vector2(6, 5))
+	var home := sim.hq_pos(cid) + Vector2(0, 5)
+	var f := Fighter.new(pid, Sim.look(sim.state, pid))
+	f.set_ease(EASE)
+	f.pos = mid
+	var bot: RefCounted = CT.Bot.new()
+	bot.skill = "good"
+	bot.err = AVERAGE[0]
+	bot.miss = AVERAGE[1]
+	bot.f = f
+	bot.rng.seed = world_seed * 31 + 1
+	sim.state.fighters[pid] = f.to_net()
+	var out := {"held": false, "time": 0.0, "downs": 0, "hold": 1.0}
+	var down_for := 0.0
+	var walls := func(at: Vector2) -> bool:
+		var q := Vector2i((at / Defs.CELL).floor())
+		return sim.world.blocked(q.x, q.y) or sim.build_at(q.x, q.y) != 0
+	while out.time < 300.0 and not b.shut and not b.storm.is_empty():
+		out.time += DT
+		sim.step(DT)
+		out.hold = minf(out.hold, b.storm.get("hold", 1.0))
+		for e: Dictionary in sim.drain_events():
+			if e.kind == "move" and e.get("what", "") == "load" and int(e.get("pid", 0)) == pid:
+				f.loaded(String(e.gun))
+			out.held = out.held or e.kind == "base" and e.what == "held"
+		if f.down:
+			out.downs += 1 if down_for <= 0.0 else 0
+			down_for += DT
+			if down_for > RESPAWN:
+				down_for = 0.0
+				f.respawn(home)
+		for half in 2:
+			var h := DT * 0.5
+			var near := INF
+			for o: Dictionary in sim.state.foes.values():
+				if o.cid == 0 and not o.act in ["dead", "sleep"]:
+					near = minf(near, f.pos.distance_to(Vector2(o.x, o.y)) - Attacks.radius_of(o))
+			var inp := _idle(f, f.pos)
+			if not f.down:
+				if f.gun != "" and near < 13.0 and (f.mag > 0 or SimSiege.ammo_for(sim.state, pid) > 0):
+					inp = _gunner(sim, f, bot, near, h)
+				elif near < 8.0:
+					inp = bot.input(sim.state, h)
+				elif f.pos.distance_to(mid) > 1.0:
+					f.pos = _toward(f.pos, mid, WALK * h)
+				elif f.hp < 50.0 and f.flasks > 0:
+					inp.flask_hit = true
+			inp.state = sim.state
+			inp.ammo = SimSiege.ammo_for(sim.state, pid)
+			for e: Dictionary in f.step(h, inp, sim.state.foes, walls, sim.state.get("zones", []), sim.state.get("shots", [])):
+				if e.kind != "fx":
+					sim.fighter_event(pid, e)
+		sim.state.fighters[pid] = f.to_net()
 	return out
 
 

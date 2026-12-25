@@ -80,6 +80,7 @@ func pads_key(state: Dictionary) -> int:
 func step(state: Dictionary, delta: float) -> void:
 	var b := Raid.base(state)
 	var mid := Raid.middle(state)
+	_step_storm(b, mid)
 	if b.get("held", "") != "them" or _view.inside or mid.distance_to(_view.me_at) > NEAR:
 		if not _parts.is_empty():
 			_gone()
@@ -96,6 +97,11 @@ func step(state: Dictionary, delta: float) -> void:
 		var p: Dictionary = _parts[i]
 		var kind := Raid.kind(i)
 		var hp := float(b.hp[i])
+		if hp > 0.0 and not p.alive:           # a repair crew has put it back up
+			for n: Node3D in p.nodes:
+				n.queue_free()
+			_stand(b, i)
+			p = _parts[i]
 		if hp < p.hp - 0.5:
 			p.flash = 1.0
 		p.flash = maxf(0.0, p.flash - delta * 5.0)
@@ -139,6 +145,33 @@ func step(state: Dictionary, delta: float) -> void:
 			var u := fmod(fx.now * 0.8, 1.0)
 			fx.mark(m.at, 3.6, 0.0, 0.08, {"shape": 17, "r": 2.4, "width": 0.22, "p": 1.0, "col": col})
 			fx.mark(m.at, 3.6, 0.0, 0.08, {"shape": 17, "r": 2.4 * (1.0 - 0.6 * u), "width": 0.12, "p": 1.0, "col": col.lightened(0.3), "fade": 1.0 - u})
+
+
+## The counterattack: the yard to hold, as a ring that empties.
+func _step_storm(b: Dictionary, mid: Vector2) -> void:
+	var w: Dictionary = b.get("storm", {})
+	if not w.get("on", false) or _view.inside or mid.distance_to(_view.me_at) > NEAR:
+		return
+	var k := clampf(float(w.get("hold", 1.0)), 0.0, 1.0)
+	_view.fx.mark(mid, 9.0, 0.0, 0.07, {"shape": 17, "r": 8.4, "width": 0.16, "p": k, "col": RED if b.get("shut", false) else RED.lerp(Color(0.8, 0.6, 0.3), k), "fade": 0.6})
+
+
+## Tar and smoke of the company's shells.
+func cloud(at: Vector2, z: Dictionary) -> void:
+	var fx: ViewFx = _view.fx
+	var r := float(z.r)
+	var on := clampf(float(z.left) * 1.5, 0.0, 1.0)
+	if z.kind == "tar":
+		fx.decal(at, Vector2.ONE * r * 2.3, Color(0.015, 0.01, 0.02, 0.92 * on), 0)
+		fx.mark(at, r + 0.3, 0.0, 0.07, {"shape": 4, "r": r, "col": Color(0.85, 0.55, 0.2), "p": 1.0, "fade": on * 0.6})
+		if _rng.randf() < 0.3:
+			var p: Vector2 = at + Vector2.from_angle(_rng.randf() * TAU) * r * sqrt(_rng.randf())
+			fx.spark(Vector3(p.x, 0.1, p.y), Vector3(0, 0.6, 0), 0.6, 0.35, Color(0.05, 0.04, 0.05, 0.9), 1)
+		return
+	fx.mark(at, r + 0.3, 0.0, 0.07, {"shape": 4, "r": r, "col": Color(0.75, 0.8, 0.88), "p": 1.0, "fade": on * 0.6})
+	for i in 2:
+		var p: Vector2 = at + Vector2.from_angle(_rng.randf() * TAU) * r * sqrt(_rng.randf())
+		fx.spark(Vector3(p.x, 0.5, p.y), Vector3(_rng.randf_range(-0.3, 0.3), 0.5, 0), 1.4, 2.0, Color(0.62, 0.65, 0.7, 0.3 * on), 1, -0.1)
 
 
 func _color(pid: int) -> Color:
@@ -239,7 +272,7 @@ func event(e: Dictionary) -> void:
 			fx.spark(Vector3(at.x + d.x, 2.2, at.y + d.y), Vector3.ZERO, 0.16, 2.6, Color(1.0, 0.7, 0.4), 3)
 			fx.burst(at + d, 2.0, 8, 6.0, 0.3, 0.12, Color(1.0, 0.6, 0.3), 2, 4.0, d)
 			_view.flash(at, 2.0, Color(1.0, 0.55, 0.3), 5.0, 9.0, 0.15)
-		"send", "wave":
+		"send", "wave", "mend", "storm":
 			fx.ring(at, 3.0, 0.5, VIOLET)
 			fx.burst(at, 0.8, 14, 4.0, 0.8, 0.13, Color(0.7, 0.3, 1.0), 0, 6.0)
 			_view.flash(at, 1.2, VIOLET, 4.0, 8.0, 0.4)
@@ -256,6 +289,10 @@ func event(e: Dictionary) -> void:
 		"broken":
 			if e.get("of", "") != "wall":
 				_view.overlay.number(at, 3.4, {"gate": "GATE OPEN", "gun": "GUN DESTROYED", "spawner": "SPAWNER DESTROYED"}.get(e.get("of", ""), ""), Color(1.0, 0.8, 0.45), 22, 1.6)
+		"mended":
+			fx.dust(at, 14, 2.4)
+			fx.ring(at, 3.5, 0.6, RED)
+			_view.overlay.number(at, 3.0, "REBUILT", Color(1.0, 0.6, 0.5), 20, 1.4)
 		"won":
 			for k in 4:
 				fx.ring(at, 7.0 + k * 6.0, 0.8 + k * 0.45, Color(1.0, 0.85, 0.5))
@@ -277,6 +314,10 @@ func paint(o: Control) -> void:
 	if core.distance_to(_view.me_at) < 26.0:
 		var part := ceili(float(b.hp[Raid.CORE]) / Raid.HP.core * 100.0)
 		o._text(_view.world_to_screen(core, 1.4), "CORE %d%%" % part, 16, Color(1.0, 0.72, 0.6))
+	for f: Dictionary in _view._state.get("foes", {}).values():
+		if Sim.Mend.works(f):
+			o._text(_view.world_to_screen(Vector2(f.x, f.y), 2.2), "REPAIR CREW", 14, Color(1.0, 0.8, 0.45))
+			break                         # one label for the two of them
 	for m: Variant in b.get("marks", []):
 		if m is Dictionary and m.get("at") is Vector2 and _view.here_too(m.at):
 			var i := int(m.get("i", -1))
