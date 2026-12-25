@@ -485,8 +485,16 @@ static func co_name(state: Dictionary, cid: int) -> String:
 	return state["companies"][cid]["name"]
 
 
+static var pad := false              # a controller is in hand (ui/pad.gd): keys are shown as its buttons
+const PAD := {"attack": "RT", "heavy": "RB", "guard": "LB", "roll": "A", "flask": "B", "use": "X", "swap": "Y", "reload": "L3", "lock": "R3", "ping": "D-pad up", "orders": "D-pad left",
+	"map": "D-pad right", "ride": "D-pad down", "close": "Start", "build": "Back", "spell_1": "LT+A", "spell_2": "LT+B", "spell_3": "LT+X", "spell_4": "LT+Y", "draw": "LT+RT", "ultimate": "LT+RB",
+	"cannon": "LT+up", "hunt": "LT+down"}
+
+
 ## The key or mouse button for an input action, from the bindings in use right now. "none" when it has lost its key.
 static func key(action: String) -> String:
+	if pad and PAD.has(action):
+		return PAD[action]
 	if not InputMap.has_action(action):
 		return "?"
 	for e: InputEvent in InputMap.action_get_events(action):
@@ -511,5 +519,7 @@ static func key_name(e: InputEvent) -> String:
 
 ## The same, short enough for a key cap in the corner of an icon.
 static func cap(action: String) -> String:
+	if pad and PAD.has(action):
+		return PAD[action].replace("D-pad ", "D-")
 	var s := key(action)
 	return {"Left click": "LMB", "Right click": "RMB", "Middle click": "MMB", "Wheel up": "Wh+", "Wheel down": "Wh-", "Mouse 4": "M4", "Mouse 5": "M5", "Backspace": "Bksp", "Space": "Space", "none": "-"}.get(s, s.left(5))

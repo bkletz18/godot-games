@@ -652,3 +652,12 @@ The owner approved a look for each class (black, bone and blood, worn steel), wh
 - **Reward.** `Sim.Work.pay(sim, cid)` when the Warden falls: every player gets a special move they lack (`SimHunt.lacks`, `SimHunt.teach`), or $5,000 if they have them all.
 - **Shown.** A card by itself once (`UiCards._work`), afterwards the button "Work orders" in the Venture menu, where the one in force is written too. Events `work` with `what` "offer", "pick", "paid".
 - **Tests.** `test/work.gd` (headless), two pictures in `test/ui_hud.tscn`. How much harder each one makes the siege has not been measured.
+
+## Controller notes
+- **How.** `ui/pad.gd` (no class_name; `main.pad`, `ui.pad`) turns the controller into the actions and the mouse that everything already reads: buttons become `InputEventAction`, the right stick moves the real pointer (`Input.warp_mouse`) to the ground where you aim. So code that asks for `mouse_ground(get_mouse_position())` or `is_action_pressed` works with a controller as it is. Nothing is bound in project.godot.
+- **Ways of working** (`pad.mode()`): FIGHT, STAGE (the ultimate's circles), BUILD (something in hand to place), MENU (any page, card, the map, the title). In a menu the left stick is a pointer, the right one scrolls, A clicks, B goes back. There is no moving from button to button yet.
+- **Buttons.** In `PLAIN` and `SHIFTED` (left trigger held) at the top; `UiSkin.PAD` holds their names. A new action needs a line in both. RT attack, RB heavy, LB guard, A roll, B flask, X use, Y swap, LT+RT draw, LT+RB ultimate, LT+ABXY spells, L3 reload, R3 lock (a flick of the right stick picks the next), D-pad up ping, left orders, right map, down ride, LT+up cannon, LT+down hunt, Start menu, Back build. A button ends what it began, whatever the left trigger does meanwhile.
+- **Aim.** Turns at `TURN`, slower over an enemy (setting `pad_slow`). With the stick at rest it follows your steps after `KEEPS`. `ui.mouse_over_ui()` is false while aiming.
+- **Switching.** Any stick past `SWITCH` or button takes over, any key, click or move of the mouse gives it back. `UiSkin.key` and `cap` give the names for what is in hand.
+- **Not done.** Buttons can't be changed, no rumble, typing a name or code needs a keyboard, the buttons on the lesson card and the host's yes/no card need the mouse or keys.
+- **Test.** `test/pad.tscn` plays with made-up controller events (needs xvfb-run). No real controller has been tried.
