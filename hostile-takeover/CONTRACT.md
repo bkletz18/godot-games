@@ -607,3 +607,14 @@ Making range work (step C of the combat design, section 4). Shared game only: ve
 - **Tests.** `test/range.gd` (headless), one check in `test/together.gd` (a guest's bullet over the real network). A test that plays a fighter against a host must hand `move`/`load` to `fighter.loaded`, as test/sim_wins.gd does.
 - **The last bullet's burst** (`kit().burst`, the Final trait) needs a whole magazine fired since the one before (`mags[pid].since` per gun, missing = ready), so a gun fed one bullet at a time does not burst with every shot.
 - Measured, `sim_wins.gd` fifth word "weave_rail" (normal blows, the gun fired whenever a hit has loaded it), Swordsman, full set, one mortar, 12 sieges each, all won: pistol 181 s, cannon 176 s, rail 177 s. So the slow guns are not ahead and keep one hit a bullet.
+
+## Six players notes
+Up to six at the table, and a siege with enough to do for all of them. With one or two players every rule is as before.
+- **Seats.** `Sim.MOST_PLAYERS` 6 is the only number; `Session.MOST_PLAYERS` reads it. The server opens `Session.SPARE_DOORS` 2 more connections, so a seventh player is let in long enough to hear "That game is full".
+- **Packs, from `SimSiege.TWO_WAYS` 3 players.** A pack goes half to the road and half to the camp at once, also in the third stage. From `BIG_TEAM` 5 players up to `PACK_MOST_BIG` 16 of them are alive (else `PACK_MOST`).
+- **Thrown charges, from `Foes.THROW_FROM` 4 players.** Every `THROW_EVERY` 7 s (`THROW_LESS` 1 s fewer for each player above four) the Warden lobs a `stick` at somebody he is not fighting. It lies there and bursts (`Attacks.STUCK`): walk or roll away. Event `siege` / `throw` {fid, at, to, pid}.
+- **Anchors, from `BIG_TEAM` 5 players.** All three must fall within `ANCHOR_WITHIN` 15 s of the first. `state.siege.within` is the game time when it runs out (absent = no clock); fallen anchors stay in `anchors` with hp 0 meanwhile. Too slow: they return with `ANCHOR_BACK` half their health, event `siege` / `anchors_back` {n}. The `anchor` event has `within`, the seconds left. When fewer than five are present the clock is dropped.
+- **Shown.** "All down within N s" beside the anchors on the Warden's plate. The team list holds six.
+- **Saves.** Nothing new is saved except `siege.within`, and only while that clock runs; an old save has none and loads as before.
+- **Measured** with scripted players (`test/sim_party.gd`, Normal, starting gear, 3 to 6 sieges each, so only a rough guide): six players with a mortar win in about 3 minutes and lose the camp when all stand on the Warden, and keep it when they split up. They win every time, also without a mortar. Scripts do not dodge the charges on purpose.
+- **Tests.** `test/six.gd` (seats, packs, anchors, charges, six over the network; `-- rules` leaves out the network), `test/sim_party.gd -- players mortar(-1 none, 0 one) fights first_seed [all|split]` (prints, checks nothing), one stage in `test/ui_hud.gd`.

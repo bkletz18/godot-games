@@ -1,6 +1,6 @@
 # Siege & Desist
 
-One company, stranded in a land that monsters hold. Alone or with up to three friends you build it up, carry supplies to the front
+One company, stranded in a land that monsters hold. Alone or with up to five friends you build it up, carry supplies to the front
 and take the land back, one region at a time. Money is fuel here, not the score.
 
 Version 5 is a test of that idea: the Lowlands where you start, the Iron Hills next door, and one siege against the Warden who holds them.

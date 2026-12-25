@@ -332,6 +332,10 @@ func _step_anchors(s: Dictionary, delta: float) -> void:
 			if v.alive and hp <= 0.0:
 				_break(at)
 				_snapped.append({"to": at, "t": 0.0})
+			if hp > 0.0 and not v.alive:            # it came back: somebody was too slow
+				v.age = 0.0
+				fx.dust(at, 14, 2.4)
+				fx.ring(at, 5.0, 0.6, HIS)
 			v.alive = hp > 0.0
 			v.hp = hp
 			v.at = at

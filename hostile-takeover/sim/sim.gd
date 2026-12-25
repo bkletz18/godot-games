@@ -6,7 +6,7 @@ extends RefCounted
 
 const Crew := preload("res://sim/crew.gd")      # SimCrew: shared money, pings, the end of the tutorial
 const VERSION := 5                    # of saved games. Older ones had no players apart from their companies
-const MOST_PLAYERS := 4               # at the table of one shared company
+const MOST_PLAYERS := 6               # at the table of one shared company
 ## What belongs to a player. In "versus" a company and its one player are the same Dictionary, so these sit beside the company's own fields
 const HELD := ["weapon", "armor", "gun", "item", "gun_item", "spells"]
 const BANKER_CASH := 500.0               # what a Banker who joins a company brings, once (the founder's is in add_company)

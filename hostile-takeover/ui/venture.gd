@@ -274,7 +274,7 @@ func step() -> Dictionary:
 		if not w.is_empty():
 			return {"id": "fight", "line": "He's hardening against %s" % word(w["family"]), "more": instead(w["family"]) + "."}
 		if not anchors().is_empty() and stage() >= 2:
-			return {"id": "fight", "line": "Break the anchors: %d left" % anchors().size(), "more": "He regrows while one stands. Mortars reach them too."}
+			return {"id": "fight", "line": "Break the anchors: %d left" % anchors().size(), "more": "Split up: all three within %d seconds, or they come back." % int(SimSiege.ANCHOR_WITHIN) if ui.state.get("fighters", {}).size() >= SimSiege.BIG_TEAM else "He regrows while one stands. Mortars reach them too."}
 		if hard() != "":
 			return {"id": "fight", "line": "He shrugs off %s" % word(hard()), "more": instead(hard()) + "."}
 		return {"id": "fight", "line": "The siege is on", "more": "He hardens against whatever hurts him most. Keep a second way to hurt him ready."}

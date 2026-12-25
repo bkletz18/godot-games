@@ -11,7 +11,8 @@ signal code_ready(code: String, note: String)
 enum Role { NONE, HOST, GUEST }
 
 const PORT := 24650
-const MOST_PLAYERS := 4
+const MOST_PLAYERS := Sim.MOST_PLAYERS
+const SPARE_DOORS := 2                    # connections beyond the seats, so that somebody too many is told "That game is full"
 const STEP := 1.0 / 30.0
 const FAST := ["t", "anger", "foes", "shots", "zones", "fighters", "boss", "trucks", "rift"]
 const RARE := ["seen", "caches"]          # sent only when they have changed
@@ -69,7 +70,7 @@ func play(info: Dictionary, open_to_friends: bool) -> String:
 	## Starts a new game on this machine.
 	if open_to_friends:
 		var peer := ENetMultiplayerPeer.new()
-		if peer.create_server(port, MOST_PLAYERS - 1) != OK:
+		if peer.create_server(port, MOST_PLAYERS - 1 + SPARE_DOORS) != OK:
 			return "Couldn't open the game. Is another one running?"
 		multiplayer.multiplayer_peer = peer
 		_open_door()
@@ -107,7 +108,7 @@ func resume(open_to_friends := false, from_slot := 1) -> String:
 	slot = from_slot
 	if open_to_friends:
 		var peer := ENetMultiplayerPeer.new()
-		if peer.create_server(port, MOST_PLAYERS - 1) != OK:
+		if peer.create_server(port, MOST_PLAYERS - 1 + SPARE_DOORS) != OK:
 			return "Couldn't open the game. Is another one running?"
 		multiplayer.multiplayer_peer = peer
 		_open_door()
