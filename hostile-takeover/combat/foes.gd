@@ -1681,6 +1681,8 @@ func _die(fid: int, f: Dictionary) -> void:
 	f.atk = {}
 	f.stag = 0.0
 	_act(f, "dead")
+	if _ai.has(fid):
+		Moves.killed(self, f, int(_ai[fid].hit_by))      # 5.8: a kill opens the killer's flash
 	if f.cid == 0 and _ai.has(fid) and _ai[fid].hit_by > 0 and kit(_ai[fid].hit_by).chain:
 		# four blast items: what you kill goes off a moment later, and whatever that kills does too
 		charge(Vector2(f.x, f.y), _ai[fid].hit_by, Gear.KIT_TUNE.chain_fuse, Gear.KIT_TUNE.chain_dmg, Gear.KIT_TUNE.chain_r, Gear.KIT_TUNE.chain_posture)
@@ -1757,6 +1759,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			var more := {}
 			if lvl > 0:
 				more = {"lvl": lvl}
+			posture *= Attacks.power_posture(f.kind, lvl)      # 5.8 (tune, T5): a full-power blow shakes the Warden more. lvl is the host's own count
 			var from_front := absf(angle_difference(f.dir, (at - Vector2(f.x, f.y)).angle())) < 1.2
 			if perks.has("backdated"):
 				var side := absf(angle_difference(f.dir, (at - Vector2(f.x, f.y)).angle()))
@@ -1805,6 +1808,8 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			if e.has("shot"):
 				for s: Dictionary in st.shots:
 					if s.id == e.shot and s.cid == 0 and at.distance_to(Vector2(s.x, s.y)) < 5.0:
+						if e.get("perfect", false):
+							Moves.flash_open(self, cid, "parry")
 						if not Moves.catch(self, cid, s, at):      # a fourth one turns round at once, as every shot did before
 							Arsenal.reflect(self, s, cid, at, float(e.get("dir", s.dir + PI)))
 						if again:
@@ -1824,6 +1829,8 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			a.parried[cid] = seq
 			a.touch = t
 			_fought[cid] = t
+			if e.get("perfect", false):
+				Moves.flash_open(self, cid, "parry")      # 5.8: a perfect parry opens the flash
 			var d: Dictionary = Attacks.FOES[f.kind]
 			if d.has("opens"):
 				f.open = d.opens

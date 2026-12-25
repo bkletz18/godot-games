@@ -56,7 +56,7 @@ func build() -> void:
 		v.add_child(UiTitle.gap(2))
 		var first_ := true
 		for id: String in Gear.SKILLS:
-			if Gear.SKILLS[id]["branch"] == br:
+			if Gear.SKILLS[id]["branch"] == br and not (ui.together() and id in Gear.NOT_TOGETHER):      # Market maker: no company to own there
 				var k := Knot.new(id, int(_skills().get(id, 0)), plain(Gear.can_learn(_as_company(), id)), n, id == pick, first_)
 				k.hit.connect(func() -> void:
 					pick = id

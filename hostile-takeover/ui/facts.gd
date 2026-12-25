@@ -206,7 +206,7 @@ func chest() -> Variant:
 
 ## Why this company can't go one deeper, or "".
 func deeper_why() -> String:
-	return "Beat the Repo Man to go below depth 3. That starts chapter 2" if chapter() < 2 and depth() >= int(num("rift", "DEEP_FREE", 3)) else ""
+	return "Beat the Repo Man to go below depth 3. That starts chapter 2" if chapter() < 2 and depth() >= int(num("rift", "DEEP_FREE", 3)) and not Sim.together(ui.state) else ""
 
 
 # ---- the big map ----
@@ -494,7 +494,7 @@ func truck_upgrade() -> Dictionary:
 	if lv >= costs.size():
 		return {}
 	var holds: Array = num("trucks", "HOLDS", [30, 45, 60])
-	return {"cost": int(costs[lv]), "why": "Better trucks come with chapter 2" if chapter() < 2 else "", "text": "Better trucks carry %d instead of %d, and drive faster" % [holds[lv + 1], holds[lv]]}
+	return {"cost": int(costs[lv]), "why": "Better trucks come with chapter 2" if chapter() < 2 and not Sim.together(ui.state) else "", "text": "Better trucks carry %d instead of %d, and drive faster" % [holds[lv + 1], holds[lv]]}
 
 
 func truck_cost() -> int:

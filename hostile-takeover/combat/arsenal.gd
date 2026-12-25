@@ -146,8 +146,7 @@ static func take_ammo(h: Foes, cid: int, me: Dictionary, e: Dictionary) -> void:
 		return                        # it hasn't fired yet, so it's still full
 	var n := clampi(int(e.get("n", 0)), 0, most - m.n)
 	if c.has("stock"):
-		n = mini(n, int(c.stock.get("ammo", 0)))
-		c.stock["ammo"] = c.stock.get("ammo", 0) - n
+		n = SimSiege.ammo_take(h.st, cid, n)      # storage first, then the camp's crate in the hills
 	m.n += n
 	if n > 0:
 		m.hot = m.n if e.get("hot", false) and Gear.held(c).traits.has("justintime") else 0

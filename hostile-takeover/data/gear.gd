@@ -72,6 +72,10 @@ const SKILLS := {
 	"crown": {"branch": "trade", "title": "Market maker", "most": 2, "after": 8, "add": {"dividend": 0.05}, "about": "Companies you own pay 5% more of their profit"}}
 
 
+## Skills that do nothing in a shared company (no other company can be owned there): not shown and not learned in together mode
+const NOT_TOGETHER := ["crown"]
+
+
 ## Adds up what a company's or fighter's skills give, e.g. stat(c.skills, "stamina")
 static func stat(skills: Dictionary, what: String) -> float:
 	var n := 0.0
@@ -309,7 +313,7 @@ const KIT_TUNE := {
 	"mark_time": 6.0, "pin_time": 2.0, "crack_time": 5.0, "bonus": 0.25, "pin_slow": 0.3,
 	"pin_boss": 0.5,                                                    # share of the slow that a boss feels
 	"sweep_r": 4.0, "sweep": 1.0, "sweep_posture": 20.0,                # blade four: share of the weapon's damage
-	"charge_wait": 3.0, "charge_least": 1.0, "charge_fuse": 1.0, "charge_dmg": 32.0, "charge_r": 2.6, "charge_posture": 30.0,
+	"charge_wait": 3.0, "charge_least": 1.0, "charge_fuse": 1.0, "charge_dmg": 40.0, "charge_r": 2.6, "charge_posture": 30.0,
 	"burst": 0.4, "burst_r": 2.2, "burst_posture": 10.0, "burst_wait": 0.35,      # blast two: share of the heavy blow's damage
 	"last": 0.6, "last_r": 2.4,                                         # the last bullet: share of a whole pull of the trigger
 	"chain_dmg": 30.0, "chain_r": 2.8, "chain_fuse": 0.3, "chain_posture": 20.0}
@@ -400,13 +404,14 @@ const KIT_SAME_MOST := 2
 const PICK_NONE := "none"              # a seat made without a class (practice, tests): never asked
 const PICK_KEEP := "keep"              # an old save whose player chose to keep what they had
 ## What a player starts with for each class (the keys are the FAMILIES): a weapon or a gun, two kit items of the family, goods for storage.
+## 5.8: every class starts with the Steel sabre in the other hand. With a lead pipe the Explosives expert won 7 of 24 scripted sieges and with a sabre 18.
 ## "play": one line for the card. "start": what works from the first minute. "art": the hero still on the card (clip, frame).
 const STARTERS := {
 	"blade": {"weapon": "sabre", "gun": "", "kit": ["edge", "guard"], "goods": {}, "art": ["f_s2", 5],
 		"play": "Up close. Parry, then cut", "start": "A parry marks an enemy. Marked enemies take 25% more", "four": "A parry hits everything within 4 m"},
-	"gun": {"weapon": "", "gun": "pistol", "kit": ["sight", "spring"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
+	"gun": {"weapon": "sabre", "gun": "pistol", "kit": ["sight", "spring"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
 		"play": "From a distance. Shoot, then step away", "start": "Bullets slow an enemy. Slowed enemies take 25% more", "four": "Every parry or roll reloads your gun"},
-	"blast": {"weapon": "pipe", "gun": "", "kit": ["fuse", "satchel"], "goods": {}, "art": ["f_sh", 4],
+	"blast": {"weapon": "sabre", "gun": "", "kit": ["fuse", "satchel"], "goods": {}, "art": ["f_sh", 4],
 		"play": "In the thick of it. Roll in, hit hard", "start": "Rolls leave a charge, and heavy blows burst", "four": "Kills explode in a chain"}}
 
 

@@ -1398,7 +1398,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 				push = look * 0.25 + Vector2(sin(v.t * 70.0), 0) * 0.03
 			else:
 				push = look * 0.28 * maxf(0.0, 1.0 - (v.t - s.w) * 5.0)
-		"storm", "volley", "dash":             # 5.6: the arm points where the move goes
+		"storm", "volley", "dash", "flash":    # 5.6: the arm points where the move goes (5.8: the flash too)
 			pose = "swing"
 			v.arm = v.dir
 		"shoot":
@@ -3522,6 +3522,8 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 			overlay.number(at, 2.0, "No room", Color(0.7, 0.65, 1.0), 14, 0.7)
 		"no_target":
 			overlay.number(at, 2.0, "Nobody in reach", Color(1.0, 0.7, 0.95), 14, 0.7)
+		"flash_open", "flash", "flash_cut":    # 5.8: the flash
+			moves.fx_own(what, at, e, fighters[me].color if fighters.has(me) else Moves.FLASH_COL)
 		"no_draw":                             # 5.6
 			overlay.number(at, 2.0, "Needs one bar of the meter" if e.get("why", "") == "bar" else "Needs a class", Color(1.0, 0.7, 0.95), 14, 0.9)
 		"marked":

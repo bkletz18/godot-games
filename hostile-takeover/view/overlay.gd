@@ -13,10 +13,8 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if ResourceLoader.exists("res://ui/fonts/Inter-SemiBold.otf"):
-		font = load("res://ui/fonts/Inter-SemiBold.otf")
-	if ResourceLoader.exists("res://ui/fonts/ArchivoBlack-Regular.ttf"):
-		bold = load("res://ui/fonts/ArchivoBlack-Regular.ttf")
+	font = UiSkin.font("")                # 5.8: the menus' letters (Alegreya) over the world too, not Inter and Archivo
+	bold = UiSkin.font("t")
 
 
 func number(at: Vector2, height: float, text: String, c: Color, size: int = 20, life: float = 0.8) -> void:
@@ -165,6 +163,7 @@ func _draw() -> void:
 		var c: Color = n.c
 		c.a = clampf((1.0 - k) * 2.5, 0, 1)
 		_text(p, n.text, int(n.size * pop), c, bold)
+	_power()
 	if not _word.is_empty():
 		var k: float = _word.t / _word.life
 		var pop := 1.0 + 0.6 * maxf(0.0, 1.0 - _word.t * 11.0)
@@ -184,6 +183,29 @@ func _draw() -> void:
 
 
 ## Corners that snap shut around the locked target, and a pointer above it
+## 5.8: the three power marks under your own feet, where the eyes are in a fight (the HUD keeps its own after the stamina bar).
+## Nothing is drawn without power. A full set turns blood red: the heavy key now gives the big blow.
+const PIP := 5.0                       # half the width of one mark, in pixels
+const PIP_GAP := 15.0                  # from one mark to the next
+const PIP_DOWN := 30.0                 # pixels under the feet
+func _power() -> void:
+	var f: Dictionary = view._state.get("fighters", {}).get(view.me, {})
+	var power := float(f.get("power", 0.0))
+	if power <= 0.02 or f.get("down", false) or int(f.get("ride", 0)) != 0:
+		return
+	var mid := view.world_to_screen(view.me_at, 0.0) + Vector2(0, PIP_DOWN)
+	var full := power >= 3.0 - 0.001
+	for i in 3:
+		var p := mid + Vector2((i - 1) * PIP_GAP, 0)
+		var k := clampf(power - i, 0.0, 1.0)
+		var pts := PackedVector2Array([p + Vector2(0, -PIP - 1), p + Vector2(PIP + 1, 0), p + Vector2(0, PIP + 1), p + Vector2(-PIP - 1, 0)])
+		draw_colored_polygon(pts, Color(UiSkin.BG, 0.8))
+		if k > 0.0:
+			var r := PIP * (0.45 + 0.55 * k) if k < 1.0 else PIP
+			var col := UiSkin.BLOOD.lightened(0.15) if full else (UiSkin.BONE if k >= 1.0 else Color(UiSkin.BONE, 0.6))
+			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), col)
+
+
 func _brackets(f: WorldView.FoeView, boss: bool) -> void:
 	var a := view.world_to_screen(f.at, 0.0)
 	var b := view.world_to_screen(f.at, f.top)

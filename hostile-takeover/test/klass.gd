@@ -83,8 +83,9 @@ func _data() -> void:
 		fine = fine and s.kit.size() == 2 and s.kit.all(func(id: String) -> bool: return Gear.KIT[id].family == f) and (Gear.WEAPONS.has(s.weapon) or Gear.GUNS.has(s.gun))
 		fine = fine and s.play != "" and s.start != "" and s.four != ""
 	ok(fine, "each has a weapon or a gun, two items of its own family and its lines for the card")
-	ok(Gear.starter_line("blade") == "Steel sabre, Whetted edge, Parrying guard" and Gear.starter_line("gun") == "Severance pistol and ammo, Long sight, Quick spring"
-		and Gear.starter_line("blast") == "Lead pipe, Short fuse, Satchel", "the sets are the ones in the design")
+	ok(Gear.starter_line("blade") == "Steel sabre, Whetted edge, Parrying guard" and Gear.starter_line("gun") == "Steel sabre, Severance pistol and ammo, Long sight, Quick spring"
+		and Gear.starter_line("blast") == "Steel sabre, Short fuse, Satchel", "the sets are the ones in the design (5.8: every class has the Steel sabre)")
+	ok(Gear.STARTERS.values().all(func(s: Dictionary) -> bool: return int(Gear.WEAPONS[s.weapon].dmg) >= int(Gear.WEAPONS.sabre.dmg)), "no class starts with a weaker weapon than the Steel sabre")
 	ok(Gear.KIT_MOST == SimSiege.KIT_SLOTS and Gear.KIT_SAME_MOST == SimSiege.KIT_SAME, "the kit limits are the siege's")
 
 
@@ -518,7 +519,7 @@ func _old_save() -> void:
 	ok(p.has("pick") and Gear.pick_open(p), "after the next load it is not brought up again, but can still be answered")
 	ok(sim.command(1, "klass_pick", {"id": "wizard"}) != "" and Gear.pick_open(p), "a class that does not exist is refused")
 	ok(sim.command(1, "klass_pick", {"id": "gun"}) == "" and _holds(sim.state, 1, "gun") and int(sim.state.companies[1].stock.get("ammo", 0)) >= Gear.START_AMMO, "picking gives the same set a new player gets")
-	ok(sim.command(1, "klass_pick", {"id": "blade"}) != "" and sim.state.players[1].weapon == "pipe" and sim.state.players[1].kit.size() == 2, "only once")
+	ok(sim.command(1, "klass_pick", {"id": "blade"}) != "" and sim.state.players[1].weapon == "sabre" and sim.state.players[1].kit.size() == 2, "only once (the Gunner's set brought the Steel sabre)")
 	sim = _again(sim)
 	ok(not Gear.pick_open(sim.state.players[1]) and sim.command(1, "klass_pick", {"id": "blade"}) != "", "and never again after a load")
 	# keep what I have

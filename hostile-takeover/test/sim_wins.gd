@@ -3,7 +3,10 @@ extends SceneTree
 ## parrying player of test/combat_test.gd, on Normal. Prints wins of n for: no mortar, one mortar as built, one mortar fully upgraded; with a sabre
 ## and no kit, and with the swordsman's class kit; standing by, and adapting (orders the emergency delivery when the camp runs low on shells, and
 ## buys the mortar's next level when the Warden hardens against blades). The camp has a guard post. The player breaks the anchors first.
+## 5.8: also every class with what it starts with (Gear.STARTERS) and with all six of its items, with no mortar and with one. The Gunner keeps
+## the gun in hand, parries and rolls like the others, reloads from storage and the camp, and takes the weapon out only when no round is left.
 ## godot --headless --path . -s test/sim_wins.gd -- [fights each, 24] [only rows whose name holds this, - for all] [first seed, 1] [rations at the camp, 10]
+## The row filter "class" plays the twelve class rows only (the table the balance is tuned on).
 ## It checks nothing: the numbers are for whoever tunes the siege. One fight takes 3 to 8 seconds here.
 
 const CT := preload("res://test/combat_test.gd")
@@ -19,6 +22,11 @@ const GUARDS := true                  # a guard post stands at the camp: two gua
 const LOW := 10                       # shells at the camp: the adapting player orders the emergency delivery below this
 const WALK := 5.5                     # metres a second between the camp, the lair and the anchors (no fight on the way)
 const SWORD_KIT := ["edge", "edge", "guard", "guard", "plate", "plate"]
+const STORE_AMMO := 150               # rounds a Gunner has put by on top of the 48 they started with
+const CAMP_AMMO := 60                 # and what the trucks have brought to the camp
+const CAMP_HOLDS_AMMO := true         # false: a game from before 5.8, where the same rounds all lie in storage
+const GUN_NEAR := 4.0                 # the Gunner steps back when the enemy is nearer than this
+const GUN_FAR := 7.0                  # and walks up when it is further (the Warden shrugs off bullets from 8 m on)
 const ROWS := [
 	["sabre, no mortar", -1, [], false],
 	["sabre, mortar level 1", 0, [], false],
@@ -29,7 +37,20 @@ const ROWS := [
 	["class kit, mortar level 1", 0, SWORD_KIT, false],
 	["class kit, mortar level 1, adapting", 0, SWORD_KIT, true],
 	["class kit, mortar level 3", 2, SWORD_KIT, false],
-	["class kit, mortar level 3, adapting", 2, SWORD_KIT, true]]
+	["class kit, mortar level 3, adapting", 2, SWORD_KIT, true],
+	# [name, mortar, "full" or "start", adapting, class]
+	["Swordsman class start, no mortar", -1, "start", false, "blade"],
+	["Swordsman class start, one mortar", 0, "start", false, "blade"],
+	["Swordsman class full, no mortar", -1, "full", false, "blade"],
+	["Swordsman class full, one mortar", 0, "full", false, "blade"],
+	["Gunner class start, no mortar", -1, "start", false, "gun"],
+	["Gunner class start, one mortar", 0, "start", false, "gun"],
+	["Gunner class full, no mortar", -1, "full", false, "gun"],
+	["Gunner class full, one mortar", 0, "full", false, "gun"],
+	["Explosives class start, no mortar", -1, "start", false, "blast"],
+	["Explosives class start, one mortar", 0, "start", false, "blast"],
+	["Explosives class full, no mortar", -1, "full", false, "blast"],
+	["Explosives class full, one mortar", 0, "full", false, "blast"]]
 
 
 func _init() -> void:
@@ -54,8 +75,10 @@ func _init() -> void:
 		var ups := 0
 		var gap := 0.0
 		var gaps := 0
+		var ammo := 0
 		for i in n:
-			var r := siege(first + i, row[1], row[2], row[3])
+			var r := siege(first + i, row[1], row[2], row[3], row[4] if row.size() > 4 else "")
+			ammo += r.ammo
 			wins += 1 if r.win else 0
 			time += r.time
 			downs += r.downs
@@ -68,8 +91,8 @@ func _init() -> void:
 				gap += g
 				gaps += 1
 			hard[r.hard] = int(hard.get(r.hard, 0)) + 1
-		print("%-38s %2d/%d  %4.0f s  down %.1f times  he keeps %3.0f%%  stage %.1f  between hardenings %3.0f s  rushes %.1f  upgrades %.1f  camps wrecked %d  %s" % [row[0], wins, n, time / n, float(downs) / n, left / n * 100.0,
-			float(stage) / n, gap / maxi(1, gaps), float(rushes) / n, float(ups) / n, camps, hard])
+		print("%-38s %2d/%d  %4.0f s  down %.1f times  he keeps %3.0f%%  stage %.1f  between hardenings %3.0f s  rushes %.1f  upgrades %.1f  camps wrecked %d  rounds %d  %s" % [row[0], wins, n, time / n, float(downs) / n, left / n * 100.0,
+			float(stage) / n, gap / maxi(1, gaps), float(rushes) / n, float(ups) / n, camps, ammo / n, hard])
 	quit(0)
 
 
@@ -95,21 +118,28 @@ func _idle(f: Fighter, aim: Vector2) -> Dictionary:
 
 
 ## One siege. mortar: -1 none, else its level. Returns {"win","time","downs","left": his health at the end,"stage","hard": what he resisted at the end,"rushes","gaps": seconds between hardenings}
-func siege(world_seed: int, mortar: int, kit: Array, adapt: bool) -> Dictionary:
+## kit: the items carried, or with a class "start" (what Gear.STARTERS hands out) or "full" (two of each of its three items).
+func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "") -> Dictionary:
 	var sim := Sim.new(world_seed)
 	sim.set_mode("together")
 	sim.boss_hp = Fighter.EASE[EASE].boss
 	var cid := sim.add_company("Acme", false, "")
-	var pid := sim.add_player(cid, "Ann", "")
+	var pid := sim.add_player(cid, "Ann", "", klass)
 	var c: Dictionary = sim.state.companies[cid]
 	var p: Dictionary = sim.state.players[pid]
 	c.cash = 50000.0
-	for id: String in ["sabre", "vest"]:
+	for id: String in (["vest"] if klass != "" else ["sabre", "vest"]):
 		if id not in c.owned_gear:
 			c.owned_gear.append(id)
-	p.weapon = "sabre"
 	p.armor = "vest"
-	p.kit = kit.duplicate()
+	if klass == "":
+		p.weapon = "sabre"
+		p.kit = kit.duplicate()
+	elif kit is String and kit == "full":
+		p.kit = []
+		for id: String in Gear.KIT:
+			if Gear.KIT[id].family == klass:
+				p.kit.append_array([id, id])
 	_build(sim, pid, "generator")
 	var factory := _build(sim, pid, "factory")
 	if factory != 0:
@@ -122,10 +152,14 @@ func siege(world_seed: int, mortar: int, kit: Array, adapt: bool) -> Dictionary:
 		sim.command(pid, "upgrade", {"bid": gun})
 	if camp == 0 or (mortar >= 0 and (gun == 0 or int(sim.state.builds[gun].level) != mortar)):
 		print("could not set the scene on seed %d" % world_seed)
-		return {"win": false, "time": 0.0, "downs": 0, "left": 1.0, "stage": 0, "hard": "?", "rushes": 0, "ups": 0, "gaps": [], "camp_lost": false}
+		return {"win": false, "time": 0.0, "downs": 0, "left": 1.0, "stage": 0, "hard": "?", "rushes": 0, "ups": 0, "gaps": [], "camp_lost": false, "ammo": 0}
 	sim.state.builds[camp].store["shell"] = CAMP_SHELLS
 	sim.state.builds[camp].store["ration"] = camp_rations
 	c.stock["shell"] = STORE_SHELLS
+	if klass == "gun":
+		c.stock["ammo"] = int(c.stock.get("ammo", 0)) + STORE_AMMO + (0 if CAMP_HOLDS_AMMO else CAMP_AMMO)
+		if CAMP_HOLDS_AMMO:
+			sim.state.builds[camp].store["ammo"] = CAMP_AMMO
 	c.cash = CASH
 	var lair := World.lair("hills")
 	var camp_at := Sim.build_pos(sim.state.builds[camp])
@@ -146,7 +180,8 @@ func siege(world_seed: int, mortar: int, kit: Array, adapt: bool) -> Dictionary:
 	sim.command(pid, "siege", {"do": "start"})
 	var free := func(_at: Vector2) -> bool: return false
 	var t := 0.0
-	var out := {"win": false, "time": 0.0, "downs": 0, "left": 1.0, "stage": 0, "hard": "", "rushes": 0, "ups": 0, "gaps": [], "camp_lost": false}
+	var out := {"win": false, "time": 0.0, "downs": 0, "left": 1.0, "stage": 0, "hard": "", "rushes": 0, "ups": 0, "gaps": [], "camp_lost": false, "ammo": 0}
+	var ammo0 := _rounds(sim, pid)
 	var was_down := false
 	var rest_until := 0.0
 	var beat := 0.0
@@ -195,19 +230,20 @@ func siege(world_seed: int, mortar: int, kit: Array, adapt: bool) -> Dictionary:
 		for sub in 2:
 			var h := DT * 0.5
 			beat -= h
-			var inp := _drive(sim, f, bot, lair, camp_at, t < rest_until, h)
+			var inp := _drive(sim, f, bot, lair, camp_at, t < rest_until, h, klass == "gun")
 			if inp.has("walk"):               # nothing to fight on the way: just get there
 				f.pos = f.pos.move_toward(inp.walk, WALK * h)
 			elif inp.has("anchor") and beat <= 0.0 and f.stamina > 30.0:
 				inp.attack_hit = true
 				beat = 0.3
 			inp.state = sim.state
-			inp.ammo = int(c.stock.get("ammo", 0))
+			inp.ammo = _rounds(sim, pid)
 			for e: Dictionary in f.step(h, inp, sim.state.foes, free, sim.state.get("zones", []), sim.state.get("shots", [])):
 				if e.kind != "fx":
 					sim.fighter_event(pid, e)
 		sim.state.fighters[pid] = f.to_net()
 	out.time = t
+	out.ammo = ammo0 - _rounds(sim, pid)
 	if not out.win:
 		var w = sim.state.foes.get(int(sim.state.regions.hills.get("fid", 0)))
 		out.left = maxf(out.left, 0.0) if w == null else out.left
@@ -217,7 +253,7 @@ func siege(world_seed: int, mortar: int, kit: Array, adapt: bool) -> Dictionary:
 
 
 ## What the player does this instant: breaks the anchors while one stands (he regrows), fights whatever is near, else walks back to the Warden.
-func _drive(sim: Sim, f: Fighter, bot: RefCounted, lair: Vector2, camp_at: Vector2, resting: bool, dt: float) -> Dictionary:
+func _drive(sim: Sim, f: Fighter, bot: RefCounted, lair: Vector2, camp_at: Vector2, resting: bool, dt: float, gunner := false) -> Dictionary:
 	var st := sim.state
 	if f.down:
 		return _idle(f, f.pos)
@@ -246,6 +282,12 @@ func _drive(sim: Sim, f: Fighter, bot: RefCounted, lair: Vector2, camp_at: Vecto
 			return guard
 		i.anchor = true
 		return i
+	if gunner and near < 13.0 and (f.mag > 0 or _rounds(sim, f.pid) > 0):
+		return _gunner(sim, f, bot, near, dt)
+	if gunner and f.hand == "gun" and near < 9.0:      # not a round left: the weapon comes out
+		var swap: Dictionary = bot.input(st, dt)
+		swap.swap_hit = true
+		return swap
 	if near < 9.0:
 		return bot.input(st, dt)
 	if resting and f.flasks < 1:
@@ -258,3 +300,29 @@ func _drive(sim: Sim, f: Fighter, bot: RefCounted, lair: Vector2, camp_at: Vecto
 	var back := _idle(f, to)
 	back.walk = to
 	return back
+
+
+## The rounds this player can still load: storage, and the camp's crate while they are in the hills
+func _rounds(sim: Sim, pid: int) -> int:
+	return SimSiege.ammo_for(sim.state, pid)
+
+
+## The Gunner: answers blows as the others do (the parrying player), and in between keeps the gun up, holds the trigger from 4 to 7 m and reloads.
+func _gunner(sim: Sim, f: Fighter, bot: RefCounted, near: float, dt: float) -> Dictionary:
+	var i: Dictionary = bot.input(sim.state, dt)
+	if i.get("guard", false) or i.get("guard_hit", false) or i.get("roll_hit", false) or i.get("flask_hit", false) or i.get("ult_hit", false) or i.get("tap") != null or not f.stage.is_empty() or f.act == "sheathe":
+		return i
+	i.attack_hit = false
+	i.heavy = false
+	i.heavy_hit = false
+	if f.hand != "gun":
+		i.swap_hit = true
+		return i
+	var to: Vector2 = (Vector2(i.aim) - f.pos).normalized()
+	if f.hp >= 42.0 or f.flasks <= 0:      # (hurt, the parrying player already backs off to drink)
+		i.move = to if near > GUN_FAR else (-to if near < GUN_NEAR else Vector2.ZERO)
+	if f.mag > 0:
+		i.attack = true
+	elif f.reload_left <= 0.0:
+		i.reload_hit = true
+	return i

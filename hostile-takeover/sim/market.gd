@@ -209,7 +209,7 @@ static func _contracts(sim: Sim, t: float) -> void:
 	var bonus := minf(0.3, t / 4000.0)        # early customers are stingy
 	sim.state.contracts.append({"id": sim.new_id(), "good": good, "n": n, "pay": roundi(n * base(good) * sim.rnd(1.25, 1.55 + bonus) / 10.0) * 10,
 		"ends": t + sim.rnd(150, 240), "done": {}})
-	sim.news("Contract: deliver %d %s for %s. First to finish is paid" % [n, Defs.GOODS[good].title.to_lower(), Defs.fmt(sim.state.contracts[-1].pay)])
+	sim.news(("Contract: deliver %d %s for %s" if Sim.together(sim.state) else "Contract: deliver %d %s for %s. First to finish is paid") % [n, Defs.GOODS[good].title.to_lower(), Defs.fmt(sim.state.contracts[-1].pay)])
 
 
 static func _deliver(sim: Sim, cid: int, id: int, n: int) -> String:

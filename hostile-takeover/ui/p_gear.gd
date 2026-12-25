@@ -107,7 +107,8 @@ func _combos() -> void:
 	body.add_child(UiSkin.head("Combos, with any weapon"))
 	for m: Array in [["Combo", "%s, three times" % hit, "The third blow is the hard one"], ["Heavy", big, "Your weapon's own big attack"],
 			["Uppercut", "Click, then %s" % big, "Shakes them hard, good for a stagger"], ["Finisher", "Click, click, then %s" % big, "Hits everything in front of you"],
-			["Rush", "%s right after a roll, or while running" % hit, "Closes the distance"], ["Counter", "%s right after a parry" % hit, "Fast, and costs almost no stamina"]]:
+			["Rush", "%s right after a roll, or while running" % hit, "Closes the distance"], ["Counter", "%s right after a parry" % hit, "Fast, and costs almost no stamina"],
+			["Flash", "%s an enemy after a kill, a perfect parry or a roll through a blow" % hit, "Takes you to an enemy up to 10 m away"]]:
 		body.add_child(UiW.Line.new([UiSkin.num(m[0], 74, UiSkin.BONE, true), UiTarget._pair(m[1], m[2])], Callable(), 12, 3))
 	body.add_child(UiSkin.para("Hits build power, up to three levels. A heavy attack spends it all, and each level is a bigger blow."))
 	body.add_child(UiSkin.para("The last blow of a combo sends a creature flying the way you aim."))

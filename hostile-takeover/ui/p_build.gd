@@ -118,6 +118,8 @@ func build() -> void:
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tiles.clear()
 	for id: String in g[3]:
+		if ui.together() and int(Defs.BUILD_CHAPTER.get(id, 1)) > 2:
+			continue                      # the grand buildings are never open in a shared company (SimStory.build_open)
 		var t := UiW.Tile.new(pic(id), called(id), "", func() -> void: _pick(id))
 		t.on = ui.picked == id
 		t.hint = ui.goals.want().get("pick", "") == id
@@ -232,7 +234,7 @@ func _gets(id: String) -> String:
 		"armory": return "Better weapons, tougher guards"
 		"shield": return "Half damage to everything near it"
 		"exchange": return "12% more for everything you sell"
-		"camp": return "Holds shells and rations. You get up there, and change items"
+		"camp": return "Holds shells, rations and ammo. You get up there, and change items"
 		"mortar": return "A shell every 4 s, at the Warden, his anchors or the nearest pack"
 		"claim":
 			var p := ui.rules.plot_prices()

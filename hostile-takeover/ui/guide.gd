@@ -30,7 +30,8 @@ static func spare_power() -> int:
 
 
 ## Everything the steps ask about, gathered once.
-static func look(state: Dictionary, world: World, cid: int) -> Dictionary:
+## pid: the player who reads it (0: nobody in particular), for the lines that depend on what their fighter is doing.
+static func look(state: Dictionary, world: World, cid: int, pid := 0) -> Dictionary:
 	var n := {}
 	var digs := {}
 	for b: Dictionary in state.builds.values():
@@ -38,7 +39,7 @@ static func look(state: Dictionary, world: World, cid: int) -> Dictionary:
 			n[b.kind] = int(n.get(b.kind, 0)) + 1
 			if b.kind == "drill":
 				digs[b.make] = true
-	return {"n": n, "digs": digs, "state": state, "world": world, "cid": cid, "c": state.companies[cid]}
+	return {"n": n, "digs": digs, "state": state, "world": world, "cid": cid, "c": state.companies[cid], "pid": pid}
 
 
 static func done(k: Dictionary, id: String) -> bool:
@@ -60,6 +61,22 @@ static func done(k: Dictionary, id: String) -> bool:
 				return true
 			return int(c.get("chapter", 1)) > 1 or int(c.bosses) > 0 or int(c.relics) > 0
 	return true
+
+
+## 5.8: the first hunt teaches three moves, one line at a time, from what the reader's fighter is doing right now:
+## a kill or a perfect parry opens the flash; hits build power; with a level of power, the heavy key spends it; and with a gun, the swap key (once the first creature is down).
+const HUNT_POWER := 1.0               # power (Fighter.built) from which the line about the heavy blow shows
+static func hunt_line(k: Dictionary) -> String:
+	var pid := int(k.get("pid", 0))
+	var f: Dictionary = k.state.get("fighters", {}).get(pid, {})
+	var w: Dictionary = k.state.get("hunt", {}).get(k.cid, {})
+	if float(f.get("flash", 0.0)) > 0.0 and int(f.get("flash_fid", 0)) != 0:
+		return "Now! %s on the marked enemy and you flash to it" % UiSkin.key("attack")
+	if float(f.get("power", 0.0)) >= HUNT_POWER:
+		return "Power is up. %s spends it all in one heavy blow" % UiSkin.key("heavy")
+	if pid != 0 and String(Gear.held(Sim.look(k.state, pid)).gun) != "" and int(w.get("left", 0)) < int(w.get("all", 0)):
+		return "%s swaps blade and gun. A click uses the one in your hand" % UiSkin.key("swap")
+	return "Follow the gold marker. %s hits, %s guards. Every hit builds power" % [UiSkin.key("attack"), UiSkin.key("guard")]
 
 
 ## 5.7, after the free factory: "Make your next class item", then take it. For one player, from the rules' own plan (SimSiege.make_plan).
@@ -103,7 +120,7 @@ static func todo(k: Dictionary, id: String) -> Dictionary:
 			return _build(k, id, "Plant %d field%s. Wheat sells by itself" % [left, "" if left == 1 else "s"], "farm", "field", "Pick the wheat seed, then click or drag over brown soil near your farm")
 		"hunt":
 			var on: bool = k.state.get("hunt", {}).has(k.cid)
-			return {"id": id, "text": "Quick cash: beat a pack of creatures", "nav": "", "in": "Follow the gold marker. %s hits, %s guards" % [UiSkin.key("attack"), UiSkin.key("guard")] if on else "Press %s to call one near you" % UiSkin.cap("hunt"), "cost": 0}
+			return {"id": id, "text": "Quick cash: beat a pack of creatures", "nav": "", "in": hunt_line(k) if on else "Press %s to call one near you" % UiSkin.cap("hunt"), "cost": 0}
 		"drill": return _dig(k, id, "", "Dig up something to sell")
 		"kitchen": return _build(k, id, "Turn wheat into bread. It sells for three times as much", "make", "kitchen", "Click any green spot")
 		"tower": return _build(k, id, "Creatures will come. Protect your buildings", "defend", "tower", "Click a spot close to your farm and drill")

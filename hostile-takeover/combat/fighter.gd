@@ -9,8 +9,8 @@ const STAMINA := 100.0
 const MANA := 100.0
 const FLASKS := 3
 ## Mana (5.7): a swing pays once, however many it touches. First guesses
-const MANA_HIT := 3.0                 # a normal blow that lands
-const MANA_HEAVY := 6.0               # a heavy one. A move with several hits pays a third of this for each
+const MANA_HIT := 2.0                 # a normal blow that lands (3 before 5.8: the bar came back too fast)
+const MANA_HEAVY := 4.0               # a heavy one (was 6). A move with several hits pays a third of this for each
 const MANA_PARRY := 8.0               # a clean parry
 const MANA_TIME := 1.0                # a second, by itself
 const MANA_TIME_MAGE := 1.5           # the Battle Mage
@@ -77,6 +77,24 @@ const DASH_DMG := 2.6                 # times the weapon's damage, to everything
 const DASH_POSTURE := 3.0             # times the weapon's posture damage
 const DASH_SAFE := 0.25               # seconds nothing hurts you after it
 ## Gunner: every mark is shot, in the order you made them
+# The flash (5.8): good timing carries you across the fight. See _flash_open, _flash_plan and combat/moves.gd for the host's part
+const FLASH_WINDOW := 1.2             # seconds a perfect parry, a roll through a blow or a kill leaves it open. One flash each, never stored
+const FLASH_REACH := 10.0             # metres to the enemy's edge
+const FLASH_AIM := 2.5                # the mouse this close to an enemy means that one
+const FLASH_CONE := 0.35              # or the enemy within this many radians of the way you aim
+const FLASH_TIME := 0.15              # seconds on the way. Nothing can hurt you then, and only then
+const FLASH_END := 0.34               # the whole move with a blade: the way, the strike and a short breath
+const FLASH_GAP := 0.35               # you land this far from its edge
+const FLASH_DMG := 1.25               # the strike, times a basic blow (or one pull of the trigger)
+const FLASH_POSTURE := 1.6
+const FLASH_COUNTER := 1.45           # opened by a parry it is worth the Counter it takes the place of
+const FLASH_COUNTER_POSTURE := 2.2
+const FLASH_BACK := 5.0               # Gunner: metres away from the enemy
+const FLASH_BACK_FAR := 8.0           # never further from it than this, so the shot still bites
+const FLASH_BACK_LEAST := 1.5         # with less room than this it is a plain shot
+const FLASH_BOSS := ["parry", "roll"] # what opens it on a boss: a kill beside him does not
+const FLASH_MODE := "together"        # the shared game only: versus fights as before
+
 const MARK_MOST := 6
 const MARK_SAME := 3                  # on one creature: the mouse must leave it and come back
 const MARK_R := 0.9                   # metres from its edge that still counts as over it
@@ -335,6 +353,15 @@ var _tick := 0.0
 var _carpet_left := 0.0               # seconds the click still sets the bombs off
 var _volley_i := -1
 var _sheathed := 0.0
+var flash_left := 0.0                 # seconds the flash is still open
+var flash_by := ""                    # what opened it: "parry", "roll" or "kill"
+var flash_fid := 0                    # the enemy a click would flash to right now, for the view
+var _flash_from := Vector2.ZERO
+var _flash_to := Vector2.ZERO
+var _flash_on := 0                    # the enemy the running flash goes for
+var _flash_gun := false               # the Gunner's: away from it, and fire
+var _buf_hold := false                # the remembered press came from a button held down, not from a click: no flash for that
+var _slipped := {}                    # blows already rolled through: fid or "s" + shot id -> its number
 
 
 ## id: the player. gear: Sim.look(state, pid)
@@ -473,7 +500,8 @@ func to_net() -> Dictionary:
 		"hand": hand, "power": built, "lvl": _lvl, "shape": _shape, "ride": ride, "rmx": ride_move.x, "rmy": ride_move.y,
 		"down": down, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
 		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0),
-		"klass": klass, "caught": caught, "pts": path, "marks": marks, "cuts": _cut_n, "armed": _carpet_left > 0.0}
+		"klass": klass, "caught": caught, "pts": path, "marks": marks, "cuts": _cut_n, "armed": _carpet_left > 0.0,
+		"flash": flash_left, "flash_fid": flash_fid}
 
 
 ## Resting at headquarters: call it every tick while there. Flasks come back after a second of it
@@ -610,6 +638,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_chill -= dt
 	_ride_wait -= dt
 	_carpet_left -= dt
+	flash_left = maxf(0.0, flash_left - dt)
 	if caught > 0:
 		_caught_left -= dt
 	_built_left -= dt
@@ -646,6 +675,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_reload(dt, input, ev)
 	if _free() or (act == "shoot" and act_t > 0.06 and _buf != "shoot" and _buf_left > 0.0):
 		_choose(input, move, ev)
+	flash_fid = int(_flash_plan(aim, hand == "gun" and gun != "")[0]) if flash_left > 0.0 and act != "flash" else 0
 	_turn(aim, dt)
 	_walk(dt, move, foes, blocked)
 	_strike(foes, ev)
@@ -757,12 +787,14 @@ func _read(input: Dictionary, ev: Array) -> void:
 	var fire: bool = input.get("shoot", false) or (gun_up and input.get("attack", false))
 	if gun != "" and (input.get("shoot_hit", false) or (gun_up and input.get("attack_hit", false)) or (fire and _gun_wait <= 0.0 and (mag > 0 or (reload_left <= 0.0 and not traits.has("overdrawn") and int(input.get("ammo", 0)) > 0)) and _free() and _buf_left <= 0.0)):
 		_queue("shoot")
+		_buf_hold = not (input.get("shoot_hit", false) or (gun_up and input.get("attack_hit", false)))
 	_held = input.get("heavy", false)
 	if not gun_up:
 		if input.get("attack_hit", false):
 			_queue("attack")
 		elif _att_t >= HOLD_AFTER and input.get("hold", HOLD) and _buf_left <= 0.0 and stamina >= 10.0 and (_free() or (SWINGS.has(act) and not is_heavy(act) and act_t >= _swing().w + _swing().a)):
 			_queue("attack")              # still down when the blow has landed: the combo goes on by itself
+			_buf_hold = true
 	if input.get("heavy_hit", false):
 		_queue("heavy")
 	if input.get("use_hit", false):
@@ -791,6 +823,7 @@ func _read(input: Dictionary, ev: Array) -> void:
 
 ## Every press ends up here. One thing is remembered at a time: the last one pressed
 func _queue(what: String) -> void:
+	_buf_hold = false
 	_buf = what
 	_buf_left = BUFFER
 	if SWINGS.has(act) and act != "saw":
@@ -823,7 +856,7 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 			if act_t < s.w and _wants_out():
 				_abort()
 				return
-			if act_t >= s.end or (act_t >= s.w + s.a + 0.06 and _breaks_off(input)):
+			if act_t >= s.end or (act_t >= s.w + s.a + 0.06 and (_breaks_off(input) or _flash_waits(input))):
 				_next_blow = s.end - act_t      # moving off early is for feet, not for faster swings
 				_combo_left = 0.4 + maxf(0.0, _next_blow)
 				_go("idle")
@@ -834,7 +867,7 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 				return
 			if act == "saw" and _hit_i >= 2 and act_t < s.w + s.a and (not _held or stamina <= 0.0):
 				act_t = s.w + s.a     # let go, or out of breath: wind down
-			if act_t >= s.end or (act_t >= s.w + s.a + 0.14 and _wants_out()):
+			if act_t >= s.end or (act_t >= s.w + s.a + 0.14 and (_wants_out() or _flash_waits(input))):
 				_next_blow = s.end - act_t
 				combo = 0
 				_go("idle")
@@ -854,6 +887,8 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 			_drawing(input, ev)
 		"dash":
 			_dashing(dt)
+		"flash":
+			_flashing(input, ev)
 		"volley":
 			_volley(ev)
 		"lob":
@@ -868,7 +903,7 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 		"call":
 			_calling(input, ev)
 		"roll":
-			if act_t >= ROLL:
+			if act_t >= ROLL or (act_t >= ROLL_SAFE and _flash_waits(input)):
 				_rolled = 0.0
 				_go("idle")
 		"flask":
@@ -904,6 +939,8 @@ func _breaks_off(input: Dictionary) -> bool:
 
 func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 	var want := _buf if _buf_left > 0.0 else ""
+	if (want == "attack" or want == "shoot") and flash_left > 0.0 and not _buf_hold and _begin_flash(input, want == "shoot", ev):
+		return                            # the flash is open and somebody is in reach: this click goes there
 	if (want == "attack" or want == "heavy" and not (hand == "gun" and gun != "")) and _next_blow > 0.0:
 		_buf_left = maxf(_buf_left, _next_blow + 0.05)      # it comes as soon as the last one would have ended
 		want = ""
@@ -1066,7 +1103,7 @@ func _turn(aim: Vector2, dt: float) -> void:
 	var to := aim - pos
 	if to.length() < 0.05:
 		return
-	if act == "dash" or act == "cuts" or act == "sheathe" or act == "volley":
+	if act == "dash" or act == "cuts" or act == "sheathe" or act == "volley" or act == "flash":
 		return                            # these face what they are doing
 	if act == "storm":
 		dir = rotate_toward(dir, to.angle(), STORM_TURN * dt)
@@ -1114,7 +1151,7 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 					v = to.normalized() * 20.0
 	_run = move_toward(_run, 1.0 if act == "walk" and move.length() > 0.5 and _calm(foes) else 0.0, dt * (3.0 if act == "walk" else 8.0))
 	_shove = Vector2.ZERO
-	if act != "roll" and act != "dash" and act != "cuts" and act != "sheathe":
+	if act != "roll" and act != "dash" and act != "cuts" and act != "sheathe" and not (act == "flash" and act_t < FLASH_TIME):
 		# bodies are solid, unless you roll past them
 		for f: Dictionary in foes.values():
 			if Attacks.on_side(f, cid) or f.act == "dead":
@@ -1734,6 +1771,161 @@ func _volley(ev: Array) -> void:
 		_go("idle")
 
 
+# ---- the flash ----
+
+## Does the flash exist in this game? Only where players share one company
+func flash_can() -> bool:
+	return String(_state.get("mode", "")) == FLASH_MODE
+
+
+## A perfect parry, a roll through a blow or a kill: the next click may carry us to an enemy. A new reason starts the time again, it never adds a second flash
+func _flash_open(by: String, ev: Array) -> void:
+	if not flash_can() or down or ride != 0 or act == "cuts" or act == "sheathe":
+		return
+	if not (by == "kill" and flash_left > 0.0 and flash_by in FLASH_BOSS):
+		flash_by = by                     # a kill never takes away what a parry or a roll opened
+	flash_left = FLASH_WINDOW
+	ev.append({"kind": "fx", "what": "flash_open", "at": pos, "by": by})
+
+
+## A blow that would have hit went through our roll. Once for each blow; the host is told, because it cannot see it
+func _slip(by: int, extra: Dictionary, ev: Array) -> void:
+	if not flash_can():
+		return
+	var key: Variant = "s%d" % int(extra.shot) if extra.has("shot") else by
+	var n := int(extra.get("seq", 0))
+	if _slipped.has(key) and int(_slipped[key]) == n:
+		return
+	if _slipped.size() > 40:
+		_slipped.clear()
+	_slipped[key] = n
+	var e := {"kind": "move", "what": "slip", "fid": by}
+	e.merge(extra)
+	ev.append(e)
+	_flash_open("roll", ev)
+
+
+## Who a click would flash to, and where we would land: [fid, spot], or [0, Vector2.INF].
+## The enemy under the mouse, or else the one nearest the way we aim, no further than FLASH_REACH and with a clear straight walk to the landing.
+## gunner: the Gunner's flash, away from that enemy. Only a Gunner has it, and only with the gun in the hand
+func _flash_plan(aim: Vector2, gunner: bool) -> Array:
+	var none := [0, Vector2.INF]
+	if flash_left <= 0.0 or not flash_can() or (gunner and (klass != "gun" or gun == "")):
+		return none
+	var look := aim - pos
+	var best := 0
+	var best_n := 1e9
+	for fid: int in _foes:
+		var f: Dictionary = _foes[fid]
+		if Attacks.on_side(f, cid) or f.hp <= 0 or f.act == "dead" or f.act == "sleep" or f.has("back") or f.has("rider"):
+			continue
+		if Attacks.FOES.get(f.kind, {}).get("boss", false) and not flash_by in FLASH_BOSS:
+			continue
+		var at := Vector2(f.x, f.y)
+		var rad := Attacks.radius_of(f)
+		if pos.distance_to(at) - rad > FLASH_REACH:
+			continue
+		var n := aim.distance_to(at) - rad
+		if n > FLASH_AIM:
+			var off := absf(angle_difference(look.angle(), (at - pos).angle())) if look.length() > 0.05 and at.distance_to(pos) > 0.05 else 9.0
+			if off > FLASH_CONE:
+				continue
+			n = FLASH_AIM + off * 8.0
+		if n < best_n and _flash_spot(f, gunner) != Vector2.INF:
+			best = fid
+			best_n = n
+	return [best, _flash_spot(_foes[best], gunner)] if best != 0 else none
+
+
+## Where a flash to this enemy ends: just past it, or in front of it when there is no room behind. The Gunner's ends away from it.
+## Vector2.INF when the straight way there is not open ground: no flash through a building, up a cliff, or to somebody we could not walk to
+func _flash_spot(f: Dictionary, gunner: bool) -> Vector2:
+	var at := Vector2(f.x, f.y)
+	var way := (at - pos).normalized() if at.distance_to(pos) > 0.05 else Vector2.from_angle(dir)
+	var room := Attacks.radius_of(f) + RADIUS + FLASH_GAP
+	if gunner:
+		var most := minf(FLASH_BACK, FLASH_BACK_FAR - pos.distance_to(at))
+		var to := pos
+		var d := 0.5
+		while d <= most + 0.001 and _open(pos - way * d):
+			to = pos - way * d
+			d += 0.5
+		return to if to.distance_to(pos) >= FLASH_BACK_LEAST else Vector2.INF
+	for to: Vector2 in [at + way * room, at - way * room]:
+		if (to - pos).dot(way) < 0.0:
+			to = pos                      # we already stand closer than that
+		if _open(to) and _clear(pos, to):
+			return to
+	return Vector2.INF
+
+
+## A click or a shot is remembered, the flash is open and somebody is in reach: a swing or a roll may end early for it
+func _flash_waits(input: Dictionary) -> bool:
+	if flash_left <= 0.0 or _buf_left <= 0.0 or _buf_hold or not (_buf == "attack" or _buf == "shoot"):
+		return false
+	return int(_flash_plan(input.get("aim", pos + Vector2.from_angle(dir)), _buf == "shoot")[0]) != 0
+
+
+## The click in the window. False when nobody is in reach: then it is a normal swing, counter or shot
+func _begin_flash(input: Dictionary, shot: bool, ev: Array) -> bool:
+	var plan := _flash_plan(input.get("aim", pos + Vector2.from_angle(dir)), shot)
+	var fid := int(plan[0])
+	if fid == 0:
+		return false
+	_take()
+	var f: Dictionary = _foes[fid]
+	flash_left = 0.0                      # one flash each
+	flash_fid = 0
+	_flash_from = pos
+	_flash_to = plan[1]
+	_flash_on = fid
+	_flash_gun = shot
+	combo = 0
+	_combo_left = 0.0
+	_lvl = 0
+	_shape = ""
+	_rolled = 99.0
+	if Vector2(f.x, f.y).distance_to(pos) > 0.05:
+		dir = (Vector2(f.x, f.y) - pos).angle()
+	if not shot:
+		reload_left = 0.0
+	iframes = maxf(iframes, FLASH_TIME)   # untouchable on the way, and no longer
+	_go("flash")
+	ev.append({"kind": "move", "what": "flash", "fid": fid, "at": pos, "to": _flash_to, "gun": shot})
+	ev.append({"kind": "fx", "what": "flash", "at": pos, "to": _flash_to, "fid": fid, "gun": shot})
+	return true
+
+
+## On the way, then the strike. The host deals it (Moves): here is only what the fighter itself gains
+func _flashing(input: Dictionary, ev: Array) -> void:
+	if act_t < FLASH_TIME:
+		pos = _flash_from.lerp(_flash_to, act_t / FLASH_TIME)
+		return
+	if not _done:
+		_done = true
+		pos = _flash_to
+		var f: Dictionary = _foes.get(_flash_on, {})
+		var there: bool = not f.is_empty() and f.act != "dead" and f.hp > 0
+		if there and Vector2(f.x, f.y).distance_to(pos) > 0.05:
+			dir = (Vector2(f.x, f.y) - pos).angle()
+		if _flash_gun:
+			_gun_wait = Gear.GUNS[gun].wait
+			_go("shoot")
+			ev.append({"kind": "fx", "what": "shoot", "at": pos + Vector2.from_angle(dir) * 0.8, "gun": gun, "dir": dir})
+			return
+		_parried = maxf(_parried, COUNTER_TIME)      # it stood in for the Counter
+		if there:
+			_gain(POWER_GAIN)
+			mana = minf(max_mana, mana + MANA_HIT)
+			_fill(FILL.hit * FLASH_DMG)
+			stacks += 1
+			chain += 1
+			_chain_left = CHAIN_TIME
+		ev.append({"kind": "fx", "what": "flash_cut", "at": pos, "fid": _flash_on, "hit": there})
+	if act_t >= FLASH_END or (act_t >= FLASH_TIME + 0.06 and (_wants_out() or _flash_waits(input))):
+		_go("idle")
+
+
 # ---- Throw it back ----
 
 ## Every caught shot flies where we aim
@@ -1902,6 +2094,8 @@ func _foes_hit(dt: float, foes: Dictionary, ev: Array) -> void:
 			_dead[fid] = true
 			if f.get("cid", 0) == 0 and f.get("dealt", {}).get(pid, 0.0) > 0.0:
 				_fill(FILL.kill)
+			if int(f.get("slain", 0)) == pid and pid != 0:
+				_flash_open("kill", ev)       # the host says the kill was ours: the next one is a click away
 		if f.act != "attack" or Attacks.on_side(f, cid) or f.atk.is_empty() or (f.atk.dmg <= 0 and not f.atk.has("shots")):
 			_seen.erase(fid)
 			continue
@@ -1977,6 +2171,8 @@ func _incoming(from: Vector2, atk: Dictionary, by: int, extra: Dictionary, ev: A
 	if iframes > 0.0:
 		if act == "roll" and traits.has("reciprocal"):
 			_dodged = Gear.TUNE.dodge_time
+		if act == "roll":
+			_slip(by, extra, ev)
 		return false
 	var front := from.distance_to(pos) < 0.05 or absf(angle_difference(dir, (from - pos).angle())) <= FRONT
 	if (act == "guard" or act == "parry") and front and not atk.red:
@@ -2013,6 +2209,7 @@ func _incoming(from: Vector2, atk: Dictionary, by: int, extra: Dictionary, ev: A
 			ev.append({"kind": "fx", "what": "clash", "at": pos + Vector2.from_angle(dir) * 0.7})
 			if perfect:
 				ev.append({"kind": "fx", "what": "perfect", "at": pos + Vector2.from_angle(dir) * 0.7})
+				_flash_open("parry", ev)
 			return true
 		_timing(ev)
 		stamina = maxf(0.0, stamina - atk.posture)
@@ -2088,6 +2285,7 @@ func _harm(n: float, by: int, extra: Dictionary, ev: Array) -> float:
 		stage = {}
 		caught = 0
 		_carpet_left = 0.0
+		flash_left = 0.0
 		reload_left = 0.0
 		ev.append({"kind": "down"})
 	return n

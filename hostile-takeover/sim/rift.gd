@@ -54,7 +54,7 @@ static func can_enter(state: Dictionary, pid: int) -> String:
 	if SimSiege.on(state):
 		return "Not during a siege"
 	var r: Dictionary = state.get("rift", {})
-	if not r.is_empty() and int(r.depth) > DEEP_FREE and SimStory.chapter(state, cid) < 2:
+	if not r.is_empty() and int(r.depth) > DEEP_FREE and SimStory.chapter(state, cid) < 2 and not Sim.together(state):      # a shared company has no chapters: no cap
 		return "They are too deep for a startup. That takes chapter 2"
 	return Checks.afford(state, cid, fee(state, cid))
 
@@ -199,7 +199,7 @@ static func _deeper(sim: Sim, pid: int) -> String:
 		return "You aren't in the Rift"
 	if r.phase != "choose":
 		return "Finish this depth first"
-	if r.depth >= DEEP_FREE and SimStory.chapter(sim.state, cid) < 2:
+	if r.depth >= DEEP_FREE and SimStory.chapter(sim.state, cid) < 2 and not Sim.together(sim.state):
 		return "Deeper than %d opens in chapter 2" % DEEP_FREE
 	r.depth += 1
 	_begin(sim)

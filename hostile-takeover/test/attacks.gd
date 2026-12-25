@@ -183,7 +183,7 @@ func mana() -> void:
 	ok(got.attack1[1] == 1 and got.attack3[1] == 3 and got.heavy3[1] == 3, "one swing touches one creature, or all three: %s" % [got])
 	ok(absf(got.attack1[0] - Fighter.MANA_HIT) < 0.05 and absf(got.attack3[0] - got.attack1[0]) < 0.001, "a normal hit gives %.1f mana against one enemy and %.1f against three" % [got.attack1[0], got.attack3[0]])
 	ok(absf(got.heavy3[0] - got.heavy1[0]) < 0.001 and got.heavy1[0] > 0.0 and got.heavy1[0] <= Fighter.MANA_HEAVY + 0.05, "a heavy blow gives %.1f against one and %.1f against three (%.0f, or a third of it for each hit of a move with several)" % [got.heavy1[0], got.heavy3[0], Fighter.MANA_HEAVY])
-	ok(is_equal_approx(Fighter.mana_for(false, 1), 3.0) and is_equal_approx(Fighter.mana_for(true, 1), 6.0) and is_equal_approx(Fighter.mana_for(true, 4), 2.0) and is_equal_approx(Fighter.MANA_PARRY, 8.0), "3 a hit, 6 a heavy one, a third for each hit of several, 8 a parry")
+	ok(is_equal_approx(Fighter.mana_for(false, 1), 2.0) and is_equal_approx(Fighter.mana_for(true, 1), 4.0) and is_equal_approx(Fighter.mana_for(true, 4), 4.0 / 3.0) and is_equal_approx(Fighter.MANA_PARRY, 8.0), "2 a hit, 4 a heavy one (5.8: 3 and 6 filled the bar too fast), a third for each hit of several, 8 a parry")
 	ok(is_equal_approx(Fighter.MANA_TIME, 1.0) and is_equal_approx(Fighter.MANA_TIME_MAGE, 1.5) and is_equal_approx(Gear.SKILLS.flow.add.mana_regen, 0.3) and Gear.SKILLS.flow.about.contains("0.3") and is_equal_approx(Gear.TUNE.mana, 12.0)
 		and Gear.TRAITS.renewable.about.contains("12") and is_equal_approx(Fighter.REST_HEAL, 12.0), "1 a second, 1.5 for the Battle Mage, Flow 0.3 a rank, Renewable 12, resting 12 a second, and the texts say so")
 	var f := fresh({"weapon": "sabre"})

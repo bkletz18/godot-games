@@ -278,8 +278,10 @@ func draw_side(c: Control, r: Rect2) -> void:
 	else:
 		var cx := x + 24.0
 		var store := v.store()
-		for g: String in ["shell", "ration"]:
+		for g: String in ["shell", "ration", "ammo"]:
 			var n := int(store.get(g, 0))
+			if g == "ammo" and n == 0:        # only shown once the trucks have brought some
+				continue
 			c.draw_texture_rect(UiSkin.tex("icon_" + g), Rect2(cx, y, 21, 21), false)
 			cx += 24.0
 			cx += hud._t(c, Vector2(cx, y + 17), str(n), UiSkin.RED if n == 0 else UiSkin.TEXT, 15, "b") + 9.0

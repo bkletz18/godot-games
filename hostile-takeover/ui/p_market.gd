@@ -193,7 +193,7 @@ func _step(sign_: String, what: String, g: String, now: int, dir: int, size_: fl
 
 
 func _contracts() -> void:
-	body.add_child(UiSkin.para("The first company to deliver it all gets paid."))
+	body.add_child(UiSkin.para("Deliver it all before the time runs out and you get paid." if ui.together() else "The first company to deliver it all gets paid."))
 	if ui.state["contracts"].is_empty():
 		empty("time", "No contracts right now.\nA new one turns up every minute or two.")
 	for c: Dictionary in ui.state["contracts"]:

@@ -23,6 +23,8 @@ const ALL := {
 		{"from": PAM, "subject": "Dead again", "text": "I've stopped sending flowers and set up a standing order. It works out cheaper per funeral.",
 			"choices": [["keep", "Keep the standing order", {"cash": -0.05, "boost": [1.03, 120], "say": "The staff find the lilies calming."}], ["stop", "Cancel it", {"say": "Cancelled. The lilies died, so there's a theme."}]]},
 		{"from": LAND, "subject": "you again", "text": "we tasted your blood. notes of coffee and leverage. come back soon.", "choices": []}],
+	"blade_offer": [{"from": PAM, "subject": "Something for your sword arm", "text": "You have seen a siege through, so here is an extra. Open Settings, Game, and switch on \"Blade follows the mouse\". Then sweep, push, pull or circle the mouse as you attack, and the blow changes. Switch it off again if it gets in your way.",
+		"choices": [["try", "I will try it", {"xp": 5, "say": "It is in Settings, Game. I can't press it for you."}], ["no", "Not for me", {"say": "Then nothing changes. I like that in a memo."}]]}],
 	"goals_1": [{"from": BANK, "subject": "Final notice (first of several)", "text": "Your predecessor financed the lead pipe. Our Mr. Repo is waiting at the portal to discuss it. He has brought a chain. He is a very good listener once you stop moving.",
 		"choices": [["fight", "I'll be right there", {"xp": 10, "say": "He looks forward to it. He has so little."}], ["who", "Offer to pay for the pipe", {"say": "The outstanding balance is personal."}]]}],
 	"goals_2": [{"from": LAND, "subject": "he is stretching", "text": "you have dug enough. the warden has read your annual report. he did not like the appendix. come to the portal and he will explain it to you slowly.", "choices": []}],
