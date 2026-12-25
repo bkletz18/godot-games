@@ -8,7 +8,8 @@ const FAMILY := {
 	"gun": {"c": Color(1.0, 0.80, 0.28), "word": "BULLETS"},
 	"blast": {"c": Color(1.0, 0.42, 0.10), "word": "BLASTS"},
 	"spell": {"c": Color(0.30, 0.78, 1.0), "word": "SPELLS"}}
-const MARKS := {"mark": [Color(0.92, 0.95, 1.0), 6.0], "pin": [Color(1.0, 0.80, 0.28), 2.0], "crack": [Color(1.0, 0.45, 0.12), 5.0]}      # colour, seconds it lasts
+const MARKS := {"mark": [Color(0.92, 0.95, 1.0), 6.0], "pin": [Color(1.0, 0.80, 0.28), 2.0], "crack": [Color(1.0, 0.45, 0.12), 5.0],
+	"short": [Color(0.80, 1.0, 0.25), 4.0], "dose": [Color(0.35, 1.0, 0.65), 5.0], "cold": [Color(0.70, 0.86, 1.0), 5.0]}      # colour, seconds it lasts
 const HIS := Color("9a4dff")
 const WARN := 4.0                      # seconds a hardening is announced ahead
 const SKIN := 0.85                      # how far his whole body turns to the family's colour once he is hardened: steel, brass, scorched
@@ -865,3 +866,14 @@ static func mark(o: CanvasItem, id: String, at: Vector2, left: float) -> void:
 			o.draw_polyline(PackedVector2Array([at + Vector2(-1, -8), at + Vector2(3, -2.5), at + Vector2(-3, 1), at + Vector2(1.5, 8)]), c, 2.5)
 			o.draw_line(at + Vector2(3, -2.5), at + Vector2(6.5, -4.5), c, 2.0)
 			o.draw_line(at + Vector2(-3, 1), at + Vector2(-6.5, 3), c, 2.0)
+		"short":                               # 6.1: the Engineer's bolt, the Medic's drop, the Mage's flake
+			o.draw_colored_polygon(PackedVector2Array([at + Vector2(2.5, -8.5), at + Vector2(-5, 1), at + Vector2(-0.5, 1), at + Vector2(-2.5, 8.5), at + Vector2(5, -1.5), at + Vector2(0.5, -1.5)]), c)
+		"dose":
+			o.draw_circle(at + Vector2(0, 2.5), 5.0, c)
+			o.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -8.5), at + Vector2(4.4, 0.5), at + Vector2(-4.4, 0.5)]), c)
+		"cold":
+			for i in 3:
+				var u := Vector2.from_angle(PI / 6.0 + i * PI / 3.0) * 8.0
+				o.draw_line(at - u, at + u, c, 2.0)
+				for q: float in [-1.0, 1.0]:
+					o.draw_line(at + u * q * 0.55, at + u.rotated(0.55) * q * 0.95, c, 1.5)

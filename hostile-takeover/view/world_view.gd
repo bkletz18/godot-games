@@ -56,7 +56,7 @@ const RIM_EDGE := 0.6                   # how bright the thin line in a player's
 const RIM_GLOW := 0.3                   # and the pool of that colour on the ground under them
 const HEAVY: Array[String] = ["heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush", "light"]
 const BIG: Array[String] = ["warden", "foreman", "repo", "board"]
-const BULKY: Array[String] = ["brute", "bulwark", "warden", "foreman", "repo", "board"]
+const BULKY: Array[String] = ["brute", "bulwark", "warden", "foreman", "repo", "board", "mech"]
 const PEOPLE: Array[String] = ["thug", "enforcer"]      # hired by a rival: "from" sent them, "cid" is who they are after
 const HOT := {"warden": Color("9a4dff"), "foreman": Color(1.0, 0.5, 0.12), "repo": Color(1.0, 0.45, 0.12), "board": Color(1.0, 0.90, 0.62)}
 const TIER: Array[Color] = [Color("c3cedd"), Color("4aa8ff"), Color("b96bff"), Color("ffc24a")]
@@ -108,6 +108,7 @@ class Mover:
 
 class FoeView:
 	var node: MeshInstance3D
+	var skin := ""                         # whose body it has: its own kind, but for the mech
 	var move := Mover.new()
 	var kind := ""
 	var at := Vector2.ZERO
@@ -2081,11 +2082,12 @@ func _draw_foes(state: Dictionary, delta: float) -> void:
 		if v == null:
 			v = FoeView.new()
 			v.kind = f.kind
-			v.node = _stand("foe_%s_idle" % f.kind)
+			v.skin = "foreman" if f.kind == "mech" else String(f.kind)      # 6.1: the Engineer's mech has the Foreman's body, smaller
+			v.node = _stand("foe_%s_idle" % v.skin)
 			v.elite = bool(f.get("elite", false))
 			v.lead = String(f.get("lead", ""))
-			v.scale = (1.45 if int(f.elite) >= 2 or v.lead != "" else 1.2) if v.elite and f.kind not in BIG else 1.0
-			v.top = Art.info("foe_%s_idle" % f.kind).top * v.scale
+			v.scale = (1.45 if int(f.elite) >= 2 or v.lead != "" else 1.2) if v.elite and f.kind not in BIG else (Moves.Six.MECH_SIZE if f.kind == "mech" else 1.0)
+			v.top = Art.info("foe_%s_idle" % v.skin).top * v.scale
 			v.hp = f.hp
 			v.ghost = f.hp
 			v.phase = f.phase
@@ -2101,7 +2103,7 @@ func _draw_foes(state: Dictionary, delta: float) -> void:
 		if not all.has(fid) or foes[fid].gone > 0.0:
 			var v: FoeView = foes[fid]
 			var melted := 0.0                       # a creature that lay dead in the rules has dissolved once already: go on from there, not from the start
-			if v.gone <= 0.0 and v.act == "dead" and v.kind not in BIG and not Beast.has(v.kind):      # drawn beasts lie there and have not melted yet
+			if v.gone <= 0.0 and v.act == "dead" and v.kind not in BIG and not Beast.has(v.skin):      # drawn beasts lie there and have not melted yet
 				melted = clampf((v.t - 0.45) / 0.5 if v.from else v.t, 0.0, 1.0)
 			v.act = "dead"
 			v.gone += delta
@@ -2279,52 +2281,56 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 		push = had.push
 		sq = had.sq
 		tint = had.tint
-	if Art.info("foe_%s_idle" % v.kind).real and pose in ["hurt", "slam"] and not Art.is_real("foe_%s_%s" % [v.kind, pose]):
+	if Art.info("foe_%s_idle" % v.skin).real and pose in ["hurt", "slam"] and not Art.is_real("foe_%s_%s" % [v.skin, pose]):
 		pose = "stagger" if pose == "hurt" else "windup"
-	elif pose == "hurt" and not Art.is_real("foe_%s_hurt" % v.kind):
+	elif pose == "hurt" and not Art.is_real("foe_%s_hurt" % v.skin):
 		pose = "stagger"
-	elif pose == "slam" and not Art.is_real("foe_%s_slam" % v.kind):
+	elif pose == "slam" and not Art.is_real("foe_%s_slam" % v.skin):
 		pose = "windup"
-	var drawn := Beast.has(v.kind)
-	var solid := Body.has(v.kind)
+	var drawn := Beast.has(v.skin)
+	var solid := Body.has(v.skin)
 	var touch: Array = []
 	if drawn:                                    # the body moves by itself, so the card only leans, shakes and steps a little
 		v.walked += v.at.distance_to(was) / v.scale if act in ["walk", "attack"] else 0.0
 		v.woke = 0.0 if act == "sleep" else v.woke + delta
 		if absf(look.y) > 0.2:
 			v.back = look.y < 0.0
-		var got := Beast.pick(v.kind, act, v.t, f.atk, float(f.get("stag", 0.0)), v.walked, fx.now + fid * 0.37, v.woke)
-		if v.open and got[0] == "idle" and Body.clip(v.kind, "open"):      # the Repo Man's door after a parry
+		var got := Beast.pick(v.skin, act, v.t, f.atk, float(f.get("stag", 0.0)), v.walked, fx.now + fid * 0.37, v.woke)
+		if v.open and got[0] == "idle" and Body.clip(v.skin, "open"):      # the Repo Man's door after a parry
 			got[0] = "open"
 		if solid:
-			v.node.material_override = _mat("body_" + v.kind)
-			Body.show(v.node, v.kind, got[0], got[1], delta)
+			v.node.material_override = _mat("body_" + v.skin)
+			Body.show(v.node, v.skin, got[0], got[1], delta)
 		else:
-			v.node.material_override = _mat("beast_" + v.kind)
-			touch = Beast.touches(v.kind, Beast.show(v.node, v.kind, ("b_" if v.back else "f_") + String(got[0]), got[1]))
+			v.node.material_override = _mat("beast_" + v.skin)
+			touch = Beast.touches(v.skin, Beast.show(v.node, v.skin, ("b_" if v.back else "f_") + String(got[0]), got[1]))
 		tilt = 0.0
 		sq = sq if act == "sleep" else Vector2.ONE      # its breath
-		lift = (lift if act in ["held", "spawn"] or act == "roar" and v.kind == "repo" else 0.0) - (0.0 if solid else Beast.sole(v.kind) * v.scale)
+		lift = (lift if act in ["held", "spawn"] or act == "roar" and v.kind == "repo" else 0.0) - (0.0 if solid else Beast.sole(v.skin) * v.scale)
 		if act == "dead":
 			melt = 0.0                               # it falls and lies there; it dissolves once the rules have let go of it
 	else:
-		_dress(v.node, "foe_%s_%s" % [v.kind, pose])
+		_dress(v.node, "foe_%s_%s" % [v.skin, pose])
 	var q := v.at + push
 	if solid:                                    # a heavy body takes its time to turn, but always looks where it strikes
 		v.face = lerp_angle(v.dir if v.face == INF else v.face, v.dir, 1.0 - exp(-delta * (5.0 if big and act != "attack" else 14.0)))
 		v.node.transform = Body.frame(Vector3(q.x, lift, q.y), Body.yaw(v.face), v.scale) * Transform3D(Basis.from_scale(Vector3(sq.x, sq.y, sq.x)), Vector3.ZERO)
-		for t: Array in Body.touches(v.kind, v.node):
+		for t: Array in Body.touches(v.skin, v.node):
 			var on := v.node.transform * Vector3(t[0], 0, t[1])
 			touch.append([Vector2(on.x, on.z), float(t[2]) * Body.WIDE * v.scale])
 	else:
 		v.node.scale *= Vector3(sq.x * v.scale, sq.y * v.scale, 1)
 		v.node.transform.basis = Basis(Vector3.BACK, -tilt * v.flip) * Basis.from_scale(v.node.scale)
 		v.node.position = Vector3(q.x, lift, q.y)
-	if v.slow > 0.0 and tint.w == 0.0:
+	if float(f.get("ice", 0.0)) > 0.0 and act != "dead":      # 6.1: frozen by a Mage
+		tint = moves.six.frozen(v, delta)
+	elif v.slow > 0.0 and tint.w == 0.0:
 		tint = Vector4(0.4, 0.8, 1.0, 0.6)
 	elif v.from and tint.w == 0.0:
 		var cc := _color(v.from)
 		tint = Vector4(cc.r, cc.g, cc.b, 0.22)
+	if f.has("mech"):
+		moves.six.mech(v, f, delta)
 	if melt < 0.5 and act != "dead":
 		tint = tells.foe(v, f, delta, tint)
 	if fid == lock:
@@ -2644,6 +2650,9 @@ func _draw_zones(state: Dictionary) -> void:
 			_wants.append({"id": "z%d" % i, "at": at, "h": 1.5, "c": c, "e": 2.6, "r": z.r + 4.0, "w": 2.0})
 			i += 1
 			continue
+		if z.kind == "turret":                 # 6.1: an Engineer's
+			moves.six.turret(z, _color_of(int(z.get("cid", 0))))
+			continue
 		if z.kind == "void":
 			fx.mark(at, z.r + 0.4, 0.0, 0.08, {"shape": 13, "r": z.r, "col": c, "fade": clampf(z.left * 3.0, 0, 1)})
 			fx.glow(2, Vector3(at.x, 1.0, at.y), 1.8, 1.8, c)
@@ -2658,11 +2667,14 @@ func _draw_zones(state: Dictionary) -> void:
 		if z.kind == "spikes":                 # the ground cracks, then they burst out
 			var key := "%d,%.1f,%.1f" % [int(z.get("n", 0)), z.x, z.y]
 			if z.left > 0.7:
-				fx.decal(at, Vector2.ONE * 2.6, Color(1.0, 0.65, 0.25, 0.7), 1)
+				fx.decal(at, Vector2.ONE * 2.6, Color(1.0, 0.65, 0.25, 0.7) if not z.get("ice", false) else Color(Moves.Six.ICE, 0.7), 1)
 				_risen.erase(key)
 			elif not _risen.has(key):
 				_risen[key] = true
-				_spike(at, Vector2.from_angle(z.get("dir", 0.0)))
+				if z.get("ice", false):        # 6.1: the Mage's Ice wall
+					moves.six.ice(at, Vector2.from_angle(z.get("dir", 0.0)))
+				else:
+					_spike(at, Vector2.from_angle(z.get("dir", 0.0)))
 			continue
 		if z.kind == "meteor":                  # it falls for as long as the zone has left
 			var fall: float = z.get("life", z.get("max", 1.0))
@@ -3461,6 +3473,8 @@ func play_event(e: Dictionary) -> void:
 			shake(0.4 * near)
 			if _who(e) == me and e.get("what", "") == "start":
 				overlay.word("TAKEOVER", rc.lightened(0.3), 0.9)
+		"kit":                                 # 6.1: chilled, frozen, shattered
+			moves.six.kit(e, at, near)
 		"move":
 			moves.event(e, at, _color_of(_who(e)), _who(e) == me, near)
 		"beam":

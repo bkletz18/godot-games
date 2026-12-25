@@ -96,6 +96,7 @@ const FLASH_BOSS := ["parry", "roll"] # what opens it on a boss: a kill beside h
 const FLASH_MODE := "together"        # the shared game only: versus fights as before
 
 # The special moves (5.9): from power 2 on the heavy key gives the move that is on the weapon in the hand. See combat/specials.gd; the host's part is in combat/moves.gd
+const Six := preload("res://combat/six.gd")
 const Specials := preload("res://combat/specials.gd")
 const SP_ACTS := {"slash": {"w": 0.36, "end": 0.78}, "toss": {"w": 0.28, "end": 0.6}}      # seconds until it leaves the hand, and the whole move
 const SWAP_STA := 30.0                # 5.10: stamina for swapping blade and gun right after a hit (together only)

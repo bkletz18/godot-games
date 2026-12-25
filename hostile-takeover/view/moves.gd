@@ -3,7 +3,8 @@ extends RefCounted
 ## marks and shots, Thousand Cuts, Bullet Storm, the bomber of Carpet Bomb and the shots that hang beside whoever caught them.
 ## It reads a fighter's net copy ("act", "act_t", "klass", "pts", "marks", "caught", "armed") and the host's "move" events. Any of them may be missing.
 
-const COL := {"blade": Color(0.82, 0.93, 1.0), "gun": Color(1.0, 0.80, 0.28), "blast": Color(1.0, 0.45, 0.12), "": Color(1.0, 0.6, 0.95)}
+const Six := preload("six.gd")          # 6.1: what the Engineer, the Medic and the Mage do
+const COL := {"engineer": Six.LIME, "medic": Six.GREEN, "mage": Six.ICE, "blade": Color(0.82, 0.93, 1.0), "gun": Color(1.0, 0.80, 0.28), "blast": Color(1.0, 0.45, 0.12), "": Color(1.0, 0.6, 0.95)}
 const LINE_WIDE := 0.5                 # metres, the line on the ground
 const STORM_GUNS := 6                  # guns in the air round a Gunner in the storm
 const STORM_R := 1.9
@@ -23,6 +24,7 @@ const GHOST_LIFE := 0.26
 const GHOST_WAIT := 0.03               # seconds until he has left the place, or it would lie over himself
 const FLASH_RING := 0.7                # metres the mark stands off the creature's edge
 
+var six: Six
 var _view: Node3D
 var _rng := RandomNumberGenerator.new()
 var _bombers: Array[Dictionary] = []   # {"pts","wait","t","age","c"}
@@ -34,6 +36,7 @@ var _dashes: Array[Dictionary] = []    # lines that fade after a dash or a trail
 
 func _init(view: Node3D) -> void:
 	_view = view
+	six = Six.new(view)
 
 
 ## A line lying on the ground this frame: soft lights close enough together to run into one another
@@ -55,6 +58,7 @@ func ground(pts: PackedVector2Array, c: Color, wide: float) -> void:
 ## A new game: what stood in the old one is gone
 func clear() -> void:
 	_ghosts.clear()
+	six.clear()
 
 
 ## Called for every fighter that is drawn, every frame. True when the hero himself is not to be seen (in the middle of Thousand Cuts)
@@ -72,6 +76,7 @@ func fighter(v: RefCounted, net: Dictionary, act: String, delta: float, own: boo
 		var p := Vector3(v.at.x + cos(a) * CATCH_R, 1.5 + 0.12 * sin(now * 5.0 + i), v.at.y + sin(a) * CATCH_R * 0.6)
 		fx.glow(2, p, 0.55, 0.55, Color(0.75, 1.0, 0.45))
 		fx.glow(2, p, 0.24, 0.24, Color.WHITE)
+	six.fighter(v, net, own)
 	if own and float(net.get("flash", 0.0)) > 0.0:
 		_flash_mark(v, net, c)
 	if bool(net.get("armed", false)) and fmod(now, 0.5) < 0.25:
@@ -287,6 +292,8 @@ func stuck(at: Vector2, z: Dictionary) -> Color:
 ## The host's "move" events. at: where it happened, c: the colour of whoever did it, own: it was me
 func event(e: Dictionary, at: Vector2, c: Color, own: bool, near: float) -> void:
 	var fx: Node3D = _view.fx
+	if six.event(e, at, c, own, near):
+		return
 	match String(e.get("what", "")):
 		"flash":                               # 5.8. Your own was drawn the moment you clicked (fx_own)
 			if not own:
@@ -411,6 +418,7 @@ func _keep(got: Variant, c: Color, life: float, wide: float) -> void:
 ## Once a frame: lines that fade, and bombers on their way
 func step(delta: float) -> void:
 	var fx: Node3D = _view.fx
+	six.step(delta)
 	for g: Dictionary in _ghosts:
 		if g.age < GHOST_LIFE:
 			g.age += delta
