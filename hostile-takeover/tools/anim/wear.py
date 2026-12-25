@@ -16,9 +16,9 @@ HIPS, CHEST, HEAD = [0], [0, 1, 2, 3, 8, 12, 16, 20], 5
 R_ARM, L_ARM = [13, 14, 15], [9, 10, 11]
 CELL, WIDE, STRIP = 64, 1024, 128           # the strip of metals and cloths under the hero's skin
 TONE = 0.58                                  # the game's moon is far brighter than the light the drawings were made in
-PAPER = {"wax", "paper", "red", "you", "bone", "pearl", "glow", "ice", "sack", "ink", "lamp", "slit", "rust", "rustd", "hot"}      # what does not shine like metal
+PAPER = {"wax", "paper", "red", "you", "bone", "pearl", "glow", "ice", "sack", "ink", "lamp", "slit", "rust", "rustd", "hot", "violet", "stone", "stoned", "wood", "clothd", "blood", "light", "vio2"}      # what does not shine like metal
 
-GLOW = {"glow": (181.6, 162.4, 132.8), "lamp": (255, 176, 84), "slit": (211, 187, 152), "hot": (255, 118, 24)}
+GLOW = {"glow": (181.6, 162.4, 132.8), "lamp": (255, 176, 84), "slit": (211, 187, 152), "hot": (255, 118, 24), "violet": (150, 84, 255), "blood": (214, 26, 44), "light": (255, 238, 208)}
 
 
 def strip(names, cols):

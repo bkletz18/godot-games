@@ -1,5 +1,6 @@
 extends SceneTree
 ## The hero's outfits, in two steps around wear.py:
+## (and the players' weapons, which arms.py writes the same way: assets/bodies/arm-<weapon>.res)
 ## -- out <file>: writes his body, for wear.py and foes.py to fit them on. -- in <raw folder>: turns what wear.py wrote into assets/bodies/hero-<class>.res
 
 const Body := preload("res://view/body.gd")
@@ -46,10 +47,13 @@ func _in(raw: String) -> void:
 		a[Mesh.ARRAY_VERTEX] = f.get_buffer(n * 12).to_vector3_array()
 		a[Mesh.ARRAY_NORMAL] = f.get_buffer(n * 12).to_vector3_array()
 		a[Mesh.ARRAY_TEX_UV] = f.get_buffer(n * 8).to_vector2_array()
-		a[Mesh.ARRAY_CUSTOM0] = f.get_buffer(n * 4)
-		a[Mesh.ARRAY_CUSTOM1] = f.get_buffer(n * 4)
+		var arm: bool = String(info.kind).begins_with("arm-")      # hangs in one hand: no bones
+		if not arm:
+			a[Mesh.ARRAY_CUSTOM0] = f.get_buffer(n * 4)
+			a[Mesh.ARRAY_CUSTOM1] = f.get_buffer(n * 4)
 		a[Mesh.ARRAY_INDEX] = f.get_buffer(int(info.faces) * 12).to_int32_array()
 		var m := ArrayMesh.new()
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Body.PULL)
-		m.set_meta("size", Vector3(info.size[0], info.size[1], info.size[2]))
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, 0 if arm else Body.PULL)
+		if not arm:
+			m.set_meta("size", Vector3(info.size[0], info.size[1], info.size[2]))
 		print(info.kind, " ", error_string(ResourceSaver.save(m, "res://assets/bodies/%s.res" % info.kind, ResourceSaver.FLAG_COMPRESS)))

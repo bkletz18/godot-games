@@ -85,3 +85,10 @@ They are the hero's body too, in clothes of their own from the same `outfits/kit
 Look with test/beast_film.gd. If the hero's body or moves change, do it again: these keep a copy.
 
 The Repo Man, the Chairman and the Foreman (`repo`, `board`, `foreman`) go the same way. In `kit.js` a part on `b<number>` hangs on that one bone. The Foreman is in `MACHINE`: no hero's body under him. To make only some, add their names: `foes.py <kits.json> <hero.raw> <raw folder> repo board`. After step 3, foes_stills.gd in this folder makes their pictures for the menus and the title page (Forward+, see its first lines).
+
+## Weapons
+What the players hold is drawn in `outfits/arms.js`, in metres from the palm, and laid out like the card it replaced, so the grips in `assets/art/held.json` still count.
+1. Step 1 of "Outfits" (`kits.json` holds the weapons too).
+2. `python3 tools/anim/arms.py <kits.json> <raw folder>`. It writes `outfits.png` again: new materials go at the end of `MATS` in `kit.js`, and there is room for 32 in all, which are used up.
+3. Step 4 of "Outfits" with that raw folder makes `assets/bodies/arm-<weapon>.res`.
+Look with `GUN=rail KLASS=gun ZOOM=0.25` and test/bodies_film.gd. A weapon without a mesh is made from its picture `held_<id>.png` as before. The icons `gear_<id>.png` are pictures of the same drawings.

@@ -91,6 +91,18 @@ static func _dressed(outfit: ArrayMesh) -> Dictionary:
 	return out
 
 
+static var _strip: ImageTexture
+
+
+## The metals, cloths and papers of tools/anim/outfits/kit.js by themselves: the skin of every weapon
+static func strip() -> ImageTexture:
+	if _strip == null:
+		var im := _picture("outfits")
+		im.generate_mipmaps()
+		_strip = ImageTexture.create_from_image(im)
+	return _strip
+
+
 static func _picture(kind: String) -> Image:
 	var im: Image = (load("res://assets/bodies/%s.%s" % [kind, "png" if kind == "outfits" else "webp"]) as Texture2D).get_image()      # a copy, so the editor never squeezes it
 	if im.is_compressed():

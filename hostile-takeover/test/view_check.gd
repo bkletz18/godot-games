@@ -273,6 +273,11 @@ func _initialize() -> void:
 		var him: MeshInstance3D = view.fighters[1].node
 		var worn := WorldView.Body.hero(klass)
 		_ok("outfit of %s" % ("no class" if klass == "" else klass), him.mesh == WorldView.Body._all[worn].mesh and (him.mesh == plain) == (klass == "") and him.material_override == view._mats["body_%s_0" % worn])
+	for table: Dictionary in [Gear.WEAPONS, Gear.GUNS]:          # every weapon has its own mesh, and its ribbon takes the player's colour
+		for id: String in table:
+			var mesh: ArrayMesh = WorldView.Held.solid(id)
+			var mine: Color = view._mat("solid_%s_1" % id).get_shader_parameter("company")
+			_ok("%s in the hand" % id, mesh.resource_path == "res://assets/bodies/arm-%s.res" % id and mesh.get_aabb().size.x > 0.6 and mine == Color(Defs.COLORS[1], 1.0))
 	var missing: Array = Audio.NAMES.filter(func(id: String) -> bool: return not audio._wav.has(id))
 	for i in 200:
 		if missing.is_empty(): break

@@ -763,3 +763,9 @@ A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", nex
 - `application/config/version` in project.godot is the version in that file. Change it with each build, together with `ui/fresh.gd`.
 - A cannon call that somebody at the cannon leaves for `CANNON_AUTO` 16 s is fired by itself.
 - A ping right on a standing part of the depot means that part, whoever stands beside it.
+
+## Weapon looks notes
+- All 12 weapons are meshes of their own: `assets/bodies/arm-<weapon>.res`, loaded by `Held.solid` (view/held.gd), painted by `view/body_arm.gdshader` with the strip `outfits.png` that the outfits use (`Body.strip`). Only their look is new: grips, lengths and rules are as they were.
+- The ribbon on each takes the player's colour: `_mat("solid_<weapon>_<look>")`, one material for each of the `Sim.MOST_PLAYERS`.
+- A weapon without a mesh gets its old picture `held_<id>.png` with thickness. That picture is also needed for the grip's proportions, so keep it.
+- **Making them.** tools/anim/README.md, "Weapons".
