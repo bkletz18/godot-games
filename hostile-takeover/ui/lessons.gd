@@ -117,7 +117,7 @@ func _guns() -> Array:
 		{"id": "heavy", "title": "Heavy shot", "text": "Bullets build power too. With the gun in your hand {heavy} fires it: one big shot, and at three marks a beam of light.",
 			"foes": target, "tick": func() -> void: s.have({"ammo": 60}), "count": func() -> Array: return [s.n("power_shot"), 1]},
 		{"id": "feed", "title": "The blade loads the gun", "text": "Your gun is almost empty. Take the blade with {swap} and hit. Every blow that lands puts a bullet back.",
-			"foes": near, "enter": func() -> void: s.fighter().mag = 1, "tick": func() -> void: s.fighter().mag = mini(s.fighter().mag, s.fighter().mag_max - 1), "count": func() -> Array: return [s.n("ev:move:load"), 3]},
+			"foes": near, "enter": func() -> void: s.last_bullet(), "tick": func() -> void: s.fighter().mag = mini(s.fighter().mag, s.fighter().mag_max - 1), "count": func() -> Array: return [s.n("ev:move:load"), 3]},
 		{"id": "breath", "title": "Swap for a second breath", "text": "Swap right after a hit and you get stamina back, once every 6 seconds. Hit, then press {swap} at once.",
 			"foes": near, "tick": func() -> void: s.fighter().stamina = minf(s.fighter().stamina, s.fighter().max_stamina * 0.7), "count": func() -> Array: return [s.n("breath"), 2],
 			"hint": func() -> String: return "Swap sooner, right after the hit lands" if s.recent("fx:swap") and not s.recent("breath") else ""},

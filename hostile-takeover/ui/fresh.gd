@@ -101,12 +101,12 @@ func _storm() -> Dictionary:
 		"tick": func() -> void: s.have({"ammo": 60}),
 		"lines": func() -> Array:
 			if Sim.Spoils.shut(s.ui.state):
-				return ["They shut the depot down, so the mortar here is silent.", "Drive them off, then repair it, or start over."]
+				return ["They shut the depot down. The mortar here is silent, and the cannon at home can't cover this ground from it.", "Drive them off, then repair it, or start over."]
 			if s.n("ev:base:held") > 0:
 				return ["You held it. In a real game that pays $1,500 and 6 shells.", "Start over brings them back."]
 			return ["You have just taken the depot. Pick one of three prizes: smoke shells, tar shells or a special move.",
 				"%d seconds later they want it back, once. In a real game you have 90." % COMES,
-				"Stay on the yard. If they stand on it without you for 45 seconds, the depot shuts down until you repair it."]}
+				"Stay on the yard. If they hold it without you for 45 seconds, mortar and cannon lose it until you repair it."]}
 
 
 func _flash() -> Dictionary:
