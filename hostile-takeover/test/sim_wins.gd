@@ -6,6 +6,8 @@ extends SceneTree
 ## 5.8: also every class with what it starts with (Gear.STARTERS) and with all six of its items, with no mortar and with one. The Gunner keeps
 ## the gun in hand, parries and rolls like the others, reloads from storage and the camp, and takes the weapon out only when no round is left.
 ## godot --headless --path . -s test/sim_wins.gd -- [fights each, 24] [only rows whose name holds this, - for all] [first seed, 1] [rations at the camp, 10]
+## A fifth word plays the heavy key as well (5.9): "first" = the blow everybody has, at three power marks; "slash", "ricochet" or "sticky" = that
+## won move, on every weapon it fits, at two marks. Without it the player only makes normal blows.
 ## The row filter "class" plays the twelve class rows only (the table the balance is tuned on).
 ## It checks nothing: the numbers are for whoever tunes the siege. One fight takes 3 to 8 seconds here.
 
@@ -15,6 +17,8 @@ const EASE := "normal"
 const AVERAGE := [0.06, 0.2]          # timing error in seconds and the share of attacks not answered: combat_test's "average" player
 const LIMIT := 1500.0                 # seconds: a siege that long counts as lost
 const CAMP_SHELLS := 40               # what a prepared camp holds when the siege starts
+var heavy := ""                        # the fifth word: how the heavy key is played, "" = never
+var used := 0                         # how many heavy blows were asked for, all fights of a row
 var camp_rations := SimSiege.CAMP_RATIONS      # what the first camp arrives with: twice back on your feet, less what mending takes
 const STORE_SHELLS := 20              # and what waits in storage
 const CASH := 3000.0
@@ -58,13 +62,15 @@ func _init() -> void:
 	var n := int(args[0]) if args.size() > 0 and int(args[0]) > 0 else 24
 	var only: String = args[1] if args.size() > 1 and args[1] != "-" else ""
 	var first := int(args[2]) if args.size() > 2 else 1
-	camp_rations = int(args[3]) if args.size() > 3 else camp_rations
+	camp_rations = int(args[3]) if args.size() > 3 and args[3] != "-" else camp_rations
+	heavy = args[4] if args.size() > 4 and args[4] != "none" else ""
 	print("siege wins of %d, alone on %s, steel sabre and vest, the average player, %d rations at the camp (LONG %.2f, mortar every %.1f / %.1f / %.1f s, shell %d)" % [n, EASE, camp_rations, SimSiege.LONG,
 		SimSiege.mortar_every(0), SimSiege.mortar_every(1), SimSiege.mortar_every(2), int(SimSiege.SHELL_DMG)])
 	for row: Array in ROWS:
 		if only != "" and String(row[0]).find(only) < 0:
 			continue
 		var wins := 0
+		used = 0
 		var time := 0.0
 		var downs := 0
 		var left := 0.0
@@ -91,8 +97,8 @@ func _init() -> void:
 				gap += g
 				gaps += 1
 			hard[r.hard] = int(hard.get(r.hard, 0)) + 1
-		print("%-38s %2d/%d  %4.0f s  down %.1f times  he keeps %3.0f%%  stage %.1f  between hardenings %3.0f s  rushes %.1f  upgrades %.1f  camps wrecked %d  rounds %d  %s" % [row[0], wins, n, time / n, float(downs) / n, left / n * 100.0,
-			float(stage) / n, gap / maxi(1, gaps), float(rushes) / n, float(ups) / n, camps, ammo / n, hard])
+		print("%-38s %2d/%d  %4.0f s  down %.1f times  he keeps %3.0f%%  stage %.1f  between hardenings %3.0f s  rushes %.1f  upgrades %.1f  camps wrecked %d  rounds %d  heavy %.0f  %s" % [row[0], wins, n, time / n, float(downs) / n, left / n * 100.0,
+			float(stage) / n, gap / maxi(1, gaps), float(rushes) / n, float(ups) / n, camps, ammo / n, float(used) / n, hard])
 	quit(0)
 
 
@@ -161,6 +167,12 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "")
 		if CAMP_HOLDS_AMMO:
 			sim.state.builds[camp].store["ammo"] = CAMP_AMMO
 	c.cash = CASH
+	if heavy != "" and heavy != "first":
+		p["moves"] = [heavy]
+		p["move_on"] = {}
+		for id: String in [String(p.weapon), String(p.gun)]:
+			if Fighter.Specials.fits(heavy, id):
+				p.move_on[id] = heavy
 	var lair := World.lair("hills")
 	var camp_at := Sim.build_pos(sim.state.builds[camp])
 	var f := Fighter.new(pid, Sim.look(sim.state, pid))
@@ -190,6 +202,11 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "")
 		t += DT
 		sim.step(DT)
 		for e: Dictionary in sim.drain_events():
+			if heavy != "" and int(e.get("pid", 0)) == pid:      # as main.gd passes them on
+				if e.kind == "foe_hit" and e.get("how", "") == "gun" and not e.has("lvl") and not e.has("beam"):
+					f.shot_landed()
+				elif e.kind == "foe_hit" and e.has("special") or e.kind == "move" and e.get("what", "") == "stick_burst" and int(e.get("hit", 0)) > 0:
+					f.special_landed()
 			match e.kind:
 				"warp":
 					if int(e.get("pid", 0)) == pid:
@@ -236,6 +253,12 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "")
 			elif inp.has("anchor") and beat <= 0.0 and f.stamina > 30.0:
 				inp.attack_hit = true
 				beat = 0.3
+			if heavy != "" and f.level() >= (Fighter.POWER_MAX if heavy == "first" else 2) and not inp.has("walk") and not inp.has("anchor") and (inp.get("attack_hit", false) or inp.get("attack", false)):
+				inp.attack = false
+				inp.attack_hit = false
+				inp.heavy = true
+				inp.heavy_hit = true
+				used += 1
 			inp.state = sim.state
 			inp.ammo = _rounds(sim, pid)
 			for e: Dictionary in f.step(h, inp, sim.state.foes, free, sim.state.get("zones", []), sim.state.get("shots", [])):

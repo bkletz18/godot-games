@@ -112,7 +112,7 @@ const STICK_LEN := 9.0                # metres it can be thrown
 const STICK_SPEED := 22.0
 const STICK_NEAR := 1.2               # it sticks to a creature this close to where it lands
 const STICK_FUSE := 1.0               # seconds until it bursts
-const STICK_DMG := [70.0, 110.0]
+const STICK_DMG := [60.0, 90.0]
 const STICK_R := [2.6, 3.6]
 const STICK_POSTURE := [45.0, 80.0]
 
