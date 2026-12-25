@@ -2291,6 +2291,8 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 		if absf(look.y) > 0.2:
 			v.back = look.y < 0.0
 		var got := Beast.pick(v.kind, act, v.t, f.atk, float(f.get("stag", 0.0)), v.walked, fx.now + fid * 0.37, v.woke)
+		if v.open and got[0] == "idle" and Body.clip(v.kind, "open"):      # the Repo Man's door after a parry
+			got[0] = "open"
 		if solid:
 			v.node.material_override = _mat("body_" + v.kind)
 			Body.show(v.node, v.kind, got[0], got[1], delta)
@@ -2299,7 +2301,7 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 			touch = Beast.touches(v.kind, Beast.show(v.node, v.kind, ("b_" if v.back else "f_") + String(got[0]), got[1]))
 		tilt = 0.0
 		sq = sq if act == "sleep" else Vector2.ONE      # its breath
-		lift = (lift if act in ["held", "spawn"] else 0.0) - (0.0 if solid else Beast.sole(v.kind) * v.scale)
+		lift = (lift if act in ["held", "spawn"] or act == "roar" and v.kind == "repo" else 0.0) - (0.0 if solid else Beast.sole(v.kind) * v.scale)
 		if act == "dead":
 			melt = 0.0                               # it falls and lies there; it dissolves once the rules have let go of it
 	else:
