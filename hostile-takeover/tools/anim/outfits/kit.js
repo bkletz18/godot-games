@@ -26,7 +26,7 @@ function frame(P,at,yaw,pitch=0,roll=0){const g=new T.Group();g.position.set(...
 // tool: y axis points along dir, origin in the palm
 function tool(P,at,dir,spin=0){const g=new T.Group();g.position.set(...at);g.quaternion.setFromUnitVectors(v(0,1,0),v(...dir).normalize());g.rotateY(spin);P.add(g);return g}
 
-const held=(...a)=>{const g=tool(...a);g.userData.skip=true;return g};
+const held=(...a)=>{const g=tool(...a);g.userData.held=true;return g};
 const pearl=M('#dccaa8',.45,0),bone=M('#d8c5a2',.55,.05),gold=M('#a07a55',.42);
 // openwork scrolls: 2D spirals on any surface f(u,v)
 function tube2(P,pts,f,w,m){const c=new T.CatmullRomCurve3(pts.map(p=>f(p[0],p[1])));return mesh(tub(c,pts.length*2,w,5,false),m,P)}
@@ -43,11 +43,12 @@ const line=(a,b,n)=>Array.from({length:n},(_,i)=>a.map((x,k)=>x+(b[k]-x)*i/(n-1)
 function gear(P,at,R,m,rot){const sh=new T.Shape(),n=12;for(let i=0;i<n*4;i++){const a=i/(n*4)*6.283,q=(i%4<2)?R:R*.8;i?sh.lineTo(Math.cos(a)*q,Math.sin(a)*q):sh.moveTo(q,0)}const h=new T.Path();h.absarc(0,0,R*.38,0,6.283,true);sh.holes.push(h);const q=mesh(ext(sh,{depth:R*.2,bevelSize:R*.03,bevelThickness:R*.04}),m,P);q.position.set(...at);q.rotation.set(...rot)}
 const seal=(P,at,r=.04)=>{const g=frame(P,at,0);for(let i=0;i<9;i++){const a=i*.7;ball(g,[Math.cos(a)*r*.85,Math.sin(a)*r*.85,0],[r*.3,r*.3,r*.25],wax)}ball(g,[0,0,0],[r*.95,r*.95,r*.32],wax);const T1=mesh(tor(r*.6,r*.09,6,24),wax,g);T1.position.z=r*.3};
 
-export const MATS={silver,dark,black,wax,glow,ice,paper,red,steel,you,pearl,bone,gold};
+const rust=M('#5e2f1a',.85,.15),rustd=M('#38201a',.88,.15),iron=M('#6a625c',.5,.8),lamp=M('#3a2208',.6,0,{emissive:'#e8a850',emissiveIntensity:.8}),sack=M('#3a2a1e',1,0),ink=M('#17110f',.9,0),slit=M('#120c0a',.7,0,{emissive:'#d3bb98',emissiveIntensity:.5});
+export const MATS={silver,dark,black,wax,glow,ice,paper,red,steel,you,pearl,bone,gold,rust,rustd,iron,lamp,sack,ink,slit};
 const F=-.69,PALM=[-.63,1.02,-.29],LEFT=[.0,1.17,.56];
 export function buildClass(c,G,B){
  const H=frame(G,[-.212,1.735,.283],F,.3),C=frame(G,[-.12,1.46,.05],F,.25); // head, chest: +z forward, +x the wearer's left
- const tint=x=>{B.material.map=window.tinted(x)};
+ const tint=(x,foe)=>{B.material.map=window.tinted(x,foe)};
  const mask=(m=silver)=>{ball(H,[0,.0,.0],[.136,.168,.155],m);};
  const collar=(h,m=dark,s=1)=>{for(const k of[-1,1])plate(C,[[0,0],[k*.16*s,.02],[k*.22*s,h],[k*.09*s,h*.55]],.012,m,[k*.05,.08,.0],[-.2,k*-.45,0])};
 
@@ -125,4 +126,44 @@ export function buildClass(c,G,B){
   spike(C,[-.17,.06,0],[-.8,.5,-.2],.13,.02);spike(C,[.17,.06,0],[.8,.5,-.2],.13,.02);
   const t=held(G,[-.64,1.03,-.29],[-.1,1,-.02],.6);rod(t,[0,-.98,0],[0,1.05,0],.017,silver);spike(t,[0,-.95,0],[0,-1,0],.1,.02);lathe(t,[[0,.86],[.1,.87],[.105,.89],[0,.9]],dark,[0,0,0]);spike(t,[0,.9,0],[0,1,0],.68,.03);for(let i=0;i<9;i++){const q=mesh(tor(.021,.006,8,20),i%2?gold:dark,t);q.position.set(0,-.7+i*.17,0);q.rotation.x=1.57}for(let i=0;i<8;i++)spike(t,[Math.cos(i*.785)*.09,.88,Math.sin(i*.785)*.09],[Math.cos(i*.785),.5,Math.sin(i*.785)],.09,.012);skull(t,[0,.8,.03],.075);strand(t,[.09,.87,0],[.03,.55,.03],0,.013,silver,'link');strand(t,[-.09,.87,0],[-.07,.62,.03],0,.013,silver,'link');wrap(t,-.12,.16,.02);armchain();
   [.96,1.02,1.07,1.15,1.2].forEach((y,i)=>box(t,[.02*Math.sin(i*3),y,.015*Math.cos(i*2)],[.17,.006,.12],i%2?paper:red,[.12*Math.sin(i*5),i*.9,.14*Math.cos(i*4)]))}
+
+ // ---- the company's own people: worn paper, wax and rusted steel. Same bones, no teal
+ const note=(P,at,w,h,rot=[0,0,0],o={})=>{const g=new T.Group();g.position.set(...at);g.rotation.set(...rot);P.add(g);const j=o.rag??.012;
+  plate(g,[[-w/2,h/2],[w/2,h/2-j*.4],[w/2-j,0],[w/2,-h/2+j],[w*.2,-h/2-j],[0,-h/2+j*.6],[-w*.3,-h/2-j*.8],[-w/2+j*.5,-h/2]],.004,paper,[0,0,0],[0,0,0],.0015);
+  const n=o.lines??5;for(let i=0;i<n;i++)box(g,[(i%3-1)*w*.03,h*.33-i*h*.62/n,.005],[w*(i?.68-.12*(i%2):.5),i?.006:.013,.003],ink);if(o.seal!==0)seal(g,[w*.2,-h*.33,.008],o.seal||.022);return g};
+ const nails=(P,pts,r=.008)=>studs(P,pts,r,iron);
+ const lock=(P,at,k=1)=>{box(P,at,[.055*k,.05*k,.025*k],rust);const q=mesh(tor(.02*k,.006*k,8,20),iron,P);q.position.set(at[0],at[1]+.03*k,at[2]);ball(P,[at[0],at[1],at[2]+.014*k],[.007*k,.009*k,.003],ink)};
+ if(c=='guard'){tint(new T.Color(.85,.83,.86),1);G.scale.set(1,1,1);
+  ball(H,[0,.03,-.005],[.15,.17,.168],iron,[0,6.3,0,1.75]);lathe(H,[[.13,.0],[.17,-.012],[.225,-.04],[.228,-.05],[.165,-.028],[.13,-.015]],iron,[0,.055,0]);for(let i=-4;i<=4;i++){const q=i*.33;box(H,[0,.03+Math.cos(q)*.175,-.005+Math.sin(q)*.172],[.04,.014,.062],rust,[q,0,0])}
+  for(let i=-3;i<=3;i++)rod(H,[i*.034,.05,.165-Math.abs(i)*.013],[i*.028,-.15,.15-Math.abs(i)*.013],.0065,iron);for(const y of[-.02,-.085])tube2(H,[[-1,y],[-.5,y],[0,y],[.5,y],[1,y]],(a,b)=>v(a*.115,b,.172-a*a*.05),.0065,iron);
+  ball(H,[0,-.04,.02],[.122,.13,.125],ink);box(H,[0,.015,.142],[.12,.012,.01],lamp);
+  for(let i=0;i<14;i++){const a=i/14*6.283;ball(H,[Math.cos(a)*.15,.052,Math.sin(a)*.162],[.009,.009,.009],rust)}
+  for(const k of[-1,1]){const U=rig(C,k<0?'R':'L');for(let i=0;i<3;i++)plate(U,[[-.09,0],[.09,0],[.1,-.07],[-.1,-.07]],.012,i%2?rust:iron,[k*(.2+.035*i),.1-.05*i,0],[0,k*1.57,k*(.55-.12*i)],.006);nails(U,line([k*.215,.115,-.07],[k*.215,.115,.07],5),.009)}
+  plate(C,[[-.15,.06],[-.06,.02],[.06,.02],[.15,.06],[.16,-.12],[.1,-.26],[-.1,-.26],[-.16,-.12]],.02,iron,[0,-.03,.215],[-.1,0,0],.012);nails(C,[...line([-.14,.02,.235],[-.15,-.13,.25],4),...line([.14,.02,.235],[.15,-.13,.25],4)]);
+  note(C,[-.03,-.12,.25],.15,.18,[-.1,0,-.05],{seal:.026});
+  belt(iron);for(let i=0;i<4;i++){const x=.1+i*.03;rod(C,[x,-.44,.17],[x+.006*(i-2),-.55-.02*(i%2),.17],.006,i%2?iron:gold);ball(C,[x,-.445,.17],[.016,.016,.006],i%2?iron:gold);box(C,[x+.012,-.54-.02*(i%2),.17],[.022,.012,.006],i%2?iron:gold)}
+  // a small shield on the arm he shoves with, his orders pasted on it
+  const S=frame(rig(G,'forearm'),[.05,1.16,.62],F+.15,.05);plate(S,[[-.17,.24],[0,.27],[.17,.24],[.18,-.1],[.1,-.27],[0,-.31],[-.1,-.27],[-.18,-.1]],.025,rustd,[0,0,0],[0,0,0],.012);plate(S,[[-.14,.2],[.14,.2],[.15,-.08],[0,-.26],[-.15,-.08]],.012,iron,[0,0,.018],[0,0,0],.006);note(S,[-.01,.03,.04],.2,.25,[0,0,.06],{seal:.036,lines:6});for(const k of[-1,1])nails(S,line([k*.155,.2,.03],[k*.16,-.1,.03],5),.011);
+  const t=held(G,PALM,[-.35,-.75,.5],.3);rod(t,[0,-.12,0],[0,.16,0],.022,ink);wrap(t,-.1,.08,.024);rod(t,[0,.16,0],[0,.2,0],.036,iron);rod(t,[0,.2,0],[0,.6,0],.019,lamp);for(let i=0;i<5;i++){const q=mesh(tor(.036,.006,8,20),iron,t);q.position.set(0,.22+i*.09,0);q.rotation.x=1.57}for(let i=0;i<4;i++){const a=i*1.57;rod(t,[Math.cos(a)*.036,.2,Math.sin(a)*.036],[Math.cos(a)*.036,.6,Math.sin(a)*.036],.005,iron)}spike(t,[0,.59,0],[0,1,0],.1,.034,{m:iron})}
+ if(c=='thug'){tint(new T.Color(1.25,.78,.5),1);G.scale.set(.93,1,.93);
+  ball(H,[0,.02,-.025],[.158,.19,.175],sack);spike(H,[0,.14,-.06],[0,.75,-1],.22,.1,{m:sack,bend:[0,-.12,0]});const q=mesh(tor(.118,.026,10,32),sack,H);q.position.set(0,-.005,.1);q.scale.set(.95,1.25,1);ball(H,[0,-.005,.085],[.108,.14,.06],ink);
+  for(let i=0;i<9;i++){const a=i*2.1;note(H,[Math.sin(a)*.166,.07+.02*(i%5),-.03+Math.cos(a)*.185],.1,.12,[-.45,a,.2*(i%3-1)],{seal:0,lines:3})}
+  note(H,[.0,-.06,.16],.12,.3,[-.06,0,.04],{seal:.034,lines:7,rag:.02});
+  strand(C,[-.17,.08,.1],[.17,.08,.1],.09,.018,iron,'link',.05);strand(C,[-.2,.06,.11],[.17,-.36,.13],.03,.021,iron,'link',.08);strand(C,[.2,.06,.11],[-.17,-.36,.13],.03,.021,rust,'link',.08);lock(C,[0,-.17,.24],1.5);lock(C,[-.13,-.36,.2],1);lock(C,[.15,-.38,.18],1.1);
+  {const U=rig(C,'R');for(let i=0;i<3;i++)plate(U,[[-.1,0],[.1,.01],[.09,-.08],[.02,-.07],[-.03,-.095],[-.1,-.07]],.012,i%2?rustd:rust,[-(.2+.04*i),.11-.055*i,0],[0,-1.57,-(.5-.1*i)],.005);for(let i=0;i<4;i++)spike(U,[-.23,.1,.08-i*.05],[-.8,.7,.1*(1.5-i)],.13-.02*(i%2),.016,{m:iron})}
+  for(let i=0;i<7;i++){const a=(i/6-.5)*2.6;note(C,[Math.sin(a)*.27,-.5-.03*(i%2),.0+Math.cos(a)*.24],.115,.24,[-.2,a,.1*(i%3-1)],{seal:i%3==1?.022:0,lines:4,rag:.02})}
+  for(let i=0;i<4;i++){const u=.35+i*.15,g=tool(G,[-.29-.25*u,1.27-.18*u,-.283],[-.25,-.18,0]);const r=mesh(tor(.066-.004*i,.012,8,24),i%2?rust:iron,g);r.rotation.x=1.57}
+  // what he has taken so far
+  ball(C,[.03,-.05,-.3],[.2,.24,.17],sack);strand(C,[-.17,.05,-.2],[.2,.05,-.2],.08,.017,iron,'link',-.2);note(C,[.02,-.06,-.475],.16,.18,[0,3.14,.1],{seal:.028});box(C,[-.1,.2,-.28],[.09,.18,.07],rust,[.2,.3,.3]);rod(C,[.12,.1,-.28],[.2,.38,-.33],.014,gold);ball(C,[.2,.39,-.33],[.034,.034,.034],gold);
+  const t=held(G,PALM,[-.35,-.72,.55],.2);rod(t,[0,-.2,0],[0,.62,0],.021,iron);const cc=new T.CatmullRomCurve3([v(0,.6,0),v(0,.7,.01),v(.05,.77,.02),v(.12,.76,.03),v(.16,.69,.03)]);mesh(tub(cc,24,.021,10),iron,t);spike(t,[.16,.7,.03],[.25,-1,0],.09,.022,{m:iron,flat:1.5});wrap(t,-.14,.12,.023);for(let i=0;i<6;i++)spike(t,[0,.3+i*.05,0],[Math.cos(i*2.2),.15,Math.sin(i*2.2)],.075,.007,{m:rust});note(t,[.0,.24,.035],.07,.12,[0,0,.15],{seal:.014,lines:3})}
+ if(c=='enforcer'){tint(new T.Color(.62,.55,.52),1);G.scale.set(1.26,1.05,1.26);
+  // a safe with a man in it: the door on his chest, drawers on his shoulders
+  box(H,[0,-.01,0],[.27,.3,.28],iron);box(H,[0,.15,0],[.3,.045,.31],rust);box(H,[0,.03,.143],[.2,.026,.02],slit);box(H,[0,.075,.15],[.24,.03,.03],rustd);for(let i=0;i<5;i++)box(H,[0,-.05-i*.022,.143],[.12,.008,.012],ink);nails(H,[...line([-.115,.1,.145],[-.115,-.13,.145],4),...line([.115,.1,.145],[.115,-.13,.145],4)],.011);for(let i=0;i<5;i++)spike(H,[(i-2)*.055,.165,.0],[(i-2)*.12,1,-.15],.11+.05*(2-Math.abs(i-2)),.02,{m:i%2?rust:iron});
+  const D=frame(C,[0,-.12,.2],0,-.08);rod(D,[0,0,-.06],[0,0,.03],.215,rustd);rod(D,[0,0,.0],[0,0,.05],.185,iron);const e=mesh(tor(.19,.016,10,40),rust,D);e.position.z=.045;for(let i=0;i<12;i++){const a=i*.5236;rod(D,[Math.cos(a)*.15,Math.sin(a)*.15,.04],[Math.cos(a)*.15,Math.sin(a)*.15,.062],.012,rust)}
+  const w=mesh(tor(.085,.011,10,32),gold,D);w.position.z=.1;rod(D,[0,0,.04],[0,0,.11],.024,gold);for(let i=0;i<5;i++){const a=i*1.2566+.3;rod(D,[0,0,.1],[Math.cos(a)*.115,Math.sin(a)*.115,.1],.008,gold);ball(D,[Math.cos(a)*.118,Math.sin(a)*.118,.1],[.014,.014,.014],gold)}note(D,[.12,-.13,.075],.13,.17,[0,0,-.2],{seal:.028,lines:4});
+  for(const k of[-1,1]){const U=rig(C,k<0?'R':'L');const g=new T.Group();g.position.set(k*.31,.06,-.02);g.rotation.z=-k*.22;U.add(g);box(g,[0,0,0],[.25,.29,.31],k<0?rust:rustd);for(let i=0;i<2;i++){box(g,[0,.07-i*.135,.16],[.21,.115,.02],iron);box(g,[0,.085-i*.135,.176],[.06,.03,.008],paper);rod(g,[-.035,.05-i*.135,.185],[.035,.05-i*.135,.185],.008,gold)}for(let i=0;i<5;i++)box(g,[-.07+i*.035,.17,.03*(i%2)],[.006,.11+.02*(i%3),.2],paper,[0,0,.12*(i-2)]);for(let i=0;i<4;i++)spike(g,[k*.12,.09-i*.02,.1-i*.07],[k,.5,0],.13,.022,{m:iron})}
+  for(const k of[-1,1])plate(C,[[-.09,0],[.09,0],[.1,-.2],[0,-.27],[-.1,-.2]],.02,k<0?rust:iron,[k*.13,-.4,.16],[-.12,k*.35,0],.008);belt(iron);seal(C,[0,-.4,.2],.055);hem(rustd);
+  for(let i=0;i<9;i++)rod(C,[-.18+i%5*.09,-.28+(i>4?.085:0),-.42],[-.18+i%5*.09,-.28+(i>4?.085:0),-.2],.04,paper);box(C,[0,-.06,-.3],[.42,.24,.2],rustd);strand(C,[-.2,-.2,-.44],[.2,-.2,-.44],.06,.017,iron,'link',-.02);
+  for(let i=0;i<3;i++){const u=.35+i*.2,g=tool(G,[-.29-.25*u,1.27-.18*u,-.283],[-.25,-.18,0]);rod(g,[0,-.035,0],[0,.035,0],.082-.006*i,i%2?rust:iron)}
+  const L=v(...LEFT),A=v(...PALM),d=L.clone().sub(A).normalize(),t=held(G,[A.x,A.y+.02,A.z],d.toArray(),0);box(t,[0,.16,.0],[.06,.34,.09],rustd);for(const k of[-1,1])rod(t,[k*.026,.3,0],[k*.026,1.32,0],.027,iron);box(t,[0,.85,.045],[.085,.3,.06],rust);for(const y of[.5,1.05,1.25])box(t,[0,y,0],[.125,.035,.07],rust);plate(t,[[0,0],[.13,-.34],[.05,-.38],[-.05,-.02]],.045,rustd,[0,0,0],[0,-1.57,0]);for(let i=0;i<4;i++)spike(t,[0,1.1+i*.055,-.03],[0,.5,-1],.08,.014,{m:iron});note(t,[-.05,.62,.02],.08,.14,[0,-1.57,0],{seal:.018,lines:3});wrap(t,.36,.48,.05)}
 }

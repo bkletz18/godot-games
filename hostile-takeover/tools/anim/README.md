@@ -32,7 +32,7 @@ The tool prints `LOOK AT` when a picture is cut off at the edge or the feet slid
 
 ## Things in its hands
 
-Ask for the picture with empty hands: a weapon in it gets melted into the body. `held.py` builds the weapon from the settings, for free, as `held` in `guard.json` (baton), `needler.json` (bow and arrow) and `bulwark.json` (stone shield).
+Ask for the picture with empty hands: a weapon in it gets melted into the body. `held.py` builds the weapon from the settings, for free, as `held` in `needler.json` (bow and arrow) and `bulwark.json` (stone shield).
 
 - A long thing has a `path` down its middle, each point [left, up, ahead, how thick] from the joint that holds it, and `flat` for blades. A flat thing has an `outline`, `thick` and `bevel`.
 - `color` and `plates` make its skin. `glow` is what shines: the part between `lit`, or the biggest `cracks`.
@@ -68,3 +68,10 @@ The hero has one body and one set of moves. What a class wears is laid over it: 
 3. `python3 tools/anim/wear.py <kits.json> <hero.raw> <raw folder>` hangs every part on the bones and writes `outfits.png`.
 4. `godot --headless --path . -s res://tools/anim/outfits_bake.gd -- in <raw folder>`, then `--import` once.
 Look with `KLASS=blast ZOOM=0.35` and test/bodies_film.gd. If the hero's body itself (not his moves) ever changes, do all four again.
+
+## Guard, Thug and Enforcer
+They are the hero's body too, in clothes of their own from the same `outfits/kit.js`, with their weapon hung on the right hand and moves of their own. Each is a whole body like the brute's: `assets/bodies/<kind>.res` and `.webp`, and `assets/art/beast_<kind>.json` (how long each move is, in which picture the blow lands, metres to a stride) without a picture sheet.
+1. Steps 1 and 2 of "Outfits".
+2. `python3 tools/anim/foes.py <kits.json> <hero.raw> <raw folder>`. It joins pieces of the hero's moves, or works a move out from a few held poses (`keys`): `turn` for the back, `reach` for an arm or a leg, `aim` for both hands on the shotgun.
+3. `godot --headless --path . --import`, then `godot --headless --path . -s res://tools/anim/bodies_bake.gd -- <raw folder>`.
+Look with test/beast_film.gd. If the hero's body or moves change, do it again: these three keep a copy.

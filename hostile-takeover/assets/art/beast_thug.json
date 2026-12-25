@@ -1,0 +1,1 @@
+{"clips": {"f_idle": [0, 30], "f_walk": [30, 28], "f_run": [58, 28], "f_swipe": [86, 42], "f_haymaker": [128, 47], "f_heavy": [175, 56], "f_rush": [231, 52], "f_hurt": [283, 18], "f_stagger": [301, 13], "f_down": [314, 35]}, "hits": {"swipe": 20, "haymaker": 16, "heavy": 34, "rush": 23}, "walks": {"walk": 3.86, "run": 3.86}}

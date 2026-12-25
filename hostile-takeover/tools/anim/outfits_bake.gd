@@ -1,6 +1,6 @@
 extends SceneTree
 ## The hero's outfits, in two steps around wear.py:
-## -- out <file>: writes his body, for wear.py to fit them on. -- in <raw folder>: turns what wear.py wrote into assets/bodies/hero-<class>.res
+## -- out <file>: writes his body, for wear.py and foes.py to fit them on. -- in <raw folder>: turns what wear.py wrote into assets/bodies/hero-<class>.res
 
 const Body := preload("res://view/body.gd")
 
@@ -24,6 +24,14 @@ func _out(path: String) -> void:
 	f.store_buffer((s[Mesh.ARRAY_VERTEX] as PackedVector3Array).to_byte_array())
 	f.store_buffer(s[Mesh.ARRAY_CUSTOM0])
 	f.store_buffer(s[Mesh.ARRAY_CUSTOM1])
+	f.store_buffer((s[Mesh.ARRAY_NORMAL] as PackedVector3Array).to_byte_array())      # the rest is for foes.py
+	f.store_buffer((s[Mesh.ARRAY_TEX_UV] as PackedVector2Array).to_byte_array())
+	f.store_32((s[Mesh.ARRAY_INDEX] as PackedInt32Array).size())
+	f.store_buffer((s[Mesh.ARRAY_INDEX] as PackedInt32Array).to_byte_array())
+	var poses: Image = m.get_meta("poses")
+	f.store_32(poses.get_height())
+	f.store_buffer(poses.get_data())
+	f.store_string(JSON.stringify({"clips": info.clips, "hand": info.hand}))
 
 
 func _in(raw: String) -> void:

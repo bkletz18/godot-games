@@ -628,6 +628,13 @@ The owner approved a look for each class (black, bone and blood, worn steel), wh
 - **Making them.** tools/anim/README.md, "Outfits".
 - **Not done.** The flat hero (without `hero.res`), the title picture and the character cards still show the plain hero. Held weapons are the game's own, not the ones in the drawings.
 
+## Guard, Thug and Enforcer notes
+The owner approved new looks for these three (worn paper, wax, rusted steel). Attack timing, reach, health and all other rules are unchanged.
+- **Drawing.** They are true bodies now (`Body.has`), so `_foe` draws them like the brute. `Beast.has` is true for them as well: beast_<kind>.json tells which picture a blow lands in, but has no picture sheet. The old stills `foe_thug_*`, `foe_enforcer_*` and `foe_guard_*` stay for their height (`Art.info`) and as a fallback.
+- **Which move for which blow** is in `Beast.BLOWS`. A new blow for one of them needs an entry there, or a move called "heavy".
+- **Colours.** No teal on them, since teal is the player: the ring and outline carry the company's colour. A rival's people keep their tint.
+- **Making them.** tools/anim/README.md, "Guard, Thug and Enforcer".
+
 ## Map look (redesign)
 
 - **The big map is the company's survey**: ink on a torn sheet of paper on black, in the same frame as the menus. A strip above (`UiMap.HEAD`) has the name and the buttons, one below (`FOOT`) says what the mouse points at and what the inks mean. `UiMap.window()` is the part between them: clicks, tags and the cannon's cross only count there. `pixel()` and `cell()` still use the whole control.
