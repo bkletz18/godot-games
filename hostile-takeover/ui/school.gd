@@ -852,6 +852,8 @@ func _process(_dt: float) -> void:
 		_show()
 		_card.reset_size()
 		_card.position = Vector2(BESIDE if ui._panels["target"].visible else LEFT, UiHud.BAR + 8.0 + (154.0 if ui.facts.inside() and not ui.left_taken() else 0.0))
+		if ui.map_open():                 # your base is at the left of the map, so the card waits at the right, clear of the cannon's plate
+			_card.position = Vector2(size.x - _card.size.x - 12.0, UiHud.BAR + UiMap.HEAD + (82.0 if ui._map.aim else 10.0))
 	if _end != null:
 		_end.reset_size()
 		_end.position = ((size - _end.size) * 0.5).round()

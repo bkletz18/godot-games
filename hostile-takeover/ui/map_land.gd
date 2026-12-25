@@ -6,6 +6,7 @@ extends RefCounted
 const ROWS := 12                      # read in one go. The whole land takes under 20 frames
 
 var done := false
+var fields: Array = []                # [middle in cells, good, cells] of every field of ore
 var turn := 0                         # goes up whenever a texture changed, so a picture of the land knows it is old
 var _world: World
 var _row := 0
@@ -18,8 +19,8 @@ var _look := 0.0
 var _shader: Shader = load("res://ui/map.gdshader")
 
 
-## A material to draw the land with. Each has its own window on it.
-func material() -> ShaderMaterial:
+## A material to draw the land with. Each has its own window on it, and is ink on "paper" or bone on "ink" (UiSkin.SHEET).
+func material(sheet := "paper") -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = _shader
 	var cols := PackedColorArray(Defs.COLORS)
@@ -27,8 +28,10 @@ func material() -> ShaderMaterial:
 	m.set_shader_parameter("owners", cols)
 	m.set_shader_parameter("land", Vector2(Defs.LAND))
 	m.set_shader_parameter("claim", float(Defs.CLAIM))
-	for id: String in UiSkin.MAP:
-		m.set_shader_parameter("c_" + id, UiSkin.MAP[id])
+	var look: Dictionary = UiSkin.SHEET[sheet]
+	for id: String in look:
+		m.set_shader_parameter(id, PackedColorArray(look[id]) if look[id] is Array else look[id])
+	m.set_shader_parameter("ores", PackedColorArray(Defs.DEPOSITS.map(func(g: String) -> Color: return UiSkin.ORE[g])))
 	for id: String in _tex:
 		m.set_shader_parameter(id, _tex[id])
 	_mats.append(m)
@@ -52,12 +55,15 @@ func follow(ui: UiRoot) -> bool:
 		_row = 0
 		_plots_key = -1
 		done = false
+		fields.clear()
 		var n := Defs.LAND.x * Defs.LAND.y * 4
 		_ground.resize(n)
 		_ore.resize(n)
 		_ore.fill(0)
 	if not done:
 		_read()
+	elif fields.is_empty():               # a frame of its own
+		_find_fields()
 	var now := Time.get_ticks_msec() / 1000.0
 	if now > _look or _plots_key == -1:
 		_look = now + 0.4
@@ -80,21 +86,76 @@ func _read() -> void:
 			if w.steep(x, y):             # the map draws ramps pale, so the ways up stand out
 				_ore[i + 3] = 255
 			if g != "":
-				var c: Color = UiSkin.ORE[g]
-				_ore[i] = c.r8
-				_ore[i + 1] = c.g8
-				_ore[i + 2] = c.b8
+				_ore[i] = Defs.DEPOSITS.find(g) + 1
 			i += 4
 	_row += ROWS
 	if _row < Defs.LAND.y:
 		return
 	done = true
 	_put("ground", Image.create_from_data(wide, Defs.LAND.y, false, Image.FORMAT_RGBA8, _ground))
-	_put("ore", Image.create_from_data(wide, Defs.LAND.y, false, Image.FORMAT_RGBA8, _ore))
 	var high: Image = w.call("height_image") if w.has_method("height_image") else Image.create_empty(wide, Defs.LAND.y, false, Image.FORMAT_RF)
+	_ramps(high)
+	_put("ore", Image.create_from_data(wide, Defs.LAND.y, false, Image.FORMAT_RGBA8, _ore))
 	high = high.duplicate()
 	high.convert(Image.FORMAT_RH)         # every card can smooth between half floats
 	_put("high", high)
+
+
+## Which way each ramp climbs, one answer for the whole of it: green is 255 where its rungs stand side by side from west to east.
+func _ramps(high: Image) -> void:
+	var wide := Defs.LAND.x
+	var done_ := {}
+	for y in Defs.LAND.y:
+		for x in wide:
+			if _ore[(y * wide + x) * 4 + 3] == 0 or done_.has(Vector2i(x, y)):
+				continue
+			var all: Array[Vector2i] = [Vector2i(x, y)]
+			done_[all[0]] = true
+			var i := 0
+			var climb := Vector2.ZERO
+			while i < all.size():
+				var p := all[i]
+				i += 1
+				for u: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
+					var o := p + u
+					if o.x < 0 or o.y < 0 or o.x >= wide or o.y >= Defs.LAND.y or _ore[(o.y * wide + o.x) * 4 + 3] == 0:
+						continue
+					climb += Vector2(u.abs()) * absf(high.get_pixelv(o).r - high.get_pixelv(p).r)
+					if not done_.has(o):
+						done_[o] = true
+						all.append(o)
+			if climb.x > climb.y:
+				for p in all:
+					_ore[(p.y * wide + p.x) * 4 + 1] = 255
+
+
+## Cells of the same ore that touch are one field. The map puts one picture on each.
+func _find_fields() -> void:
+	var wide := Defs.LAND.x
+	var many := wide * Defs.LAND.y
+	var left := PackedByteArray()
+	left.resize(many)
+	for i in many:
+		left[i] = _ore[i * 4]
+	for i in many:
+		var g := left[i]
+		if g == 0:
+			continue
+		var todo := PackedInt32Array([i])
+		left[i] = 0
+		var sum := Vector2.ZERO
+		var n := 0
+		while not todo.is_empty():
+			var j := todo[todo.size() - 1]
+			todo.remove_at(todo.size() - 1)
+			var x := j % wide
+			sum += Vector2(x + 0.5, j / wide + 0.5)
+			n += 1
+			for o: int in [j - 1 if x > 0 else j, j + 1 if x < wide - 1 else j, j - wide if j >= wide else j, j + wide if j + wide < many else j]:
+				if left[o] == g:
+					left[o] = 0
+					todo.append(o)
+		fields.append([sum / n, Defs.DEPOSITS[g - 1], n])
 
 
 ## Whose each plot is, whether you have seen it, and whether its region is closed.
