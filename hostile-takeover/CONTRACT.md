@@ -607,3 +607,11 @@ Making range work (step C of the combat design, section 4). Shared game only: ve
 - **Tests.** `test/range.gd` (headless), one check in `test/together.gd` (a guest's bullet over the real network). A test that plays a fighter against a host must hand `move`/`load` to `fighter.loaded`, as test/sim_wins.gd does.
 - **The last bullet's burst** (`kit().burst`, the Final trait) needs a whole magazine fired since the one before (`mags[pid].since` per gun, missing = ready), so a gun fed one bullet at a time does not burst with every shot.
 - Measured, `sim_wins.gd` fifth word "weave_rail" (normal blows, the gun fired whenever a hit has loaded it), Swordsman, full set, one mortar, 12 sieges each, all won: pistol 181 s, cannon 176 s, rail 177 s. So the slow guns are not ahead and keep one hit a bullet.
+
+## Map look (redesign)
+
+- **The big map is the company's survey**: ink on a torn sheet of paper on black, in the same frame as the menus. A strip above (`UiMap.HEAD`) has the name and the buttons, one below (`FOOT`) says what the mouse points at and what the inks mean. `UiMap.window()` is the part between them: clicks, tags and the cannon's cross only count there. `pixel()` and `cell()` still use the whole control.
+- **The small map is the same drawing on ink**, with the place and the key on a strip of its own (`UiMapMini.STRIP`). `view()` is its land without the strip; use it, not `size`, to place things on it.
+- `ui/map.gdshader` works in big pixels of 2 screen pixels that belong to the land. Its colours come from `UiSkin.SHEET["paper"|"ink"]` and `UiSkin.ORE`; `UiMapLand.material(sheet)` picks one. When a cell is about a pixel or smaller (`small`) strokes and dots turn into plain tints.
+- **Signs**: `UiMap._badge` draws a square for what belongs to people and a diamond for the Land and its creatures. A new sign of the Land goes in `UiMap.OF_THE_LAND`; anything else is a square by itself. Names on a map are `UiSkin.tag`, lines round something are `UiMap._ring` (ink under the colour, or it is lost on the paper), your marker is `UiMap.seal`.
+- `UiMapLand.fields` lists every field of ore, [middle in cells, good, cells]; the map puts the good's icon on it from 11 pixels a cell.
