@@ -2,7 +2,7 @@ extends RefCounted
 ## No class_name on purpose, like sim/crew.gd: the others load this as Sim.Raid.
 ## Together, version 5.12: enemy bases that are raided. There is one so far, the ore depot in the Iron Hills: walls, a gate, guns, spawners and a core.
 ## Shells (the mortar, the headquarters cannon) break everything but the core. Only fighters break the core, and then the depot is the company's for good:
-## the siege camp stands on its ground and the mortar moves in.
+## the way to a siege camp is open, the mortar moves in until there is one, and the cannon reaches 70 m round it.
 ## state.bases {} or {"depot": {"held": "them"|"ours","x","y": its corner cell,"flip": the gate looks north,"free": an old save where the camp doesn't need it,
 ##   "hp": [one number for each of PARTS, -1 = only rock there],"v": goes up when something falls,"marks": [{"i": part or -1,"at","pid","until"}],
 ##   "t0": when the raid began or 0,"took": seconds it lasted}}
@@ -22,16 +22,15 @@ const PARTS := [
 	["spawner", Rect2i(2, 2, 1, 1)], ["spawner", Rect2i(9, 2, 1, 1)], ["spawner", Rect2i(9, 4, 1, 1)],
 	["core", Rect2i(5, 1, 2, 2)]]
 const CORE := 21                      # its place in PARTS
-const HP := {"wall": 320.0, "gate": 900.0, "gun": 260.0, "spawner": 600.0, "core": 4800.0}
+const HP := {"wall": 900.0, "gate": 900.0, "gun": 480.0, "spawner": 720.0, "core": 7500.0}
 const NAMES := {"wall": "Wall", "gate": "Gate", "gun": "Gun", "spawner": "Spawner", "core": "Core"}
-const WALL_BY_HAND := 0.15            # what a fighter's blow does to a thick wall. Shells do all of it
+const WALL_BY_HAND := 0.4             # what a fighter's blow does to a thick wall. Shells do all of it
 const MORE_CORE := 0.5                # the core and the gate take this much more for each fighter past the first
 const MEND := 0.004                   # of the core's health a second for each spawner that stands
 ## Where it may stand
-const NEAR := 30.0                    # metres from the lair to its middle
-const FAR := 56.0
+const NEAR := 30.0                    # metres from the lair to its middle at least. It likes to be as near as the cannon's reach lets it (5.14)
 const CORNER := 18.0                  # and from the lair to its nearest corner
-const LIKED := 40.0                   # the distance it likes best
+const WEST := 4                       # cells it keeps from the border to the Lowlands
 const NORTH := 12.0                   # it likes a gate to the south: walking up to it, the whole of it is on the screen
 const ROCKS := 12                     # cells of rock it may lie over (never under a gate, gun, spawner or the core)
 const CUT_OFF := 8                    # open cells outside it that may lose their way to the rest of the hills
@@ -66,7 +65,7 @@ const JOB := 4                        # shells a ping asks for. Pinging again as
 const MORTAR_SAFE := 30.0             # metres from its walls: a mortar stands no nearer while the depot is theirs
 const MORTAR_REACH := 8.0             # from the mortar, to man it
 ## What it is worth
-const GROUND := 16.0                  # metres from its middle: the ground of the camp and the mortar once it is yours
+const GROUND := 16.0                  # metres from its middle: the mortar's ground once it is yours, until there is a camp
 const PAY := 3000
 const XP := 150.0
 const GOODS := {"steel": 20, "shell": 12, "ration": 6}
@@ -221,13 +220,11 @@ static func _walls(b: Dictionary) -> int:
 
 
 ## "" = a siege camp with its middle here is fine as far as the depot goes.
-static func camp_no(state: Dictionary, mid: Vector2) -> String:
+static func camp_no(state: Dictionary, _mid: Vector2) -> String:
 	var b := base(state)
 	if b.is_empty() or b.get("free", false):
 		return ""
-	if b.held != "ours":
-		return "Take the ore depot first. The camp stands on its ground"
-	return "" if mid.distance_to(middle(state)) <= GROUND else "The camp goes on the ground of the ore depot"
+	return "" if b.held == "ours" else "Take the ore depot first. It guards the way to the lair"
 
 
 ## "" = a mortar without a camp may stand here: in range of the depot while it is theirs, on its ground once it is yours.
@@ -247,7 +244,7 @@ static func in_way(state: Dictionary, r: Rect2i) -> bool:
 	return stands(state) and r.intersects(Rect2i(Vector2i(base(state).x, base(state).y), SIZE).grow(1))
 
 
-## Nobody buys this plot: the depot's ground is kept for the camp until the hills are won.
+## Nobody buys this plot: the depot's ground is kept for the mortar until the hills are won.
 static func keeps(state: Dictionary, cx: int, cy: int) -> bool:
 	var b := base(state)
 	return not b.is_empty() and state.get("regions", {}).get(REGION, {}).get("held", "") == "boss" \
@@ -289,8 +286,27 @@ static func shells(state: Dictionary, cid: int) -> int:
 
 # ---------------------------------------------------------------- finding its place
 
-## {} or {"x","y","flip"}: picked from the land as it is. Clear of the lair, the ramps and the water, and nothing is cut off from the rest by it.
+## Is every part of a depot here in reach of the headquarters cannon?
+static func reached(b: Dictionary, home: Vector2) -> bool:
+	for i in PARTS.size():
+		if at_of(b, i).distance_to(home) > SimSiege.CANNON_FAR:
+			return false
+	return true
+
+
+## Where the headquarters stands, or will stand in a new game.
+static func home_of(state: Dictionary) -> Vector2:
+	for cid: int in state.get("companies", {}):
+		var at: Variant = SimSiege.hq_at(state, cid)
+		if at != null:
+			return at
+	return (Vector2(Defs.HQ_CLAIMS[0] * Defs.CLAIM + Vector2i(2, 2)) + Vector2(Defs.BUILDS.hq.size) * 0.5) * Defs.CELL
+
+
+## {} or {"x","y","flip"}: picked from the land as it is. In reach of the cannon (5.14), clear of the lair, the ramps and the water, and nothing is cut off
+## from the rest by it.
 static func find(world: World, state := {}) -> Dictionary:
+	var home := home_of(state)
 	var claims: Dictionary = state.get("claims", {})
 	var mine := func(r: Rect2i) -> bool:
 		for k: String in claims:
@@ -305,19 +321,21 @@ static func find(world: World, state := {}) -> Dictionary:
 	var hills := Rect2i(Defs.REGION.x * Defs.CLAIM, 0, World.OLD.x, World.OLD.y)
 	var list := []
 	for y in range(hills.position.y + 24, hills.position.y + 48 - SIZE.y + 1):
-		for x in range(hills.position.x + 24, hills.position.x + 60):
+		for x in range(hills.position.x + WEST, hills.position.x + 60):
 			var r := Rect2i(x, y, SIZE.x, SIZE.y)
 			var mid := (Vector2(r.position) + Vector2(SIZE) * 0.5) * Defs.CELL
 			var d := mid.distance_to(lair)
-			if d < NEAR or d > FAR or lair.distance_to(lair.clamp(Vector2(r.position) * Defs.CELL, Vector2(r.end) * Defs.CELL)) < CORNER:
+			if d < NEAR or lair.distance_to(lair.clamp(Vector2(r.position) * Defs.CELL, Vector2(r.end) * Defs.CELL)) < CORNER:
 				continue
 			var flip := mid.y > lair.y
 			if absf(mid.y - lair.y) < 5.0:                 # the middle of the valley is the road
 				continue
+			if not reached({"x": x, "y": y, "flip": flip}, home):
+				continue
 			var rocks := _rocks(world, r)
 			if rocks < 0 or rocks > ROCKS or mine.call(r):
 				continue
-			var score := float(rocks) + absf(d - LIKED) * 0.3 + (NORTH if flip else 0.0)
+			var score := float(rocks) + d * 0.3 + (NORTH if flip else 0.0)
 			for n: Dictionary in world.nests:
 				score += 8.0 if Rect2(Vector2(r.position), Vector2(SIZE)).grow(3.0).has_point(n.at / Defs.CELL) else 0.0
 			score -= absf(mid.y - lair.y) * 0.5             # as near the cliff as it goes, out of the way
@@ -438,6 +456,11 @@ static func loaded(sim: Sim) -> void:
 		begin(sim, was_free or (past and held == ""))
 		if held == "ours" and s.bases.has(ID):
 			s.bases[ID].held = "ours"
+	if stands(s) and s.bases[ID].t0 <= 0.0 and not reached(s.bases[ID], home_of(s)) and not s.companies.keys().any(func(cid: int) -> bool: return mortar_of(s, cid) != 0):
+		var was: Dictionary = s.bases      # 5.14: one from before that nobody has touched yet comes into the cannon's reach
+		begin(sim, was[ID].get("free", false))
+		if not s.bases.has(ID):
+			s.bases = was
 	if s.bases.has(ID):
 		s.bases[ID].marks = []
 	sim.hid.get("raid", {}).erase("jobs")
@@ -749,17 +772,25 @@ static func _yours(sim: Sim, b: Dictionary) -> void:
 	sim.hid.erase("raid")
 	sim._road_new = true
 	var cid := SimSiege._cid(sim)
+	if Checks.camp_bid(s, cid) == 0 and s.regions[REGION].held == "boss":
+		mortar_to(sim, cid, middle(s))
+
+
+## The company's one mortar moves to the ground round this spot: the depot once it is taken, then the siege camp. Paid back when there is no room.
+static func mortar_to(sim: Sim, cid: int, mid: Vector2) -> void:
+	var s := sim.state
 	var bid := mortar_of(s, cid)
-	if bid == 0 or Checks.camp_bid(s, cid) != 0 or Sim.build_pos(s.builds[bid]).distance_to(middle(s)) <= GROUND or s.regions[REGION].held != "boss":
+	if bid == 0 or Sim.build_pos(s.builds[bid]).distance_to(mid) <= GROUND:
 		return
 	var old: Dictionary = s.builds[bid]
 	sim._remove(bid)
 	sim._index()
 	var best := Vector2i(-1, -1)
 	var far := INF
-	for y in range(int(b.y), int(b.y) + SIZE.y):
-		for x in range(int(b.x), int(b.x) + SIZE.x):
-			var d := Vector2(x, y).distance_to(Vector2(b.x, b.y) + Vector2(1.5, 4.0))      # to one side, so the camp has the middle
+	var c := Vector2i((mid / Defs.CELL).floor())
+	for y in range(c.y - 9, c.y + 9):
+		for x in range(c.x - 9, c.x + 9):
+			var d := absf(Vector2(x + 1, y + 1).distance_to(mid / Defs.CELL) - 4.0)      # a few steps to the side
 			if d < far and sim.spot_ok(cid, "mortar", x, y) == "":
 				far = d
 				best = Vector2i(x, y)
@@ -782,7 +813,7 @@ static func take(sim: Sim) -> void:
 
 # ---------------------------------------------------------------- pings and the guns
 
-## A ping near the depot (Sim.Crew._ping). Marks the target for whoever runs the guns. Alone, or with nobody at the guns, the mortar fires at it.
+## A tapped ping near the depot (Sim.Crew._ping; a held one calls the cannon, see SimSiege.add_call). Marks the target for whoever runs the guns. Alone, or with nobody at the guns, the mortar fires at it.
 ## Returns the name of what was meant, "" when the ping has nothing to do with the depot.
 static func pinged(sim: Sim, pid: int, at: Vector2) -> String:
 	var s := sim.state
@@ -831,7 +862,7 @@ static func _job(sim: Sim, pid: int, i: int, at: Vector2) -> String:
 	var cid := Sim.firm(s, pid)
 	var bid := mortar_of(s, cid)
 	if bid == 0:
-		return "Marked. The cannon at headquarters can hit it"
+		return "Marked. Hold the ping key to call the cannon"
 	if Sim.build_pos(s.builds[bid]).distance_to(at) > SimSiege.MORTAR_RANGE:
 		return "Marked, but out of the mortar's range"
 	if not s.builds[bid].on:

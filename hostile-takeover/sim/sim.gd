@@ -1375,7 +1375,7 @@ func command(pid: int, what: String, args: Dictionary) -> String:
 		return "No such company"
 	if together(state):                   # shared money: SimCrew shows purchases, asks the host when the rule is on, and takes pings
 		return Crew.command(self, pid, what, args)
-	if what in ["rule", "spend_answer", "ping", "guide"]:
+	if what in ["rule", "spend_answer", "ping", "call", "guide"]:
 		return "Not in this mode"
 	return _command(pid, what, args)
 

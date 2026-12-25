@@ -86,6 +86,7 @@ func _mortar(sim: Sim, cid: int, pid: int) -> int:
 func _place() -> void:
 	var slow := 0
 	var line := []
+	var far := 0.0
 	for s in range(1, SEEDS + 1):
 		var sim := Sim.new(s)
 		var t := Time.get_ticks_msec()
@@ -100,7 +101,9 @@ func _place() -> void:
 		var mid := Raid.middle(sim.state)
 		line.append(roundi(mid.distance_to(lair)))
 		var g := Raid.ground(b)
-		ok(mid.distance_to(lair) >= Raid.NEAR and mid.distance_to(lair) <= Raid.FAR and lair.distance_to(lair.clamp(g.position, g.end)) >= Raid.CORNER, "clear of the lair, seed %d" % s)
+		ok(mid.distance_to(lair) >= Raid.NEAR and lair.distance_to(lair.clamp(g.position, g.end)) >= Raid.CORNER, "clear of the lair, seed %d" % s)
+		for i in Raid.PARTS.size():         # 5.14
+			far = maxf(far, Raid.at_of(b, i).distance_to(Raid.home_of(sim.state)))
 		var good := true
 		for y in range(int(b.y), int(b.y) + Raid.SIZE.y):
 			for x in range(int(b.x), int(b.x) + Raid.SIZE.x):
@@ -133,6 +136,7 @@ func _place() -> void:
 		Raid.take(sim)
 		ok(not Checks.help_cells(sim.state, w, cid, "camp").is_empty(), "room for the camp on its ground, seed %d" % s)
 	ok(line.min() >= 30, "far enough")
+	ok(far <= SimSiege.CANNON_FAR, "5.14: every part of every depot is in reach of the headquarters cannon (the farthest %.0f m)" % far)
 	print("depots on %d seeds, metres from the lair to the middle: %s, longest start of a game %d ms" % [SEEDS, line, slow])
 	var one := Sim.new(9)
 	one.set_mode("together")
@@ -188,6 +192,7 @@ func _cannon() -> void:
 	sim.state.companies[a[1]].stock["shell"] = 40
 	_stand(sim, a[2], sim.hq_pos(a[1]) + Vector2(0, 4))
 	var gun := Raid.at_of(b, 15)
+	_stand(sim, sim.add_player(a[1], "Bo", "mage"), _before(sim, 34.0))      # 5.14: somebody has to see it
 	var why := sim.command(a[2], "cannon", {"at": gun})
 	ok(why == "", "the headquarters cannon can fire at the depot: " + why)
 	_run(sim, SimSiege.CANNON_FLIGHT + 0.5)
@@ -205,7 +210,7 @@ func _blows() -> void:
 	Raid.hurt(sim, Raid.CORE, 100.0, ann, "gun")
 	ok(b.hp[Raid.CORE] == Raid.HP.core, "nothing gets through the walls to the core")
 	Raid.hurt(sim, 1, 100.0, ann, "melee")
-	ok(is_equal_approx(b.hp[1], Raid.HP.wall - 100.0 * Raid.WALL_BY_HAND), "a blow barely scratches a wall")
+	ok(is_equal_approx(b.hp[1], Raid.HP.wall - 100.0 * Raid.WALL_BY_HAND), "a blow does less to a wall")
 	Raid.hurt(sim, 14, 100.0, ann, "melee")
 	ok(is_equal_approx(b.hp[14], Raid.HP.gate - 100.0), "but the gate gives")
 	Raid.hurt(sim, Raid.CORE, 100.0, 0, "blast")
@@ -277,6 +282,7 @@ func _ping_solo() -> void:
 	if bid == 0:
 		return
 	ok(Raid.off(b, Sim.build_pos(sim.state.builds[bid])) >= Raid.MORTAR_SAFE, "not under its walls")
+	sim.state.builds[bid].hp = 1.0e7      # the sortie that comes for it is not what this is about
 	sim.state.companies[a[1]].stock["shell"] = 3
 	_stand(sim, ann, sim.hq_pos(a[1]))
 	var seen := _run(sim, 8.0)
@@ -345,13 +351,13 @@ func _camp() -> void:
 		for x in range(far.x - 28, far.x + 28):
 			var no := sim.spot_ok(cid, "camp", x, y)
 			said[no] = int(said.get(no, 0)) + 1
-	ok(not said.has("") and said.has("Take the ore depot first. The camp stands on its ground"), "no camp anywhere before the depot is taken: %s" % [said.keys()])
+	ok(not said.has("") and said.has("Take the ore depot first. It guards the way to the lair"), "no camp anywhere before the depot is taken: %s" % [said.keys()])
 	Raid.take(sim)
 	var open := Checks.help_cells(sim.state, sim.world, cid, "camp")
 	var near := true
 	for e: Dictionary in open:
-		near = near and (Vector2(e.x + 1, e.y + 1) * Defs.CELL).distance_to(Raid.middle(sim.state)) <= Raid.GROUND + 0.01
-	ok(open.size() > 20 and near, "afterwards on its ground (%d spots)" % open.size())
+		near = near and (Vector2(e.x + 1, e.y + 1) * Defs.CELL).distance_to(lair) <= Checks.CAMP_FAR + 0.01
+	ok(open.size() > 20 and near, "afterwards round the lair (%d spots)" % open.size())
 	var plot := Vector2i(int(b.x) / Defs.CLAIM, int(b.y) / Defs.CLAIM)
 	ok(sim.command(a[2], "claim", {"cx": plot.x, "cy": plot.y}) != "", "nobody buys that ground from under the camp")
 	ok(sim.command(a[2], "build", {"kind": "camp", "x": open[0].x, "y": open[0].y}) == "", "the camp stands")
@@ -392,7 +398,15 @@ func _capture() -> void:
 	ok(b.hp.is_empty() and Raid.solid(sim.state, Vector2i(b.x, b.y) + Vector2i(0, 8)) < 0, "the walls are gone")
 	var again := Sim.new(1)
 	ok(again.from_save(JSON.parse_string(JSON.stringify(sim.to_save()))) and Raid.ours(again.state) and Raid.middle(again.state) == Raid.middle(sim.state), "kept across a save")
-	ok(not Checks.help_cells(again.state, again.world, cid, "camp").is_empty(), "with room for the camp")
+	var open := Checks.help_cells(again.state, again.world, cid, "camp")
+	ok(not open.is_empty(), "with room for the camp")
+	var moved_in := Sim.new(1)
+	moved_in.from_save(JSON.parse_string(JSON.stringify(sim.to_save())))
+	var e: Dictionary = open[open.size() / 2]
+	var builds: int = moved_in.state.builds.size()
+	ok(moved_in.command(ann, "build", {"kind": "camp", "x": e.x, "y": e.y}) == "" and moved_in.state.builds.size() == builds + 1, "the camp goes up")
+	gun = Raid.mortar_of(moved_in.state, cid)
+	ok(gun != 0 and Sim.build_pos(moved_in.state.builds[gun]).distance_to(Checks.camp_at(moved_in.state, cid)) <= Checks.CAMP_GROUND, "5.14: and the mortar comes along to it")
 	again.state.regions.hills.fails = 2
 	var third := Sim.new(1)
 	ok(third.from_save(JSON.parse_string(JSON.stringify(again.to_save()))) and Raid.ours(third.state) and not Raid.needed(third.state), "and after lost sieges")

@@ -1,6 +1,6 @@
 extends Node
 ## Pictures of the ore depot (5.12) from the game's own camera, with the screen's texts: the gate, a gun aiming and a pinged target, a wall shot open, the core,
-## the map with the mortar being aimed, the card at the end and the ground afterwards.
+## the map with the mortar being aimed, called shots of the cannon (8), the card at the end and the ground afterwards.
 ## xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 --resolution 1600x900 --fixed-fps 60 res://test/raid_shots.tscn -- <folder> [which, like 1,3] [seed, 7]
 const Raid := preload("res://sim/raid.gd")
 var main: Node
@@ -47,6 +47,14 @@ func _ready() -> void:
 	await _shot("1", gate + out_ * 9.0, 90)
 	sim.command(main.session.my_pid, "ping", {"at": Raid.at_of(b, 15)})
 	await _shot("2", gate + out_ * 7.0 + Vector2(-5, 0), 150)
+	await _wait(200)                      # 5.14: shots called on a wall (two) and on a gun, and the first shell on its way
+	st["cannon"] = {"ready": 0.0, "held": 0.0, "auto": 0.0, "shells": [], "n": 0}
+	b.marks = []
+	for i: int in [16, 1, 1]:
+		print("call: ", sim.command(main.session.my_pid, "call", {"at": Raid.at_of(b, i)}))
+	sim.state.cannon.calls.append(sim.state.cannon.calls[0].duplicate())
+	await _shot("8", gate + out_ * 7.0, 60)
+	st.erase("cannon")
 	for i: int in [1, 14, 15]:
 		b.hp[i] = 0.0
 		b.v += 1

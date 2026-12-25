@@ -31,6 +31,7 @@ func _go() -> void:
 func _team(n: int, world_seed := 7) -> Sim:
 	var sim := Sim.new(world_seed)
 	sim.set_mode("together")
+	Sim.Raid.take(sim)                    # 5.12: camps wait for the ore depot
 	var cid := sim.add_company("Acme", false, "engineer")
 	for i in n:
 		sim.add_player(cid, "P%d" % (i + 1), "mage", ["blade", "gun", "blast"][i % 3])
