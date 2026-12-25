@@ -87,7 +87,7 @@ static func hand(side: String, pose: String) -> Dictionary:
 ## {"x","y" grip as a share of the picture, from its top left,"m" metres long}
 static func item(id: String) -> Dictionary:
 	var d := {"x": 0.12, "y": 0.5, "m": SPARE.get(id, 1.3)}
-	d.merge(_held.get(id, {}), true)
+	d.merge(_held.get(id, _held.get(Gear.twin(id), {})), true)
 	return d
 
 
