@@ -3,6 +3,7 @@ extends RefCounted
 ## The land. A pure function of the seed, so every player's machine builds the same map.
 ## All arguments are cells unless a name says metres.
 
+const LAND := 2                       # goes up when a seed gives another land than before: Sim._new_hills mends older saves
 const OLD := Vector2i(96, 72)         # cells of one region. The Lowlands are laid out on their own
 const TILT := 0.33                    # metres the ground may rise across one claim
 const ARENA := 9.0                    # cells around the portal without rocks or water
@@ -250,6 +251,24 @@ func follow(state: Dictionary) -> bool:
 ## The middle of a region's lair in metres, where its boss sleeps. INF for a region without one. The same for every seed.
 static func lair(region: String) -> Vector2:
 	return Vector2(Hills.LAIR + Vector2i(OLD.x, 0)) * Defs.CELL if region == "hills" else Vector2.INF
+
+
+## Where the anchors rise, in metres: each on the shelf at the head of its own ramp out of the arena. The same for every seed.
+static func anchor_spots() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for way in Hills.ANCHORS:
+		out.append((Vector2(Hills.anchor_cell(way) + Vector2i(OLD.x, 0)) + Vector2.ONE * 0.5) * Defs.CELL)
+	return out
+
+
+## Is this place (metres) where an anchor rises? Nothing is built there, or the way to it would be shut.
+static func by_anchor(at: Vector2, more := 0.0) -> bool:
+	return anchor_spots().any(func(p: Vector2) -> bool: return p.distance_to(at) <= 5.0 + more)
+
+
+## A ramp, and the few cells in front of it and behind it, in the hills. Nothing is built there, so no way up is ever shut.
+func way_up(x: int, y: int) -> bool:
+	return x >= OLD.x and x < OLD.x * 2 and y >= 0 and y < OLD.y and _hills.way[y * OLD.x + x - OLD.x] > 0
 
 
 ## The claim a lair lies in. Nobody can buy it.

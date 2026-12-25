@@ -13,7 +13,7 @@ uniform float deep = 0.68;                                      // metres from t
 uniform float ledge = 0.64;                                     // how much of that is the step from the beds up to the broad plates
 uniform vec3 moon_from = vec3(-0.74, 0.62, 0.26);               // where the moonlight comes from
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
-uniform sampler2D cells : filter_linear, repeat_disable;       // r soil, g water, b rock
+uniform sampler2D cells : filter_linear, repeat_disable;       // r soil, g water, b rock, a a ramp and the ground at its ends
 uniform sampler2D pads : source_color, filter_nearest, repeat_disable;       // company colour, a: 0 bare, 0.5 field, 1 paved
 uniform sampler2D claims : source_color, filter_nearest, repeat_disable;     // company colour, a = owned
 uniform sampler2D help : filter_nearest, repeat_disable;        // r how good a spot is, g ore that wants a drill, b fertile soil in question
@@ -106,6 +106,9 @@ void fragment() {
 	float calm = texture(calm_map, (at * 0.5 + (m1.gb - 0.5) * 3.0) / map_cells).r;
 	calm = smoothstep(0.25, 0.75, calm + (m1.r - 0.5) * 0.35);
 	float sand = mix(mix(0.12, 0.62, smoothstep(3.9, 2.6, form(at) + (m1.r - 0.5) * 0.9)), mix(0.70, 0.95, smoothstep(3.8, 2.7, form(at) + (m1.g - 0.5) * 2.0)), calm);
+	float way = smoothstep(0.35, 0.75, texture(cells, (at * 0.5 + (m1.rb - 0.5) * 0.9) / map_cells).a);      // trodden: the slabs are worn down and pale ash fills the gaps, so a way up shows from afar
+	calm = max(calm, way);
+	sand = mix(sand, 0.93, way);
 	float flat_k = pad_at(ivec2(floor(at * 0.5))).a > 0.25 ? 0.0 : 1.0;
 	float water_k = smoothstep(0.3, 0.5, texture(cells, at * 0.5 / map_cells).g);
 	flat_k *= 1.0 - water_k;
@@ -113,7 +116,7 @@ void fragment() {
 	float lod = max(0.0, log2(foot * 1024.0 / tile));
 	float depth = deep * flat_k * smoothstep(0.62, 0.85, normalize(up).y) * mix(1.0, 0.6, soil_k);
 	vec3 eye = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-	float high = ledge * (1.0 - soil_k);
+	float high = ledge * (1.0 - soil_k) * (1.0 - way);
 	vec2 slide = -eye.xz / max(eye.y, 0.25) * depth;
 	float hit = 1.0;
 	float lit = 1.0;
@@ -330,6 +333,7 @@ void fragment() {
 		col += col * smoothstep(0.62, 0.95, own) * 0.35 * (1.0 - soil_k);
 		col += col * clamp(dot(-tilt, MOON) * 0.9 - 0.15, 0.0, 1.0) * lit * (1.0 - soil_k);      // broken edges that face the moon catch it
 	}
+	col *= 1.0 + way * 0.55;
 	ALBEDO = col * mix(0.60, 0.52, calm);
 	EMISSION = em;
 	ROUGHNESS = max(rough, 0.42 * (1.0 - water));

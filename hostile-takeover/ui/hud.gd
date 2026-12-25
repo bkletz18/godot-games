@@ -1307,6 +1307,13 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 		if box != null and ui.facts.rift().get("phase", "") == "choose":
 			_pointer(c, box, me, "bag", "Chest", "walk to it", UiSkin.AMBER)
 		return
+	if ui.venture.fighting():             # he has taken root: the way to the nearest anchor that stands. The others are on the small map
+		var to := Vector2.INF
+		for a: Dictionary in ui.venture.anchors():
+			if to == Vector2.INF or UiFacts.spot(a).distance_to(me) < to.distance_to(me):
+				to = UiFacts.spot(a)
+		if to != Vector2.INF and to.distance_to(me) > 9.0:
+			_pointer(c, to, me, "anchor", "Nearest anchor", "Up the ramp, %d m" % roundi(to.distance_to(me)), UiSkin.VIOLET)
 	if ui.mark is Vector2:
 		var far := (ui.mark as Vector2).distance_to(me)
 		_pointer(c, ui.mark, me, "mark", ui.mark_name if ui.mark_name != "" else "Your marker", "%d m, %s" % [roundi(far), UiFacts.walk(far)], UiSkin.BONE)
@@ -1317,7 +1324,7 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 		if far < least:
 			least = far
 			nest = x
-	if not nest.is_empty() and least > 9.0 and not (ui.mark is Vector2 and UiFacts.spot(nest).distance_to(ui.mark) < 4.0):
+	if not nest.is_empty() and least > 9.0 and not ui.venture.fighting() and not (ui.mark is Vector2 and UiFacts.spot(nest).distance_to(ui.mark) < 4.0):
 		_pointer(c, UiFacts.spot(nest), me, "nest", "Creature nest", "Break it for cash, %d m" % roundi(least), UiSkin.RED)
 	var raid := ui.facts.raid_on_me()
 	if not raid.is_empty():

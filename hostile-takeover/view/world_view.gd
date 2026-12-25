@@ -950,8 +950,9 @@ func _move_camera(delta: float) -> void:
 			var tilt := sin(deg_to_rad(_pitch))
 			var top := minf(b.at.y - b.top / tilt, me_at.y - 2.0 / tilt)
 			var low := maxf(b.at.y, me_at.y)
-			want = Vector2(lerpf(me_at.x, b.at.x, 0.4), (top + low) * 0.5 + 0.8)
-			far = clampf(((low - top) * tilt + 2.0) / (2.0 * tan(deg_to_rad(FOV * 0.5)) * 0.66), PLAY.dist - 2.0, 54.0)
+			var both := 1.0 - smoothstep(12.0, 20.0, d)      # whoever walks off, to an anchor or the camp, takes the camera along
+			want = me_at.lerp(Vector2(lerpf(me_at.x, b.at.x, 0.4), (top + low) * 0.5 + 0.8), both)
+			far = lerpf(PLAY.dist, clampf(((low - top) * tilt + 2.0) / (2.0 * tan(deg_to_rad(FOV * 0.5)) * 0.66), PLAY.dist - 2.0, 54.0), both)
 			close = 1.0 - smoothstep(16.0, 26.0, d)
 	elif foes.has(lock):                  # lean towards the locked target
 		var to: Vector2 = foes[lock].at - me_at

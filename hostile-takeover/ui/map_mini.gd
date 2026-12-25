@@ -76,6 +76,9 @@ func _draw_top() -> void:
 	var pack: Dictionary = st.get("hunt", {}).get(ui.cid, {})
 	if not pack.is_empty():
 		_dot(c, UiFacts.spot(pack), "melee", UiSkin.AMBER, true)
+	if ui.venture.fighting():
+		for a: Dictionary in ui.venture.anchors():
+			_dot(c, UiFacts.spot(a), "anchor", UiSkin.VIOLET, true)
 	var g: Dictionary = st.get("graves", {}).get(ui.pid, {})
 	if not g.is_empty():
 		_dot(c, UiFacts.spot(g), "grave", UiSkin.AMBER, true)

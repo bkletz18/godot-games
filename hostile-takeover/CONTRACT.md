@@ -493,3 +493,15 @@ The ground is broken stone in plates on four levels: `assets/art/ground_plate_h.
 
 ### Pixel art on the true bodies
 `view/body_skin.gdshaderinc` paints a body in squares that face the camera and move with it: `points` squares a metre (34, close to the trees' 37), 0 is smooth. Skin and the way a surface faces are read at the middle of each square, a skin has few shades, and light falls in steps. Where a square would be smaller than a point of the screen (720p) it fades back to smooth. `test/body_shots.tscn -- <folder> [points]` takes close stills of the hero, the Warden, a Brute and a Crawler.
+
+## The Iron Hills on three levels: map notes
+Ben found the hills cluttered and hard to find a way through, and the third stage near impossible because of the walk to the anchors. Measured on 24 seeds before: two anchors of three needed a detour, the worst a walk of 448 m to a place 31 m away.
+- **The plan (sim/hills.gd).** The same for every seed, so it can be learned: the valley (level 0) runs from the Lowlands straight to the arena, the shelf (1) lies round it like a horseshoe, four heights (2) stand on the shelf at the map's edge. `STEP` 3 m a level. The seed bends the edges, moves the heights and the ramps to them and lays the ore. Ramps are `RAMP_W` 6 cells wide; `MOUTH` 3 cells before and behind each stay clear, as does the road (`ROAD`) up the valley. No ore or soil on the plots round the arena. Rocks and the one tarn lean on cliffs.
+- **Anchors** stand at `World.anchor_spots()`: 31 m north, east and south of the lair, each just past the head of a ramp that leads straight out of the arena. West is the way in.
+- **Building:** `World.way_up(x, y)` (a ramp or its ends) and `World.by_anchor(metres)` refuse every building, so nobody can shut a way.
+- **Older saves:** `World.LAND` (2) goes up whenever a seed gives another land; `state.land` says which one a save was played on. `Sim._new_hills` pays back in full what stood in the hills, sends its goods home and puts in the new nests and crates. The Lowlands did not change.
+- **Drawing.** `cells` in ground.gdshader has a fourth channel: a = way_up. There the plates go flat and pale ash fills the gaps. `_litter` and `_things` put nothing on it, nothing tall stands beside it, and the open floor has far fewer stones. The map picture draws ramps pale with bars across (alpha of the `ore` picture).
+- **Finding an anchor:** an edge marker to the nearest one, all of them on both maps. The nest marker is off during the fight.
+- **Camera:** from 12 to 20 m away from a boss the view goes back to the player (`both` in `_move_camera`). Before, it held on to the Warden up to 26 m and left the player off the screen at the head of a ramp.
+- **To know:** with open ground the packs always find the camp. Without a guard it now falls in 80 to 180 s of a siege (before, on four of twelve seeds, it stood for 270 s or more because the packs got stuck).
+- Tests: `_ways` and `_old_land` in test/sim_siege.gd; test/anchor_shots.tscn takes pictures of the third stage with the HUD.

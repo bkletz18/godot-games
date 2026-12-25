@@ -3,7 +3,7 @@ shader_type canvas_item;
 // The big map and the small one in the corner use it with different numbers.
 
 uniform sampler2D ground : filter_linear, repeat_disable;     // r soil, g rock, b water, a ore
-uniform sampler2D ore : filter_linear, repeat_disable;        // the ore's colour, black where there is none
+uniform sampler2D ore : filter_linear, repeat_disable;        // the ore's colour, black where there is none. a ramp
 uniform sampler2D high : filter_linear, repeat_disable;       // metres
 uniform sampler2D plots : filter_nearest, repeat_disable;     // r whose (0 nobody, else colour + 1), g seen, b closed region, a the portal's plot
 uniform sampler2D fog : filter_linear, repeat_disable;        // the same texture, soft
@@ -68,6 +68,11 @@ void fragment() {
 	vec3 oc = texture(ore, uv).rgb / max(g.a, 0.05);
 	float speck = cloud(cell * 2.3 + 40.0);
 	c = mix(c * (1.0 - 0.45 * max(edge, 0.0)), oc * (0.68 + 0.32 * step(0.55, speck)), dig * 0.92);
+	// ramps: pale, with bars across the slope like steps on a plan
+	float ramp = smoothstep(0.5 - soft, 0.5 + soft, texture(ore, uv).a);
+	vec2 run = abs(dx) > abs(dy) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+	float bar = mix(1.0, step(0.38, fract(dot(cell, run) / max(1.0, one * 4.0))), 0.45);
+	c = mix(c, vec3(0.80, 0.70, 0.50) * bar, ramp * 0.9);
 	// whose land it is
 	vec2 pc = cell / claim;
 	ivec2 pi = ivec2(floor(pc));

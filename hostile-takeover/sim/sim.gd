@@ -76,7 +76,7 @@ var _spent: Variant = null            # while a purchase command runs: [[dollars
 
 func _init(world_seed: int = 1) -> void:
 	world = World.new(world_seed)
-	state = {"mode": "versus", "players": {}, "t": 0.0, "seed": world_seed, "anger": 0.0, "goal": Defs.GOAL, "companies": {}, "claims": {}, "left": {}, "builds": {},
+	state = {"mode": "versus", "players": {}, "t": 0.0, "seed": world_seed, "land": World.LAND, "anger": 0.0, "goal": Defs.GOAL, "companies": {}, "claims": {}, "left": {}, "builds": {},
 		"market": {}, "news": [], "contracts": [], "vote": {}, "auctions": [], "foes": {}, "shots": [], "zones": [], "fighters": {},
 		"boss": 0, "boss_kind": "warden", "wake_at": 0.0, "graves": {}, "policy": {}, "wave": {},
 		"rift": {}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "board",
@@ -641,6 +641,38 @@ func _demolish(cid: int, bid: int) -> String:
 	_refresh(cid)
 	pay(cid, back, "Sold for scrap", false, at)
 	return ""
+
+
+## A save from before the Iron Hills were laid out on three levels. The Lowlands are the same, but what stood in the hills may lie in rock now, so every
+## building there is paid back in full, its goods go home, and the nests and crates are those of the new land. Plots stay with whoever owns them.
+func _new_hills() -> void:
+	state.land = World.LAND
+	var west := Defs.REGION.x * Defs.CLAIM
+	for bid: int in state.builds.keys():
+		var b: Dictionary = state.builds[bid]
+		if b.x < west or b.kind == "hq" or not state.companies.has(b.cid):
+			continue
+		var c: Dictionary = state.companies[b.cid]
+		c.cash += invested(b)
+		for held: String in ["store", "load", "feed"]:
+			if b.get(held) is Dictionary:
+				for g: String in b[held]:
+					c.stock[g] = int(c.stock.get(g, 0)) + int(b[held][g])
+		state.builds.erase(bid)
+	for id: int in state.trucks:
+		var tr: Dictionary = state.trucks[id]
+		if tr.x < west * Defs.CELL or not state.companies.has(tr.cid):
+			continue
+		var c: Dictionary = state.companies[tr.cid]
+		for g: String in tr.load:
+			c.stock[g] = int(c.stock.get(g, 0)) + int(tr.load[g])
+		var at := hq_pos(tr.cid) + Vector2(0, 4.0)
+		tr.merge({"x": at.x, "y": at.y, "load": {}, "to": 0, "state": "idle"}, true)
+	for k: String in state.left.keys():
+		if int(k.get_slice(",", 0)) >= west:
+			state.left.erase(k)
+	SimNests.again(self)
+	_index()
 
 
 ## Money put into a building so far.
@@ -1583,6 +1615,8 @@ func from_save(d: Dictionary) -> bool:
 	_marked = {}
 	_catch_up()
 	_index()
+	if int(state.get("land", 1)) < World.LAND:
+		_new_hills()
 	_spent = null
 	for cid: int in state.companies:
 		_join_fields(cid)

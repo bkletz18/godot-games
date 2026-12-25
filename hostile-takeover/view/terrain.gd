@@ -52,6 +52,7 @@ var _kind := PackedByteArray()         # 0 open, 1 rock, 2 water, per cell
 var _soil := PackedFloat32Array()
 var _ore := {}                         # cell -> good
 var _clear := {}                       # cells around nests and lost crates
+var _way := PackedByteArray()          # 1 = a ramp or the ground at either end of it, per cell: trodden, nothing lies on it
 var _shut := PackedByteArray()         # per claim: 1 = closed region
 var _raw := PackedByteArray()          # the noise picture
 var _pads: Image
@@ -188,11 +189,14 @@ func _read_world() -> void:
 	var size := Defs.LAND
 	_kind.resize(size.x * size.y)
 	_soil.resize(size.x * size.y)
+	_way.resize(size.x * size.y)
+	var ways := world.has_method("way_up")
 	for y in size.y:
 		for x in size.x:
 			var i := y * size.x + x
 			_kind[i] = 0 if not world.blocked(x, y) else (2 if world.water(x, y) else 1)
 			_soil[i] = world.soil(x, y)
+			_way[i] = 1 if ways and world.way_up(x, y) else 0
 			var good: String = world.deposit(x, y)
 			if good != "":
 				_ore[Vector2i(x, y)] = good
@@ -221,7 +225,7 @@ func lay_out(lair: Vector2) -> void:
 	for i in d.size():
 		var x := i % w
 		var y := i / w
-		d[i] = 0.0 if _kind[i] != 0 or _ore.has(Vector2i(x, y)) or world.steep(x, y) else 99.0
+		d[i] = 0.0 if _kind[i] != 0 or _ore.has(Vector2i(x, y)) or (world.steep(x, y) and _way[i] == 0) else 99.0
 	for i in d.size():
 		if i % w > 0 and i >= w:
 			d[i] = minf(d[i], minf(minf(d[i - 1], d[i - w]) + 1.0, d[i - w - 1] + 1.4))
@@ -250,12 +254,13 @@ func calm_at(c: Vector2i) -> float:
 
 func _cells_picture() -> ImageTexture:
 	var out := PackedByteArray()
-	out.resize(_kind.size() * 3)
+	out.resize(_kind.size() * 4)
 	for i in _kind.size():
-		out[i * 3] = int(clampf(_soil[i], 0, 1) * 255.0)
-		out[i * 3 + 1] = 255 if _kind[i] == 2 else 0
-		out[i * 3 + 2] = 255 if _kind[i] == 1 else 0
-	return ImageTexture.create_from_image(Image.create_from_data(Defs.LAND.x, Defs.LAND.y, false, Image.FORMAT_RGB8, out))
+		out[i * 4] = int(clampf(_soil[i], 0, 1) * 255.0)
+		out[i * 4 + 1] = 255 if _kind[i] == 2 else 0
+		out[i * 4 + 2] = 255 if _kind[i] == 1 else 0
+		out[i * 4 + 3] = 255 if _way[i] == 1 else 0
+	return ImageTexture.create_from_image(Image.create_from_data(Defs.LAND.x, Defs.LAND.y, false, Image.FORMAT_RGBA8, out))
 
 
 ## One point a claim and a border of one around the map: white = nobody gets in
@@ -545,23 +550,23 @@ func _work(p: Piece) -> void:
 
 ## Loose stones and roots on open ground. Only scenery: nothing bumps into them. They share the mesh of the boulders; green 0.5 marks a stone, 0 a root, and both vanish under a floor.
 func _litter(x: int, y: int, v: PackedVector3Array, n: PackedVector3Array, col: PackedColorArray) -> void:
-	if not _open(x, y) or _rock(x, y) or _ore.has(Vector2i(x, y)) or _kind[y * Defs.LAND.x + x] != 0:
+	if not _open(x, y) or _rock(x, y) or _ore.has(Vector2i(x, y)) or _kind[y * Defs.LAND.x + x] != 0 or _way[y * Defs.LAND.x + x] == 1:
 		return
 	var soil := _soil[y * Defs.LAND.x + x] >= 0.2
 	var near := _rock(x + 1, y) or _rock(x - 1, y) or _rock(x, y + 1) or _rock(x, y - 1)
 	var calm := calm_at(Vector2i(x, y))
 	var heap := _n(x * 2.3 + 40.0, y * 2.3) + 0.12      # stones that fell off a rock lie at its foot
-	if calm < 0.45 and not soil:             # broken slabs lie along the rim, the biggest where the floor ends
+	if calm < 0.45 and near and not soil:             # broken slabs lie along the rim, the biggest where the floor ends
 		for i in 2:
 			if h(x, y, 120 + i) < 0.30:
 				_stone(Vector2(x + h(x, y, 122 + i), y + h(x, y, 124 + i)) * Defs.CELL, 0.28 + 0.5 * pow(h(x, y, 126 + i), 2.0), x * 17 + i, y, v, n, col)
-	var many := int(clampf((heap - 0.44) * 34.0, 0.0, 9.0)) if near and not soil else 0
+	var many := int(clampf((heap - 0.44) * 26.0, 0.0, 6.0)) if near and not soil else 0
 	for i in many:
 		var at := Vector2(x + h(x, y, 50 + i), y + h(x, y, 70 + i)) * Defs.CELL
 		var big := pow(h(x, y, 90 + i), 3.0)
 		_stone(at, 0.07 + big * (0.36 if near else 0.24), x * 31 + i, y, v, n, col)
 	if calm >= 0.45 and not soil and not near:                 # and a few lie about on the open floor, in loose handfuls: knee-high at most, so nothing hides behind them
-		var few := int(clampf((heap - 0.60) * 26.0, 0.0, 5.0)) + (1 if h(x, y, 130) < 0.22 else 0)
+		var few := int(clampf((heap - 0.66) * 26.0, 0.0, 3.0)) + (1 if h(x, y, 130) < 0.08 else 0)
 		var mid := Vector2(x + h(x, y, 131), y + h(x, y, 132))
 		for i in few:
 			var off := Vector2.from_angle(h(x, y, 140 + i) * TAU) * (0.08 + 0.55 * h(x, y, 150 + i)) if i > 0 else Vector2.ZERO
@@ -740,6 +745,14 @@ func _side(ix: int, iy: int, tops: Dictionary) -> PackedVector3Array:
 	return list
 
 
+func _by_way(x: int, y: int) -> bool:
+	for dy in range(-2, 2):                # what stands south of a ramp leans over it on the screen
+		for dx in range(-1, 2):
+			if inside(x + dx, y + dy) and _way[(y + dy) * Defs.LAND.x + x + dx] == 1:
+				return true
+	return false
+
+
 ## Plants, loose rocks and ore of one cell
 func _things(p: Piece, x: int, y: int, tops: Dictionary) -> void:
 	var r := h(x, y, 9)
@@ -751,7 +764,9 @@ func _things(p: Piece, x: int, y: int, tops: Dictionary) -> void:
 	var raise := 0.0
 	var kind := _kind[y * Defs.LAND.x + x] if open else 0
 	if _rock(x, y):
-		if r < (0.45 if open else 0.3):
+		if open and _by_way(x, y):         # nothing stands up beside a ramp, or it would hide whoever walks there
+			pass
+		elif r < (0.45 if open else 0.3):
 			id = "rock_%d" % int(h(x, y, 12) * 2.99)
 			s = 0.7 + 0.5 * h(x, y, 13)
 		elif r < (0.62 if open else 0.7):
@@ -765,7 +780,7 @@ func _things(p: Piece, x: int, y: int, tops: Dictionary) -> void:
 		elif r < 0.16:
 			id = "rock_%d" % int(h(x, y, 12) * 2.99)
 			s = 0.5 + 0.4 * h(x, y, 13)
-	elif kind != 0 or _ore.has(cell):
+	elif kind != 0 or _ore.has(cell) or _way[y * Defs.LAND.x + x] == 1:
 		pass
 	elif _soil[y * Defs.LAND.x + x] >= 0.2:
 		if r < 0.05:
@@ -775,6 +790,10 @@ func _things(p: Piece, x: int, y: int, tops: Dictionary) -> void:
 		if r < 0.10 and Vector2(x - Defs.PORTAL_CLAIM.x * Defs.CLAIM - 3.5, y - Defs.PORTAL_CLAIM.y * Defs.CLAIM - 3.5).length() > 3.4:
 			id = "rock_%d" % int(h(x, y, 12) * 2.99)
 			s = 0.3 + 0.2 * h(x, y, 13)
+	elif not (_rock(x + 1, y) or _rock(x - 1, y) or _rock(x, y + 1) or _rock(x, y - 1)):
+		if r < 0.012:                      # out in the open only a low stone here and there: whatever stands up lines the cliffs
+			id = "rock_%d" % int(h(x, y, 12) * 2.99)
+			s = 0.25 + 0.15 * h(x, y, 13)
 	elif r < 0.012:
 		id = "tree_%d" % int(h(x, y, 12) * 2.99)
 	elif r < 0.05:

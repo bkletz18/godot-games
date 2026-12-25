@@ -16,6 +16,7 @@ func ok(yes: bool, what: String) -> void:
 func _init() -> void:
 	_goods()
 	_lair()
+	_old_land()
 	_quiet()
 	_camp()
 	_supply()
@@ -154,6 +155,7 @@ func _lair() -> void:
 		ok(w.nests.all(func(n: Dictionary) -> bool: return n.at.distance_to(lair) > 20.0), "no nest at the lair, seed %d" % s)
 		ok(w.caches.all(func(c: Dictionary) -> bool: return c.at.distance_to(lair) > World.LAIR_R), "no crate in it, seed %d" % s)
 		ok(w.nests.size() >= 6, "the hills still have their nests (%d), seed %d" % [w.nests.size(), s])
+		_ways(w, s)
 		# on foot and by truck from the first headquarters
 		var sim := Sim.new(s)
 		sim.set_mode("together")
@@ -165,6 +167,65 @@ func _lair() -> void:
 		ok(Checks.claim_free(sim.state, cid, c.x, c.y) == "Nobody can own the Warden's lair", "nobody buys the lair")
 		ok(sim.spot_ok(cid, "tower", int(lair.x / 2.0), int(lair.y / 2.0)) != "", "nothing is built in it")
 	ok(World.new(4)._block == World.new(4)._block and World.new(4).height(lair) == World.new(4).height(lair), "the same seed gives the same lair")
+
+
+## The land has to read at a glance: every way up is broad, and nothing you have to reach in the siege needs a detour.
+func _ways(w: World, s: int) -> void:
+	var g := AStarGrid2D.new()
+	g.region = Rect2i(96, 0, 96, 72)
+	g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	g.update()
+	for y in 72:
+		for x in range(96, 192):
+			g.set_point_solid(Vector2i(x, y), w.blocked(x, y))
+	var lair := World.lair("hills")
+	var mid := Vector2i((lair / Defs.CELL).floor())
+	var far := func(to: Vector2i) -> float:
+		var path := g.get_id_path(mid, to)
+		var long := 0.0 if not path.is_empty() else INF
+		for i in range(1, path.size()):
+			long += Vector2(path[i] - path[i - 1]).length() * Defs.CELL
+		return long
+	for at in World.anchor_spots():
+		var walk: float = far.call(Vector2i((at / Defs.CELL).floor()))
+		ok(walk < at.distance_to(lair) * 1.15, "an anchor is a straight walk from the arena (%.0f m for %.0f), seed %d" % [walk, at.distance_to(lair), s])
+		ok(w.height(at) > w.height(lair) + 2.0, "and stands a level up, seed %d" % s)
+		var side := lair.direction_to(at).orthogonal()
+		var clear := true
+		for m in range(15, 31):
+			for o in range(-5, 6):
+				var c := Vector2i(((lair + lair.direction_to(at).snapped(Vector2.ONE) * m + side * o) / Defs.CELL).floor())
+				clear = clear and not w.blocked(c.x, c.y)
+		ok(clear, "ten metres wide all the way, seed %d" % s)
+	for m in w._hills.passes:
+		ok(far.call(Vector2i(97, m)) < 190.0, "from every pass it is a short way to the lair, seed %d" % s)
+	ok(w._hills.carved == 0, "no path had to be hacked through the rock, seed %d" % s)
+
+
+## A save from before the hills had three levels: what stood there is paid back, the Lowlands are untouched.
+func _old_land() -> void:
+	var a := _fresh()
+	var sim: Sim = a[0]
+	var cid: int = a[1]
+	var spot := World.anchor_spots()[0] / Defs.CELL
+	var bid := sim._place(cid, "camp", int(spot.x), int(spot.y), false)
+	sim.state.builds[bid].store = {"shell": 7}
+	sim._index()
+	var low := 0
+	for b: Dictionary in sim.state.builds.values():
+		low += 1 if b.x < 96 else 0
+	var c: Dictionary = sim.state.companies[cid]
+	var had: float = c.cash
+	var shells := int(c.stock.get("shell", 0))
+	sim.state.erase("land")
+	var other := Sim.new(1)
+	ok(other.from_save(JSON.parse_string(JSON.stringify(sim.to_save()))), "a save from the old land opens")
+	var o: Dictionary = other.state.companies[cid]
+	ok(not other.state.builds.has(bid) and other.state.builds.size() == low, "what stood in the hills is gone, the rest stands")
+	ok(is_equal_approx(o.cash, had + Defs.BUILDS.camp.cost) and int(o.stock.get("shell", 0)) == shells + 7, "and is paid back with its goods")
+	ok(other.state.land == World.LAND and other.state.nests.size() == other.world.nests.size(), "the nests are those of the new land")
+	var third := Sim.new(1)
+	ok(third.from_save(JSON.parse_string(JSON.stringify(other.to_save()))) and third.state.companies[cid].cash == o.cash, "and only once")
 
 
 ## Ten minutes in a shared company: no anger, no waves, no woken boss; the Warden asleep. And the things of versus are refused.
@@ -753,6 +814,7 @@ func _long() -> void:
 	var at := {}
 	var t := 0.0
 	while t < 400.0 and at.size() < 2:
+		sim.state.builds[camp].hp = Sim.max_hp(sim.state.builds[camp])      # how long he lasts is measured here, not how long a camp without a guard does
 		sim.state.builds[camp].store.shell = 30
 		_stand(sim, ann, lair + Vector2(6, 0))
 		_hit(sim, fid, 25.0, ann, "melee")

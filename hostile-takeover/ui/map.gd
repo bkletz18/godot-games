@@ -631,9 +631,12 @@ func _draw_cannon(c: Control, now: float) -> void:
 		c.draw_arc(p, rad, 0, TAU, 40, UiSkin.RED.lerp(Color.WHITE, beat * 0.4), 2.0, true)
 		UiSkin.on_map(c, p + Vector2(0, 5), str(ceili(left)), Color.WHITE, 15)
 		UiSkin.on_map(c, p + Vector2(0, -rad - 6.0), "%s's shell" % UiSkin.pl_name(st, int(x.get("pid", 0))), UiSkin.RED.lightened(0.35), 13)
+	if ui.venture.fighting():
+		for a: Dictionary in ui.venture.anchors():
+			_badge(c, pixel(UiFacts.spot(a) / Defs.CELL), "anchor", UiSkin.VIOLET, 10.0)
 	if not aim:
 		return
-	# what the crew has eyes on: creatures near any of you, the Warden and his anchors while he is fought
+	# what the crew has eyes on: creatures near any of you, and the Warden while he is fought
 	var eyes: Array = [me()]
 	for f: Dictionary in ui.facts.friends():
 		eyes.append(f["at"])
@@ -657,10 +660,6 @@ func _draw_cannon(c: Control, now: float) -> void:
 		else:
 			c.draw_circle(p, 4.5, UiSkin.BG, true, -1.0, true)
 			c.draw_circle(p, 3.2, UiSkin.RED.lightened(0.15), true, -1.0, true)
-	if fought:
-		for a: Variant in ui.venture.siege().get("anchors", []):
-			if a is Dictionary and a.has("x") and float(a.get("hp", 0.0)) > 0.0:
-				_badge(c, pixel(UiFacts.spot(a) / Defs.CELL), "anchor", UiSkin.VIOLET, 10.0)
 	# the blast under the mouse
 	var m := get_local_mouse_position()
 	var ready := float(gun.get("ready", 0.0)) - t
