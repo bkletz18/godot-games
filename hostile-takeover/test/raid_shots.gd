@@ -27,6 +27,7 @@ func _ready() -> void:
 	var st := sim.state
 	var cid: int = main.session.my_cid
 	st.guide_done = true
+	st["work"] = {"offer": [], "pick": "none"}      # no work order card in the pictures
 	st.companies[cid].cash = 60000.0
 	st.companies[cid].stock["shell"] = 40
 	sim._place(cid, "factory", 14, 3)
