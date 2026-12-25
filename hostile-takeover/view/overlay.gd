@@ -151,6 +151,7 @@ func _draw() -> void:
 	view.freight.paint(self)
 	view.tells.paint(self)
 	view.siege.paint(self)
+	view.raid.paint(self)
 	view.pings.paint(self)
 	if not view.inside:
 		_graves()

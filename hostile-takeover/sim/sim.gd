@@ -5,6 +5,7 @@ extends RefCounted
 ## `state` is what everybody sees. `hid` is the host's private bookkeeping (saved, never sent).
 
 const Crew := preload("res://sim/crew.gd")      # SimCrew: shared money, pings, the end of the tutorial
+const Raid := preload("res://sim/raid.gd")      # 5.12: the ore depot, an enemy base to be raided before the siege
 const VERSION := 5                    # of saved games. Older ones had no players apart from their companies
 const MOST_PLAYERS := 4               # at the table of one shared company
 ## What belongs to a player. In "versus" a company and its one player are the same Dictionary, so these sit beside the company's own fields
@@ -111,10 +112,11 @@ func set_mode(mode: String) -> void:
 	state.mode = "together" if mode == "together" else "versus"
 	state.players = {} if state.mode == "together" else state.companies
 	state.regions = SimSiege.regions() if state.mode == "together" else {}
-	for k: String in ["rules", "asks", "guide_done", "guide_gift"]:
+	for k: String in ["rules", "asks", "guide_done", "guide_gift", "bases"]:
 		state.erase(k)
 	if state.mode == "together":
 		state.merge({"rules": Crew.rules(), "asks": [], "guide_done": false, "guide_gift": false})
+		Raid.begin(self)
 
 
 static func together(st: Dictionary) -> bool:
@@ -672,6 +674,7 @@ func _new_hills() -> void:
 		if int(k.get_slice(",", 0)) >= west:
 			state.left.erase(k)
 	SimNests.again(self)
+	Raid.moved(self)
 	_index()
 
 
@@ -822,6 +825,11 @@ func hurt_nest(id: int, n: float, cid: int, how: String) -> void:
 ## The same for one of the Warden's anchors in a siege (state.siege.anchors[].id).
 func hurt_anchor(id: int, n: float, pid: int, how: String) -> void:
 	SimSiege.hurt_anchor(self, id, n, pid, how)
+
+
+## And for a part of an enemy base (Raid.PARTS).
+func hurt_part(i: int, n: float, pid: int, how: String) -> void:
+	Raid.hurt(self, i, n, pid, how)
 
 
 ## Anything that hits a truck calls this.
@@ -1383,6 +1391,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return SimSiege.command(self, pid, args)
 		"cannon":
 			return SimSiege.fire(self, pid, args)
+		"mortar":                            # 5.12: aimed at the ore depot by whoever stands beside it
+			return Raid.order(self, pid, args)
 		"ride":
 			return SimSiege.ride(self, pid, word(args, "to"))
 		"rush":
@@ -1637,6 +1647,7 @@ func from_save(d: Dictionary) -> bool:
 	SimRift.rescue(self)
 	if together(state):
 		Crew.loaded(self)
+		Raid.loaded(self)
 		SimSiege.loaded(self)
 	return true
 

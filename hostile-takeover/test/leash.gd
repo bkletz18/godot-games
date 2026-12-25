@@ -36,6 +36,7 @@ func _init() -> void:
 func _fresh(world_seed := 7) -> Array:
 	var sim := Sim.new(world_seed)
 	sim.set_mode("together")
+	Sim.Raid.take(sim)                    # 5.12: the ore depot is theirs already, so camps can be set
 	var cid := sim.add_company("Acme", false, "engineer")
 	var pid := sim.add_player(cid, "Ann", "engineer")
 	sim.state.companies[cid].cash = 50000.0

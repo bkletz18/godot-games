@@ -203,6 +203,11 @@ func _at_cannon() -> bool:
 	return home != null and fighter.pos.distance_to(home) <= SimSiege.CANNON_REACH
 
 
+## 5.12: beside the mortar while the ore depot stands?
+func _at_mortar() -> bool:
+	return not _practice and fighter != null and not fighter.down and Sim.Raid.can_aim(session.state, session.my_pid) == ""
+
+
 ## Where the ride goes from here: "hq" beside the camp, "camp" beside headquarters, "" anywhere else.
 func _ride_to() -> String:
 	var st: Dictionary = session.state
@@ -252,7 +257,7 @@ func _blocked(at: Vector2) -> bool:
 	if at.distance_to(_portal() + Vector2(0, -14.5)) < 3.0:
 		return true
 	var cell := Vector2i((at / Defs.CELL).floor())
-	if world.blocked(cell.x, cell.y):
+	if world.blocked(cell.x, cell.y) or Sim.Raid.solid(session.state, cell) >= 0:      # 5.12: the walls of an enemy base too
 		return true
 	var b: Dictionary = _build_at(cell)
 	return not b.is_empty() and b.kind != "field" and not (b.kind == "fence" and int(b.cid) == session.my_cid)
@@ -309,6 +314,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"cannon"):
 		if _at_cannon():
 			ui.open_cannon()
+		elif _at_mortar():
+			ui.open_cannon("mortar")
 	elif event.is_action_pressed(&"ride"):
 		if _ride_to() != "" and not _riding():
 			session.command("ride", {"to": _ride_to()})
@@ -456,6 +463,8 @@ func _show_prompt() -> void:
 			# E is taken by the building's own menu, so the cannon and the ride have keys of their own
 			if _at_cannon():
 				text += ("\n" if text != "" else "") + "%s   Man the cannon" % UiSkin.key("cannon")
+			elif _at_mortar():
+				text += ("\n" if text != "" else "") + "%s   Aim the mortar" % UiSkin.key("cannon")
 			var to := _ride_to()
 			if to != "":
 				text += ("\n" if text != "" else "") + "%s   %s" % [UiSkin.key("ride"), "Ride back to headquarters" if to == "hq" else "Ride to the camp"]

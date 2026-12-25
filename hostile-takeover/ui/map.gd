@@ -35,6 +35,7 @@ var _hp := 0.0
 var _hurt := -9.0
 var _box: PanelContainer              # what a plant of yours should make, after a click on it
 var aim := false                      # aiming the headquarters cannon: a click fires
+var piece := "cannon"                   # or the mortar at the ore depot (5.12)
 
 
 func _init(ui_: UiRoot) -> void:
@@ -124,14 +125,18 @@ func open() -> void:
 
 
 ## Aiming the headquarters cannon: close enough to see what you shoot at, on the Warden while he is fought.
-func aim_on() -> void:
+func aim_on(gun_ := "cannon") -> void:
 	aim = true
+	piece = gun_
 	_box.visible = false
 	_fill_legend()
 	k = clampf(maxf(k, 7.0), _least(), MOST)
 	var w := ui.venture.warden()
 	if ui.venture.fighting() and w.has("x"):
 		mid = UiFacts.spot(w) / Defs.CELL
+	elif Sim.Raid.stands(ui.state) and (piece == "mortar" or not ui.venture.marks().is_empty()):
+		mid = Sim.Raid.middle(ui.state) / Defs.CELL
+		k = clampf(maxf(k, 11.0), _least(), MOST)
 	_view()
 
 
@@ -241,7 +246,10 @@ func _pick(p: Vector2) -> void:
 	if aim:                               # the cannon: wherever the mouse is
 		var to := cell(p)
 		if to.x >= 0.0 and to.y >= 0.0 and to.x < Defs.LAND.x and to.y < Defs.LAND.y:
-			ui.cmd("cannon", {"at": to * Defs.CELL})
+			for m: Dictionary in ui.venture.marks():      # a click near a mark means the mark
+				if pixel(m["at"] / Defs.CELL).distance_to(p) < 16.0:
+					to = m["at"] / Defs.CELL
+			ui.cmd(piece, {"at": to * Defs.CELL})
 		return
 	if _box.visible:                      # a click beside the choices puts them away
 		_box.visible = false
@@ -395,7 +403,7 @@ func _fill_legend() -> void:
 		list.append(UiSkin.row([r, UiSkin.lab(UiSkin.good(g), UiSkin.DIM)], 5))
 	list.append(UiSkin.row([Swatch.new(UiSkin.MAP["soil"].lightened(0.12)), UiSkin.lab("Fertile soil", UiSkin.DIM)], 5))
 	var top := UiSkin.row(list, 12)
-	var low := UiSkin.lab("Wheel: zoom.  Drag: move.  Click: %s.  %s: close" % ["fire the cannon" if aim else "set a marker", UiSkin.key("map")], UiSkin.DIM)
+	var low := UiSkin.lab("Wheel: zoom.  Drag: move.  Click: %s.  %s: close" % [("fire the cannon" if piece == "cannon" else "aim the mortar") if aim else "set a marker", UiSkin.key("map")], UiSkin.DIM)
 	low.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	top.alignment = BoxContainer.ALIGNMENT_END
 	var all := UiSkin.col([top, low], 5)
@@ -565,9 +573,21 @@ func _draw_live() -> void:
 	_sign(c, UiFacts.portal() + Vector2(0, 8), "portal", UiSkin.VIOLET, "The portal", 13.0)
 	if ui.rules.boss_awake():
 		c.draw_arc(pixel((UiFacts.portal() + Vector2(0, 8)) / Defs.CELL), 18.0 + 4.0 * sin(now * 5.0), 0, TAU, 32, UiSkin.VIOLET, 2.0, true)
+	if ui.together() and Sim.Raid.stands(st):      # 5.12
+		var at := Sim.Raid.middle(st)
+		depot(c, ui, func(m: Vector2) -> Vector2: return pixel(m / Defs.CELL), k)
+		if k < 9.0:
+			_sign(c, at, "defend", UiSkin.RED, "The ore depot", 13.0)
+		elif not aim:
+			_spots.append([at / Defs.CELL, "The ore depot", true])
+		UiSkin.on_map(c, pixel(at / Defs.CELL) + Vector2(0, -Sim.Raid.SIZE.y * 0.5 * k - 10.0), "Ore depot: " + ui.venture.depot_line().to_lower(), UiSkin.RED.lightened(0.35), 13)
 	var lair: Variant = ui.venture.lair() if ui.together() and ui.venture.held("hills") != "ours" else null
 	if lair is Vector2:
-		if ui.venture.step()["id"] == "camp":      # where a camp may stand: between the two rings
+		if ui.venture.step()["id"] == "camp" and Sim.Raid.ours(st) and not ui.venture.depot().get("free", false):      # 5.12: on the ground of the depot
+			var at := Sim.Raid.middle(st) / Defs.CELL
+			c.draw_arc(pixel(at), Sim.Raid.GROUND / Defs.CELL * k, 0, TAU, 48, Color(UiSkin.AMBER, 0.8), 2.0, true)
+			UiSkin.on_map(c, pixel(at) + Vector2(0, -Sim.Raid.GROUND / Defs.CELL * k - 6.0), "Your camp goes here", UiSkin.AMBER, 13)
+		elif ui.venture.step()["id"] == "camp":      # where a camp may stand: between the two rings
 			for rad: float in [22.0, 60.0]:
 				c.draw_arc(pixel(lair / Defs.CELL), rad / Defs.CELL * k, 0, TAU, 64, Color(UiSkin.AMBER, 0.7), 1.5, true)
 			UiSkin.on_map(c, pixel(lair / Defs.CELL) + Vector2(0, -41.0 / Defs.CELL * k), "A camp fits between the rings", UiSkin.AMBER, 13)
@@ -638,6 +658,9 @@ func _draw_cannon(c: Control, now: float) -> void:
 			_badge(c, pixel(UiFacts.spot(a) / Defs.CELL), "anchor", UiSkin.VIOLET, 10.0)
 	if not aim:
 		return
+	if piece == "mortar":
+		_draw_mortar(c)
+		return
 	# what the crew has eyes on: creatures near any of you, and the Warden while he is fought
 	var eyes: Array = [me()]
 	for f: Dictionary in ui.facts.friends():
@@ -702,6 +725,67 @@ func _draw_cannon(c: Control, now: float) -> void:
 		c.draw_rect(Rect2(r.position.x + 10.0, r.end.y - 5.0, (w - 20.0) * clampf(1.0 - ready / full, 0.0, 1.0), 3.0), UiSkin.AMBER)
 	var low := "%d shell%s in storage, %d a shot.   Click: fire there.   Right click or %s: back" % [has, "" if has == 1 else "s", need, UiSkin.key("close")]
 	c.draw_string(UiSkin.font(), r.position + Vector2(14, 50), low, HORIZONTAL_ALIGNMENT_LEFT, w - 28.0, 14, UiSkin.RED.lightened(0.3) if has < need else UiSkin.DIM)
+
+
+## 5.12: the plan of the ore depot, on both maps: walls and gate as lines, guns, spawners and the core in their colours, and what was pinged there.
+## put: metres -> a spot of this control. cell_: pixels a cell
+static func depot(c: Control, ui_: UiRoot, put: Callable, cell_: float) -> void:
+	var b := Sim.Raid.base(ui_.state)
+	for i in Sim.Raid.PARTS.size():
+		if not Sim.Raid.alive(b, i):
+			continue
+		var r := Sim.Raid.rect(b, i)
+		var kind := Sim.Raid.kind(i)
+		var a: Vector2 = put.call(r.position)
+		var box := Rect2(a, r.size / Defs.CELL * cell_)
+		var hurt: float = 1.0 - float(b["hp"][i]) / Sim.Raid.HP[kind]
+		match kind:
+			"wall", "gate":
+				c.draw_rect(box, (UiSkin.AMBER if kind == "gate" else Color("9a8f86")).darkened(hurt * 0.6))
+			_:
+				var mid_ := box.get_center()
+				var rad := maxf(box.size.x * 0.5, 3.0)
+				c.draw_circle(mid_, rad + 1.0, UiSkin.BG, true, -1.0, true)
+				c.draw_circle(mid_, rad, {"gun": UiSkin.RED, "spawner": UiSkin.VIOLET, "core": UiSkin.AMBER}[kind].darkened(hurt * 0.5), true, -1.0, true)
+	for m: Dictionary in ui_.venture.marks():
+		var p: Vector2 = put.call(m["at"])
+		var col := UiSkin.pl_color(ui_.state, int(m.get("pid", 0)))
+		var rad := maxf(cell_ * 0.8, 7.0) + 2.0 * sin(Time.get_ticks_msec() / 160.0)
+		c.draw_arc(p, rad, 0, TAU, 24, UiSkin.BG, 4.0, true)
+		c.draw_arc(p, rad, 0, TAU, 24, col, 2.0, true)
+		for u: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:
+			c.draw_line(p + u * (rad - 3.0), p + u * (rad + 4.0), col, 2.0, true)
+
+
+## The mortar aimed from the map, by whoever stands beside it: what is under the mouse, the shells, and what a click does.
+func _draw_mortar(c: Control) -> void:
+	var st := ui.state
+	var b := Sim.Raid.base(st)
+	var why := Sim.Raid.can_aim(st, ui.pid)
+	var bid := Sim.Raid.mortar_of(st, ui.cid)
+	var col := UiSkin.AMBER if why == "" else UiSkin.DEAD
+	if bid != 0:
+		c.draw_arc(pixel(Sim.build_pos(st["builds"][bid]) / Defs.CELL), SimSiege.MORTAR_RANGE / Defs.CELL * k, 0, TAU, 72, Color(UiSkin.AMBER, 0.5), 1.5, true)
+	var m := get_local_mouse_position()
+	var what := ""
+	if Rect2(Vector2.ZERO, size).has_point(m) and not b.is_empty():
+		var at := cell(m) * Defs.CELL
+		var i := Sim.Raid.part_at(b, at)
+		if i >= 0:
+			at = Sim.Raid.at_of(b, i)
+			what = "The core: only by hand" if i == Sim.Raid.CORE else "%s, about %d shells" % [Sim.Raid.NAMES[Sim.Raid.kind(i)], ceili(float(b["hp"][i]) / SimSiege.SHELL_DMG)]
+		var p := pixel(at / Defs.CELL)
+		c.draw_circle(p, SimSiege.SHELL_R / Defs.CELL * k, Color(col, 0.18), true, -1.0, true)
+		c.draw_arc(p, SimSiege.SHELL_R / Defs.CELL * k, 0, TAU, 40, col, 2.0, true)
+		if what != "":
+			UiSkin.on_map(c, p + Vector2(0, SimSiege.SHELL_R / Defs.CELL * k + 18.0), what, col.lightened(0.3), 14)
+	var w := minf(size.x - 320.0, 600.0)
+	var r := Rect2((size.x - w) * 0.5, 12.0, w, 62.0)
+	UiSkin.plate(c, r, Color(UiSkin.BG, 0.92), col.darkened(0.2), 9, 2.0)
+	UiGlyph.draw(c, "blast", Rect2(r.position + Vector2(12, 10), Vector2(22, 22)), col)
+	c.draw_string(UiSkin.font("t"), r.position + Vector2(44, 28), "MORTAR", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UiSkin.TEXT)
+	c.draw_string(UiSkin.font("b"), r.position + Vector2(0, 28), "Ready" if why == "" else why, HORIZONTAL_ALIGNMENT_RIGHT, w - 14.0, 16, UiSkin.BONE if why == "" else UiSkin.RED)
+	c.draw_string(UiSkin.font(), r.position + Vector2(14, 50), "%d shells.   Click a target: %d shells go there.   Right click or %s: back" % [Sim.Raid.shells(st, ui.cid), Sim.Raid.JOB, UiSkin.key("close")], HORIZONTAL_ALIGNMENT_LEFT, w - 28.0, 14, UiSkin.DIM)
 
 
 func _sign(c: Control, at: Vector2, icon: String, col: Color, name_: String, rad := 12.0) -> void:

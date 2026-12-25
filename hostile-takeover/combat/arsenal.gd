@@ -572,6 +572,8 @@ static func _wall(h: Foes, s: Dictionary, to: Vector2) -> bool:
 			var info: Dictionary = h.shot_info[s.id]
 			var n: float = info.dmg * Gear.WRECK.get(h.owned(s.cid, "gun", ""), 0.4)
 			h.raze(s.cid, bid, n)
+	if cell == Foes.BASE and s.cid == 0 and h.shot_info.get(s.id, {}).get("over", false):
+		return false                      # the guns of a base shoot over its own walls
 	return cell != 0 and cell != Foes.FENCE
 
 

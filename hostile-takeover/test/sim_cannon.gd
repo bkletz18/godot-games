@@ -38,6 +38,7 @@ func _run(sim: Sim, seconds: float) -> Array:
 func _fresh(world_seed := 7, shells := 40) -> Array:
 	var sim := Sim.new(world_seed)
 	sim.set_mode("together")
+	Sim.Raid.take(sim)                    # 5.12: the ore depot is theirs already, so camps can be set
 	var cid := sim.add_company("Acme", false, "engineer")
 	var ann := sim.add_player(cid, "Ann", "engineer")
 	var bo := sim.add_player(cid, "Bo", "mage")
@@ -374,6 +375,7 @@ func _ride() -> void:
 func _holds() -> void:
 	var sim := Sim.new(7)
 	sim.set_mode("together")
+	Sim.Raid.take(sim)                    # 5.12: the ore depot is theirs already, so camps can be set
 	var cid := sim.add_company("Acme", false, "engineer")
 	var ann := sim.add_player(cid, "Ann", "engineer")
 	sim.state.companies[cid].cash = 50000.0

@@ -11,7 +11,8 @@ const FAM := {
 	"spell": {"word": "spells", "does": "spells do", "icon": "spells", "col": "9aa3ff"}}
 ## The road to the first siege. Shells and a first class item are part of the factory step now: a new factory starts on shells
 ## and a new camp arrives with a few, so neither is a step of its own (the texts for "refinery", "shells", "kit" stay for old rules).
-const STEPS := ["factory", "camp", "mortar", "start"]
+## 5.12: the camp stands on the ground of the ore depot, so that is raided first ("depot"). Games from before keep the old road: see steps()
+const STEPS := ["factory", "depot", "camp", "mortar", "start"]
 
 var ui: UiRoot
 
@@ -63,6 +64,33 @@ func hills_at() -> Vector2:
 	if r.is_empty():
 		return Vector2.ZERO
 	return (Vector2((r["rect"] as Rect2i).position) + Vector2((r["rect"] as Rect2i).size) * 0.5) * Defs.CLAIM * Defs.CELL
+
+
+# ---- the ore depot (5.12) ----
+
+func depot() -> Dictionary:
+	return Sim.Raid.base(ui.state)
+
+
+## The road as it is in this game: without the depot where the camp doesn't wait for it.
+func steps() -> Array:
+	return STEPS.filter(func(id: String) -> bool: return id != "depot" or not (depot().is_empty() or depot().get("free", false)))
+
+
+## Somebody of ours is close to it while it stands: the screen shows what is left of it.
+func raiding() -> bool:
+	return Sim.Raid.stands(ui.state) and not fighting() and Sim.Raid.off(depot(), ui.facts.me_at()) < 45.0
+
+
+## What is left of it in a few words: "3 guns, 2 spawners, core 80%"
+func depot_line() -> String:
+	return Sim.Raid.line(ui.state)
+
+
+## Targets the crew has pinged there: [{"i","at": Vector2,"pid"}]
+func marks() -> Array:
+	var t := float(ui.state.get("t", 0.0))
+	return depot().get("marks", []).filter(func(m: Variant) -> bool: return m is Dictionary and m.get("at") is Vector2 and float(m.get("until", 0.0)) > t)
 
 
 # ---- the siege ----
@@ -257,6 +285,7 @@ func _done(id: String) -> bool:
 		"factory": return have("factory") > 0
 		"shells": return not Defs.RECIPES.has("shell") or making("shell") or shells() >= 4
 		"kit": return making("k_") or kits() > 0
+		"depot": return not Sim.Raid.needed(ui.state) or camp_id() != 0
 		"camp": return not Defs.BUILDS.has("camp") or camp_id() != 0
 		"mortar": return not Defs.BUILDS.has("mortar") or have("mortar") > 0
 	return false
@@ -278,7 +307,7 @@ func step() -> Dictionary:
 		if hard() != "":
 			return {"id": "fight", "line": "He shrugs off %s" % word(hard()), "more": instead(hard()) + "."}
 		return {"id": "fight", "line": "The siege is on", "more": "He hardens against whatever hurts him most. Keep a second way to hurt him ready."}
-	for id: String in STEPS:
+	for id: String in steps():
 		if not _done(id):
 			return _todo(id)
 	return _todo("start")
@@ -293,7 +322,15 @@ func _todo(id: String) -> Dictionary:
 			return {"id": id, "line": "Place your free factory" if gift else "Build a factory", "more": "It starts on shells for the mortar. Character, under Class, has it make your next class item.", "nav": "build", "tab": "make"}
 		"shells": return {"id": id, "line": "Make shells", "more": "Set a factory to shells, in Company under Buildings, or on the map.%s" % (" %s." % shell.capitalize() if shell != "" else ""), "nav": "assets", "tab": "work"}
 		"kit": return {"id": id, "line": "Make a kit", "more": "Character, under Class, has a factory make your next class item. Then take it there.", "nav": "gear", "tab": "kit"}
-		"camp": return {"id": id, "line": "Set a camp near the lair", "more": "Open ground in the hills, inside the ring round his lair. Trucks fill it with shells, rations and items.", "nav": "build", "tab": "siege"}
+		"depot":
+			var armed := have("mortar") > 0
+			var begun: bool = float(depot().get("t0", 0.0)) > 0.0
+			return {"id": id, "line": ("Ore depot: " + depot_line()) if begun else "Raid the ore depot", "more": ("Ping its guns, walls and spawners and the mortar fires at them. " if armed else "Tip: a mortar in range opens its walls. Build one, then ping what it should hit. ")
+				+ "Shells can't hurt the core: go in and break it by hand. Then the ground is yours, for good.", "nav": "build", "tab": "siege"}
+		"camp":
+			if depot().get("held", "") == "ours" and not depot().get("free", false):
+				return {"id": id, "line": "Set a camp at the ore depot", "more": "It goes on the depot's ground, now that it is yours. Trucks fill it with shells, rations and items.", "nav": "build", "tab": "siege"}
+			return {"id": id, "line": "Set a camp near the lair", "more": "Open ground in the hills, inside the ring round his lair. Trucks fill it with shells, rations and items.", "nav": "build", "tab": "siege"}
 		"mortar": return {"id": id, "line": "Bring a mortar", "more": "Build it inside the ring round your camp. It lobs a shell every 4 s for as long as the camp has some.", "nav": "build", "tab": "siege"}
 	return {"id": "start", "line": "Start the siege", "more": "Walk to the lair. Within %d m, start it here, or just hit him. It costs nothing, and losing only pushes you back." % int(rule("START_REACH", 20.0))}
 

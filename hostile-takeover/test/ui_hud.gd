@@ -228,7 +228,7 @@ func run() -> void:
 	ok(build.size.x <= build.custom_minimum_size.x + 1.0, "Build is as wide as planned (%d)" % roundi(build.size.x))
 	var about := ""
 	for s: String in labels(build.foot):
-		if s.contains("ring"):
+		if s.contains("ore depot") and s.begins_with("Your base"):
 			about = s
 	ok(about != "" and not about.contains(" m ") and UiSkin.font().get_string_size(about, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x < 2.0 * (build.size.x - 40.0), "the camp's text is short and has no distances: %s" % about)
 	await shot("05_build_siege")

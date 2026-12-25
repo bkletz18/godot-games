@@ -258,7 +258,7 @@ static func _free(sim: Sim, p: Vector2) -> Vector2:
 		for i in 8:
 			var q := p + Vector2.from_angle(i * TAU / 8.0) * r * 1.5
 			var c := Vector2i((q / Defs.CELL).floor())
-			if not sim.world.blocked(c.x, c.y) and sim.build_at(c.x, c.y) == 0:
+			if not sim.world.blocked(c.x, c.y) and sim.build_at(c.x, c.y) == 0 and Sim.Raid.solid(sim.state, c) < 0:
 				return q
 	return p
 

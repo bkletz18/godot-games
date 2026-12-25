@@ -158,6 +158,7 @@ static func step(sim: Sim, dt: float) -> void:
 	_cannon(sim)
 	_rides(sim)
 	_rushes(sim)
+	Sim.Raid.step(sim, part)
 	if sim._tick % 30 == 9:
 		_mend(sim, cid)
 		_escort(sim, cid)
@@ -262,7 +263,7 @@ static func waiting(state: Dictionary) -> Dictionary:
 	return r if r is Dictionary else {}
 
 
-## The same as next_step, as a word: "factory" | "camp" | "mortar" | "start" | "fight" | "regroup" | "won" | "". Works on a guest's state.
+## The same as next_step, as a word: "factory" | "depot" | "camp" | "mortar" | "start" | "fight" | "regroup" | "won" | "". Works on a guest's state.
 static func step_id(state: Dictionary, cid: int) -> String:
 	if not Sim.together(state) or not state.get("regions", {}).has(REGION) or not state.companies.has(cid):
 		return ""
@@ -278,6 +279,8 @@ static func step_id(state: Dictionary, cid: int) -> String:
 		if b.cid == cid:
 			has[b.kind] = true
 	for kind: String in ["factory", "camp", "mortar"]:
+		if kind == "camp" and Sim.Raid.needed(state) and not has.has("camp"):
+			return "depot"
 		if not has.has(kind):
 			return kind
 	return "start"
@@ -300,7 +303,14 @@ static func next_step(state: Dictionary, cid: int) -> String:
 		return "He shrugs off %s: bring something else" % SHRUGS[g.hard] if g.hard != "" else "Bring him down to two thirds"
 	match step_id(state, cid):            # three steps to the first siege: shells and kit are part of the factory
 		"factory": return "Place your free factory. It makes shells and kit" if Sim.Crew.has_free(state, cid, "factory") else "Build a factory. It makes shells and kit"
-		"camp": return "Set a siege camp in the hills, %d to %d m from the lair" % [int(Checks.CAMP_NEAR), int(Checks.CAMP_FAR)]
+		"depot":
+			if Sim.Raid.base(state).get("t0", 0.0) > 0.0:
+				return "Take the ore depot: %s" % Sim.Raid.line(state).to_lower()
+			return "Raid the ore depot. A mortar in range opens its walls"
+		"camp":
+			if Sim.Raid.ours(state) and not Sim.Raid.base(state).get("free", false):
+				return "Set a siege camp on the ground of the ore depot"
+			return "Set a siege camp in the hills, %d to %d m from the lair" % [int(Checks.CAMP_NEAR), int(Checks.CAMP_FAR)]
 		"mortar": return "Put a mortar by the camp"
 	if not waiting(state).is_empty():
 		return "Go to the lair and carry on the siege"
@@ -1063,23 +1073,26 @@ static func _mortars(sim: Sim, dt: float) -> void:
 			b.short = "Switched off"
 			continue
 		b.t = minf(1.0, b.t + dt / mortar_every(int(b.get("level", 0))))
-		if camp == null or int(camp.store.get("shell", 0)) < 1:
+		var crate: Dictionary = camp.store if camp != null else s.companies[b.cid].stock      # 5.12: without a camp it lives off storage
+		if int(crate.get("shell", 0)) < 1:
 			b.short = "Needs shells"
 			continue
 		b.short = ""
 		if b.t < 1.0:
 			continue
 		var from := Sim.build_pos(b)
-		var aim := _target(sim, from)
+		var aim: Dictionary = Sim.Raid.aim(sim, from)      # what was pinged at the ore depot comes first
+		if aim.is_empty() and (camp != null or on(s)):
+			aim = _target(sim, from)
 		if aim.is_empty():
-			b.short = "Nothing to shoot at"
+			b.short = "Nothing to shoot at" if camp != null else "Ping a target"
 			continue
-		camp.store.shell -= 1
+		crate.shell = int(crate.shell) - 1
 		b.t = 0.0
 		b.n += 1
 		b.dir = from.angle_to_point(aim.at)
 		var flight := clampf(from.distance_to(aim.at) / SHELL_SPEED, 1.0, 3.0)
-		aim.merge({"t": s.t + flight, "bid": bid, "cid": b.cid, "by": _credit(sim, b, camp)})
+		aim.merge({"t": s.t + flight, "bid": bid, "cid": b.cid, "by": _credit(sim, b, camp if camp != null else {})})
 		_h(sim).shells.append(aim)
 		sim.emit_event({"kind": "shell", "from": from, "to": aim.at, "t": flight, "bid": bid, "cid": b.cid})
 
@@ -1150,7 +1163,7 @@ static func _target(sim: Sim, from: Vector2) -> Dictionary:
 	for fid: int in s.foes:
 		var f: Dictionary = s.foes[fid]
 		var at := Vector2(f.x, f.y)
-		if f.cid != 0 or f.act in ["dead", "sleep", "spawn"] or fid == int(s.regions[REGION].get("fid", 0)) or at.distance_to(from) > MORTAR_RANGE:
+		if f.cid != 0 or f.has("base") or f.act in ["dead", "sleep", "spawn"] or fid == int(s.regions[REGION].get("fid", 0)) or at.distance_to(from) > MORTAR_RANGE:
 			continue
 		var n := 0
 		for o: Dictionary in s.foes.values():
@@ -1205,6 +1218,7 @@ static func _shells(sim: Sim) -> void:
 				if Vector2(o.x, o.y).distance_to(at) <= SHELL_R + float(SimAnger.SIZE.get(o.kind, 0.5)):
 					_blast(sim, fid, SHELL_DMG, who)
 					hit = true
+		hit = Sim.Raid.shell(sim, at, SHELL_R, SHELL_DMG, int(x.cid)) or hit
 		sim.emit_event({"kind": "shell_hit", "at": at, "r": SHELL_R, "hit": hit, "bid": int(x.bid), "cid": int(x.cid)})
 		if hit:
 			for pid: int in x.by:
@@ -1581,6 +1595,7 @@ static func _cannon(sim: Sim) -> void:
 				if Vector2(o.x, o.y).distance_to(at) <= r + float(SimAnger.SIZE.get(o.kind, 0.5)):
 					_blast(sim, fid, CANNON_DMG, who)
 					hit = true
+		hit = Sim.Raid.shell(sim, at, r, CANNON_DMG, cid) or hit
 		sim.emit_event({"kind": "cannon", "what": "land", "id": int(x.get("id", 0)), "at": at, "r": r, "hit": hit, "pid": pid, "cid": cid})
 		if hit:
 			count(sim, pid, "shells", 1.0)

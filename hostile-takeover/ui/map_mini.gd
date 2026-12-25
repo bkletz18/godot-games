@@ -73,6 +73,10 @@ func _draw_top() -> void:
 	_dot(c, UiFacts.portal() + Vector2(0, 8), "portal", UiSkin.VIOLET, false)
 	for n: Dictionary in ui.facts.nests():
 		_dot(c, UiFacts.spot(n), "nest", UiSkin.RED, false)
+	if ui.together() and Sim.Raid.stands(st):      # 5.12: the ore depot and what was pinged there
+		UiMap.depot(c, ui, _spot, size.x / _span().x)
+		if not Rect2(Vector2.ZERO, size).grow(-13.0).has_point(_spot(Sim.Raid.middle(st))):
+			_dot(c, Sim.Raid.middle(st), "defend", UiSkin.RED, ui.venture.step()["id"] == "depot")
 	var pack: Dictionary = st.get("hunt", {}).get(ui.cid, {})
 	if not pack.is_empty():
 		_dot(c, UiFacts.spot(pack), "boss" if pack.has("lead") else "melee", UiSkin.AMBER, true)

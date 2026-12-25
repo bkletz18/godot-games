@@ -1,7 +1,7 @@
 extends SceneTree
 ## Plays exactly what the screen says, as someone new would: 10 s of reading and walking a step, then waiting for the money.
 ## A new game alone, as the title starts it: together, one company, one player. First the goal card (ui/guide.gd) to the end of the tutorial,
-## then the hills line (factory, camp, mortar) until the first siege can be started from the lair.
+## then the hills line (factory, the ore depot, camp, mortar) until the first siege can be started from the lair.
 ## godot --headless -s test/guide.gd        (add  -- old  to play the rules from before 5.2: factory paid for, shells and kit as steps of their own)
 ## What to watch: the longest wait between two steps (MOST_WAIT: under 2 minutes), and power made against power used at the end.
 ## Before 5.2, with -- old on the commit before: the same script waited 330 to 390 s for the $2,900 factory and ended with 18 power used of 16 made.
@@ -30,7 +30,7 @@ func hill_step(sim: Sim, cid: int, old: bool) -> String:
 			kits += int(c.stock[g]) if g.begins_with("k_") else 0
 		if int(c.stock.get("shell", 0)) < 4 and not has.has("camp"): return "shells"
 		if kits == 0 and not has.has("camp"): return "kit"
-	if not has.has("camp"): return "camp"
+	if not has.has("camp"): return "depot" if sim.state.bases.get("depot", {}).get("held", "") == "them" else "camp"      # 5.12: the camp waits for the ore depot
 	if not has.has("mortar"): return "mortar"
 	return "start"
 
@@ -55,7 +55,7 @@ func _init() -> void:
 		var a := sim.add_company("P", false, ceo); var me := sim.add_player(a, "P", ceo, klass)       # a: the company, me: the player. Orders go by player
 		var klass_steps := []; var klass_t := -1.0
 		var c: Dictionary = sim.state.companies[a]; var pause := 10.0; var log := []; var since := 0.0; var long := 0.0; var long_on := ""; var bad := []; var at := sim.hq_pos(a); var worth := {}
-		var waits := []; var taught := -1.0; var ready := -1.0; var free_ok := false; var events := []; var done_early := false; var hills := false; var kit_set := false
+		var waits := []; var taught := -1.0; var ready := -1.0; var free_ok := false; var events := []; var done_early := false; var hills := false; var kit_set := false; var depots := 0
 		while sim.state.t < 1800.0:
 			sim.state.fighters[me] = {"x": at.x, "y": at.y, "dir": 0.0, "hp": 100.0, "max": 100.0, "down": false, "weapon": "pipe", "armor": "suit"}
 			sim.step(1.0 / 30.0); events.append_array(sim.drain_events().filter(func(e): return e.kind in ["guide", "spend", "siege"])); pause -= 1.0 / 30.0
@@ -113,6 +113,14 @@ func _init() -> void:
 							if sim.state.builds[bid].kind == "factory": r = sim.command(me, "make", {"bid": bid, "good": "shell" if what == "shells" else "k_edge"})
 						kit_set = what == "kit"
 						if what == "shells" and c.stock.get("shell", 0) < 4 or what == "kit": continue
+					"depot":                      # 5.12: walk there and take it. The raid itself is test/raid_wins.gd: here it counts as won on arrival
+						var mid := Sim.Raid.middle(sim.state); var gate := Sim.Raid.spot(Sim.Raid.base(sim.state), Vector2(6, 9)) + Sim.Raid.out_way(Sim.Raid.base(sim.state)) * 6.0
+						if not SimSiege.next_step(sim.state, a).contains("ore depot"): bad.append("the hills line does not name the depot: " + SimSiege.next_step(sim.state, a))
+						if best(Checks.help_cells(sim.state, sim.world, a, "camp")).size() != 0: bad.append("a camp could be set before the depot is taken")
+						if at.distance_to(gate) > 4.0:
+							pause = at.distance_to(gate) / WALK; at = gate; continue
+						Sim.Raid.take(sim); depots += 1
+						if best(Checks.help_cells(sim.state, sim.world, a, "camp")).is_empty(): bad.append("no room for a camp at the depot, %s" % mid)
 					"camp", "mortar":
 						if Defs.BUILDS[what].cost > c.cash: continue
 						var p := best(Checks.help_cells(sim.state, sim.world, a, what))
@@ -164,6 +172,7 @@ func _init() -> void:
 			if done_early: fails += 1; print("FAIL seed %d: guide_done was set while steps were still open" % s)
 			if gifts.size() != 1 or not gifts[0].gift or not String(gifts[0].text).contains("free factory"): fails += 1; print("FAIL seed %d: the end of the tutorial was not told once, with the gift: %s" % [s, gifts])
 			if int(c.pow_made) < int(c.pow_used): fails += 1; print("FAIL seed %d: power made %d does not cover power used %d" % [s, c.pow_made, c.pow_used])
+			if depots != 1: fails += 1; print("FAIL seed %d: the way to the first siege did not lead over the ore depot (%d)" % [s, depots])
 			var camp: Dictionary = sim.state.builds.get(Checks.camp_bid(sim.state, a), {})
 			if camp.is_empty() or int(camp.store.get("shell", 0)) < 1: fails += 1; print("FAIL seed %d: the first camp has no shells for the mortar: %s" % [s, camp.get("store", {})])
 			if not events.any(func(e): return e.kind == "spend"): fails += 1; print("FAIL seed %d: no purchase was ever announced" % s)

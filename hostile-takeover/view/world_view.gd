@@ -49,6 +49,7 @@ const Help := preload("help.gd")
 const Tells := preload("tells.gd")
 const Freight := preload("freight.gd")
 const Siege := preload("siege.gd")
+const RaidView := preload("raid.gd")
 const Moves := preload("moves.gd")
 const Pings := preload("ping.gd")
 const RIM_EDGE := 0.6                   # how bright the thin line in a player's colour round their fighter is
@@ -191,6 +192,7 @@ class FighterView:
 	var path: Array[Array] = []        # [born, hand, tip, metres travelled] along that trail
 	var way := 0.0
 	var face := INF                    # where his true body has turned to, on the map
+	var last3 := Transform3D()         # the same a frame ago
 	var frame3 := Transform3D()        # from his body's own metres to the world
 	var point := Vector3(0, 0, 1)      # the way his weapon points, seen by his body
 	var hand := "blade"                # what he fights with: "blade" or "gun"
@@ -198,6 +200,11 @@ class FighterView:
 	var power := 0.0                   # 0..3 built
 	var lvl := 0                       # power in the blow that is out
 	var ride := 0                      # the creature he sits in
+	var how := ""                      # 5.11: which of the moves made by hand he does: a key of Hero.SHOTS or Hero.FLASHES
+	var said := ""                     # what the shot or the flash of just now was, from the event,
+	var said_at := -9.0                # and when
+	var tail := ""                     # the act he still comes back from while he stands still
+	var tail_t := 0.0
 
 
 class BuildView:
@@ -252,6 +259,7 @@ var tells: Tells                       # elites, traits, raids, loot beams
 var freight: Freight                   # trucks and crates
 var moves: Moves                       # 5.6: drawn attacks, the class ultimates and caught shots, for every player
 var siege: Siege                       # the lair, the Warden's hardening, anchors, shells, marks, a mate who is down
+var raid: RaidView                     # 5.12: the ore depot: walls, guns, spawners, the core and the marks on them
 var pings: Pings                       # what players point at
 var rim := 1.0                         # 0 = fighters without their colour on them (for a picture of before)
 var foes: Dictionary = {}              # fid -> FoeView
@@ -422,6 +430,7 @@ func _ready() -> void:
 	tells = Tells.new(self)
 	freight = Freight.new(self)
 	siege = Siege.new(self)
+	raid = RaidView.new(self)
 	moves = Moves.new(self)
 	pings = Pings.new(self)
 	_card.size = Vector2.ONE
@@ -597,6 +606,8 @@ func clear() -> void:
 	tells.clear()
 	freight.clear()
 	siege.clear()
+	raid.clear()
+	moves.clear()
 	pings.clear()
 	rift = null
 	_home = null
@@ -640,6 +651,9 @@ func _mat(id: String) -> ShaderMaterial:
 			m.set_shader_parameter("tall", kind in BULKY)
 			(m.next_pass as ShaderMaterial).set_shader_parameter("tall", kind in BULKY)
 		_mats[id] = m
+	if not _mats.has(id) and id == "ghost_hero":
+		_mats[id] = Body.ghost_material("hero")
+		_mats[id].set_shader_parameter("stretch", _stretch)
 	if not _mats.has(id) and id.begins_with("hero_"):
 		_mats[id] = Hero.material(Defs.COLORS[int(id.right(1))])
 		_mats[id].set_shader_parameter("stretch", _stretch)
@@ -856,6 +870,7 @@ func _scatter() -> void:
 		for y in range(-1, 5):
 			for x in range(-1, 5):
 				taken[Vector2i(b.x + x, b.y + y)] = true
+	raid.take_cells(_state, taken)
 	var i := 0
 	var mid := Vector2i((_focus / 0.7).floor())
 	for y in range(-48, 40):
@@ -920,6 +935,7 @@ func _grow() -> void:
 		for y in range(-1, 6):
 			for x in range(-1, 6):
 				taken[Vector2i(b.x + x, b.y + y)] = true
+	raid.take_cells(_state, taken)
 	var i := 0
 	var mid := Vector2i((_focus / 0.8).floor())
 	for y in range(-50, 40):
@@ -1111,6 +1127,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 		help.step(real)
 	_draw_foes(state, delta)
 	siege.step(state, delta, real)
+	raid.step(state, delta)
 	moves.step(delta)
 	pings.step(real)
 	_draw_shots(state, real)
@@ -1292,7 +1309,11 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	v.lvl = int(net.get("lvl", 0))
 	if act != v.act or float(net.act_t) + 0.05 < v.seen_t:
 		_act_changed(v, act)
+		_begin_keyed(v, act, net)
 	v.act = act
+	if act in ["shoot", "flash"] and v.said != "" and fx.now - v.said_at < 0.3:      # the event may come a moment after the act
+		v.how = v.said
+		v.said = ""
 	if net.act_t != v.seen_t:
 		v.seen_t = net.act_t
 		v.t = net.act_t
@@ -1401,14 +1422,24 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 				push = look * 0.28 * maxf(0.0, 1.0 - (v.t - s.w) * 5.0)
 		"slash", "toss":                       # 5.9: the arm goes with the move, the body leans into it
 			pose = "swing"
+			if act == "slash":                 # 5.11: light gathers on him and the blade until it leaves
+				var full := clampf(v.t / Fighter.SP_ACTS.slash.w, 0.0, 1.0)
+				v.charge = full if full < 1.0 else 0.0
+				v.flash = maxf(v.flash, 0.18 * full if v.t < Fighter.SP_ACTS.slash.w + 0.12 else 0.0)
 			push = look * (-0.12 if v.t < Fighter.SP_ACTS[act].w else 0.22 * maxf(0.0, 1.0 - (v.t - Fighter.SP_ACTS[act].w) * 4.0))
-		"storm", "volley", "dash", "flash":    # 5.6: the arm points where the move goes (5.8: the flash too)
+		"storm", "volley", "dash":             # 5.6: the arm points where the move goes
 			pose = "swing"
 			v.arm = v.dir
+		"flash":                               # 5.11: the blade goes with the hand; a Gunner keeps aiming
+			pose = "swing"
+			if v.how == "gun":
+				v.arm = v.dir
+			if v.t < Fighter.FLASH_TIME + 0.08:
+				v.flash = maxf(v.flash, 0.08)      # light on his edges, so he stands out from what he leaves behind
 		"shoot":
 			pose = "swing"
 			v.arm = v.dir
-			push = -look * 0.22 * v.kick
+			push = -look * (0.1 if v.how in ["", "land"] else 0.22) * v.kick
 			tilt = -0.10 * v.flip * v.kick
 		"beam":                                # the gun's level 3: one line of light for as long as it lasts
 			pose = "swing"
@@ -1489,7 +1520,18 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	if v.down:
 		pose = "down"
 	v.pose = pose
-	var got := Hero.move("down", maxf(v.t, 9.0 if act != "down" else 0.0), 0, 0, 0) if v.down else (_ult_move(v) if act == "ult" else (Hero.blow(act, v.t, _swing(act, v.weapon, v.shape)) if Fighter.SWINGS.has(act) else Hero.move(act, v.t, v.steps, v.pace, fx.now + v.pid * 0.37)))
+	var past: Array = []                       # 5.11: a move made by hand, or the end of one while he stands still
+	if v.down or act != "idle" or v.pace > 0.8:
+		v.tail = ""
+	elif v.tail != "":
+		v.tail_t += delta
+		past = Hero.keyed(v.tail, v.tail_t, v.how)
+		if past[1] >= Body.count("hero", past[0]) - 1 if Body.has("hero") else true:
+			past = []
+			v.tail = ""
+	if not v.down and past.is_empty():
+		past = Hero.keyed(act, v.t, v.how)
+	var got := past if not past.is_empty() else Hero.move("down", maxf(v.t, 9.0 if act != "down" else 0.0), 0, 0, 0) if v.down else (_ult_move(v) if act == "ult" else (Hero.blow(act, v.t, _swing(act, v.weapon, v.shape)) if Fighter.SWINGS.has(act) else Hero.move(act, v.t, v.steps, v.pace, fx.now + v.pid * 0.37)))
 	var side := "b_" if back else "f_"
 	v.clip = side + String(got[0])
 	v.frame = got[1]
@@ -1506,8 +1548,9 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 			to = look.angle()
 		elif act == "walk":                        # his legs go where he goes, as far as his hips allow while he looks at the mouse
 			to += clampf(angle_difference(v.dir, v.going.angle() if on > 0.0 else v.going.angle() + PI), -0.7, 0.7)
-		v.face = to if v.face == INF or v.down else lerp_angle(v.face, to, 1.0 - exp(-real * 24.0))
+		v.face = to if v.face == INF or v.down else lerp_angle(v.face, to, 1.0 - exp(-real * (50.0 if act == "flash" or v.how == "land" and act == "shoot" else 24.0)))
 		v.foot = Vector3(q.x, lift, q.y)
+		v.last3 = v.frame3
 		v.frame3 = Body.frame(v.foot, Body.yaw(v.face))
 		v.node.transform = v.frame3 * Transform3D(Basis.from_scale(Vector3(sq.x, sq.y, sq.x)), Vector3.ZERO)
 	else:
@@ -1520,6 +1563,8 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 		v.node.set_instance_shader_parameter("i_flip", v.flip)
 		v.foot = Vector3(q.x, lift + (Hero.TALL - Hero.FEET) * Hero.PER, q.y + 0.02)
 	v.node.set_instance_shader_parameter("i_fx", Vector4(v.flash, 1.1, 0.0, 0.3))
+	if act == "flash" and v.t < Fighter.FLASH_TIME and not v.down:
+		moves.ghosts(v)
 	_draw_held(v, net, pose, v.foot, tilt, sq, delta)
 	_trace(v, act, side, tilt)
 	if float(net.get("shield", 0.0)) > 0.0:                    # the ward
@@ -1705,7 +1750,7 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 	var id := v.weapon
 	var reload := float(net.get("reload", 0.0))
 	var shooting: bool = v.act in ["shoot", "beam"] and v.gun != ""
-	var drawn: bool = (v.hand == "gun" or v.act == "storm" or v.act == "volley") and v.gun != "" and not Fighter.SWINGS.has(v.act) and v.act != "ult"      # 5.4: the gun is what he fights with
+	var drawn: bool = (v.hand == "gun" or v.act == "storm" or v.act == "volley" or (v.act == "flash" and v.how == "gun")) and v.gun != "" and not Fighter.SWINGS.has(v.act) and v.act != "ult"      # 5.4: the gun is what he fights with
 	var gun := shooting or drawn or (reload > 0.0 and v.gun != "" and v.act in ["idle", "walk"])
 	if drawn and reload <= 0.0 and v.act in ["idle", "walk"] and not v.down:
 		v.arm = v.dir                          # it points where he aims
@@ -1786,7 +1831,8 @@ func _hold_solid(v: FighterView, id: String, gun: bool, shooting: bool, reload: 
 		if gun and not shooting and reload > 0.0:      # reloading: muzzle up, rocking with each round
 			d = Vector3(0, 0.75 + 0.12 * sin(reload * 28.0), 0.65).normalized()
 		elif shooting:
-			d = (d + Vector3.UP * v.kick * float(GUN_KICK.get(v.gun, 0.5))).normalized()
+			var rise: float = (h[1] as Vector3).y if v.act == "shoot" else 0.0      # 5.11: the hand throws the barrel up, as far as the move says
+			d = (d * sqrt(1.0 - rise * rise) + Vector3.UP * rise).normalized() if v.act == "shoot" else (d + Vector3.UP * v.kick * float(GUN_KICK.get(v.gun, 0.5))).normalized()
 		over = Vector3.UP
 	elif v.act in ["idle", "walk"] and not v.down:
 		var long := size.x * (1.0 - float(item.x))
@@ -1796,7 +1842,7 @@ func _hold_solid(v: FighterView, id: String, gun: bool, shooting: bool, reload: 
 			d.y = clampf((0.08 - at.y) / long, -1.0, 1.0)
 			var flat := Vector2(d.x, d.z).normalized() * sqrt(1.0 - d.y * d.y)
 			d = Vector3(flat.x, d.y, flat.y)
-	if Fighter.SWINGS.has(v.act) or v.act in ["roll", "down", "ult"] or v.point.dot(d) < -0.9:
+	if Fighter.SWINGS.has(v.act) or v.act in ["roll", "down", "ult", "slash", "flash", "shoot"] or absf(v.point.dot(d) - 0.05) > 0.9499:
 		v.point = d
 	else:
 		v.point = v.point.slerp(d, 1.0 - exp(-delta * 24.0)).normalized()
@@ -1825,7 +1871,8 @@ func _trace(v: FighterView, act: String, side: String, tilt: float) -> void:
 	while not v.path.is_empty() and now - float(v.path[0][0]) > Hero.TRAIL:
 		v.path.pop_front()
 	var ult := act == "ult"
-	if v.down or not (ult or Fighter.SWINGS.has(act)) or not v.hold:
+	var made := act == "slash" or (act == "flash" and v.how != "gun")      # 5.11
+	if v.down or not (ult or made or Fighter.SWINGS.has(act)) or not v.hold:
 		v.cut_t = INF
 		return
 	var t := v.t
@@ -1834,16 +1881,16 @@ func _trace(v: FighterView, act: String, side: String, tilt: float) -> void:
 	if t < v.cut_t:                        # a new blow: a gap in the trail
 		v.cut_t = maxf(0.0, t - 0.02)
 		v.path.append([now, Vector3.INF, Vector3.INF, 0.0])
-	var s := {} if ult else _swing(act, v.weapon, v.shape)
+	var s := {} if ult or made else _swing(act, v.weapon, v.shape)
 	var item := Held.item(v.weapon)
-	var tip: float = float(item.m) * (1.0 - float(item.x)) * (1.12 if act in HEAVY or ult else 1.0)
+	var tip: float = float(item.m) * (1.0 - float(item.x)) * (1.12 if act in HEAVY or ult or made else 1.0)
 	var lean := Basis(Vector3.BACK, -tilt)
-	var n := clampi(ceili((t - v.cut_t) * 360.0), 1, 24)
+	var n := clampi(ceili((t - v.cut_t) * (900.0 if made else 360.0)), 1, 24)
 	if t <= v.cut_t:
 		return
 	for i in range(1, n + 1):
 		var at := lerpf(v.cut_t, t, float(i) / n)
-		var got: Array = _ult_move(v) if ult else Hero.blow(act, at, s)
+		var got: Array = _ult_move(v) if ult else (Hero.keyed(act, at, v.how) if made else Hero.blow(act, at, s))
 		if not got[2]:
 			if not v.path.is_empty() and v.path[-1][1] != Vector3.INF:
 				v.path.append([now, Vector3.INF, Vector3.INF, 0.0])
@@ -1852,8 +1899,9 @@ func _trace(v: FighterView, act: String, side: String, tilt: float) -> void:
 		var b := Vector3.ZERO
 		if Body.has("hero"):
 			var h := Body.hand(got[0], got[1])
-			a = v.frame3 * (h[0] as Vector3)
-			b = v.frame3 * (h[0] + h[1] * tip)
+			var on := v.last3.interpolate_with(v.frame3, float(i) / n) if made else v.frame3      # he spins round in the middle of these
+			a = on * (h[0] as Vector3)
+			b = on * (h[0] + h[1] * tip)
 		else:
 			var h := Hero.hand(side + String(got[0]), got[1])
 			var way := Vector2.from_angle(h.a) * lerpf(0.3, 1.0, h.long)
@@ -1940,6 +1988,30 @@ func _held_foe(at: Vector2, fid: int = 0) -> FoeView:
 		if f.act == "held" and (best == null or f.at.distance_to(at) < best.at.distance_to(at)):
 			best = f
 	return best
+
+
+## 5.11: which of the moves made by hand begins, and what he comes back from when he stands still after one
+func _begin_keyed(v: FighterView, act: String, net: Dictionary) -> void:
+	match act:
+		"flash":
+			v.how = {"gun": "gun" if v.hand == "gun" else "", "blast": "blast"}.get(net.get("klass", ""), "")
+		"shoot":
+			v.how = "land" if v.act == "flash" else ("" if v.gun == "pistol" else "heavy")
+		"idle":
+			v.tail = v.act if v.act in ["slash", "flash", "shoot"] else ""
+			v.tail_t = v.t
+
+
+## 5.11: what a shot or a flash is, from its event. what: "heavy", "ricochet", "gun", or "" for a plain one
+func _say(v: FighterView, what: String) -> void:
+	if what != "":
+		v.said = what
+		v.said_at = fx.now
+
+
+func told_flash(who: int) -> void:
+	if fighters.has(who):
+		_say(fighters[who], "gun")
 
 
 func _act_changed(v: FighterView, act: String) -> void:
@@ -2459,7 +2531,7 @@ func _draw_shots(state: Dictionary, delta: float) -> void:
 			_shots[s.id] = m
 			if s.kind == "slug":                    # the shotgun going off, once a volley
 				Audio.cue("gun_shotgun", m.at if m.at != Vector2.INF else Vector2(s.x, s.y))
-			if s.kind in ["needle", "scrap", "memo", "slug"]:
+			if s.kind in ["needle", "scrap", "memo", "slug", "ball"]:
 				fx.burst(Vector2(s.x, s.y), 1.1, 8, 6.0, 0.25, 0.1, Color(1.0, 0.45, 0.75), 2, 4.0, Vector2.from_angle(s.dir))
 		m.feed(Vector2(s.x, s.y), delta)
 		var mine: bool = s.get("cid", 0) != 0
@@ -2492,6 +2564,11 @@ func _draw_shots(state: Dictionary, delta: float) -> void:
 				fx.glow(2, here3, 1.3, 1.3, c)
 				fx.line(11, here3 - g * 2.0, here3 + g * 0.2, 0.45, c)
 				fx.decal(m.at, Vector2(3.0, 2.4), Color(c, 0.6), 1)
+			"ball":                                 # 5.12: a gun of an enemy base
+				c = Color(0.35, 1.0, 0.85) if mine else Color(1.0, 0.42, 0.2)
+				fx.line(11, here3 - g * 2.4, here3 + g * 0.3, 0.7, c)
+				fx.glow(2, here3, 1.5, 1.5, c)
+				fx.decal(m.at, Vector2(3.4, 2.6), Color(c, 0.6), 1)
 			"slug":
 				c = Color(0.35, 1.0, 0.85) if mine else Color(1.0, 0.6, 0.2)
 				fx.line(11, here3 - g * 1.7, here3 + g * 0.2, 0.34, c)
@@ -2740,7 +2817,7 @@ func _scan_builds(state: Dictionary, at_once := false) -> void:
 	_tick = 0.15
 	near_builds = _scan_found
 	_around = _scan_around
-	var key := _scan_pads + 1
+	var key := _scan_pads + 1 + raid.pads_key(state)
 	for bid: int in builds.keys():
 		if not all.has(bid):
 			if builds[bid].node:
@@ -2779,6 +2856,7 @@ func _lay_pads() -> void:
 		for y in int(v.size.y / 2):
 			for x in int(v.size.x / 2):
 				cells[v.cell + Vector2i(x, y)] = c
+	raid.pads(_state, cells)
 	terrain.set_pads(cells)
 
 
@@ -3321,6 +3399,7 @@ func play_event(e: Dictionary) -> void:
 	if not live:
 		return
 	var at := _at(e)
+	raid.event(e)
 	siege.event(e)                             # it looks for itself where things are
 	pings.event(e)
 	if not here_too(at) and e.get("kind", "") not in ["boss", "warp", "takeover", "won", "raid", "chapter", "item"]:
@@ -3340,6 +3419,7 @@ func play_event(e: Dictionary) -> void:
 		"shot":
 			if _who(e) != me and fighters.has(_who(e)):
 				fighters[_who(e)].fire = e.get("dir", 0.0)
+				_say(fighters[_who(e)], String(e.get("special", "heavy" if int(e.get("heavy", 0)) > 0 else "")))
 		"launch":                              # 5.4: a creature sent flying, and what it met
 			var lc := _color_of(_who(e))
 			match e.get("what", ""):
@@ -3522,6 +3602,8 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 		"shoot":
 			if fighters.has(me):
 				fighters[me].fire = float(e.get("dir", fighters[me].dir))
+				if int(e.get("heavy", 0)) > 0:
+					_say(fighters[me], "ricochet" if int(e.heavy) >= Fighter.Specials.FROM_POWER and _local.get("special", "") == "ricochet" else "heavy")
 		"dry":
 			overlay.number(at, 2.0, "Empty", Color(1.0, 0.75, 0.4), 15, 0.7)
 		"no_gun":

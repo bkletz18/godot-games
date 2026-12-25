@@ -205,6 +205,15 @@ func on_event(e: Dictionary, my_cid: int = 0, my_pid: int = -1) -> void:
 				"dead":
 					play("wreck", at)
 					play("elite_die", at)
+		"base":                                    # 5.12: the ore depot
+			match e.get("what", ""):
+				"wake": play("raid")
+				"send", "wave", "sortie": play("spawn", at)
+				"hit": play("hit", at)
+				"aim": play("harden_warn", at, 1.5)
+				"shot": play("shell_fire", at, 1.3)
+				"broken": play("wreck", at)
+				"won": play("siege_won")
 		"cache":
 			if e.get("what", "") == "open":
 				play("chest", at)

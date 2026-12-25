@@ -56,6 +56,7 @@ func _run(sim: Sim, seconds: float) -> Array:
 func _fresh(world_seed := 7) -> Array:
 	var sim := Sim.new(world_seed)
 	sim.set_mode("together")
+	Sim.Raid.take(sim)                    # 5.12: the ore depot is theirs already, so camps can be set
 	var cid := sim.add_company("Acme", false, "engineer")
 	var ann := sim.add_player(cid, "Ann", "engineer")
 	var bo := sim.add_player(cid, "Bo", "mage")
@@ -290,7 +291,14 @@ func _camp() -> void:
 	var near := Vector2i((lair / Defs.CELL).floor()) + Vector2i(8, 0)
 	ok(sim.spot_ok(cid, "camp", near.x, near.y).begins_with("Too close"), "not closer than 22 m: " + sim.spot_ok(cid, "camp", near.x, near.y))
 	ok(sim.spot_ok(cid, "camp", 20, 30) != "", "not in the Lowlands: " + sim.spot_ok(cid, "camp", 20, 30))
-	ok(sim.spot_ok(cid, "mortar", cells[0].x, cells[0].y).begins_with("Mortars stand"), "no mortar without a camp")
+	ok(sim.spot_ok(cid, "mortar", cells[0].x, cells[0].y) == "", "5.12: a mortar stands on the depot's ground before there is a camp")
+	var off_it := Vector2i((lair / Defs.CELL).floor())
+	var said := {}
+	for x in range(off_it.x - 28, off_it.x + 28):
+		for y in range(off_it.y - 28, off_it.y + 28):
+			if (Vector2(x + 1, y + 1) * Defs.CELL).distance_to(Sim.Raid.middle(sim.state)) > Sim.Raid.GROUND + 0.1:
+				said[sim.spot_ok(cid, "mortar", x, y)] = true
+	ok(not said.has("") and said.keys().any(func(t: String) -> bool: return t.begins_with("Mortars stand")), "and nowhere else in the hills without a camp")
 	var cash: float = sim.state.companies[cid].cash
 	var camp := _build(sim, a[2], "camp")
 	ok(camp != 0 and cash - sim.state.companies[cid].cash == 300.0, "the camp stands, for $300")
@@ -796,6 +804,7 @@ func _quiet_machines() -> void:
 func _alone(world_seed := 7) -> Array:
 	var sim := Sim.new(world_seed)
 	sim.set_mode("together")
+	Sim.Raid.take(sim)                    # 5.12: the ore depot is theirs already, so camps can be set
 	var cid := sim.add_company("Acme", false, "engineer")
 	var ann := sim.add_player(cid, "Ann", "engineer")
 	sim.state.companies[cid].cash = 50000.0

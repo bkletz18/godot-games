@@ -129,6 +129,7 @@ func _idle(f: Fighter, aim: Vector2) -> Dictionary:
 func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "") -> Dictionary:
 	var sim := Sim.new(world_seed)
 	sim.set_mode("together")
+	Sim.Raid.take(sim)                    # 5.12: the ore depot is theirs already, so camps can be set
 	sim.boss_hp = Fighter.EASE[EASE].boss
 	var cid := sim.add_company("Acme", false, "")
 	var pid := sim.add_player(cid, "Ann", "", klass)

@@ -12,7 +12,7 @@ func opened() -> void:
 func sig() -> String:
 	var v := ui.venture
 	var s := "%s|%s|%s|%d|%s|%s" % [v.step()["id"], v.held("farm"), v.held("hills"), v.fails(), v.siege().get("phase", ""), _sure]
-	for id: String in UiVenture.STEPS:
+	for id: String in v.steps():
 		s += "1" if v._done(id) else "0"
 	return s
 
@@ -72,6 +72,10 @@ func _hills(kids: Array) -> void:
 		btns.add_child(UiW.Btn.new("Show the lair", func() -> void:
 			ui.set_mark(ui.venture.lair(), "The Warden's lair")
 			ui.open_map()).big(140, 40, 15))
+	if st["id"] == "depot":
+		btns.add_child(UiW.Btn.new("Show the depot", func() -> void:
+			ui.set_mark(Sim.Raid.middle(ui.state), "The ore depot")
+			ui.open_map()).big(150, 40, 15))
 	if v.fighting():
 		if _sure:
 			kids.append(UiSkin.para("Call the retreat? He keeps the hills, takes the camp, and you wait two minutes.", UiSkin.TEXT, 15))
@@ -94,13 +98,13 @@ func _hills(kids: Array) -> void:
 			kids.append(note("info", "Sieges lost: %d. He is %d%% weaker for it." % [v.fails(), roundi(v.weaker() * 100.0)]))
 		return
 	kids.append(UiSkin.rule())
-	var names := {"refinery": "A refinery", "factory": "A factory", "shells": "Shells", "kit": "A kit", "camp": "A camp near the lair", "mortar": "A mortar", "start": "The siege"}
+	var names := {"refinery": "A refinery", "factory": "A factory", "shells": "Shells", "kit": "A kit", "depot": "The ore depot", "camp": "The siege camp", "mortar": "A mortar", "start": "The siege"}
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 18)
 	grid.add_theme_constant_override("v_separation", 5)
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for id: String in UiVenture.STEPS:
+	for id: String in v.steps():
 		var ok := v._done(id)
 		var now: bool = id == st["id"]
 		var cell := UiSkin.row([UiW.Glyph.new("ok" if ok else ("point" if now else "todo"), 16, UiSkin.BONE if ok else (UiSkin.AMBER if now else UiSkin.DEAD)),

@@ -135,6 +135,7 @@ const SHOTS := {
 	"needle": {"spd": 22.0, "left": 1.0, "rad": 0.28, "dmg": 26, "posture": 34},
 	"scrap": {"spd": 13.0, "left": 1.6, "rad": 0.4, "dmg": 17, "posture": 20},
 	"memo": {"spd": 13.0, "left": 1.6, "rad": 0.35, "dmg": 16, "posture": 20},
+	"ball": {"spd": 17.0, "left": 1.6, "rad": 0.45, "dmg": 20, "posture": 26},      # a gun of an enemy base
 	"slug": {"spd": 15.0, "left": 0.75, "rad": 0.28, "dmg": 13, "posture": 18},
 	"wave": {"spd": 13.0, "left": 0.85, "rad": 0.9, "dmg": 24, "posture": 28},
 	"skip": {"spd": 14.0, "left": 1.2, "rad": 0.32, "dmg": 18, "posture": 22},      # comes back at you SKIP_TURNS times

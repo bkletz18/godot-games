@@ -231,6 +231,8 @@ static func _ping(sim: Sim, pid: int, args: Dictionary) -> String:
 	if sent.size() >= PING_MOST:
 		return "Too many pings. Wait a moment"
 	sent.append(s.t)
+	if what == "ground":                  # 5.12: a part of the ore depot is named, marked and shelled
+		label = Sim.Raid.pinged(sim, pid, at)
 	var p: Dictionary = s.players[pid]
 	sim.emit_event({"kind": "ping", "pid": pid, "cid": Sim.firm(s, pid), "at": at, "what": what, "id": id, "name": String(p.name), "color": int(p.get("color", 0)), "label": label, "until": s.t + Sim.PING_TIME})
 	return ""

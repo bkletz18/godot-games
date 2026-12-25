@@ -67,6 +67,9 @@ func event(e: Dictionary) -> void:
 		var stats: Variant = e.get("stats", ui.venture.siege().get("stats", {}))
 		push({"kind": "siege", "won": e["what"] == "won", "stats": (stats as Dictionary).duplicate(true) if stats is Dictionary else {}})
 		return
+	if e.get("kind", "") == "base" and e.get("what", "") == "won" and int(e.get("cid", 0)) == ui.cid:      # 5.12: the ore depot
+		push({"kind": "depot", "took": float(e.get("took", 0.0)), "by": e.get("by", {}).duplicate(), "shells": int(e.get("shells", 0)), "n": int(e.get("n", 0)), "goods": e.get("goods", {}).duplicate()})
+		return
 	if not Sim.mine(e, ui.pid, ui.cid):
 		return
 	match String(e.get("kind", "")):
@@ -114,7 +117,7 @@ func tick() -> void:
 
 ## The end of a siege is shown at once, also to somebody who is down. Everything else waits for a quiet moment.
 func _fits(card: Dictionary) -> bool:
-	return card.get("kind", "") == "siege" or ui.facts.calm()
+	return card.get("kind", "") in ["siege", "depot"] or ui.facts.calm()
 
 
 ## Remembers what is in your bag, so there is something to show when the trip ends.
@@ -152,6 +155,7 @@ func _lay() -> void:
 		"chapter": _chapter()
 		"invite": _invite()
 		"siege": _siege()
+		"depot": _depot()
 	_panel.reset_size()
 
 
@@ -322,6 +326,20 @@ func _siege() -> void:
 		kids.append(UiSkin.row([name_, text], 12))
 		name_.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_end(kids, "Carry on", [])
+
+
+# ---- the ore depot ----
+
+func _depot() -> void:
+	var kids: Array = [big("THE ORE DEPOT IS YOURS", UiSkin.BONE, 32), mid("It stays yours, whatever the Warden does. Your siege camp and your mortar go on its ground.", UiSkin.TEXT)]
+	kids.append(mid("The raid took %s%s" % [UiSkin.clock(now["took"]), ". %d shell%s hit it" % [now["shells"], "" if now["shells"] == 1 else "s"] if now["shells"] > 0 else ", without a single shell"], UiSkin.AMBER, 17))
+	kids.append(mid("%s for the company, and in storage:" % Defs.fmt(now["n"]), UiSkin.DIM, 15))
+	kids.append(goods(now["goods"], 44))
+	if now["by"].size() > 1:
+		kids.append(UiSkin.head("Damage by hand"))
+		for p: Variant in now["by"]:
+			kids.append(UiSkin.row([UiSkin.lab(UiSkin.pl_name(ui.state, int(p)), UiSkin.pl_color(ui.state, int(p)), 16, true), UiSkin.lab(str(roundi(float(now["by"][p]))), UiSkin.TEXT, 15)], 12))
+	_end(kids, "Carry on", [["Place the camp", func() -> void: ui.open("build", "siege")]])
 
 
 # ---- playing with friends ----

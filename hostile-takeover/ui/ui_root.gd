@@ -371,6 +371,8 @@ func show_event(e: Dictionary) -> void:
 			_raid(e)
 		"siege":
 			_siege(e)
+		"base":
+			_base(e)
 		"ride":
 			if int(e.get("pid", 0)) == pid and e.get("what", "") == "cancel":
 				show_reply({"moved": "The ride is off: you moved", "hurt": "The ride is off: you were hit", "gone": "The ride is off: the camp is gone"}.get(String(e.get("why", "")), "The ride is off"))
@@ -428,6 +430,22 @@ func _siege(e: Dictionary) -> void:
 		"retreat": show_reply(String(e.get("text", "Retreat. Everybody out")))
 		"ready", "auto_shells": show_reply(String(e.get("text", "")), true)
 		"pack": show_reply(String(e.get("text", "")))
+
+
+## 5.12: the raid on the ore depot. Taking it gets a card of its own (UiCards).
+func _base(e: Dictionary) -> void:
+	var text := String(e.get("text", ""))
+	match String(e.get("what", "")):
+		"wake":
+			_hud.banner("THE ORE DEPOT", UiSkin.RED, "Break the gate or shell the walls. The core only falls by hand")
+		"broken":
+			if String(e.get("of", "")) != "wall" or e.get("how", "") != "shell":
+				show_reply(text, true)
+		"wave", "shrug", "sortie": show_reply(text)
+		"mark":
+			if int(e.get("pid", 0)) == pid:
+				show_reply(text, e.get("fires", false))
+		"won": _hud.banner("THE ORE DEPOT IS YOURS", UiSkin.BONE)
 
 
 func _raid(e: Dictionary) -> void:
@@ -659,12 +677,13 @@ func open_map() -> void:
 
 
 ## The big map for aiming the headquarters cannon: a click fires, right click or Esc leaves.
-func open_cannon() -> void:
+## gun: "cannon" at headquarters, or "mortar" beside the mortar while the ore depot stands (5.12)
+func open_cannon(gun := "cannon") -> void:
 	if _map.visible and _map.aim:
 		return
 	open_map()
 	if _map.visible:
-		_map.aim_on()
+		_map.aim_on(gun)
 
 
 func close_map() -> void:
