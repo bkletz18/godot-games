@@ -77,12 +77,13 @@ func _read() -> void:
 			_ground[i + 2] = 255 if wet else 0
 			var g := w.deposit(x, y)
 			_ground[i + 3] = 255 if g != "" else 0
+			if w.steep(x, y):             # the map draws ramps pale, so the ways up stand out
+				_ore[i + 3] = 255
 			if g != "":
 				var c: Color = UiSkin.ORE[g]
 				_ore[i] = c.r8
 				_ore[i + 1] = c.g8
 				_ore[i + 2] = c.b8
-				_ore[i + 3] = 255
 			i += 4
 	_row += ROWS
 	if _row < Defs.LAND.y:

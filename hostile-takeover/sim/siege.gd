@@ -18,7 +18,7 @@ const HOW := {"melee": "blade", "heavy": "blade", "gun": "gun", "blast": "blast"
 const LINES := {"blade": "He's hardening against blades", "gun": "He's hardening against bullets", "blast": "He's hardening against blasts", "spell": "He's hardening against spells", "": "He's shedding his old skin"}
 const ANCHORS := 3
 const ANCHOR_HP := 420.0
-const ANCHOR_NEAR := 25.0             # metres from the lair
+const ANCHOR_NEAR := 25.0             # metres from the lair: the places are World.anchor_spots
 const ANCHOR_FAR := 35.0
 const REGROW := 0.006                 # of his health a second while an anchor stands
 const REGROW_TOP := 0.5               # and no further than this
@@ -565,20 +565,11 @@ static func _take_hold(sim: Sim, cid: int, f: Dictionary) -> void:
 static func _raise(sim: Sim) -> void:
 	var s := sim.state
 	var g: Dictionary = s.siege
-	var lair := World.lair(REGION)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([s.seed, "anchors", int(s.regions[REGION].fails)])
-	var turn := rng.randf() * TAU
+	var spots := World.anchor_spots()     # each at the head of its own ramp out of the arena: seen from below, and a straight walk away
 	for i in ANCHORS:
-		var at := Vector2.INF
-		for k in 24:                      # well apart: a third of the way round each, give or take
-			var p := lair + Vector2.from_angle(turn + i * TAU / ANCHORS + rng.randf_range(-0.3, 0.3)) * rng.randf_range(ANCHOR_NEAR + 1.0, ANCHOR_FAR - 1.0)
-			var c := Vector2i((p / Defs.CELL).floor())
-			if not sim.world.blocked(c.x, c.y) and sim.build_at(c.x, c.y) == 0:
-				at = p
-				break
-		if at == Vector2.INF:
-			at = SimAnger._free(sim, lair + Vector2.from_angle(turn + i * TAU / ANCHORS) * (ANCHOR_NEAR + 1.0))
+		var at: Vector2 = spots[i]
+		if sim.build_at(int(at.x / Defs.CELL), int(at.y / Defs.CELL)) != 0:
+			at = SimAnger._free(sim, at)
 		g.anchors.append({"id": i + 1, "x": at.x, "y": at.y, "hp": ANCHOR_HP, "max": ANCHOR_HP})
 		sim.emit_event({"kind": "siege", "what": "anchor", "id": i + 1, "up": true, "left": i + 1, "stage": 2, "family": g.hard, "at": at,
 			"text": "Break 3 anchors or he regrows" if i == 0 else ""})

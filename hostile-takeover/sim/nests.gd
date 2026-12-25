@@ -37,6 +37,23 @@ static func begin(sim: Sim) -> void:
 		sim.state.caches[i + 1] = {"x": c.at.x, "y": c.at.y, "kind": c.kind, "open": false}
 
 
+## The land is new under an old save (Sim._new_hills): nests and crates as the new land has them. Ones already destroyed or opened elsewhere can't be told
+## apart any more, so everything is there again, except nests on plots somebody owns and in hills that are won.
+static func again(sim: Sim) -> void:
+	for id: int in sim.state.caches.keys():
+		sim.state.caches.erase(id)
+	for id: int in sim.state.nests.keys():
+		sim.state.nests.erase(id)
+	sim.hid.erase("nests")
+	begin(sim)
+	var ours: bool = sim.state.regions.get("hills", {}).get("held", "") == "ours"
+	for id: int in sim.state.nests:
+		var n: Dictionary = sim.state.nests[id]
+		var c := Vector2i((Vector2(n.x, n.y) / (Defs.CELL * Defs.CLAIM)).floor())
+		if ours or sim.state.claims.has("%d,%d" % [c.x, c.y]):
+			n.merge({"hp": 0.0, "left": 0, "again": 1.0e12, "gone": true}, true)
+
+
 static func _mind(sim: Sim, id: int) -> Dictionary:
 	return sim.hid.get_or_add("nests", {}).get_or_add(id, {"fids": [], "dealt": {}, "send": 0.0, "alone": 0.0})
 

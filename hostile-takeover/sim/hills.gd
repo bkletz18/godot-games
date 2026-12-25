@@ -1,6 +1,8 @@
 class_name Hills
 extends RefCounted
-## Lays out the Iron Hills: terraces that climb from the Lowlands to two peaks, a valley winding in between, cliffs where two terraces meet and ramps through them.
+## Lays out the Iron Hills on three levels, the same plan for every seed so it can be learned: a broad valley runs from the Lowlands straight to the Warden's
+## arena, a shelf lies round it like a horseshoe, and heights stand on the shelf. Every ramp is six cells wide. Three of them lead straight out of the arena,
+## one to each anchor. The seed bends the edges and moves the heights and the other ramps.
 ## World calls this once. All cells are counted from the region's own corner; heights are only for drawing.
 
 const W := 96
@@ -8,8 +10,14 @@ const H := 72
 const CW := 12                        # claims
 const CH := 9
 const C := 8
-const STEP := 1.7                     # metres between two terraces
-const TOP := 5
+const STEP := 3.0                     # metres between two terraces
+const TOP := 2                        # 0 the valley, 1 the shelf, 2 the heights
+const RAMP_W := 6                     # cells across a ramp
+const RAMP_HALF := 3                  # cells of it on either side of the edge
+const MOUTH := 3                      # cells kept clear in front of a ramp and behind it
+const ROAD := 4                       # cells kept clear on either side of the middle of the valley
+const ANCHOR_AT := 15.5               # cells from the middle of the lair: just past the head of a ramp
+const ANCHORS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN]      # west is the way in
 const NESTS := 7
 const CACHES := 12
 const SIDES: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
@@ -23,6 +31,7 @@ var dep := PackedByteArray()
 var rich := PackedInt32Array()
 var block := PackedByteArray()
 var steep := PackedByteArray()
+var way := PackedByteArray()          # 1 = a ramp or the ground at either end of it
 var lift := PackedFloat32Array()      # metres on top of the rolling ground
 var nests: Array = []
 var caches: Array = []
@@ -38,7 +47,7 @@ var _keep := PackedByteArray()        # cells that have to stay open
 ## west: the rocks of the Lowlands, so that the passes meet open ground.
 func _init(world_seed: int, west: PackedByteArray) -> void:
 	_rng.seed = hash([world_seed, "hills"])
-	for a: Variant in [soil, dep, rich, block, steep, lift, _lvl, _keep]:
+	for a: Variant in [soil, dep, rich, block, steep, way, lift, _lvl, _keep]:
 		a.resize(W * H)
 	_shape()
 	var ramps := _join()
@@ -55,108 +64,55 @@ func _init(world_seed: int, west: PackedByteArray) -> void:
 ## How high each claim lies, 0..TOP.
 func _shape() -> void:
 	_level.resize(CW * CH)
-	var bend := _rng.randf() * TAU
-	var peaks: Array[Vector4] = [        # x, y, height, width
-		Vector4(_rng.randf_range(8.0, 10.0), _rng.randf_range(0.5, 2.0), 2.4, 1.9),
-		Vector4(_rng.randf_range(8.0, 10.0), _rng.randf_range(6.0, 7.5), 2.4, 1.9),
-		Vector4(_rng.randf_range(3.6, 5.0), 1.0 if _rng.randf() < 0.5 else 7.0, 2.0, 1.4)]
 	for y in CH:
 		for x in CW:
-			var f := smoothstep(0.5, 10.0, x) * 3.4
-			for p in peaks:
-				f += p.z * exp(-Vector2(x - p.x, y - p.y).length_squared() / (p.w * p.w))
-			var river := 4.0 + 1.5 * sin(x * 0.55 + bend)
-			f -= 2.4 * exp(-pow((y - river) / 1.1, 2.0))
-			_level[y * CW + x] = 0 if x == 0 else clampi(roundi(f), 0, 1 if x == 1 else TOP)
-	# a lone claim that differs from everything round it mostly joins its surroundings
-	for y in CH:
-		for x in range(1, CW):
-			var near := []
-			for d in SIDES:
-				if _claim_in(x + d.x, y + d.y):
-					near.append(_level[(y + d.y) * CW + x + d.x])
-			if not _level[y * CW + x] in near and _rng.randf() < 0.6:
-				near.sort()
-				_level[y * CW + x] = near[near.size() / 2]
-	_settle()
-	# the lair and the eight claims round it lie on one level, so the arena is flat and no ramp runs into it
-	var low := TOP
-	for y in range(LAIR_CLAIM.y - 1, LAIR_CLAIM.y + 2):
-		for x in range(LAIR_CLAIM.x - 1, LAIR_CLAIM.x + 2):
-			low = mini(low, _level[y * CW + x])
-	for y in range(LAIR_CLAIM.y - 1, LAIR_CLAIM.y + 2):
-		for x in range(LAIR_CLAIM.x - 1, LAIR_CLAIM.x + 2):
-			_level[y * CW + x] = low
-	_settle()
-
-
-## No claim lies more than two terraces above a neighbour.
-func _settle() -> void:
-	for i in 6:
-		for y in CH:
-			for x in CW:
-				for d in SIDES:
-					if _claim_in(x + d.x, y + d.y):
-						_level[y * CW + x] = mini(_level[y * CW + x], _level[(y + d.y) * CW + x + d.x] + 2)
+			_level[y * CW + x] = 0 if x < 2 or (y >= LAIR_CLAIM.y - 1 and y <= LAIR_CLAIM.y + 1 and x <= LAIR_CLAIM.x + 1) else 1
+	# two heights to the north and two to the south, at the edge of the map, so the shelf below them stays one unbroken way round
+	for north: bool in [true, false]:
+		var gap := _rng.randi_range(6, 7)     # the claim between them, where the shelf runs up to the edge of the map
+		for x in range(_rng.randi_range(3, 4), CW):
+			if x != gap:
+				for y in ([0, 1] if north else [CH - 2, CH - 1]):
+					_level[y * CW + x] = 2
 
 
 static func _claim_in(x: int, y: int) -> bool:
 	return x >= 0 and y >= 0 and x < CW and y < CH
 
 
-## Which terraces get a ramp between them: enough that every one can be reached, and a few more so there is a choice of ways.
-## Each ramp: {"a": claim, "way": RIGHT or DOWN, "off": middle along the edge, "half": length on either side}
+## The ramps. Each: {"a": claim, "b": the claim beyond, "way": RIGHT or DOWN, "off": middle along the edge, "half": length on either side}
 func _join() -> Array:
-	var group := []
-	for i in CW * CH:
-		group.append(i)
-	var edges := []
-	for y in CH:
-		for x in CW:
-			for way: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
-				if not _claim_in(x + way.x, y + way.y):
-					continue
-				var a := y * CW + x
-				var b := (y + way.y) * CW + x + way.x
-				if _level[a] == _level[b]:
-					_same(group, a, b)
-				else:
-					edges.append([_rng.randf() + 1.5 * (absi(_level[a] - _level[b]) - 1), a, b, way])
-	edges.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
 	var out := []
-	var used: Array[Rect2i] = []
-	for go in 2:                          # the second time round whatever is still cut off gets one, even if it is tight
-		for e: Array in edges:
-			var joins := _root(group, e[1]) != _root(group, e[2])
-			if not joins and (go > 0 or absi(_level[e[1]] - _level[e[2]]) > 1 or _rng.randf() > 0.16):
-				continue
-			var half := 3 if absi(_level[e[1]] - _level[e[2]]) == 1 else 4
-			var first := _rng.randi() % 5
-			for i in 5:
-				var r := {"a": e[1], "b": e[2], "way": e[3], "off": 2 + (first + i) % 5, "half": half}
-				var box := _box(r)
-				if go > 0 or used.all(func(o: Rect2i) -> bool: return not o.intersects(box.grow(1))):
-					_same(group, e[1], e[2])
-					used.append(box)
-					out.append(r)
-					break
+	var l := LAIR_CLAIM
+	# out of the arena: north, south and east, dead ahead
+	out.append(_ramp(Vector2i(l.x, l.y - 2), Vector2i.DOWN, C / 2))
+	out.append(_ramp(Vector2i(l.x, l.y + 1), Vector2i.DOWN, C / 2))
+	out.append(_ramp(Vector2i(l.x + 1, l.y), Vector2i.RIGHT, C / 2))
+	# from the valley road up to the shelf, north and south
+	out.append(_ramp(Vector2i(_rng.randi_range(3, 5), l.y - 2), Vector2i.DOWN, C / 2))
+	out.append(_ramp(Vector2i(_rng.randi_range(3, 5), l.y + 1), Vector2i.DOWN, C / 2))
+	# one up to each of the four heights, never right behind an anchor
+	for y in [1, CH - 3]:
+		var row := 1 if y == 1 else CH - 2
+		var west := []
+		var east := []
+		for x in CW:
+			if _level[row * CW + x] == 2 and x != l.x:
+				(west if x < 7 and (west.is_empty() or _level[row * CW + x - 1] == 2) and east.is_empty() else east).append(x)
+		for part: Array in [west, east]:
+			if not part.is_empty():
+				out.append(_ramp(Vector2i(part[_rng.randi() % part.size()], y), Vector2i.DOWN, C / 2))
 	return out
+
+
+static func _ramp(a: Vector2i, way: Vector2i, off: int) -> Dictionary:
+	return {"a": a.y * CW + a.x, "b": (a.y + way.y) * CW + a.x + way.x, "way": way, "off": off, "half": RAMP_HALF}
 
 
 ## The cells of a ramp.
 static func _box(r: Dictionary) -> Rect2i:
 	var side := Vector2i(r.way.y, r.way.x)
-	return Rect2i(Vector2i(r.a % CW, r.a / CW) * C + r.way * (C - r.half) + side * (r.off - 2), r.way * r.half * 2 + side * 4)
-
-
-static func _root(group: Array, i: int) -> int:
-	while group[i] != i:
-		i = group[i]
-	return i
-
-
-static func _same(group: Array, a: int, b: int) -> void:
-	group[_root(group, a)] = _root(group, b)
+	return Rect2i(Vector2i(r.a % CW, r.a / CW) * C + r.way * (C - r.half) + side * (r.off - RAMP_W / 2), r.way * r.half * 2 + side * RAMP_W)
 
 
 ## Gives every cell its terrace, with edges that wander instead of following the claims, lays the ramps and puts rock where the ground breaks off.
@@ -173,7 +129,7 @@ func _cliffs(ramps: Array) -> void:
 			var here := Vector2(x + 0.5, y + 0.5)
 			var free := 1.0
 			for m in ways:
-				free = minf(free, (m.distance_to(here) - 5.0) / 3.0)
+				free = minf(free, (m.distance_to(here) - 6.5) / 3.0)
 			free = minf(free, (Vector2(LAIR).distance_to(here) - LAIR_R - 1.5) / 3.0)      # the edge of the arena doesn't wander
 			var q := here
 			if free > 0.0:
@@ -182,12 +138,28 @@ func _cliffs(ramps: Array) -> void:
 			lift[y * W + x] = _lvl[y * W + x] * STEP
 	for r: Dictionary in ramps:
 		var side := Vector2i(r.way.y, r.way.x)
-		var o: Vector2i = Vector2i(r.a % CW, r.a / CW) * C + r.way * (C - r.half) + side * (r.off - 2)
+		var o := _box(r).position
 		for i in r.half * 2:
-			for j in 4:
+			for j in RAMP_W:
 				var c: Vector2i = o + r.way * i + side * j
 				steep[c.y * W + c.x] = 1
 				lift[c.y * W + c.x] = STEP * lerpf(_level[r.a], _level[r.b], (i + 0.5) / (r.half * 2))
+	for r: Dictionary in ramps:               # nothing may lie in front of a ramp or behind it
+		var box := _box(r)
+		var on: Vector2i = r.way
+		var mouth := Rect2i(box.position - on * MOUTH, box.size + on * MOUTH * 2)
+		for y in range(mouth.position.y, mouth.end.y):
+			for x in range(mouth.position.x, mouth.end.x):
+				_keep[y * W + x] = 1
+				way[y * W + x] = 1
+	for y in range(LAIR.y - ROAD, LAIR.y + ROAD):      # and the road up the valley to the arena stays open
+		for x in LAIR.x:
+			_keep[y * W + x] = 1
+	for d in ANCHORS:
+		var c := anchor_cell(d)
+		for y in range(c.y - 2, c.y + 3):
+			for x in range(c.x - 2, c.x + 3):
+				_keep[y * W + x] = 1
 	var foot := []
 	for y in H:
 		for x in W:
@@ -220,6 +192,11 @@ func _cliffs(ramps: Array) -> void:
 				steep[i] = 0
 				_keep[i] = 1
 				lift[i] = _level[LAIR_CLAIM.y * CW + LAIR_CLAIM.x] * STEP
+
+
+## The cell an anchor stands on, on the shelf just past the head of the ramp in this direction. The same for every seed.
+static func anchor_cell(way: Vector2i) -> Vector2i:
+	return Vector2i((Vector2(LAIR) + Vector2(way) * ANCHOR_AT).floor())
 
 
 ## Is this cell (counted from the region's corner) part of the Warden's arena?
@@ -260,20 +237,18 @@ func _border(west: PackedByteArray) -> void:
 				lift[i] = maxf(lift[i], WALL * (1.0 + 0.3 * sin(y * 0.9 + a)) * (1.0 if x < wide - 1 else 0.55) * clampf((way - 3) / 2.0, 0.4, 1.0))
 
 
-## Boulders, and a tarn or two in the low places.
+## Boulders and one tarn. They lean on the cliffs: the open ground stays open, so you can always see and walk across it.
 func _clutter() -> void:
 	var low := []
 	for i in CW * CH:
-		if _level[i] <= 1 and i % CW > 0:
+		if _level[i] == 0 and i % CW > 0 and i / CW != LAIR_CLAIM.y and i % CW < LAIR_CLAIM.x - 1:
 			low.append(i)
-	for n in 2:
-		if not low.is_empty():
-			var c: int = low.pop_at(_rng.randi() % low.size())
-			_patch(Vector2i(c % CW, c / CW), _rng.randi_range(8, 15), "water", false)
+	var c: int = low[_rng.randi() % low.size()]
+	_patch(Vector2i(c % CW, c / CW), _rng.randi_range(8, 13), "water", true)
 	for y in CH:
 		for x in CW:
-			for i in _rng.randi_range(0, 2):
-				_patch(Vector2i(x, y), _rng.randi_range(1, 3), "rock", _rng.randf() < 0.5)
+			if _rng.randf() < 0.4:
+				_patch(Vector2i(x, y), _rng.randi_range(1, 3), "rock", true)
 
 
 ## Everything open has to be reachable from the passes. Small pockets fill with rock, big ones get a path.
@@ -375,17 +350,19 @@ func _ore() -> void:
 	var had := {}
 	for y in CH:
 		for x in CW:
+			if absi(x - LAIR_CLAIM.x) + absi(y - LAIR_CLAIM.y) <= 2 and x <= LAIR_CLAIM.x + 2:
+				continue                  # the arena and the ways out of it: nothing lies there that hides a fighter
 			var l := _level[y * CW + x]
 			var kind := ""
 			for d: Vector2i in [Vector2i.LEFT, Vector2i.UP]:
 				var o: String = had.get(Vector2i(x, y) + d, "")
-				if kind == "" and o != "" and _rng.randf() < 0.22 and (o != "crystal" or l >= 3):
+				if kind == "" and o != "" and _rng.randf() < 0.22 and (o != "crystal" or l >= 2):
 					kind = o
 			if kind == "":
 				var r := _rng.randf()
-				if l >= 4:
+				if l >= 2:
 					kind = "crystal" if r < 0.5 else "iron_ore" if r < 0.66 else "coal" if r < 0.74 else ""
-				elif l >= 2:
+				elif l >= 1:
 					kind = "iron_ore" if r < 0.26 else "coal" if r < 0.36 else "crystal" if r < 0.56 else ""
 				else:
 					kind = "coal" if r < 0.2 else "iron_ore" if r < 0.32 else "oil" if r < 0.42 else ""
@@ -394,7 +371,7 @@ func _ore() -> void:
 				_patch(Vector2i(x, y), _rng.randi_range(11, 16) if kind == "crystal" else _rng.randi_range(12, 18), kind, true)
 			if _rng.randf() < 0.2:
 				_patch(Vector2i(x, y), _rng.randi_range(5, 9), ["iron_ore", "coal", "crystal"][_rng.randi() % 3], true)
-			if l <= 1 and _rng.randf() < 0.35:
+			if l <= 0 and _rng.randf() < 0.35:
 				_patch(Vector2i(x, y), _rng.randi_range(9, 18), "soil", false)
 
 
@@ -468,7 +445,7 @@ func _live() -> void:
 			if nests.size() < NESTS and taken.all(func(o: Vector2i) -> bool: return maxi(absi(o.x - b[1].x), absi(o.y - b[1].y)) >= apart):
 				taken.append(b[1])
 				var l := _level[b[1].y * CW + b[1].x]
-				nests.append({"at": _metres(b[2]), "tier": 1 if l <= 1 else 2 if l <= 3 else 3})
+				nests.append({"at": _metres(b[2]), "tier": l + 1})
 	# crates lie in corners: rock on two sides at least
 	var corners: Array[Vector2i] = []
 	for y in range(1, H - 1):
@@ -481,7 +458,7 @@ func _live() -> void:
 			break
 		var c: Vector2i = corners.pop_at(_rng.randi() % corners.size())
 		if put.all(func(o: Vector2i) -> bool: return Vector2(o - c).length() > 11.0) and nests.all(func(n: Dictionary) -> bool: return n.at.distance_to(_metres(c)) > 10.0):
-			caches.append({"at": _metres(c), "kind": ["goods", "cash", "item"][put.size() % 3], "tier": 1 + _level[(c.y / C) * CW + c.x / C] / 2})
+			caches.append({"at": _metres(c), "kind": ["goods", "cash", "item"][put.size() % 3], "tier": 1 + _level[(c.y / C) * CW + c.x / C]})
 			put.append(c)
 
 

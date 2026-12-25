@@ -143,6 +143,8 @@ static func spot(state: Dictionary, world: World, cid: int, kind: String, x: int
 	var mid := (Vector2(x, y) + Vector2(size) * 0.5) * Defs.CELL
 	if World.in_lair(mid, Defs.CELL):
 		return "That is the Warden's lair"
+	if World.by_anchor(mid):
+		return "The ground stirs here. Nothing holds on it"
 	var camp := Vector2.INF               # where this company's siege camp stands
 	if (kind == "camp" or kind == "mortar") and not Sim.together(state):
 		return "You can't build that"
@@ -179,6 +181,8 @@ static func spot(state: Dictionary, world: World, cid: int, kind: String, x: int
 				return "Rock or water is in the way"
 			if world.steep(i, j):
 				return "Too steep to build on"
+			if world.way_up(i, j):
+				return "Keep the way up the ramp clear"
 			if kind != "field" and i % Defs.CLAIM >= 2 and i % Defs.CLAIM <= 4 and j % Defs.CLAIM >= 5 and j % Defs.CLAIM <= 6:
 				var home := occ[(j / Defs.CLAIM * Defs.CLAIM + 3) * w + i / Defs.CLAIM * Defs.CLAIM + 3]
 				if home != 0 and state.builds[home].kind == "hq":
