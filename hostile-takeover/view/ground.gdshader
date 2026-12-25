@@ -8,7 +8,9 @@ uniform sampler2D rock_tex : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D soil_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_h : filter_linear_mipmap, repeat_enable;      // how high each point of the picture above lies: 0 the bottom of a gap, 1 the top of a slab
 uniform sampler2D soil_h : filter_linear_mipmap, repeat_enable;
-uniform float deep = 0.32;                                      // metres from the top of a slab to the bottom of a gap
+uniform sampler2D plate_h : filter_linear_mipmap, repeat_enable;
+uniform float deep = 0.68;                                      // metres from the top of the highest slab to the bottom of the deepest gap
+uniform float ledge = 0.64;                                     // how much of that is the step from the beds up to the broad plates
 uniform vec3 moon_from = vec3(-0.74, 0.62, 0.26);               // where the moonlight comes from
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D cells : filter_linear, repeat_disable;       // r soil, g water, b rock
@@ -69,13 +71,25 @@ float form(vec2 at) {
 	return textureLod(noise_tex, at * 0.013 + 0.11, 2.0).b * 5.0 + textureLod(noise_tex, at * 0.037 + 0.6, 2.0).g * 1.5;
 }
 
-// The height of the ground at a place, 0..1. turned: how much of the turned copy of the stone lies here, soil: how much soil, sand: how high the dust has filled the gaps
-float relief(vec2 q, float turned, float soil, float sand, float lod) {
+// Broad plates of broken stone, metres across, that lie a step above the beds between them: 1 on a plate, 0 in a bed (tools/plates.py)
+const float WIDE = 2.7;
+float plate(vec2 q, float lod) {
+	return textureLod(plate_h, vec2(q.x * 0.82 - q.y * 0.57, q.x * 0.57 + q.y * 0.82) / (tile * WIDE) + 0.17, floor(max(lod, 0.0))).r;
+}
+
+// The height of the ground at a place without the plates, 0..1. turned: how much of the turned copy of the stone lies here, soil: how much soil, sand: how high the dust has filled the gaps
+float small(vec2 q, float turned, float soil, float sand, float lod) {
 	float a = turned < 0.99 ? textureLod(rock_h, q / tile, lod).r : 0.0;
 	float b = turned > 0.01 ? textureLod(rock_h, vec2(q.y, -q.x) / (tile * 1.31) + 0.3, lod).r : 0.0;
 	float k = mix(a, b, turned);
 	k = max(k, sand + (k - sand) * 0.07);
 	return soil > 0.01 ? mix(k, textureLod(soil_h, q / tile, lod).r * 0.6 + 0.1, soil) : k;
+}
+
+// high: how much of the whole height the plates take here
+float relief(vec2 q, float turned, float soil, float sand, float lod, float high) {
+	float k = small(q, turned, soil, sand, lod);
+	return high > 0.01 ? k * (1.0 - high) + plate(q, lod) * high : k;
 }
 
 void fragment() {
@@ -91,7 +105,7 @@ void fragment() {
 	float soil_k = smoothstep(0.22, 0.3, texture(cells, (at * 0.5 + (m1.rg - 0.5) * 1.3) / map_cells).r);
 	float calm = texture(calm_map, (at * 0.5 + (m1.gb - 0.5) * 3.0) / map_cells).r;
 	calm = smoothstep(0.25, 0.75, calm + (m1.r - 0.5) * 0.35);
-	float sand = mix(mix(0.12, 0.62, smoothstep(3.9, 2.6, form(at) + (m1.r - 0.5) * 0.9)), mix(0.80, 0.97, smoothstep(3.9, 2.9, form(at))), calm);
+	float sand = mix(mix(0.12, 0.62, smoothstep(3.9, 2.6, form(at) + (m1.r - 0.5) * 0.9)), mix(0.70, 0.95, smoothstep(3.8, 2.7, form(at) + (m1.g - 0.5) * 2.0)), calm);
 	float flat_k = pad_at(ivec2(floor(at * 0.5))).a > 0.25 ? 0.0 : 1.0;
 	float water_k = smoothstep(0.3, 0.5, texture(cells, at * 0.5 / map_cells).g);
 	flat_k *= 1.0 - water_k;
@@ -99,17 +113,19 @@ void fragment() {
 	float lod = max(0.0, log2(foot * 1024.0 / tile));
 	float depth = deep * flat_k * smoothstep(0.62, 0.85, normalize(up).y) * mix(1.0, 0.6, soil_k);
 	vec3 eye = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	float high = ledge * (1.0 - soil_k);
 	vec2 slide = -eye.xz / max(eye.y, 0.25) * depth;
 	float hit = 1.0;
 	float lit = 1.0;
 	vec2 tilt = vec2(0.0);
 	if (depth > 0.01) {
-		const float STEPS = 14.0;
+		at -= slide * 0.45;                                            // plates stand a little above the ground the rules know, beds lie a little below: nothing floats or sinks by more than a hand
+		const float STEPS = 20.0;
 		float t = 0.0;
 		float was = 0.0;
 		for (float i = 0.0; i <= STEPS; i++) {
 			t = i / STEPS;
-			float under = relief(at + slide * t, turned, soil_k, sand, lod) - (1.0 - t);
+			float under = relief(at + slide * t, turned, soil_k, sand, lod, high) - (1.0 - t);
 			if (under >= 0.0) {
 				t -= (i > 0.0 ? under / max(under - was, 0.0001) : 0.0) / STEPS;
 				break;
@@ -120,18 +136,20 @@ void fragment() {
 		hit = 1.0 - t;
 		p = grid64(at, abs(dx) + abs(dy));
 		float e = max(0.016, foot * 0.75);
-		tilt = vec2(relief(at + vec2(e, 0.0), turned, soil_k, sand, lod) - relief(at - vec2(e, 0.0), turned, soil_k, sand, lod),
-			relief(at + vec2(0.0, e), turned, soil_k, sand, lod) - relief(at - vec2(0.0, e), turned, soil_k, sand, lod)) * depth / (2.0 * e);
+		tilt = vec2(relief(at + vec2(e, 0.0), turned, soil_k, sand, lod, high) - relief(at - vec2(e, 0.0), turned, soil_k, sand, lod, high),
+			relief(at + vec2(0.0, e), turned, soil_k, sand, lod, high) - relief(at - vec2(0.0, e), turned, soil_k, sand, lod, high)) * depth / (2.0 * e);
 		vec2 to = moon_from.xz / max(moon_from.y, 0.2) * depth;      // a stone keeps the moon off what lies behind it
 		float block = 0.0;
 		for (float i = 1.0; i <= 8.0; i++) {
 			float k = i / 8.0;
 			k *= k;
 			if (hit + k > 1.02) break;
-			block = max(block, (relief(at + to * k, turned, soil_k, sand, lod) - hit - k) * (1.3 - k) * 4.0);
+			block = max(block, (relief(at + to * k, turned, soil_k, sand, lod, high) - hit - k) * (1.3 - k) * 4.0);
 		}
 		lit = 1.0 - clamp(block, 0.0, 1.0);
 	}
+	float top = depth > 0.01 ? plate(at, lod) * (1.0 - soil_k) : 1.0;
+	float own = depth > 0.01 ? clamp((hit - top * high) / (1.0 - high), 0.0, 1.0) : hit;      // the height among the small stones, whichever step they lie on
 	vec2 cell = p * 0.5;
 	vec4 n1 = texture(noise_tex, big_p * 0.035);
 	vec4 n2 = texture(noise_tex, big_p * 0.009 + 0.37);
@@ -154,7 +172,7 @@ void fragment() {
 	float shade = 0.0;                         // a rise keeps the moon off what lies behind it
 	for (float k = 1.0; k < 4.0; k++) shade = max(shade, form(big_p + MOON * k * 0.9) - f0 - k * 0.9 * FALL * 0.45);
 	shade = smoothstep(0.0, 0.5, shade);
-	float dust = smoothstep(0.13, 0.02, hit - sand) * mix(0.35, 1.0, smoothstep(0.32, 0.55, sand)) * flat_k;      // the wind fills the hollows: only bigger stones stick out
+	float dust = smoothstep(0.13, 0.02, own - sand) * mix(0.35, 1.0, smoothstep(0.32, 0.55, sand)) * flat_k;      // the wind fills the hollows: only bigger stones stick out
 	float ripple = sin(dot(big_p, vec2(1.1, 4.6)) + n1.g * 26.0) * 0.5 + 0.5;
 	ripple = floor(ripple * 3.0 + speck * 0.6) / 3.0;
 	vec3 silt = mix(vec3(0.012, 0.014, 0.020), vec3(0.025, 0.028, 0.037), ripple * 0.7 + step(0.9, speck) * 0.7) * mix(0.8, 1.15, n2.r);
@@ -307,9 +325,10 @@ void fragment() {
 	fall *= 1.0 - water;
 	col *= 1.0 - shade * 0.55;
 	if (depth > 0.01) {                        // dark in the gaps, and in the shadow of a stone
-		float open = smoothstep(-0.05, 0.6, hit + sand * 0.4);
+		float open = smoothstep(-0.05, 0.6, own + sand * 0.4) * mix(mix(0.62, 0.78, calm), mix(1.1, 1.62, calm), top);
 		col *= mix(1.0, mix(0.30, 1.12, open), flat_k) * mix(0.42, 1.0, lit);
-		col += col * smoothstep(0.62, 0.95, hit) * 0.35 * (1.0 - soil_k);
+		col += col * smoothstep(0.62, 0.95, own) * 0.35 * (1.0 - soil_k);
+		col += col * clamp(dot(-tilt, MOON) * 0.9 - 0.15, 0.0, 1.0) * lit * (1.0 - soil_k);      // broken edges that face the moon catch it
 	}
 	ALBEDO = col * mix(0.60, 0.52, calm);
 	EMISSION = em;

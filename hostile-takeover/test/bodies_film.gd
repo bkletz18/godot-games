@@ -14,9 +14,9 @@ func _initialize() -> void:
 	await process_frame
 	view.setup(World.new(7), 1)
 	view.set_mode("play")
-	view.zoom = 0.7
+	view.zoom = float(OS.get_environment("ZOOM")) if OS.has_environment("ZOOM") else 0.7      # 0.25 to look at his hands
 	var co := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 1, "robots": false, "hone": {}, "cash": 0.0, "research": [], "weapon": weapon, "armor": "suit", "hq_level": 0, "policy": {}, "stock": {}, "chapter": 4, "feud": {}, "items": [], "item": 0, "gun_item": 0}
-	var net := {"x": 27.0, "y": 27.0, "dir": 0.0, "act": "idle", "act_t": 0.0, "hp": 100.0, "max": 100.0, "down": false, "weapon": weapon, "gun": "shotgun", "reload": 0.0}
+	var net := {"x": 27.0, "y": 27.0, "dir": 0.0, "act": "idle", "act_t": 0.0, "hp": 100.0, "max": 100.0, "down": false, "weapon": weapon, "gun": OS.get_environment("GUN") if OS.has_environment("GUN") else "shotgun", "reload": 0.0}
 	var state := {"t": 0.0, "seed": 7, "anger": 0.0, "companies": {1: co}, "claims": {}, "left": {}, "builds": {}, "foes": {}, "shots": [], "zones": [], "fighters": {}, "boss": 0}
 	var step := func(dt: float) -> void:
 		view.set_local_fighter(net)
