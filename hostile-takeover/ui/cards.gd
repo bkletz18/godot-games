@@ -364,25 +364,31 @@ func _siege() -> void:
 		var help := UiVenture.help_line(now.get("help", ""))
 		if help != "":
 			kids.append(mid(help, UiSkin.BONE, 16))
+	var run: Dictionary = now.get("run", {}) if won and now.get("run", {}) is Dictionary else {}
+	if not run.is_empty():
+		kids.append(mid("  ".join(run["steps"].map(func(x: Array) -> String: return "%s %s." % [x[0], Sim.Diary.clock(x[1])])), UiSkin.DIM, 15))
 	if not deeds.is_empty() and deeds[0]["builder"]:
 		var top := mid(String(deeds[0]["lines"][0]), UiSkin.AMBER, 21)
 		top.add_theme_font_override("font", UiSkin.font("b"))
 		kids.append(top)
 	if not deeds.is_empty():
 		kids.append(UiSkin.head("What you did" if deeds.size() == 1 else "What each of you did"))
+	var fell := {}                         # name -> how often, and the longest quiet spell (sim/diary.gd)
+	for x: Array in run.get("who", []):
+		fell[String(x[0])] = "%s, longest quiet spell %s" % ["Fell once" if x[1] == 1 else "Never fell" if x[1] == 0 else "Fell %d times" % x[1], Sim.Diary.clock(x[2])]
+	var crowd := deeds.size() > 3
 	for d: Dictionary in deeds:
 		var lines: Array = d["lines"].slice(1) if d == deeds[0] and d["builder"] and d["lines"].size() > 1 else d["lines"]
+		if crowd:                          # four to six players: their best deed only, or the card outgrows a small screen
+			lines = lines.slice(0, 1)
+		if fell.has(String(d["name"])):
+			lines = lines + [fell[String(d["name"])]]
 		var name_ := UiSkin.lab(String(d["name"]), d["color"], 16, true)
 		name_.custom_minimum_size.x = 110
 		var text := UiSkin.para(". ".join(lines) + ".", UiSkin.TEXT, 15)
 		kids.append(UiSkin.row([name_, text], 12))
 		name_.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var run: Variant = now.get("run", {})
-	if won and run is Dictionary and not run.is_empty():
-		kids.append(UiSkin.head("Your run"))
-		kids.append(UiSkin.para(". ".join(run["steps"].map(func(x: Array) -> String: return "%s at %s" % [x[0], Sim.Diary.clock(x[1])])) + ".", UiSkin.TEXT, 15))
-		kids.append(UiSkin.para(". ".join(run["who"].map(func(x: Array) -> String: return "%s fell %s, longest quiet spell %s" % [x[0], "once" if x[1] == 1 else "%d times" % x[1], Sim.Diary.clock(x[2])])) + ".", UiSkin.DIM, 15))
-	_end(kids, "Carry on", [["Open the run's file", func() -> void: OS.shell_open(ProjectSettings.globalize_path(Session.folder + Session.RUNS))]] if won and ui.pid == 1 and DirAccess.dir_exists_absolute(Session.folder + Session.RUNS) else [])
+	_end(kids, "Carry on", [["Open the run file", func() -> void: OS.shell_open(ProjectSettings.globalize_path(Session.folder + Session.RUNS))]] if won and ui.pid == 1 and DirAccess.dir_exists_absolute(Session.folder + Session.RUNS) else [], 760.0 if crowd else 560.0)
 
 
 # ---- the ore depot ----
@@ -456,7 +462,7 @@ static func code_row(ui_: UiRoot, px: int) -> Control:
 	return r
 
 
-func _end(kids: Array, label: String, more: Array) -> void:
+func _end(kids: Array, label: String, more: Array, wide := 560.0) -> void:
 	kids.append(UiTitle.gap(4))
 	var r := UiSkin.row([], 12)
 	r.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -467,5 +473,5 @@ func _end(kids: Array, label: String, more: Array) -> void:
 	r.add_child(UiW.Btn.new(label, func() -> void: _hide(), "go").big(220, 50, 18))
 	kids.append(r)
 	var v := UiSkin.col(kids, 12)
-	v.custom_minimum_size.x = minf(560.0, ui.size.x - 100.0)
+	v.custom_minimum_size.x = minf(wide, ui.size.x - 100.0)
 	_panel.add_child(v)
