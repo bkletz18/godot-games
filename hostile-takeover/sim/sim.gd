@@ -1505,6 +1505,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			var id := word(args, "id")
 			if id not in c.owned_gear:
 				return "You don't own that"
+			if not Gear.can_hold(Gear.klass_of(p), id):
+				return _not_yours(id)
 			_hold_gear(p, id)
 			return ""
 		"hone", "learn", "respec", "spell_learn", "spell_set":
@@ -1556,6 +1558,8 @@ func _gear(pid: int, id: String) -> String:
 		return "Nobody makes that"
 	if id in c.owned_gear:
 		return "You already own it"
+	if not Gear.can_hold(Gear.klass_of(p), id):
+		return _not_yours(id)
 	if c.relics < def.relic:
 		return "It needs %d more boss relic%s" % [def.relic - c.relics, "" if def.relic - c.relics == 1 else "s"]
 	var no := SimGrowth._buy(self, cid, def.title, def.cost, def.needs)
@@ -1566,6 +1570,12 @@ func _gear(pid: int, id: String) -> String:
 	if p.gun != id:
 		_hold_gear(p, id)
 	return ""
+
+
+## 6.1: what somebody of another class is told
+static func _not_yours(id: String) -> String:
+	var f := Gear.made_for(id)
+	return "Only %s can use that" % Gear.a_klass(f)
 
 
 ## Picks something up. Picking up the gun you already hold puts it away. A plain weapon takes the place of an item in hand. c: the player

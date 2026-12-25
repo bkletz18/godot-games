@@ -115,7 +115,9 @@ const CEOS := {
 	"engineer": {"title": "The Engineer", "about": "Everything you build works 15% faster"},
 	"mage": {"title": "The Battle Mage", "about": "Spells hit 25% harder and mana returns faster"},
 	"lawyer": {"title": "The Lawyer", "about": "Insurance costs half as much"},
-	"liquidator": {"title": "The Liquidator", "about": "Knocking down your own building pays back twice as much"}}
+	"liquidator": {"title": "The Liquidator", "about": "Knocking down your own building pays back twice as much"},
+	"intern": {"title": "The Intern", "about": "Flasks heal you 15% more. Unpaid, like everything else"},
+	"consultant": {"title": "The Consultant", "about": "Spells hit 25% harder and mana returns faster"}}
 const RESEARCH := {
 	"yield": {"title": "Better seeds", "cost": 1500, "about": "Fields grow 25% faster"}, "deep": {"title": "Deep drilling", "cost": 2500, "about": "Drills dig 30% faster"},
 	"line": {"title": "Assembly lines", "cost": 4000, "about": "Plants work 25% faster"}, "quiet": {"title": "Quiet machines", "cost": 3500, "about": "You anger the land 30% less"},

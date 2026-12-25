@@ -12,14 +12,46 @@ const WEAPONS := {
 	"hammer": {"title": "Pile driver", "dmg": 44, "posture": 30, "speed": 0.72, "reach": 2.7, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 2600, "needs": {"parts": 6, "steel": 20}, "relic": 0, "about": "Slow. Breaks posture and shields"},
 	"ripper": {"title": "Ripper saw", "dmg": 40, "posture": 9, "speed": 0.9, "reach": 2.5, "half": 0.8, "heavy": "saw", "bleed": 6, "cost": 4200, "needs": {"parts": 8, "fuel": 15}, "relic": 0, "about": "Hold the attack and it keeps cutting while your stamina lasts"},
 	"edge": {"title": "Warden's edge", "dmg": 41, "posture": 20, "speed": 1.05, "reach": 3.0, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 6000, "needs": {"arms": 6, "crystal": 20}, "relic": 1, "about": "Cut from the Warden. Perfect parries fill your ultimate faster"},
-	"glaive": {"title": "Foreman's glaive", "dmg": 37, "posture": 15, "speed": 0.98, "reach": 3.6, "half": 1.35, "heavy": "spin", "bleed": 5, "cost": 9000, "needs": {"arms": 8, "parts": 10}, "relic": 2, "about": "A saw on a pole. Sweeps whole packs"}}
+	"glaive": {"title": "Foreman's glaive", "dmg": 37, "posture": 15, "speed": 0.98, "reach": 3.6, "half": 1.35, "heavy": "spin", "bleed": 5, "cost": 9000, "needs": {"arms": 8, "parts": 10}, "relic": 2, "about": "A saw on a pole. Sweeps whole packs"},
+	# 6.1: weapons of one class ("klass"). "like": the older weapon each is held and swung like, and looks like until it has a mesh of its own
+	"wrench": {"title": "Pipe wrench", "klass": "engineer", "like": "pipe", "dmg": 25, "posture": 14, "speed": 1.02, "reach": 2.5, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 900, "needs": {"steel": 10}, "relic": 0, "about": "Fixes machines and arguments. Hard on balance"},
+	"breaker": {"title": "Jackhammer", "klass": "engineer", "like": "hammer", "dmg": 43, "posture": 30, "speed": 0.74, "reach": 2.7, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 2600, "needs": {"parts": 6, "steel": 20}, "relic": 0, "about": "Slow. Breaks posture and shields"},
+	"drip": {"title": "Drip stand", "klass": "medic", "like": "spear", "dmg": 25, "posture": 11, "speed": 1.05, "reach": 3.6, "half": 0.45, "heavy": "thrust", "bleed": 0, "cost": 900, "needs": {"steel": 10}, "relic": 0, "about": "Long and narrow. Keeps trouble at arm's length"},
+	"bonesaw": {"title": "Bone saw", "klass": "medic", "like": "daggers", "dmg": 20, "posture": 7, "speed": 1.55, "reach": 2.0, "half": 0.9, "heavy": "flurry", "bleed": 6, "cost": 2400, "needs": {"steel": 16, "crystal": 6}, "relic": 0, "about": "Very fast. Cuts bleed. It says sterile on the box"},
+	"cane": {"title": "Crystal cane", "klass": "mage", "like": "sabre", "dmg": 24, "posture": 11, "speed": 1.1, "reach": 2.7, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 900, "needs": {"steel": 10}, "relic": 0, "about": "Quick and even, and cold to the touch"},
+	"scythe": {"title": "Ice scythe", "klass": "mage", "like": "glaive", "dmg": 35, "posture": 15, "speed": 0.98, "reach": 3.5, "half": 1.35, "heavy": "spin", "bleed": 0, "cost": 6000, "needs": {"parts": 8, "crystal": 20}, "relic": 1, "about": "Sweeps whole packs, which suits what you do to them"}}
 ## Fired with the shoot key while any melee weapon is in hand. Every shot uses "ammo" from the magazine; a reload takes "ammo" goods from your own stock.
 ## Guns are support: they finish, interrupt and pull, but a player who never parries should still lose to a boss.
 const GUNS := {
 	"pistol": {"title": "Severance pistol", "dmg": 13, "posture": 4, "shots": 1, "spread": 0.03, "wait": 0.34, "mag": 8, "reload": 1.5, "range": 15.0, "speed": 30.0, "pierce": 0, "cost": 700, "needs": {"steel": 8}, "relic": 0, "about": "Light and quick to reload"},
 	"shotgun": {"title": "Golden handshake", "dmg": 9, "posture": 7, "shots": 7, "spread": 0.32, "wait": 0.95, "mag": 2, "reload": 1.9, "range": 7.5, "speed": 26.0, "pierce": 0, "cost": 2400, "needs": {"steel": 20, "parts": 3}, "relic": 0, "about": "Close range. Staggers small creatures"},
 	"rail": {"title": "Rail rifle", "dmg": 78, "posture": 16, "shots": 1, "spread": 0.0, "wait": 1.6, "mag": 1, "reload": 2.1, "range": 26.0, "speed": 70.0, "pierce": 5, "cost": 5500, "needs": {"arms": 5, "crystal": 15}, "relic": 0, "about": "One shot goes through everything in line"},
-	"cannon": {"title": "Portal cannon", "dmg": 60, "posture": 30, "shots": 1, "spread": 0.0, "wait": 1.2, "mag": 2, "reload": 2.8, "range": 14.0, "speed": 15.0, "pierce": 0, "blast": 2.8, "cost": 9500, "needs": {"arms": 10, "golem": 2}, "relic": 1, "about": "Slow shot, big blast"}}
+	"cannon": {"title": "Portal cannon", "dmg": 60, "posture": 30, "shots": 1, "spread": 0.0, "wait": 1.2, "mag": 2, "reload": 2.8, "range": 14.0, "speed": 15.0, "pierce": 0, "blast": 2.8, "cost": 9500, "needs": {"arms": 10, "golem": 2}, "relic": 1, "about": "Slow shot, big blast"},
+	"rivet": {"title": "Rivet gun", "klass": "engineer", "like": "pistol", "dmg": 13, "posture": 5, "shots": 1, "spread": 0.03, "wait": 0.34, "mag": 8, "reload": 1.5, "range": 15.0, "speed": 30.0, "pierce": 0, "cost": 700, "needs": {"steel": 8}, "relic": 0, "about": "Light and quick to reload. Puts things in their place"},
+	"arc": {"title": "Arc thrower", "klass": "engineer", "like": "shotgun", "dmg": 9, "posture": 6, "shots": 7, "spread": 0.3, "wait": 0.95, "mag": 2, "reload": 1.9, "range": 8.0, "speed": 26.0, "pierce": 0, "cost": 2400, "needs": {"steel": 20, "parts": 3}, "relic": 0, "about": "A handful of lightning, close up"},
+	"dart": {"title": "Dart pistol", "klass": "medic", "like": "pistol", "dmg": 13, "posture": 4, "shots": 1, "spread": 0.03, "wait": 0.34, "mag": 8, "reload": 1.5, "range": 15.0, "speed": 30.0, "pierce": 0, "cost": 700, "needs": {"steel": 8}, "relic": 0, "about": "Light and quick to reload. This may sting"},
+	"needle": {"title": "Needle rifle", "klass": "medic", "like": "rail", "dmg": 74, "posture": 15, "shots": 1, "spread": 0.0, "wait": 1.55, "mag": 1, "reload": 2.0, "range": 26.0, "speed": 70.0, "pierce": 5, "cost": 5500, "needs": {"arms": 5, "crystal": 15}, "relic": 0, "about": "One needle goes through everybody in line"},
+	"shard": {"title": "Shard caster", "klass": "mage", "like": "pistol", "dmg": 13, "posture": 4, "shots": 1, "spread": 0.03, "wait": 0.34, "mag": 8, "reload": 1.5, "range": 15.0, "speed": 30.0, "pierce": 0, "cost": 700, "needs": {"steel": 8}, "relic": 0, "about": "Throws splinters of ice. Quick to reload"},
+	"icicle": {"title": "Icicle launcher", "klass": "mage", "like": "cannon", "dmg": 58, "posture": 28, "shots": 1, "spread": 0.0, "wait": 1.2, "mag": 2, "reload": 2.8, "range": 14.0, "speed": 15.0, "pierce": 0, "blast": 2.8, "cost": 9500, "needs": {"arms": 10, "golem": 2}, "relic": 1, "about": "Slow shot, big blast"},
+	"returner": {"title": "Returning Customer", "klass": "blade", "like": "pistol", "dmg": 13, "posture": 4, "shots": 1, "spread": 0.03, "wait": 0.34, "mag": 8, "reload": 1.5, "range": 15.0, "speed": 30.0, "pierce": 0, "cost": 700, "needs": {"steel": 8}, "relic": 0, "about": "A throwing blade. They always come back"},
+	"launcher": {"title": "Severance Package", "klass": "blast", "like": "pistol", "dmg": 12, "posture": 6, "shots": 1, "spread": 0.03, "wait": 0.45, "mag": 6, "reload": 1.7, "range": 11.0, "speed": 20.0, "pierce": 0, "blast": 1.4, "cost": 700, "needs": {"steel": 8}, "relic": 0, "about": "Small grenades, one at a time"}}
+
+
+## 6.1: the older weapon this one is held, swung, heard and (until it has a picture of its own) seen as. Itself for the first twelve
+static func twin(id: String) -> String:
+	return String(WEAPONS.get(id, GUNS.get(id, {})).get("like", id))
+
+
+## The class whose weapon this is, "" for everybody's
+static func made_for(id: String) -> String:
+	return String(WEAPONS.get(id, GUNS.get(id, {})).get("klass", ""))
+
+
+## May somebody of this class (a FAMILIES key, "" for none) hold it?
+static func can_hold(f: String, id: String) -> bool:
+	return made_for(id) in ["", f]
+
+
 const ARMOR := {
 	"suit": {"title": "Business suit", "guard": 0.0, "hp": 0, "cost": 0, "needs": {}, "relic": 0, "about": "No protection. Looks sharp"},
 	"vest": {"title": "Kevlar waistcoat", "guard": 0.15, "hp": 20, "cost": 1000, "needs": {"steel": 8}, "relic": 0, "about": "Light cover under the jacket"},
@@ -195,7 +227,7 @@ const DROPS := [["pipe", "sabre", "daggers", "pistol"], ["sabre", "daggers", "sp
 const WRECK := {"pipe": 0.6, "sabre": 0.4, "daggers": 0.3, "spear": 0.35, "hammer": 0.8, "ripper": 0.65, "edge": 0.45, "glaive": 0.45, "pistol": 0.35, "shotgun": 0.35, "rail": 0.3, "cannon": 1.0}
 static func vs_build(id: String) -> float:
 	var d: Dictionary = WEAPONS.get(id, GUNS.get(id, {}))
-	return float(d.get("dmg", 0)) * int(d.get("shots", 1)) * WRECK.get(id, 0.4)
+	return float(d.get("dmg", 0)) * int(d.get("shots", 1)) * WRECK.get(twin(id), 0.4)
 
 
 static func is_gun(base: String) -> bool:
@@ -295,6 +327,15 @@ const KIT := {
 	"fuse": {"title": "Short fuse", "family": "blast", "about": "Your blasts reach 15% further", "in": {"fuel": 6}, "stat": {"blast_r": 0.15}},
 	"satchel": {"title": "Satchel", "family": "blast", "about": "A new roll charge is ready 1 second sooner", "in": {"fuel": 6}, "stat": {"charge_wait": -1.0}},
 	"powder": {"title": "Black powder", "family": "blast", "about": "+10% blast damage", "in": {"fuel": 8}, "stat": {"blast": 0.10}},
+	"coil": {"title": "Copper coil", "family": "engineer", "about": "Your turrets hit 15% harder", "in": {"parts": 2}, "stat": {"turret": 0.15}},
+	"battery": {"title": "Fresh battery", "family": "engineer", "about": "A new turret is ready 1 second sooner", "in": {"parts": 2}, "stat": {"turret_wait": -1.0}},
+	"apron": {"title": "Work apron", "family": "engineer", "about": "+12 health", "in": {"steel": 8}, "stat": {"hp": 12.0}},
+	"gauze": {"title": "Gauze roll", "family": "medic", "about": "Flasks and healing circles heal 10% more", "in": {"steel": 6}, "stat": {"heal": 0.10}},
+	"salts": {"title": "Smelling salts", "family": "medic", "about": "+6% melee damage", "in": {"fuel": 6}, "stat": {"melee": 0.06}},
+	"scrubs": {"title": "Padded scrubs", "family": "medic", "about": "+12 health", "in": {"steel": 8}, "stat": {"hp": 12.0}},
+	"prism": {"title": "Focus prism", "family": "mage", "about": "+10% spell damage", "in": {"fuel": 6}, "stat": {"spell": 0.10}},
+	"vial": {"title": "Mana vial", "family": "mage", "about": "+12 mana", "in": {"fuel": 6}, "stat": {"mana": 12.0}},
+	"rime": {"title": "Rime stone", "family": "mage", "about": "What you freeze stays frozen 0.3 s longer", "in": {"steel": 8}, "stat": {"freeze": 0.3}},
 }
 ## "one": what a single item of the family already does, where it does anything. "two" and "four": with that many of the family
 ## What each rank of a class gives: "two" = rank 1 (the two items you start with), "four" = rank 2, "six" = rank 3 (RANK3, the same for every class).
@@ -307,6 +348,12 @@ const FAMILIES := {
 	"blast": {"title": "Explosives expert", "one": "A roll leaves a charge that goes off after a second",
 		"two": "A roll leaves a charge. Heavy blows burst, and your blasts make enemies take 25% more from blades", "four": "Your charges burst twice, and what you kill explodes",
 		"six": "Your ultimate fills 25% faster and hits 25% harder"},
+	"engineer": {"title": "Engineer", "two": "A roll sets down a small turret. What it hits takes 25% more. The big cannon reloads faster for you", "four": "You can have two turrets, and they fire a third faster",
+		"six": "Your ultimate fills 25% faster and hits 25% harder"},
+	"medic": {"title": "Medic", "two": "A parry shields you and the nearest teammate. Third blows and bullets dose an enemy: it takes 25% more. You revive in 1 second", "four": "Your parries, and kills near you, heal you and everyone within 8 m",
+		"six": "Your ultimate fills 25% faster and hits 25% harder"},
+	"mage": {"title": "Mage", "two": "Spells, bullets and third blows chill. Two chills freeze, and frozen enemies take 25% more. Heavy blows and blasts shatter them", "four": "What you freeze chills everything within 3 m, and shatters hit 50% harder",
+		"six": "Your ultimate fills 25% faster and hits 25% harder"},
 }
 ## The numbers behind kits. Fighter, Foes and Arsenal read these
 const KIT_TUNE := {
@@ -316,10 +363,19 @@ const KIT_TUNE := {
 	"charge_wait": 3.0, "charge_least": 1.0, "charge_fuse": 1.0, "charge_dmg": 40.0, "charge_r": 2.6, "charge_posture": 30.0,
 	"burst": 0.4, "burst_r": 2.2, "burst_posture": 10.0, "burst_wait": 0.35,      # blast two: share of the heavy blow's damage
 	"last": 0.6, "last_r": 2.4,                                         # the last bullet: share of a whole pull of the trigger
-	"chain_dmg": 30.0, "chain_r": 2.8, "chain_fuse": 0.3, "chain_posture": 20.0}
+	"chain_dmg": 30.0, "chain_r": 2.8, "chain_fuse": 0.3, "chain_posture": 20.0,
+	# 6.1, the Engineer's turret
+	"short_time": 4.0, "turret_wait": 7.0, "turret_least": 3.0, "turret_left": 8.0, "turret_r": 9.0, "turret_every": 0.6, "turret_dmg": 7.0, "turret_posture": 1.5, "turret_fast": 0.75,
+	"cannon": 0.75,                                                     # share of the big cannon's reload when an Engineer fires it
+	# the Medic
+	"dose_time": 5.0, "cover": 30.0, "cover_time": 6.0, "cover_wait": 6.0, "cover_r": 12.0, "mend": 4.0, "mend_r": 8.0, "mend_wait": 0.8, "revive": 1.0,
+	# the Mage. A boss never stands frozen: he is only slowed for a moment
+	"cold_time": 5.0, "chill_hold": 5.0, "freeze": 1.5, "freeze_elite": 0.6, "thaw": 3.0, "chill_r": 3.0, "chill_wait": 0.4,
+	"shatter": 35.0, "shatter_r": 3.0, "shatter_posture": 20.0, "shatter_more": 1.5}
 ## Which marks help which kinds of damage ("how"), for anybody who deals it
 ## 5.7: each class's own first trick must help its own blows, so mark also helps blades and pin also helps bullets
-const HELPS := {"mark": ["gun", "blast", "melee", "heavy", "ult"], "pin": ["blast", "heavy", "gun"], "crack": ["melee", "heavy", "ult"]}
+const HELPS := {"mark": ["gun", "blast", "melee", "heavy", "ult"], "pin": ["blast", "heavy", "gun"], "crack": ["melee", "heavy", "ult"],
+	"short": ["melee", "heavy", "gun", "ult", "turret"], "dose": ["melee", "heavy", "gun", "ult"], "cold": ["melee", "heavy", "gun", "spell", "blast", "ult"]}
 ## The family a kind of damage belongs to, for the Warden's hardening. Anything else ("bleed", "burn", "tower", "fence") belongs to none
 const FAMILY_OF := {"melee": "blade", "heavy": "blade", "ult": "blade", "gun": "gun", "blast": "blast", "spell": "spell"}
 ## What the Warden takes from the family he has hardened against
@@ -335,7 +391,8 @@ static func kit_stats(kit: Array, as_ := ANY) -> Dictionary:
 	var k := klass(kit)
 	var n: Dictionary = k.n
 	var out := {"n": n, "klass": k.id if as_ == ANY else as_, "rank": 0,
-		"mark": false, "sweep": false, "pin": false, "quick": false, "charge": false, "burst": false, "chain": false}
+		"mark": false, "sweep": false, "pin": false, "quick": false, "charge": false, "burst": false, "chain": false,
+		"turret": 0.0, "turrets": 0, "triage": false, "tonic": false, "chill": false, "frostbite": false}
 	for f: String in FAMILIES:
 		if as_ != ANY and f != as_:
 			continue
@@ -352,6 +409,14 @@ static func kit_stats(kit: Array, as_ := ANY) -> Dictionary:
 				out.charge = have >= 1
 				out.burst = r >= 1
 				out.chain = r >= 2
+			"engineer":
+				out.turrets = mini(r, 2)
+			"medic":
+				out.triage = r >= 1
+				out.tonic = r >= 2
+			"mage":
+				out.chill = r >= 1
+				out.frostbite = r >= 2
 		if f == out.klass:
 			out.rank = r
 	for id: Variant in kit:
@@ -401,6 +466,7 @@ static func klass(kit: Array) -> Dictionary:
 const START_AMMO := 48                 # bullets a Gunner brings into the company's storage
 const KIT_MOST := 6                    # the same numbers as SimSiege.KIT_SLOTS and KIT_SAME
 const KIT_SAME_MOST := 2
+const CASTERS := ["mage", "consultant"]  # characters whose spells hit harder and whose mana returns faster
 const PICK_NONE := "none"              # a seat made without a class (practice, tests): never asked
 const PICK_KEEP := "keep"              # an old save whose player chose to keep what they had
 ## What a player starts with for each class (the keys are the FAMILIES): a weapon or a gun, two kit items of the family, goods for storage.
@@ -413,7 +479,13 @@ const STARTERS := {
 	"gun": {"ceo": "banker", "weapon": "sabre", "gun": "pistol", "kit": ["sight", "spring"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
 		"play": "From a distance. Shoot, then step away", "start": "Bullets slow an enemy. Slowed enemies take 25% more", "four": "Every parry or roll reloads your gun"},
 	"blast": {"ceo": "liquidator", "weapon": "sabre", "gun": "", "kit": ["fuse", "satchel"], "goods": {}, "art": ["f_sh", 4],
-		"play": "In the thick of it. Roll in, hit hard", "start": "Rolls leave a charge, and heavy blows burst", "four": "Charges burst twice, and kills explode"}}
+		"play": "In the thick of it. Roll in, hit hard", "start": "Rolls leave a charge, and heavy blows burst", "four": "Charges burst twice, and kills explode"},
+	"engineer": {"ceo": "engineer", "weapon": "wrench", "gun": "rivet", "kit": ["coil", "battery"], "goods": {"ammo": START_AMMO}, "art": ["f_s2", 5],
+		"play": "Build your backup. Roll, and a turret fights beside you", "start": "Rolls set a turret. What it hits takes 25% more", "four": "Two turrets, and they fire faster"},
+	"medic": {"ceo": "intern", "weapon": "drip", "gun": "dart", "kit": ["gauze", "salts"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
+		"play": "Keep everyone standing. Parry, and shield your team", "start": "Parries shield you and a teammate. You revive in 1 s", "four": "Parries and kills heal everyone near you"},
+	"mage": {"ceo": "consultant", "weapon": "cane", "gun": "shard", "kit": ["prism", "rime"], "goods": {"ammo": START_AMMO}, "art": ["f_sh", 4],
+		"play": "Freeze the room, then break it. Spells hit harder", "start": "Two chills freeze an enemy. Heavy blows shatter it", "four": "Freezing one enemy chills those around it"}}
 
 
 ## What a bare kit would make you, the way it was before 5.7: four of a family, and before that the family with the most items from two on.
@@ -524,6 +596,18 @@ static func settle(p: Dictionary) -> void:
 	p[KLASS] = pick if FAMILIES.has(pick) else (String(playing(p.kit).id) if p.get("kit") is Array else "")
 
 
+## 6.1: a weapon or gun of another class leaves the hand. The new class's own takes its place where one is needed
+static func disarm(p: Dictionary, c: Dictionary, f: String) -> void:
+	for key: String in ["item", "gun_item"]:
+		var it := item_of(c, int(p.get(key, 0)))
+		if not it.is_empty() and not can_hold(f, String(it.get("base", ""))):
+			p[key] = 0
+	if not can_hold(f, String(p.get("weapon", "pipe"))):
+		p.weapon = String(STARTERS.get(f, {}).get("weapon", "pipe"))
+	if not can_hold(f, String(p.get("gun", ""))):
+		p.gun = ""
+
+
 ## The command klass_change {id}, after the rules have checked the place: the old class's items go into storage (to),
 ## the new class's weapon comes into the hand's reach, its two starting items come once for each class, and what storage holds of it is picked up.
 static func change(p: Dictionary, c: Dictionary, f: String) -> String:
@@ -544,6 +628,7 @@ static func change(p: Dictionary, c: Dictionary, f: String) -> String:
 	p[KLASS] = f
 	var s: Dictionary = STARTERS[f]
 	var owned: Array = c.get("owned_gear", [])
+	disarm(p, c, f)
 	if WEAPONS.has(s.weapon) and int(WEAPONS[s.weapon].cost) > 0 and s.weapon not in owned:
 		owned.append(s.weapon)
 	if GUNS.has(s.gun) and s.gun not in owned:

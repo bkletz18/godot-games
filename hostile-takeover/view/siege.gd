@@ -622,10 +622,12 @@ func _step_down(_state: Dictionary, real: float) -> void:
 			_help.erase(v.pid)
 			continue
 		var by := false
+		var pace := 1.0                     # 6.1: a Medic does it in a third of the time
 		for o: Object in _view.fighters.values():
 			if o != v and not o.down and not o.away and o.at.distance_to(v.at) <= REACH:
 				by = true
-		var t: float = minf(REVIVE, float(_help.get(v.pid, 0.0)) + real) if by else 0.0
+				pace = maxf(pace, REVIVE / SimSiege.revive_hold(_state, o.pid))
+		var t: float = minf(REVIVE, float(_help.get(v.pid, 0.0)) + real * pace) if by else 0.0
 		_help[v.pid] = t
 		var c: Color = v.color.lightened(0.25)
 		fx.mark(v.at, REACH + 0.5, 0.0, 0.06, {"shape": 12, "r": REACH, "col": c, "fade": 0.7 + 0.3 * sin(fx.now * 4.0)})

@@ -186,6 +186,8 @@ func _on_events(list: Array) -> void:
 			fighter.special_landed()         # 5.9: a Flying slash or a Sticky charge that hit
 		elif fighter and e.kind == "move" and e.get("what", "") == "load" and int(e.get("pid", 0)) == session.my_pid:
 			fighter.loaded(String(e.gun))    # 5.10: the host put a bullet back in for a blade hit
+		elif fighter and e.kind == "move" and e.has("for"):
+			fighter.helped(e)                # 6.1: a Medic's shield, mending or Nobody Dies
 		if fighter and e.kind == "foe_hit" and int(e.get("pid", 0)) == session.my_pid and e.get("how", "") in ["gun", "melee", "heavy"] and float(e.get("n", 0.0)) > 0.0:
 			fighter.hit_landed()             # 5.10: a swap right after it gives stamina
 		view.play_event(e)
