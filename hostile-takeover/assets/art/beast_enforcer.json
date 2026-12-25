@@ -1,0 +1,1 @@
+{"clips": {"f_idle": [0, 30], "f_walk": [30, 40], "f_shoot": [70, 47], "f_heavy": [117, 49], "f_boot": [166, 39], "f_hurt": [205, 18], "f_stagger": [223, 13], "f_down": [236, 35]}, "hits": {"shoot": 20, "heavy": 24, "boot": 17}, "walks": {"walk": 3.6}}

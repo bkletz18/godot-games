@@ -634,3 +634,38 @@ One enemy base, the ore depot in the Iron Hills. It has to be taken before the s
 - **Steps**: factory, depot, camp, mortar, start (`SimSiege.step_id`, `UiVenture.steps`). Within 45 m of its walls the hills line on the screen shows what is left (`UiVenture.raiding`).
 - **Old saves.** No depot in it and the hills still his: one is placed. A company that has or ever had a camp, a mortar or a siege gets it with `free`: its camp stays, new camps go by the old rule, the depot is only there for its pay. Hills won: nothing changes. Hills made anew (`World.LAND`): the depot moves and stays with whoever has it.
 - **Tests.** `test/raid.gd` (headless), `test/raid_wins.gd -- [raids, 12] [row filter] [first seed]` (prints how long and how many won), `test/raid_shots.tscn` (pictures). A test that needs a camp calls `Sim.Raid.take(sim)` after `set_mode("together")`.
+
+## Learn to play: the lessons
+
+- **What it is.** Title page, "Learn to play" (`UiTitle` pages `learn` and `learn_klass`): nine lessons, listed in `ui/lessons.gd` `LIST`. Picking one emits `menu_choice("lesson", {"lesson": id, "klass"})`; main.gd starts a solo game with `Session.play({"seed": 57 (`SEED` in sim/school.gd), "lesson": id, ...})`. `Session._practice` is true for a lesson, so it is never saved. A lesson is always solo, on this machine: its code may write to the rules' state.
+- **Files.** `ui/lessons.gd`: what is taught, one function for each lesson that returns its steps (the fields are described at the top). `ui/school.gd` (`ui.school`): runs the steps, counts what the player does, draws the card and the last page. `sim/school.gd`: what the rules need for it (goods, a ready base, open ground, creatures). None has a class_name.
+- **Adding a step.** Put a dictionary in the lesson's list: `{"id", "title", "text" with {action} for a key, "count" or "done", ...}`. A step for something the start guide knows needs only `"guide": id`. If a later step depends on it, give it `"skip"`, a function that does it for the player. Then add how to play it to `drive()` in test/school.gd.
+- **What the runner counts.** `s.n(key)` since the step began, `s.recent(key)` in the last 1.8 s: `fx:<what>` and `me:<kind>[:<what>]` from the fighter, `act:<act>` when an act begins, `ev:<kind>[:<what>]` from the rules, `cmd:<command>` for a command the rules accepted, `hit:<how>` and `boost` for your hits, and `dodged`, `power`, `power_shot`, `breath`, `crack_roll`, `roll_load`, `locked`, `ping`.
+- **Hooks.** `UiGoals.now()` gives the lesson's goal, so the menus light up as for the start guide. `UiHud.card_on()` replaces the checks on `_goal_x.visible`. `main.gd`: easy fights in a lesson whatever the setting, up again after 2 s. `Foes`: `f.still` (stands there) and `f.only` [moves], set only by a lesson. `state.school` is the lesson's id.
+- **Kept for the player.** `user://lessons.cfg` (in `Session.folder`): which lessons are done.
+- **Test.** `test/school.tscn` plays every step with keys, mouse and buttons; without a screen a lesson takes about half a minute. With `skip` it presses Skip on every step. With a window it saves a picture of every step.
+- **Not taught yet:** the ore depot, the breaker shell, repair crews, work orders, cannon calls and the new ranged weapons. They get their steps when they are playable.
+
+## Class outfits notes
+The owner approved a look for each class (black, bone and blood, worn steel), which replaces "do not change how the hero looks" for the 3D hero. His body, skeleton, moves, hits and timing are the same.
+- **Who wears what.** `Body.hero(net.klass)` gives the body to draw: "hero-blade" the Lawyer, "hero-gun" the Banker, "hero-blast" the Liquidator. "hero-engineer" the Engineer, "hero-mage" the Consultant and "hero-medic" the Intern are ready for when those classes exist: a fighter whose `klass` is that word wears it. No class, or no file: the plain hero.
+- **How.** view/body.gd `_dressed` joins `hero.res` and `hero-<class>.res` when the view is set up (about 30 ms each). Moves, `hand` and `touch` always come from `hero.res`. `Body.size(kind)` makes some a little broader or taller, with what they hold.
+- **Colours.** Teal parts (the tie, the crystals) turn into the player's colour like before. The slits of the masks glow bone (`shine`).
+- **Cards.** `UiTitle.class_art(id)` shows assets/art/class_<id>.png on the class cards.
+- **Making them.** tools/anim/README.md, "Outfits".
+- **Not done.** The flat hero (without `hero.res`), the title picture and the character cards still show the plain hero. Held weapons are the game's own, not the ones in the drawings.
+
+## Guard, Thug and Enforcer notes
+The owner approved new looks for these three (worn paper, wax, rusted steel). Attack timing, reach, health and all other rules are unchanged.
+- **Drawing.** They are true bodies now (`Body.has`), so `_foe` draws them like the brute. `Beast.has` is true for them as well: beast_<kind>.json tells which picture a blow lands in, but has no picture sheet. The old stills `foe_thug_*`, `foe_enforcer_*` and `foe_guard_*` stay for their height (`Art.info`) and as a fallback.
+- **Which move for which blow** is in `Beast.BLOWS`. A new blow for one of them needs an entry there, or a move called "heavy".
+- **Colours.** No teal on them, since teal is the player: the ring and outline carry the company's colour. A rival's people keep their tint.
+- **Making them.** tools/anim/README.md, "Guard, Thug and Enforcer".
+
+## Map look (redesign)
+
+- **The big map is the company's survey**: ink on a torn sheet of paper on black, in the same frame as the menus. A strip above (`UiMap.HEAD`) has the name and the buttons, one below (`FOOT`) says what the mouse points at and what the inks mean. `UiMap.window()` is the part between them: clicks, tags and the cannon's cross only count there. `pixel()` and `cell()` still use the whole control.
+- **The small map is the same drawing on ink**, with the place and the key on a strip of its own (`UiMapMini.STRIP`). `view()` is its land without the strip; use it, not `size`, to place things on it.
+- `ui/map.gdshader` works in big pixels of 2 screen pixels that belong to the land. Its colours come from `UiSkin.SHEET["paper"|"ink"]` and `UiSkin.ORE`; `UiMapLand.material(sheet)` picks one. When a cell is about a pixel or smaller (`small`) strokes and dots turn into plain tints.
+- **Signs**: `UiMap._badge` draws a square for what belongs to people and a diamond for the Land and its creatures. A new sign of the Land goes in `UiMap.OF_THE_LAND`; anything else is a square by itself. Names on a map are `UiSkin.tag`, lines round something are `UiMap._ring` (ink under the colour, or it is lost on the paper), your marker is `UiMap.seal`.
+- `UiMapLand.fields` lists every field of ore, [middle in cells, good, cells]; the map puts the good's icon on it from 11 pixels a cell.

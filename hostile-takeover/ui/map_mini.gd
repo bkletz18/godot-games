@@ -1,9 +1,9 @@
 class_name UiMapMini
 extends Control
-## The small map in the top right corner: the land around you, and where things are. Only to look at: clicks go through it,
+## The small map in the top right corner, the big map's drawing on ink, with the place's name and the key on a strip below: the land around you, and where things are. Only to look at: clicks go through it,
 ## because a corner that swallows a blow would be worse than no map. It leaves when a menu needs the room.
 
-const ROUND := 14
+const STRIP := 28.0                   # the name of the place, under the land
 
 var ui: UiRoot
 var _land := ColorRect.new()
@@ -20,13 +20,13 @@ func _init(ui_: UiRoot) -> void:
 
 
 func _ready() -> void:
-	_mat = ui.land.material()
-	_mat.set_shader_parameter("corner", float(ROUND))
+	_mat = ui.land.material("ink")
 	_land.material = _mat
 	for c: Control in [_land, _top]:
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(c)
 		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_land.offset_bottom = -STRIP
 	_top.draw.connect(_draw_top)
 
 
@@ -35,7 +35,7 @@ func slow() -> void:
 	var on: bool = bool(Settings.v("minimap")) and not ui.practice and not ui.facts.inside() and not ui.on_stage() and not ui.map_open() and ui.free_right() >= ui.size.x and not ui._cards.visible and not World.in_rift(ui.facts.me_at())
 	if on:
 		var px := 176.0 if ui.size.x >= 1160.0 else 138.0
-		size = Vector2(px, px)
+		size = Vector2(px, px + STRIP)
 		position = Vector2(ui.size.x - px - 10.0, UiHud.BAR + 10.0)
 		_place = String(ui.facts.region_at(ui.facts.me_at()).get("title", ""))
 	visible = on
@@ -51,10 +51,16 @@ func _process(dt: float) -> void:
 		return
 	_wait = 0.066
 	var span := _span()
-	_mat.set_shader_parameter("at", ui.facts.me_at() / Defs.CELL - span * 0.5)
+	var dot := span.x / size.x            # whole pixels, so the drawing doesn't shiver while you walk
+	_mat.set_shader_parameter("at", ((ui.facts.me_at() / Defs.CELL - span * 0.5) / dot).round() * dot)
 	_mat.set_shader_parameter("span", span)
-	_mat.set_shader_parameter("px", size)
+	_mat.set_shader_parameter("px", view())
 	_top.queue_redraw()
+
+
+## The size of the land in it, without the strip.
+func view() -> Vector2:
+	return Vector2(size.x, size.y - STRIP)
 
 
 ## Cells across: about 85 m each way.
@@ -93,7 +99,7 @@ func _draw_top() -> void:
 		for x: Variant in gun.get("shells", []):
 			if x is Dictionary and x.get("at") is Vector2:
 				var p := _spot(x["at"])
-				if Rect2(Vector2.ZERO, size).grow(-6.0).has_point(p):
+				if Rect2(Vector2.ZERO, view()).grow(-6.0).has_point(p):
 					var rad := maxf(float(x.get("r", 7.0)) / Defs.CELL / _span().x * size.x, 5.0)
 					var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 100.0)
 					c.draw_circle(p, rad, Color(UiSkin.RED, 0.25 + 0.2 * beat), true, -1.0, true)
@@ -101,36 +107,44 @@ func _draw_top() -> void:
 				else:
 					_dot(c, x["at"], "warn", UiSkin.RED, false)
 	for d: Dictionary in ui._hud.pings():       # a ping waits at the edge while it is further off, with the name of whoever sent it
-		var room := Rect2(Vector2.ZERO, size).grow(-12.0)
+		var room := Rect2(Vector2.ZERO, view()).grow(-12.0)
 		var p := _spot(d["at"]).clamp(room.position, room.end)
 		UiMap.ping_mark(c, p, d, 8.0)
 		var name_ := ui._hud._fit(String(d["name"]), 70.0, 12, "b")
 		var nw := UiHud._wide(name_, 12, "b")
-		UiSkin.on_map(c, Vector2(clampf(p.x, nw * 0.5 + 4.0, size.x - nw * 0.5 - 4.0), p.y - 13.0 if p.y > 30.0 else p.y + 22.0), name_, (d["color"] as Color).lightened(0.35), 12)
+		UiSkin.tag(c, Vector2(clampf(p.x, nw * 0.5 + 4.0, size.x - nw * 0.5 - 4.0), p.y - 11.0 if p.y > 34.0 else p.y + 32.0), name_, d["color"], 12, Rect2(Vector2.ZERO, view()).grow(-4.0))
 	for f: Dictionary in ui.facts.friends():
 		var p := _spot(f["at"])
-		if Rect2(Vector2.ZERO, size).grow(-8.0).has_point(p):
+		if Rect2(Vector2.ZERO, view()).grow(-8.0).has_point(p):
 			UiMap._arrow(c, p, f["dir"], f["color"], 7.0)
-	UiMap._arrow(c, size * 0.5, float(ui.net.get("dir", 0.0)), Color.WHITE, 8.0)
-	UiSkin.rounded(c, Rect2(Vector2.ZERO, size), Color.TRANSPARENT, Color("67554d"), ROUND)
-	if _place != "":
-		UiSkin.on_map(c, Vector2(12, size.y - 11), ui._hud._fit(_place, size.x - 50.0, 13, "b"), UiSkin.TEXT, 13, "b", false)
+	var mid := view() * 0.5
+	c.draw_arc(mid, 13.0, 0, TAU, 28, UiSkin.BG, 4.0, true)
+	c.draw_arc(mid, 13.0, 0, TAU, 28, UiSkin.co_color(st, ui.cid), 1.6, true)
+	UiMap._arrow(c, mid, float(ui.net.get("dir", 0.0)), UiSkin.BONE.lightened(0.3), 8.0)
+	var low := Rect2(0, view().y, size.x, STRIP)
+	c.draw_rect(low, UiSkin.PANEL)
+	c.draw_rect(Rect2(low.position, Vector2(low.size.x, 2)), UiSkin.LINE)
+	UiSkin.draw_frame(c, Rect2(Vector2.ZERO, size), "box")
 	var cap := UiSkin.cap("map")
-	UiW.Key.paint(c, Vector2(size.x - UiW.Key.cap_width(cap, 12) - 8.0, size.y - 30.0), cap, 12, UiSkin.DIM)
+	var kw := UiW.Key.cap_width(cap, 12)
+	UiW.Key.paint(c, Vector2(size.x - kw - 5.0, low.position.y + 4.0), cap, 12, UiSkin.DIM)
+	if _place != "":
+		c.draw_string(UiSkin.font("b"), low.position + Vector2(9, 19), ui._hud._fit(_place, size.x - kw - 20.0, 14, "b"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UiSkin.BONE)
 
 
 func _spot(at: Vector2) -> Vector2:
-	return (at - ui.facts.me_at()) / Defs.CELL / _span() * size + size * 0.5
+	return (at - ui.facts.me_at()) / Defs.CELL / _span() * view() + view() * 0.5
 
 
 ## A sign on the small map. The ones you walk towards wait at the edge while they are further off.
 func _dot(c: Control, at: Vector2, icon: String, col: Color, stay: bool) -> void:
 	var p := _spot(at)
-	var room := Rect2(Vector2.ZERO, size).grow(-13.0)
+	var room := Rect2(Vector2.ZERO, view()).grow(-14.0)
 	if not room.has_point(p):
 		if not stay:
 			return
 		p = p.clamp(room.position, room.end)
-	c.draw_circle(p, 9.5, UiSkin.BG, true, -1.0, true)
-	c.draw_circle(p, 8.5, col.darkened(0.7), true, -1.0, true)
-	UiGlyph.draw(c, icon, Rect2(p - Vector2(6.5, 6.5), Vector2(13, 13)), col.lightened(0.3))
+	if icon == "mark":
+		UiMap.seal(c, p, 7.0)
+	else:
+		UiMap._badge(c, p, icon, col, 7.5)

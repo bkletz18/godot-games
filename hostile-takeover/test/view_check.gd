@@ -228,7 +228,12 @@ func _initialize() -> void:
 	for i in 20: view.show_state(state, 0.1)
 	_ok("players two and three are white and light green, lamps hold no teal or violet", Defs.COLORS[0] == Color("35d0ba") and Defs.COLORS[1] == Color("f2f2f2") and Defs.COLORS[2] == Color("9be564")
 		and WorldView.LAMP.values().all(func(c: Color) -> bool: return not (c.g > c.r * 1.3 and c.b > c.r * 1.3 and c.g > c.b * 0.85) and not (c.b > c.g * 1.2 and c.r > c.g * 1.05)))
-	state.foes[70] = {"kind": "thug", "x": 30.0, "y": 28.0, "dir": 0.0, "hp": 0.0, "max": 40.0, "posture": 0.0, "cid": 0, "act": "dead", "act_t": 0.0, "atk": {}, "stag": 0.0, "slow": 0.0, "phase": 1}      # one that still has stills
+	WorldView.Beast.has("thug")
+	WorldView.Body.has("thug")
+	var kept := [WorldView.Beast._all.thug, WorldView.Body._all.thug]
+	WorldView.Beast._all.thug = {}                    # as if it had no body and no moves, only stills
+	WorldView.Body._all.thug = {}
+	state.foes[70] = {"kind": "thug", "x": 30.0, "y": 28.0, "dir": 0.0, "hp": 0.0, "max": 40.0, "posture": 0.0, "cid": 0, "act": "dead", "act_t": 0.0, "atk": {}, "stag": 0.0, "slow": 0.0, "phase": 1}
 	for i in 12:                                      # it lies dead in the rules for more than a second and dissolves there
 		state.foes[70].act_t = i * 0.1
 		view.show_state(state, 0.1)
@@ -236,12 +241,37 @@ func _initialize() -> void:
 	state.foes.erase(70)
 	view.show_state(state, 0.02)
 	_ok("a creature that dissolved while it lay dead does not show up to dissolve again", melt1 >= 1.0 and (not view.foes.has(70) or (view.foes[70].node.get_instance_shader_parameter("i_fx") as Vector4).z >= 0.99))
+	WorldView.Beast._all.thug = kept[0]
+	WorldView.Body._all.thug = kept[1]
 	state.foes[71] = {"kind": "crawler", "x": 30.0, "y": 28.0, "dir": 0.0, "hp": 20.0, "max": 40.0, "posture": 0.0, "cid": 0, "act": "idle", "act_t": 0.0, "atk": {}, "stag": 0.0, "slow": 0.0, "phase": 1}
 	for i in 3: view.show_state(state, 0.05)
 	state.foes.erase(71)
 	view.show_state(state, 0.02)
 	_ok("one that just vanishes still dissolves from the start", view.foes.has(71) and (view.foes[71].node.get_instance_shader_parameter("i_fx") as Vector4).z < 0.2)
 	for i in 20: view.show_state(state, 0.1)
+	for kind: String in ["guard", "thug", "enforcer"]:      # people with a body of their own: every blow they know has a move, and it lands on time
+		var good: bool = WorldView.Body.has(kind) and WorldView.Beast.has(kind)
+		var moves: Array = Attacks.FOES[kind].moves.duplicate()
+		for m: String in moves:                  # a list that grows while it is read: what follows a blow counts too
+			var next := String(Attacks.MOVES[m].get("next", ""))
+			if next != "" and next not in moves:
+				moves.append(next)
+		for m: String in moves:
+			var a: Dictionary = Attacks.MOVES[m].duplicate()
+			a.name = m
+			var got: Array = WorldView.Beast.blow(kind, a.windup - 0.0001, a)
+			good = good and WorldView.Body._all[kind].clips.has(got[0]) and absf(float(got[1]) - WorldView.Beast._all[kind].hits[got[0]]) < 0.1
+		for clip: String in ["idle", "walk", "stagger", "down", "hurt"]:
+			good = good and WorldView.Beast.count(kind, "f_" + clip) == int(WorldView.Body._all[kind].clips[clip][1])
+		_ok("the %s's body has a move for each of %d blows, landing on time" % [kind, moves.size()], good)
+	var plain: Mesh = WorldView.Body._all.hero.mesh
+	for klass: String in ["blade", "gun", "blast", ""]:      # each class has its own outfit on the same bones
+		net.klass = klass
+		view.set_local_fighter(net)
+		view.show_state(state, 0.05)
+		var him: MeshInstance3D = view.fighters[1].node
+		var worn := WorldView.Body.hero(klass)
+		_ok("outfit of %s" % ("no class" if klass == "" else klass), him.mesh == WorldView.Body._all[worn].mesh and (him.mesh == plain) == (klass == "") and him.material_override == view._mats["body_%s_0" % worn])
 	var missing: Array = Audio.NAMES.filter(func(id: String) -> bool: return not audio._wav.has(id))
 	for i in 200:
 		if missing.is_empty(): break

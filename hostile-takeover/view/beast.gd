@@ -2,6 +2,7 @@ extends RefCounted
 ## Creatures with drawn moves: hundreds of small pictures in assets/art/beast_<kind>.png, and in beast_<kind>.json which belong to which move.
 ## Both are made by tools/anim/film.py. A creature without them keeps its five or six stills, so new ones can arrive one at a time.
 ## Like Hero, which picture shows is worked out from the seconds an act has run: the rules keep their timing and the drawing follows.
+## Kinds with a true body only (thug, enforcer, guard) have the .json alone, made by tools/anim/foes.py.
 ## Moves, each with f_ or b_ in front (seen from the front or the back): idle, walk, stagger, down, hurt, and one for each kind of blow.
 
 const BLOWS := {                        # which move an attack uses
@@ -10,6 +11,8 @@ const BLOWS := {                        # which move an attack uses
 	"spitter": {"claw": "swipe", "spit": "spit", "volley": "spit"},
 	"crawler": {"bite": "bite", "late_bite": "late_bite", "pounce": "pounce"},
 	"guard": {"baton": "swipe", "shove": "shove"},
+	"thug": {"club1": "swipe", "club2": "haymaker", "cosh": "heavy", "rush": "rush"},
+	"enforcer": {"buckshot": "shoot", "stock": "heavy", "boot": "boot", "spark": "shoot"},
 	"needler": {"jab": "swipe", "needle": "shoot", "lead_skip": "shoot"},
 	"bulwark": {"bash": "bash", "crush": "crush", "ram": "ram"},
 	"warden": {"fist1": "swipe", "fist2": "haymaker", "fist3": "third", "overhead": "heavy", "sweep": "haymaker", "charge": "charge", "quake": "stomp", "grab": "grab", "rocks": "cast", "summon": "cast"},
@@ -30,7 +33,8 @@ static func has(kind: String) -> bool:
 			_all[kind] = {}
 		else:
 			var d: Dictionary = (load(path + ".json") as JSON).data
-			d.tex = ImageTexture.create_from_image((load(path + ".png") as Texture2D).get_image())      # a copy, so the editor never squeezes it for use in 3D
+			if ResourceLoader.exists(path + ".png"):      # a true body (view/body.gd) needs no pictures, only its moves
+				d.tex = ImageTexture.create_from_image((load(path + ".png") as Texture2D).get_image())      # a copy, so the editor never squeezes it for use in 3D
 			_all[kind] = d
 	return not _all[kind].is_empty()
 
