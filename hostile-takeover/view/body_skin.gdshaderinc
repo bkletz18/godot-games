@@ -11,6 +11,11 @@ uniform vec4 company = vec4(0.0);                            // what the teal pa
 uniform vec3 rim_col = vec3(0.40, 0.52, 0.76);
 uniform bool tall = false;                                   // turns see-through where it stands in front of you
 varying vec3 up;
+#ifndef HELD
+// Pixel art: a body is painted in squares that face the camera and move with it, as large as the points of the trees and ore beside it.
+uniform float points = 34.0;                                 // squares a metre, 0 = smooth
+varying flat vec3 stand;                                     // where it stands, seen from the camera
+#endif
 
 void vertex() {
 	vec3 v = VERTEX;
@@ -24,10 +29,37 @@ void vertex() {
 	VERTEX = v;
 	NORMAL = n;
 	up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+#ifndef HELD
+	stand = (VIEW_MATRIX * vec4(MODEL_MATRIX[3].x, MODEL_MATRIX[3].y + land_h(MODEL_MATRIX[3].xz), MODEL_MATRIX[3].z, 1.0)).xyz;
+#endif
 }
 
 void fragment() {
 	vec4 t = texture(skin, UV, -0.7);
+#ifndef HELD
+	vec2 grid = (VERTEX.xy / VERTEX.z * stand.z - stand.xy) * points;
+	vec2 one = vec2(dFdx(grid.x), dFdy(grid.y));             // squares a screen point covers
+	float square = points > 0.0 ? smoothstep(1.0, 0.75, abs(one.x)) : 0.0;      // smooth where a square would be smaller than a point of the screen
+	if (square > 0.0) {
+		vec2 go = (floor(grid) + 0.5 - grid) / one;          // screen points from here to the middle of the square
+		vec2 ux = dFdx(UV);
+		vec2 uy = dFdy(UV);
+		float wide = max(length(ux), length(uy)) / abs(one.x);
+		vec2 to = ux * go.x + uy * go.y;
+		if (length(to) < 0.02) {                             // not across the edge of a surface that is seen from the side
+			float lod = max(0.0, log2(wide * float(textureSize(skin, 0).x)) - 1.2);
+			vec4 s = textureLod(skin, UV + to, lod);
+			vec3 round_it = textureLod(skin, UV + to, lod + 2.5).rgb;
+			if (s.a > 0.9) s.rgb = min(s.rgb, round_it * 2.0 + 0.02);      // no lone bright specks
+			s.rgb = max(s.rgb + (s.rgb - round_it) * 0.7, s.rgb * 0.4);      // each square a little further from its neighbours, or cracks and seams melt away
+			t = mix(t, s, square);
+			vec3 bend = dFdx(NORMAL) * go.x + dFdy(NORMAL) * go.y;
+			if (dot(bend, bend) < 0.12) NORMAL = normalize(NORMAL + bend * square);
+		}
+		float l = pow(max(max(t.r, max(t.g, t.b)), 0.0005), 0.4545);      // few shades, as if from a palette
+		t.rgb *= mix(1.0, pow((floor(l * 16.0) + 0.5) / 16.0 / l, 2.2), 0.5 * square * step(0.04, l));
+	}
+#endif
 	vec3 c = t.rgb;
 	float hot = 0.0;
 #ifndef HELD
@@ -78,3 +110,11 @@ void fragment() {
 	EMISSION *= mix(0.45, 1.0, smoothstep(0.0, 0.9, above));   // darker towards the ground it stands on
 #endif
 }
+
+#ifndef HELD
+void light() {
+	float d = max(dot(NORMAL, LIGHT), 0.0);
+	if (points > 0.0) d = mix(d, floor(d * 4.0 + 0.6) / 4.0, 0.7);      // light falls in a few steps, as if drawn
+	DIFFUSE_LIGHT += d * ATTENUATION * LIGHT_COLOR / PI;
+}
+#endif

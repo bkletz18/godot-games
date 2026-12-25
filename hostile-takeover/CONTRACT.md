@@ -490,3 +490,6 @@ The hero, the Warden, the Brute and the Crawler are true 3D bodies, on ground wi
 
 ### The ground's plates
 The ground is broken stone in plates on four levels: `assets/art/ground_plate_h.png` (drawn by `tools/plates.py`), seen in depth by `view/ground.gdshader`. `deep` is the metres from the highest plate to the deepest gap, `ledge` the share of it that the plates take. Only light and sight know of it: the land's height, the rules, decals and feet stay on the flat middle. On the open floor loose stones are knee-high at most. Compare before and after a change with `test/land_shots.tscn`; places 5 and 6 are the Warden's floor, and it prints how long a picture takes.
+
+### Pixel art on the true bodies
+`view/body_skin.gdshaderinc` paints a body in squares that face the camera and move with it: `points` squares a metre (34, close to the trees' 37), 0 is smooth. Skin and the way a surface faces are read at the middle of each square, a skin has few shades, and light falls in steps. Where a square would be smaller than a point of the screen (720p) it fades back to smooth. `test/body_shots.tscn -- <folder> [points]` takes close stills of the hero, the Warden, a Brute and a Crawler.
