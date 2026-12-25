@@ -57,6 +57,7 @@ var _raw := PackedByteArray()          # the noise picture
 var _pads: Image
 var _pads_tex: ImageTexture
 var _claims: Image
+var _calm := PackedByteArray()
 var _claims_tex: ImageTexture
 var _help: Image
 var _help_tex: ImageTexture
@@ -92,7 +93,14 @@ func build(w: Object, sprite_shader: Shader, mats: Dictionary) -> void:
 	for q: Array in [["rock_tex", Art.tex("ground_rock")], ["soil_tex", Art.tex("ground_soil")], ["noise_tex", noise], ["wear", _window_tex], ["wear_size", WEAR_TILES * 16.0], ["closed", shut],
 			["cells", _cells_picture()], ["pads", _pads_tex], ["claims", _claims_tex], ["help", _help_tex], ["map_cells", Vector2(Defs.LAND)]]:
 		ground.set_shader_parameter(q[0], q[1])
+	for id: String in ["rock_h", "soil_h"]:
+		var im: Image = (load("res://assets/art/ground_%s.png" % id) as Texture2D).get_image()
+		im.convert(Image.FORMAT_L8)
+		im.generate_mipmaps()
+		ground.set_shader_parameter(id, ImageTexture.create_from_image(im))
+	lay_out(w.call("lair", "hills") if w.has_method("lair") else Vector2.INF)
 	cliff = ShaderMaterial.new()
+	cliff.set_shader_parameter("pads", _pads_tex)
 	cliff.shader = preload("cliff.gdshader")
 	cliff.set_shader_parameter("rock_tex", Art.tex("ground_rock"))
 	cliff.set_shader_parameter("stone", STONE)
@@ -203,6 +211,41 @@ func _read_world() -> void:
 	for y in _high:
 		highest = maxf(highest, y)
 	_find_veins()
+
+
+## Where the floor is open: 0 next to rock, ore and steps in the land, 1 from about eight metres away. A lair is a trodden arena with a broken rim.
+func lay_out(lair: Vector2) -> void:
+	var w := Defs.LAND.x
+	var d := PackedFloat32Array()
+	d.resize(_kind.size())
+	for i in d.size():
+		var x := i % w
+		var y := i / w
+		d[i] = 0.0 if _kind[i] != 0 or _ore.has(Vector2i(x, y)) or world.steep(x, y) else 99.0
+	for i in d.size():
+		if i % w > 0 and i >= w:
+			d[i] = minf(d[i], minf(minf(d[i - 1], d[i - w]) + 1.0, d[i - w - 1] + 1.4))
+			if i % w < w - 1:
+				d[i] = minf(d[i], d[i - w + 1] + 1.4)
+	for i in range(d.size() - 1, -1, -1):
+		if i % w < w - 1 and i < d.size() - w:
+			d[i] = minf(d[i], minf(minf(d[i + 1], d[i + w]) + 1.0, d[i + w + 1] + 1.4))
+			if i % w > 0:
+				d[i] = minf(d[i], d[i + w - 1] + 1.4)
+	_calm.resize(d.size())
+	for i in d.size():
+		var at := (Vector2(i % w, i / w) + Vector2(0.5, 0.5)) * Defs.CELL
+		var k := smoothstep(0.8, 3.2, d[i]) * (0.55 + 0.75 * smoothstep(0.35, 0.6, _n(at.x * 0.45, at.y * 0.45)))      # not every open place is swept clean
+		if lair != Vector2.INF:
+			var far := lair.distance_to(at) + (_n(at.x, at.y) - 0.5) * 6.0
+			if far < 23.0:
+				k = maxf(k * smoothstep(15.0, 22.0, far), smoothstep(16.0, 11.5, far))
+		_calm[i] = int(clampf(k, 0, 1) * 255.0)
+	ground.set_shader_parameter("calm_map", ImageTexture.create_from_image(Image.create_from_data(w, Defs.LAND.y, false, Image.FORMAT_L8, _calm)))
+
+
+func calm_at(c: Vector2i) -> float:
+	return _calm[c.y * Defs.LAND.x + c.x] / 255.0 if inside(c.x, c.y) and not _calm.is_empty() else 0.0
 
 
 func _cells_picture() -> ImageTexture:
@@ -495,8 +538,91 @@ func _work(p: Piece) -> void:
 			if _rock(x, y):
 				_boulder(x, y, tops, v, n, c)
 			_things(p, x, y, tops)
+			_litter(x, y, v, n, c)
 	if not v.is_empty():
 		p.mesh = [v, n, c]
+
+
+## Loose stones and roots on open ground. Only scenery: nothing bumps into them. They share the mesh of the boulders; green 0.5 marks a stone, 0 a root, and both vanish under a floor.
+func _litter(x: int, y: int, v: PackedVector3Array, n: PackedVector3Array, col: PackedColorArray) -> void:
+	if not _open(x, y) or _rock(x, y) or _ore.has(Vector2i(x, y)) or _kind[y * Defs.LAND.x + x] != 0:
+		return
+	var soil := _soil[y * Defs.LAND.x + x] >= 0.2
+	var near := _rock(x + 1, y) or _rock(x - 1, y) or _rock(x, y + 1) or _rock(x, y - 1)
+	var calm := calm_at(Vector2i(x, y))
+	var heap := _n(x * 2.3 + 40.0, y * 2.3) + 0.12      # stones that fell off a rock lie at its foot
+	if calm < 0.45 and not soil:             # broken slabs lie along the rim, the biggest where the floor ends
+		for i in 2:
+			if h(x, y, 120 + i) < 0.30:
+				_stone(Vector2(x + h(x, y, 122 + i), y + h(x, y, 124 + i)) * Defs.CELL, 0.28 + 0.5 * pow(h(x, y, 126 + i), 2.0), x * 17 + i, y, v, n, col)
+	var many := int(clampf((heap - 0.44) * 34.0, 0.0, 9.0)) if near and not soil else 0
+	for i in many:
+		var at := Vector2(x + h(x, y, 50 + i), y + h(x, y, 70 + i)) * Defs.CELL
+		var big := pow(h(x, y, 90 + i), 3.0)
+		_stone(at, 0.07 + big * (0.36 if near else 0.24), x * 31 + i, y, v, n, col)
+	if calm < 0.6 and h(x, y, 41) < (0.03 if not near else 0.09):
+		_root(Vector2(x + 0.5, y + 0.5) * Defs.CELL, x, y, v, n, col)
+
+
+func _face(core: Vector3, a: Vector3, b: Vector3, c: Vector3, v: PackedVector3Array, n: PackedVector3Array, col: PackedColorArray, tint: Color) -> void:
+	var nn := (c - a).cross(b - a).normalized()
+	nn = nn if nn.dot(a + b + c - core * 3.0) > 0.0 else -nn
+	for q: Vector3 in [a, b, c]:
+		v.append(q)
+		n.append(nn)
+		col.append(tint)
+
+
+func _stone(at: Vector2, r: float, sx: int, sy: int, v: PackedVector3Array, n: PackedVector3Array, col: PackedColorArray) -> void:
+	var sides := 5 + int(h(sx, sy, 1) * 2.99)
+	var low: Array[Vector3] = []
+	var top: Array[Vector3] = []
+	var turn := h(sx, sy, 2) * TAU
+	var long := 0.65 + 0.5 * h(sx, sy, 3)
+	var tall := r * (0.55 + 0.6 * h(sx, sy, 4))
+	var lean := Vector2.from_angle(turn * 3.0) * r * 0.25
+	for i in sides:
+		var a := TAU * (i + 0.6 * h(sx, sy, 10 + i)) / sides
+		var d := Vector2(cos(a), sin(a) * long).rotated(turn) * r
+		low.append(Vector3(at.x + d.x, -0.05, at.y + d.y))
+		var k := 0.45 + 0.35 * h(sx, sy, 20 + i)
+		top.append(Vector3(at.x + d.x * k + lean.x, tall * (0.75 + 0.4 * h(sx, sy, 30 + i)), at.y + d.y * k + lean.y))
+	var mid := Vector3(at.x + lean.x, tall * 1.12, at.y + lean.y)
+	var tint := Color(0.75 + 0.25 * h(sx, sy, 5), 0.5, 0)
+	for i in sides:
+		var j := (i + 1) % sides
+		_face(Vector3(at.x, 0, at.y), low[i], top[i], top[j], v, n, col, tint)
+		_face(Vector3(at.x, 0, at.y), low[i], top[j], low[j], v, n, col, tint)
+		_face(Vector3(at.x, 0, at.y), top[i], mid, top[j], v, n, col, tint)
+
+
+## A root that dips in and out of the ground
+func _root(from: Vector2, x: int, y: int, v: PackedVector3Array, n: PackedVector3Array, col: PackedColorArray) -> void:
+	for arm in 1 + int(h(x, y, 60) * 2.5):
+		var at := from
+		var dir := h(x, y, 61 + arm) * TAU
+		var thick := 0.05 + 0.06 * h(x, y, 65 + arm)
+		var count := 22 + int(h(x, y, 68) * 16.0)
+		var ring: Array[Vector3] = []
+		for i in count:
+			var k := float(i) / (count - 1)
+			var r := thick * (1.0 - k * 0.8) * minf(1.0, 0.25 + i * 0.25) * (0.85 + 0.3 * h(x * 5 + i, y, 69))
+			var side := Vector2.from_angle(dir + PI * 0.5)
+			var up := r * (0.1 + 0.8 * sin(i * 0.7 + arm * 2.0))
+			var now: Array[Vector3] = []
+			for s in 6:
+				var a := TAU * s / 6.0
+				var o := side * cos(a) * r
+				now.append(Vector3(at.x + o.x, up + sin(a) * r, at.y + o.y))
+			if i > 0 and not _rock(floori(at.x / Defs.CELL), floori(at.y / Defs.CELL)):
+				var core := (ring[0] + ring[3] + now[0] + now[3]) * 0.25
+				for s in 6:
+					var t := (s + 1) % 6
+					_face(core, ring[s], now[s], now[t], v, n, col, Color(1.0 - 0.3 * k, 0, 0))
+					_face(core, ring[s], now[t], ring[t], v, n, col, Color(1.0 - 0.3 * k, 0, 0))
+			ring = now
+			dir += (h(x * 17 + i, y, 62 + arm) - 0.5) * 1.1
+			at += Vector2.from_angle(dir) * 0.2
 
 
 ## A rock cell: four squares on top, and walls where it borders open ground

@@ -6,6 +6,10 @@ render_mode world_vertex_coords;
 
 uniform sampler2D rock_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D soil_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rock_h : filter_linear_mipmap, repeat_enable;      // how high each point of the picture above lies: 0 the bottom of a gap, 1 the top of a slab
+uniform sampler2D soil_h : filter_linear_mipmap, repeat_enable;
+uniform float deep = 0.32;                                      // metres from the top of a slab to the bottom of a gap
+uniform vec3 moon_from = vec3(-0.74, 0.62, 0.26);               // where the moonlight comes from
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D cells : filter_linear, repeat_disable;       // r soil, g water, b rock
 uniform sampler2D pads : source_color, filter_nearest, repeat_disable;       // company colour, a: 0 bare, 0.5 field, 1 paved
@@ -13,16 +17,17 @@ uniform sampler2D claims : source_color, filter_nearest, repeat_disable;     // 
 uniform sampler2D help : filter_nearest, repeat_disable;        // r how good a spot is, g ore that wants a drill, b fertile soil in question
 uniform sampler2D closed : filter_linear, repeat_disable;       // r 1 = a closed region or past the edge of the map, one point a claim with a border of one
 uniform sampler2D wear : filter_linear, repeat_enable;          // r how often trucks have driven here: a window of wear_size metres that wraps around
+uniform sampler2D calm_map : filter_linear, repeat_disable;       // r 1 = open floor, trodden flat: 0 at the foot of rocks and ore, where broken stone lies
 uniform float wear_size = 128.0;
 uniform vec2 wear_mid = vec2(0.0);
 uniform float help_k = 0.0;
 uniform vec2 map_cells = vec2(96.0, 72.0);
-uniform float tile = 8.0;
+uniform float tile = 12.0;
 uniform float build_k = 0.0;
 uniform float anger = 0.0;                                      // 0..1
 uniform float wake = 0.0;                                       // 0..1 a boss is awake: the cracks glow a little more, nothing else changes
 uniform float stone = 1.0;                                      // 0 the blue stone of 5.2, 1 charcoal
-const vec3 CHAR = vec3(1.10, 1.0, 0.86);                        // grey that stays grey under the cold moon
+const vec3 CHAR = vec3(0.98, 0.94, 0.92);                        // grey that stays grey under the cold moon
 const vec3 CRACK = vec3(0.5, 0.1, 0.85);                        // violet: the Land shows only in the cracks
 varying vec3 wp;
 varying vec3 up;
@@ -64,6 +69,15 @@ float form(vec2 at) {
 	return textureLod(noise_tex, at * 0.013 + 0.11, 2.0).b * 5.0 + textureLod(noise_tex, at * 0.037 + 0.6, 2.0).g * 1.5;
 }
 
+// The height of the ground at a place, 0..1. turned: how much of the turned copy of the stone lies here, soil: how much soil, sand: how high the dust has filled the gaps
+float relief(vec2 q, float turned, float soil, float sand, float lod) {
+	float a = turned < 0.99 ? textureLod(rock_h, q / tile, lod).r : 0.0;
+	float b = turned > 0.01 ? textureLod(rock_h, vec2(q.y, -q.x) / (tile * 1.31) + 0.3, lod).r : 0.0;
+	float k = mix(a, b, turned);
+	k = max(k, sand + (k - sand) * 0.07);
+	return soil > 0.01 ? mix(k, textureLod(soil_h, q / tile, lod).r * 0.6 + 0.1, soil) : k;
+}
+
 void fragment() {
 	if (peek_n > 0 && !IN_SHADOW_PASS && peeked(wp, 0.35, SCREEN_UV, VIEWPORT_SIZE, FRAGCOORD.xy)) discard;
 	vec2 at = wp.xz;
@@ -71,6 +85,53 @@ void fragment() {
 	vec2 dy = dFdy(at);
 	vec2 p = grid64(at, abs(dx) + abs(dy));
 	vec2 big_p = (floor(at * 32.0) + 0.5) / 32.0;
+	// look into the gaps: follow the line of sight down until it meets the stone
+	vec4 m1 = texture(noise_tex, at * 0.035);
+	float turned = smoothstep(0.46, 0.52, texture(noise_tex, at * 0.009 + 0.37).b);
+	float soil_k = smoothstep(0.22, 0.3, texture(cells, (at * 0.5 + (m1.rg - 0.5) * 1.3) / map_cells).r);
+	float calm = texture(calm_map, (at * 0.5 + (m1.gb - 0.5) * 3.0) / map_cells).r;
+	calm = smoothstep(0.25, 0.75, calm + (m1.r - 0.5) * 0.35);
+	float sand = mix(mix(0.12, 0.62, smoothstep(3.9, 2.6, form(at) + (m1.r - 0.5) * 0.9)), mix(0.80, 0.97, smoothstep(3.9, 2.9, form(at))), calm);
+	float flat_k = pad_at(ivec2(floor(at * 0.5))).a > 0.25 ? 0.0 : 1.0;
+	float water_k = smoothstep(0.3, 0.5, texture(cells, at * 0.5 / map_cells).g);
+	flat_k *= 1.0 - water_k;
+	float foot = max(length(dx), length(dy));                      // metres one screen pixel covers
+	float lod = max(0.0, log2(foot * 1024.0 / tile));
+	float depth = deep * flat_k * smoothstep(0.62, 0.85, normalize(up).y) * mix(1.0, 0.6, soil_k);
+	vec3 eye = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	vec2 slide = -eye.xz / max(eye.y, 0.25) * depth;
+	float hit = 1.0;
+	float lit = 1.0;
+	vec2 tilt = vec2(0.0);
+	if (depth > 0.01) {
+		const float STEPS = 14.0;
+		float t = 0.0;
+		float was = 0.0;
+		for (float i = 0.0; i <= STEPS; i++) {
+			t = i / STEPS;
+			float under = relief(at + slide * t, turned, soil_k, sand, lod) - (1.0 - t);
+			if (under >= 0.0) {
+				t -= (i > 0.0 ? under / max(under - was, 0.0001) : 0.0) / STEPS;
+				break;
+			}
+			was = under;
+		}
+		at += slide * t;
+		hit = 1.0 - t;
+		p = grid64(at, abs(dx) + abs(dy));
+		float e = max(0.016, foot * 0.75);
+		tilt = vec2(relief(at + vec2(e, 0.0), turned, soil_k, sand, lod) - relief(at - vec2(e, 0.0), turned, soil_k, sand, lod),
+			relief(at + vec2(0.0, e), turned, soil_k, sand, lod) - relief(at - vec2(0.0, e), turned, soil_k, sand, lod)) * depth / (2.0 * e);
+		vec2 to = moon_from.xz / max(moon_from.y, 0.2) * depth;      // a stone keeps the moon off what lies behind it
+		float block = 0.0;
+		for (float i = 1.0; i <= 8.0; i++) {
+			float k = i / 8.0;
+			k *= k;
+			if (hit + k > 1.02) break;
+			block = max(block, (relief(at + to * k, turned, soil_k, sand, lod) - hit - k) * (1.3 - k) * 4.0);
+		}
+		lit = 1.0 - clamp(block, 0.0, 1.0);
+	}
 	vec2 cell = p * 0.5;
 	vec4 n1 = texture(noise_tex, big_p * 0.035);
 	vec4 n2 = texture(noise_tex, big_p * 0.009 + 0.37);
@@ -79,9 +140,12 @@ void fragment() {
 	vec3 slope = normalize(up);
 	float steep = smoothstep(0.90, 0.72, slope.y + (n1.b - 0.5) * 0.08);
 
-	vec3 rock = textureGrad(rock_tex, p / tile, dx / tile, dy / tile).rgb;
+	vec2 sx = dx;
+	vec2 sy = dy;
+	vec3 rock = textureGrad(rock_tex, p / tile, sx / tile, sy / tile).rgb;
 	vec3 other = textureGrad(rock_tex, vec2(p.y, -p.x) / (tile * 1.31) + 0.3, vec2(dx.y, -dx.x) / (tile * 1.31), vec2(dy.y, -dy.x) / (tile * 1.31)).rgb;
-	vec3 col = mix(rock, other, smoothstep(0.44, 0.54, n2.b));
+	vec3 col = mix(rock, other, turned);
+	col = mix(col, vec3(dot(col, vec3(0.33))), 0.3);
 	float height = dot(col, vec3(0.6, 0.8, 0.6));
 	float f0 = form(big_p);
 	float speck = fract(sin(dot(floor(p * 32.0), vec2(12.99, 78.23))) * 43758.5);
@@ -90,12 +154,13 @@ void fragment() {
 	float shade = 0.0;                         // a rise keeps the moon off what lies behind it
 	for (float k = 1.0; k < 4.0; k++) shade = max(shade, form(big_p + MOON * k * 0.9) - f0 - k * 0.9 * FALL * 0.45);
 	shade = smoothstep(0.0, 0.5, shade);
-	float dust = smoothstep(3.3, 3.12, f0 + (n1.r - 0.5) * 0.9 + (height - 0.2) * 2.6);      // the wind fills the hollows: only bigger stones stick out
+	float dust = smoothstep(0.13, 0.02, hit - sand) * mix(0.35, 1.0, smoothstep(0.32, 0.55, sand)) * flat_k;      // the wind fills the hollows: only bigger stones stick out
 	float ripple = sin(dot(big_p, vec2(1.1, 4.6)) + n1.g * 26.0) * 0.5 + 0.5;
 	ripple = floor(ripple * 3.0 + speck * 0.6) / 3.0;
 	vec3 silt = mix(vec3(0.012, 0.014, 0.020), vec3(0.025, 0.028, 0.037), ripple * 0.7 + step(0.9, speck) * 0.7) * mix(0.8, 1.15, n2.r);
 	if (OUTPUT_IS_SRGB) silt *= 2.6;           // the simple renderer mixes light darker
-	silt = mix(silt, col * 0.8, 0.42);             // the gravel shows through
+	silt = mix(silt, vec3(0.050, 0.048, 0.049) * mix(0.75, 1.2, n1.b) * mix(0.9, 1.1, speck), calm * 0.8);      // the open floor is pale ash, so dark figures stand out on it
+	silt = mix(silt, col * 0.8, 0.42 - calm * 0.1);             // the gravel shows through
 	col = mix(col * mix(0.7, 1.15, smoothstep(2.9, 3.9, f0)) * vec3(0.98, 1.0, 1.08), silt, dust);
 	col = mix(col, dot(col, vec3(0.30, 0.45, 0.25)) * CHAR, stone);
 	float rough = 0.62;
@@ -241,12 +306,18 @@ void fragment() {
 	shade *= 1.0 - water;
 	fall *= 1.0 - water;
 	col *= 1.0 - shade * 0.55;
-	ALBEDO = col;
+	if (depth > 0.01) {                        // dark in the gaps, and in the shadow of a stone
+		float open = smoothstep(-0.05, 0.6, hit + sand * 0.4);
+		col *= mix(1.0, mix(0.30, 1.12, open), flat_k) * mix(0.42, 1.0, lit);
+		col += col * smoothstep(0.62, 0.95, hit) * 0.35 * (1.0 - soil_k);
+	}
+	ALBEDO = col * mix(0.60, 0.52, calm);
 	EMISSION = em;
-	ROUGHNESS = rough;
-	SPECULAR = mix(0.3, 0.8, max(wet, water));
+	ROUGHNESS = max(rough, 0.42 * (1.0 - water));
+	SPECULAR = mix(0.2, mix(0.10, 0.5, water), max(wet, water));
 	float bump = mix(1.1, 0.35, wet);
 	bump *= 1.0 - dust * 0.6;
-	vec3 nn = normalize(slope + vec3(-fall.x, 0.0, -fall.y) * 0.9 + vec3((n1.r - 0.5) * bump + (height - 0.3) * (1.0 - wet) * 0.6 + (wave - 1.0) * water * 0.5, 0.0, (n1.b - 0.5) * bump));
+	bump *= mix(1.0, 0.35, flat_k);
+	vec3 nn = normalize(slope + vec3(-tilt.x, 0.0, -tilt.y) * 1.15 * (1.0 - steep) + vec3(-fall.x, 0.0, -fall.y) * 1.25 + vec3((n1.r - 0.5) * bump + (height - 0.3) * (1.0 - wet) * 0.6 * (1.0 - flat_k) + (wave - 1.0) * water * 0.5, 0.0, (n1.b - 0.5) * bump));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
 }

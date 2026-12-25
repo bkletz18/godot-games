@@ -49,7 +49,7 @@ static func material(kind: String) -> ShaderMaterial:
 	m.set_shader_parameter("pal", ImageTexture.create_from_image(im))
 	m.set_shader_parameter("frame", Vector2(d.wide, d.tall))
 	m.set_shader_parameter("lamp", 1.0)
-	m.set_shader_parameter("lift", 0.5)
+	m.set_shader_parameter("lift", 0.16)
 	m.set_shader_parameter("dip", true)
 	return m
 
@@ -61,7 +61,7 @@ static func count(kind: String, clip: String) -> int:
 
 
 ## Puts picture number f of a move on a card and gives the card its size
-static func show(n: GeometryInstance3D, kind: String, clip: String, f: float) -> void:
+static func show(n: GeometryInstance3D, kind: String, clip: String, f: float) -> int:
 	var d: Dictionary = _all[kind]
 	var c: Array = d.clips[clip]
 	var k := int(f)
@@ -72,6 +72,43 @@ static func show(n: GeometryInstance3D, kind: String, clip: String, f: float) ->
 	n.set_instance_shader_parameter("i_box", Vector4(b[0], b[1], b[2], b[3]))
 	n.set_instance_shader_parameter("i_at", Vector2(d.at[i][0], d.at[i][1]))
 	n.scale = Vector3(d.wide * d.per, d.tall * d.per, 1)
+	return i
+
+
+## Where picture i touches the ground: [metres to the right of the middle, metres above the sole, width] for each foot or fist near the bottom
+static func touches(kind: String, i: int) -> Array:
+	var d: Dictionary = _all[kind]
+	if not d.has("touch"):
+		d.touch = {}
+		d.img = (d.tex as ImageTexture).get_image()
+		(d.img as Image).convert(Image.FORMAT_R8)
+	if d.touch.has(i):
+		return d.touch[i]
+	var b: Array = d.box[i]
+	var at: Array = d.at[i]
+	var low: Array[int] = []                     # the lowest drawn pixel of each strip four pixels wide
+	var most := 0
+	for x in range(0, int(b[2]), 4):
+		var y := int(b[3]) - 1
+		while y >= 0 and (d.img as Image).get_pixel(int(at[0]) + x, int(at[1]) + y).r <= 0.0:
+			y -= 1
+		low.append(y)
+		most = maxi(most, y)
+	var out: Array = []
+	var from := -1
+	for k in low.size() + 1:
+		var on: bool = k < low.size() and low[k] > most - int(d.tall) * 0.13
+		if on and from < 0:
+			from = k
+		elif not on and from >= 0:
+			if k - from >= 4:
+				var foot := 0
+				for j in range(from, k):
+					foot = maxi(foot, low[j])
+				out.append([(int(b[0]) + (from + k) * 2.0 - d.wide * 0.5) * d.per, (d.feet - int(b[1]) - foot) * d.per, (k - from) * 4.0 * d.per])
+			from = -1
+	d.touch[i] = out
+	return out
 
 
 ## Metres between the lower edge of the card and the ground its feet stand on
