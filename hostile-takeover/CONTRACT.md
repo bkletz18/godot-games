@@ -608,6 +608,26 @@ Making range work (step C of the combat design, section 4). Shared game only: ve
 - **The last bullet's burst** (`kit().burst`, the Final trait) needs a whole magazine fired since the one before (`mags[pid].since` per gun, missing = ready), so a gun fed one bullet at a time does not burst with every shot.
 - Measured, `sim_wins.gd` fifth word "weave_rail" (normal blows, the gun fired whenever a hit has loaded it), Swordsman, full set, one mortar, 12 sieges each, all won: pistol 181 s, cannon 176 s, rail 177 s. So the slow guns are not ahead and keep one hit a bullet.
 
+## Learn to play: the lessons
+
+- **What it is.** Title page, "Learn to play" (`UiTitle` pages `learn` and `learn_klass`): nine lessons, listed in `ui/lessons.gd` `LIST`. Picking one emits `menu_choice("lesson", {"lesson": id, "klass"})`; main.gd starts a solo game with `Session.play({"seed": 57 (`SEED` in sim/school.gd), "lesson": id, ...})`. `Session._practice` is true for a lesson, so it is never saved. A lesson is always solo, on this machine: its code may write to the rules' state.
+- **Files.** `ui/lessons.gd`: what is taught, one function for each lesson that returns its steps (the fields are described at the top). `ui/school.gd` (`ui.school`): runs the steps, counts what the player does, draws the card and the last page. `sim/school.gd`: what the rules need for it (goods, a ready base, open ground, creatures). None has a class_name.
+- **Adding a step.** Put a dictionary in the lesson's list: `{"id", "title", "text" with {action} for a key, "count" or "done", ...}`. A step for something the start guide knows needs only `"guide": id`. If a later step depends on it, give it `"skip"`, a function that does it for the player. Then add how to play it to `drive()` in test/school.gd.
+- **What the runner counts.** `s.n(key)` since the step began, `s.recent(key)` in the last 1.8 s: `fx:<what>` and `me:<kind>[:<what>]` from the fighter, `act:<act>` when an act begins, `ev:<kind>[:<what>]` from the rules, `cmd:<command>` for a command the rules accepted, `hit:<how>` and `boost` for your hits, and `dodged`, `power`, `power_shot`, `breath`, `crack_roll`, `roll_load`, `locked`, `ping`.
+- **Hooks.** `UiGoals.now()` gives the lesson's goal, so the menus light up as for the start guide. `UiHud.card_on()` replaces the checks on `_goal_x.visible`. `main.gd`: easy fights in a lesson whatever the setting, up again after 2 s. `Foes`: `f.still` (stands there) and `f.only` [moves], set only by a lesson. `state.school` is the lesson's id.
+- **Kept for the player.** `user://lessons.cfg` (in `Session.folder`): which lessons are done.
+- **Test.** `test/school.tscn` plays every step with keys, mouse and buttons; without a screen a lesson takes about half a minute. With `skip` it presses Skip on every step. With a window it saves a picture of every step.
+- **Not taught yet:** the ore depot, the breaker shell, repair crews, work orders, cannon calls and the new ranged weapons. They get their steps when they are playable.
+
+## Class outfits notes
+The owner approved a look for each class (black, bone and blood, worn steel), which replaces "do not change how the hero looks" for the 3D hero. His body, skeleton, moves, hits and timing are the same.
+- **Who wears what.** `Body.hero(net.klass)` gives the body to draw: "hero-blade" the Lawyer, "hero-gun" the Banker, "hero-blast" the Liquidator. "hero-engineer" the Engineer, "hero-mage" the Consultant and "hero-medic" the Intern are ready for when those classes exist: a fighter whose `klass` is that word wears it. No class, or no file: the plain hero.
+- **How.** view/body.gd `_dressed` joins `hero.res` and `hero-<class>.res` when the view is set up (about 30 ms each). Moves, `hand` and `touch` always come from `hero.res`. `Body.size(kind)` makes some a little broader or taller, with what they hold.
+- **Colours.** Teal parts (the tie, the crystals) turn into the player's colour like before. The slits of the masks glow bone (`shine`).
+- **Cards.** `UiTitle.class_art(id)` shows assets/art/class_<id>.png on the class cards.
+- **Making them.** tools/anim/README.md, "Outfits".
+- **Not done.** The flat hero (without `hero.res`), the title picture and the character cards still show the plain hero. Held weapons are the game's own, not the ones in the drawings.
+
 ## Six players notes
 Up to six at the table, and a siege with enough to do for all of them. With one or two players every rule is as before.
 - **Seats.** `Sim.MOST_PLAYERS` 6 is the only number; `Session.MOST_PLAYERS` reads it. The server opens `Session.SPARE_DOORS` 2 more connections, so a seventh player is let in long enough to hear "That game is full".
@@ -618,3 +638,12 @@ Up to six at the table, and a siege with enough to do for all of them. With one 
 - **Saves.** Nothing new is saved except `siege.within`, and only while that clock runs; an old save has none and loads as before.
 - **Measured** with scripted players (`test/sim_party.gd`, Normal, starting gear, 3 to 6 sieges each, so only a rough guide): six players with a mortar win in about 3 minutes and lose the camp when all stand on the Warden, and keep it when they split up. They win every time, also without a mortar. Scripts do not dodge the charges on purpose.
 - **Tests.** `test/six.gd` (seats, packs, anchors, charges, six over the network; `-- rules` leaves out the network), `test/sim_party.gd -- players mortar(-1 none, 0 one) fights first_seed [all|split]` (prints, checks nothing), one stage in `test/ui_hud.gd`.
+
+## One pick notes
+- **One card is both.** `Gear.STARTERS[id].ceo` names the character who plays a class: blade the Lawyer, gun the Banker, blast the Liquidator (`Gear.character(id, other)`). The title page has no class page any more: `solo`, `host` and `who` hold the cards, and "Start" is on the same page. Two steps for friends, one for a game alone.
+- **The host decides.** `Sim.add_player` and `Session.play` take the character from the class; the `ceo` a guest sends only counts for a seat without a class. A returning player keeps the class and the character of their old seat.
+- **What the characters give** (while they are at the table, `Sim.perk`): Lawyer, insurance costs half (`SimFinance.premium`); Liquidator, knocking down a building pays back `Sim.SCRAP_MORE` 80% of its price instead of `Sim.SCRAP` 40%; Banker as before. The Engineer's 15% and the Battle Mage's spells can't be picked until those classes exist.
+- **Changing class** at headquarters changes the character too (`Sim.change_character`). For the host that is also the company's (`companies[cid].ceo`). The Banker's $500 is for starting, never for changing.
+- **Old saves** keep their character and its bonus until the class is changed.
+- **Players 5 and 6** have their own colour on the outfit now (world_view.gd made four before, and dyed the rest).
+- **Tests.** `test/klass.gd` `_one_pick`, `test/safety.gd`, `test/ui_look.gd`; `test/six_shots.tscn` takes a picture of six players.

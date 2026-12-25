@@ -10,6 +10,7 @@ signal menu_choice(what: String, info: Dictionary)
 ## send.call(what, args). The answer comes back through show_reply().
 var send: Callable
 const SAVE := Session.SAVE
+const UiSchool := preload("res://ui/school.gd")      # a lesson: its steps and its card
 const UiPause := preload("res://ui/pause_menu.gd")      # the Esc menu
 
 var cid := 0                           # my company
@@ -54,6 +55,7 @@ var _cards: UiCards
 var _notes: UiNotes
 var _map: UiMap
 var _mini: UiMapMini
+var school: UiSchool                 # a lesson and its card, see ui/lessons.gd
 var _at_region := ""             # the region you are in, once you are well inside it
 var _next_region := ""
 var _region_t := 0.0
@@ -86,6 +88,7 @@ func _ready() -> void:
 	facts = UiFacts.new(self)
 	venture = UiVenture.new(self)
 	ensure_keys()
+	school = UiSchool.new(self)
 	_hud = UiHud.new(self)
 	add_child(_hud)
 	_mini = UiMapMini.new(self)
@@ -118,6 +121,7 @@ func _ready() -> void:
 		_nav.add_child(b)
 	_map = UiMap.new(self)
 	add_child(_map)
+	add_child(school)                  # over the map: a lesson goes on while you look at it
 	_toast = UiSkin.col([], 6)
 	add_child(_toast)
 	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -260,6 +264,7 @@ func show_menu(why := "") -> void:
 	hosting = false
 	code = ""
 	code_note = ""
+	school.end()
 	_show_game(false)
 	_title.visible = true
 	_title.refresh()
@@ -380,6 +385,7 @@ func show_event(e: Dictionary) -> void:
 					"open", "deeper": _hud.banner("DEPTH %d" % facts.depth(), UiSkin.BONE, "An elite is waiting at the bottom" if facts.depth() % 3 == 0 else "")
 	_hud.event(e)
 	goals.event(e)
+	school.event(e)
 	_cards.event(e)
 	_notes.event(e)
 
@@ -468,6 +474,7 @@ func on_stage() -> bool:
 
 ## Shows a short reason or note. "" does nothing.
 func show_reply(text: String, good := false) -> void:
+	school.answer(text)
 	if text == "":
 		return
 	var line := UiSkin.BONE if good else UiSkin.AMBER
@@ -510,7 +517,7 @@ func set_target(bid: int) -> void:
 
 
 func mouse_over_ui() -> bool:
-	if _title.visible or _menu.visible or _settings.visible:
+	if _title.visible or _menu.visible or _settings.visible or school.over_ui(get_global_mouse_position()):
 		return true
 	if not _hud.visible:
 		return false

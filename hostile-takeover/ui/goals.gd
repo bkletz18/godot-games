@@ -47,7 +47,7 @@ func left() -> Array[Dictionary]:
 
 
 func active() -> bool:
-	return not hidden and not ui.practice and ui.facts.chapter() == 1 and not _now.is_empty() and not left().is_empty() and not over()
+	return not ui.school.on() and not hidden and not ui.practice and ui.facts.chapter() == 1 and not _now.is_empty() and not left().is_empty() and not over()
 
 
 ## Together the rules say when the tutorial is over (state.guide_done): from then on the hills line is the one goal.
@@ -57,6 +57,8 @@ func over() -> bool:
 
 ## The step to do now, or {}.
 func now() -> Dictionary:
+	if ui.school.on():                    # a lesson runs: its step is the one to light up
+		return ui.school.goal()
 	return _now if active() else {}
 
 
@@ -67,7 +69,7 @@ func want() -> Dictionary:
 
 
 func short() -> float:
-	return maxf(0.0, float(_now.get("cost", 0)) - float(ui.me().get("cash", 0.0)))
+	return maxf(0.0, float(now().get("cost", 0)) - float(ui.me().get("cash", 0.0)))
 
 
 ## [text, key action or ""]: exactly what to press or click now.
@@ -127,7 +129,8 @@ func plot() -> Vector2i:
 	return now().get("plot", Vector2i(-1, -1)) if ui.picked == "claim" or now().get("pick", "") == "claim" else Vector2i(-1, -1)
 
 
-func sent(_what: String, _args: Dictionary) -> void:
+func sent(what: String, args: Dictionary) -> void:
+	ui.school.sent(what, args)
 	_wait = 0
 
 
@@ -139,7 +142,7 @@ func event(e: Dictionary) -> void:
 ## About five times a second. Working out the step looks at the whole of your land, so that happens once a second or after you do something.
 func tick() -> void:
 	_wait -= 1
-	if _wait > 0 or hidden or ui.practice or ui.me().is_empty():
+	if _wait > 0 or hidden or ui.school.on() or ui.practice or ui.me().is_empty():
 		return
 	_wait = 5
 	var k := Guide.look(ui.state, ui.rules.sim().world, ui.cid, ui.pid)

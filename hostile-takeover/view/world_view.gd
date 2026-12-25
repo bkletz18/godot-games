@@ -553,8 +553,11 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 			_mat("body_" + kind)
 		elif Beast.has(kind):
 			_mat("beast_" + kind)
-	for look in 4:
+	for look in Sim.MOST_PLAYERS:
 		_mat(("body_hero_%d" if Body.has("hero") else "hero_%d") % look)
+		for f: String in Gear.STARTERS:
+			if Body.has("hero"):
+				_mat("body_%s_%d" % [Body.hero(f), look])
 	if models:                               # the first of each kind costs up to 0.2 s
 		for kind: String in Defs.BUILDS:
 			if models.has(kind):
@@ -631,10 +634,11 @@ func _mat(id: String) -> ShaderMaterial:
 		var kind := id.get_slice("_", 1)
 		var m := Held.solid_material(kind) if id.begins_with("solid_") else Body.material(kind)
 		Body.set_stretch(m, _stretch)
-		if kind == "hero" and id.begins_with("body_"):
+		if kind.begins_with("hero") and id.begins_with("body_"):
 			m.set_shader_parameter("company", Color(Defs.COLORS[int(id.right(1))], 1.0))
 			m.set_shader_parameter("bright", 1.25)
 			m.set_shader_parameter("lift", 0.22)
+			m.set_shader_parameter("shine", 0.7)       # the slits of the masks
 		elif id.begins_with("body_"):
 			m.set_shader_parameter("shine", 1.6)
 			m.set_shader_parameter("tall", kind in BULKY)
@@ -1264,8 +1268,8 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 		var c: Dictionary = state.get("players", state.get("companies", {})).get(cid, {})      # the ring and the name tag are the player's own
 		var n := int(c.get("color", cid - 1)) % Defs.COLORS.size()
 		v.color = Defs.COLORS[n]
-		v.look = n % 4
-		v.tint = 0.0 if n < 4 else 0.3
+		v.look = n % Sim.MOST_PLAYERS
+		v.tint = 0.0 if n < Sim.MOST_PLAYERS else 0.3
 		v.title = c.get("name", "")
 		v.hp = net.hp
 		fighters[cid] = v
@@ -1495,8 +1499,9 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	v.frame = got[1]
 	var q := v.at + push
 	if Body.has("hero"):
-		v.node.material_override = _mat("body_hero_%d" % v.look)
-		Body.show(v.node, "hero", got[0], v.frame, delta)
+		var worn := Body.hero(String(net.get("klass", "")))      # each class has its own outfit
+		v.node.material_override = _mat("body_%s_%d" % [worn, v.look])
+		Body.show(v.node, worn, got[0], v.frame, delta)
 		var to := v.dir
 		if act == "ult":
 			to = PI if v.foe_side > 0.0 else 0.0
@@ -1508,7 +1513,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 			to += clampf(angle_difference(v.dir, v.going.angle() if on > 0.0 else v.going.angle() + PI), -0.7, 0.7)
 		v.face = to if v.face == INF or v.down else lerp_angle(v.face, to, 1.0 - exp(-real * 24.0))
 		v.foot = Vector3(q.x, lift, q.y)
-		v.frame3 = Body.frame(v.foot, Body.yaw(v.face))
+		v.frame3 = Body.frame(v.foot, Body.yaw(v.face), Body.size(worn))
 		v.node.transform = v.frame3 * Transform3D(Basis.from_scale(Vector3(sq.x, sq.y, sq.x)), Vector3.ZERO)
 	else:
 		v.node.material_override = _mat("hero_%d" % v.look)
