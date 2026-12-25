@@ -96,7 +96,7 @@ func _starts() -> void:
 		var st := sim.state
 		ok(_holds(st, 1, f), "a new %s holds %s" % [Gear.FAMILIES[f].title, Gear.starter_line(f)])
 		var k := Gear.kit_stats(st.players[1].kit)
-		ok({"blade": k.mark, "gun": k.pin, "blast": k.charge and k.burst}[f], "and two items wake the class's first trick")
+		ok({"blade": k.mark, "gun": k.pin, "blast": k.charge and k.burst, "engineer": k.turrets == 1, "medic": k.triage, "mage": k.chill}[f], "and two items wake the class's first trick")
 		var fighter := _fighter(sim, 1)
 		ok(fighter.weapon == (Gear.STARTERS[f].weapon if Gear.STARTERS[f].weapon != "" else "pipe") and fighter.gun == Gear.STARTERS[f].gun, "the fighter carries it")
 	var gun := _fresh("mage", "gun")

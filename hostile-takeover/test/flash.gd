@@ -4,7 +4,7 @@ extends SceneTree
 ## XDG_DATA_HOME=/tmp/flash-test godot --headless --path . -s test/flash.gd
 
 const DT := 1.0 / 60.0
-const KITS := {"blade": ["edge", "guard"], "gun": ["sight", "spring"], "blast": ["fuse", "satchel"], "": []}
+const KITS := {"blade": ["edge", "guard"], "gun": ["sight", "spring"], "blast": ["fuse", "satchel"], "": [], "engineer": ["coil", "battery"], "medic": ["gauze", "salts"], "mage": ["prism", "rime"]}
 
 class FakeWorld:
 	extends RefCounted
@@ -162,6 +162,11 @@ func click(g: Dictionary, aim: Vector2, seconds := 0.5) -> void:
 
 
 func _init() -> void:
+	_main()
+
+
+## test/new_classes.gd plays its own checks on this rig
+func _main() -> void:
 	opens()
 	strike()
 	safe_and_ways()

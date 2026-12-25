@@ -2186,7 +2186,7 @@ func kits() -> void:
 		told = told and Gear.KIT[id].about != "" and not Gear.KIT[id].stat.is_empty() and not Gear.KIT[id].in.is_empty()
 	for id: String in Gear.FAMILIES:
 		told = told and Gear.FAMILIES[id].two != "" and Gear.FAMILIES[id].four != ""
-	ok(told and Gear.KIT.size() == 9, "nine kit items, each with a text, a cost and something it does alone")
+	ok(told and Gear.KIT.size() == 18, "eighteen kit items, each with a text, a cost and something it does alone")
 	var ks := Gear.kit_stats(["edge", "edge", "guard", "plate", "fuse"])
 	ok(ks.klass == "blade" and ks.sweep and ks.mark and ks.charge and not ks.burst and is_equal_approx(ks.melee, 0.12) and Gear.klass(["edge"]).id == "", "kit_stats: four of a family names you, numbers add up")
 	var plain := Fighter.new(1, {"gun": "pistol"})

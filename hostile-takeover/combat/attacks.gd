@@ -41,6 +41,9 @@ const FOES := {
 		"moves": ["club1", "cosh", "rush"]},
 	"enforcer": {"hp": 210, "speed": 2.7, "rad": 0.65, "turn": 4.0, "resist": 0.8, "parry": 45, "calm": 4.0, "stagger": 3.2, "keep": 5.0, "gap": Vector2(0.9, 1.7), "flinch": false, "vs_build": 1.8, "gun": 0.6,
 		"moves": ["buckshot", "stock", "boot"]},
+	# 6.1: the Engineer's Mech Drop. It fights for the company with the Foreman's own blows (combat/six.gd)
+	"mech": {"hp": 1400, "speed": 5.2, "rad": 0.9, "turn": 7.0, "resist": 0.2, "parry": 0, "calm": 10.0, "stagger": 1.0, "keep": 2.5, "gap": Vector2(0.2, 0.4), "flinch": false, "vs_build": 0.0,
+		"moves": ["saw1", "bucket"]},
 }
 ## How much more an elite has than others of its kind: rank 1 is a tougher one of the pack, rank 2 a mini-boss with two traits
 const ELITE_HP := [1.0, 2.2, 5.0]
@@ -149,6 +152,11 @@ const SKIP_TURNS := 1                 # times a leader's ricochet turns round fo
 const SKIP_FAR := 16.0                # metres it still finds one
 const STUCK := {"r": 2.4, "left": 0.95, "dmg": 26.0}      # a leader's charge on the ground
 const GUN_SHOT := {"pistol": "bullet", "shotgun": "pellet", "rail": "rail", "cannon": "shell"}
+
+
+static func gun_shot(id: String) -> String:
+	return GUN_SHOT.get(Gear.twin(id), "bullet")
+
 
 
 static func make(name: String, at: Vector2, dir: float, seq: int) -> Dictionary:

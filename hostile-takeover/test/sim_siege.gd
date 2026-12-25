@@ -110,7 +110,7 @@ func _hit(sim: Sim, fid: int, n: float, pid: int, how: String) -> float:
 func _goods() -> void:
 	ok(Defs.GOODS.has("shell") and Defs.GOODS.has("ration") and not Defs.trades("shell") and not Defs.trades("ration"), "shells and rations are goods nobody trades")
 	ok(Defs.RECIPES.shell.at == "factory" and Defs.RECIPES.ration.at == "kitchen", "made in the factory and the food plant")
-	ok(Gear.KIT.size() == 9, "nine kit items")
+	ok(Gear.KIT.size() == 18, "eighteen kit items")
 	for id: String in Gear.KIT:
 		var g := Defs.kit_good(id)
 		ok(Defs.GOODS.has(g) and Defs.GOODS[g].kind == "kit" and not Defs.trades(g), "kit good " + g)

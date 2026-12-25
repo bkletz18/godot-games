@@ -61,6 +61,8 @@ static func command(sim: Sim, pid: int, what: String, args: Dictionary) -> Strin
 		"item_equip":                  # what you already hold goes away again
 			if has != 0 and has != pid:
 				return "%s is holding that" % sim.state.players[has].name
+			if not Gear.can_hold(Gear.klass_of(p), it.base):
+				return Sim._not_yours(it.base)
 			p[key] = 0 if p[key] == it.id else it.id
 		"item_scrap":
 			if has != 0 and has != pid:

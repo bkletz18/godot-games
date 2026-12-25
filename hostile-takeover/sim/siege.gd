@@ -786,18 +786,33 @@ static func _downs(sim: Sim, cid: int, dt: float) -> void:
 		d.by = by
 		var fed: bool = camp != null and int(camp.store.get("ration", 0)) >= WAKE_COST
 		var wake: float = d.t + (WAKE_CAMP if fed else WAKE_HQ)
-		if d.hold >= REVIVE_HOLD:
-			h.down.erase(pid)
-			count(sim, by, "revives", 1.0)
-			sim.emit_event({"kind": "revive", "pid": pid, "cid": cid, "by": by, "hp": REVIVE_HP, "at": at})
+		var need := revive_hold(s, by)
+		if d.hold >= need:
+			lift(sim, pid, by)
 		elif s.t >= wake:
 			h.down.erase(pid)
 			if fed:
 				camp.store.ration -= WAKE_COST
 			_wake(sim, pid, Sim.build_pos(camp) + Vector2(0, 3.2) if fed else sim.hq_pos(cid) + Vector2(0, 4.0))
 		else:
-			show[pid] = {"hold": clampf(d.hold / REVIVE_HOLD, 0.0, 1.0), "by": by, "wake": wake}
+			show[pid] = {"hold": clampf(d.hold / need, 0.0, 1.0), "by": by, "wake": wake}
 	s.siege.down = show
+
+
+## Seconds this player has to stand beside somebody to get them up. 6.1: a Medic needs one
+static func revive_hold(state: Dictionary, by: int) -> float:
+	var p: Variant = state.get("players", {}).get(by)
+	return float(Gear.KIT_TUNE.revive) if p is Dictionary and Gear.perks(p).triage else REVIVE_HOLD
+
+
+## Gets somebody up where they lie. Their own machine does the standing up. by: who helped
+static func lift(sim: Sim, pid: int, by: int) -> void:
+	var h := _h(sim)
+	if not h.down.has(pid) or not sim.is_down(pid):
+		return
+	h.down.erase(pid)
+	count(sim, by, "revives", 1.0)
+	sim.emit_event({"kind": "revive", "pid": pid, "cid": Sim.firm(sim.state, pid), "by": by, "hp": REVIVE_HP, "at": sim.where(pid)})
 
 
 ## Is somebody of the company down who will wake at the camp (it has the rations for it)? Then the siege is not given up while they lie there.
@@ -1689,7 +1704,7 @@ static func _shoot(sim: Sim, cid: int, pid: int, at: Vector2) -> void:
 	var from: Vector2 = hq_at(s, cid)
 	var k := _gun(s)
 	s.companies[cid].stock.shell -= CANNON_SHELLS
-	k.ready = s.t + CANNON_RELOAD
+	k.ready = s.t + CANNON_RELOAD * (float(Gear.KIT_TUNE.cannon) if s.players.has(pid) and int(Gear.perks(s.players[pid]).turrets) > 0 else 1.0)      # 6.1: an Engineer loads faster
 	k["auto"] = s.t + CANNON_AUTO
 	k.n = int(k.get("n", 0)) + 1
 	k.shells.append({"id": k.n, "at": at, "from": from, "t": s.t + CANNON_FLIGHT, "r": CANNON_R, "pid": pid, "cid": cid})

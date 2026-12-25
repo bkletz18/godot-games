@@ -1,5 +1,5 @@
 extends RefCounted
-## What the host does with the moves of 5.6: drawn attacks, the ultimates of the three classes and Throw it back.
+## What the host does with the moves of 5.6: drawn attacks, the ultimates of the classes and Throw it back. The parts of the Engineer, Medic and Mage are in six.gd.
 ## A fighter sends {"kind": "move", "what": ...} (see Fighter); the host checks it against what it knows and tells everybody with its own "move" events.
 ## No class_name on purpose: Foes preloads it. What is running lives in Foes.mv.
 
@@ -10,13 +10,16 @@ const FLASH_TRUST := 0.4              # seconds longer than the fighter's own wi
 const SLIP_TIME := 0.5                # a roll must have been seen this short a while ago for a blow to have gone through it
 const FLASH_LATE := 1.5               # metres a creature may have moved since the fighter chose where to land
 const Specials := preload("res://combat/specials.gd")
-const FROM := ["slash", "toss", "dash", "volley", "trail", "cuts", "cut", "sheathe", "storm", "spray", "carpet", "blow", "throw", "flash", "slip"]
+const Six := preload("res://combat/six.gd")
+const FROM := ["wire", "rounds", "spines", "mech", "nobody", "dragon", "slash", "toss", "dash", "volley", "trail", "cuts", "cut", "sheathe", "storm", "spray", "carpet", "blow", "throw", "flash", "slip"]
 
 
 static func fresh() -> Dictionary:
-	return {"bars": {}, "dash": [], "volleys": [], "cuts": {}, "storms": {}, "carpets": {}, "caught": {},
+	var out := {"bars": {}, "dash": [], "volleys": [], "cuts": {}, "storms": {}, "carpets": {}, "caught": {},
 		"waves": [], "tosses": [], "stuck": 0,      # 5.9: Flying slashes and Sticky charges in the air, how many charges leaders have dropped
 		"flash": {}, "flashes": [], "mute": {}}      # 5.8: pid -> [open until, opened by], the flashes on their way, pid -> no window opens before this time
+	out.merge(Six.fresh())
+	return out
 
 
 ## The class a player is: what the rules stored for them (Gear.klass_of)
@@ -42,7 +45,7 @@ static func _spend(h: Foes, pid: int, n: float) -> bool:
 
 ## Is one of the big ones running, or only just over?
 static func _resting(h: Foes, pid: int) -> bool:
-	return h.ults.has(pid) or h.mv.cuts.has(pid) or h.mv.storms.has(pid) or h.t - float(h.ult_end.get(pid, -99.0)) < Arsenal.REST
+	return h.ults.has(pid) or h.mv.cuts.has(pid) or h.mv.storms.has(pid) or h.mv.nobody.has(pid) or h.t - float(h.ult_end.get(pid, -99.0)) < Arsenal.REST
 
 
 ## A line a fighter sent: only real points, starting where the fighter is (near: metres of slack; 0 = anywhere in reach), no longer than most
@@ -85,16 +88,45 @@ static func from_fighter(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dict
 		return
 	var k := klass(h, pid)
 	match what:
-		"dash":
+		"dash", "rounds":                      # 6.1: the Medic's Emergency rounds are the same run, with team mates in mind
 			var pts := _line(e, at, Foes.LATE + 2.0, Fighter.DRAW_LEN + Fighter.DASH_LEAST)
-			if k != "blade" or pts.size() < 2 or not _spend(h, pid, 1.0):
+			if k != ("blade" if what == "dash" else "medic") or pts.size() < 2 or not _spend(h, pid, 1.0):
 				_no(h, pid, what)
 				return
 			var weapon := h.owned(pid, "weapon", me.get("weapon", "pipe"))
 			var w: Dictionary = Defs.WEAPONS.get(weapon, Defs.WEAPONS.pipe)
 			h.mv.dash.append({"pid": pid, "pts": pts, "d": 0.0, "hit": {}, "posture": w.posture * Fighter.DASH_POSTURE,
-				"n": w.dmg * Fighter.DASH_DMG * (1.0 + Arsenal.stat(h, pid, "melee")) * Arsenal.hone(h, pid, weapon)})
-			h.emit({"kind": "move", "what": "dash", "cid": pid, "at": pts[0], "pts": pts})
+				"n": w.dmg * (Fighter.DASH_DMG if what == "dash" else Fighter.ROUNDS_DMG) * (1.0 + Arsenal.stat(h, pid, "melee")) * Arsenal.hone(h, pid, weapon)})
+			if what == "rounds":
+				h.mv.dash[-1]["aid"] = {}
+				Six.cover(h, pid, pid, pts[0], true)
+			h.emit({"kind": "move", "what": what, "cid": pid, "at": pts[0], "pts": pts})
+		"wire", "spines":
+			var pts := _line(e, at, 0.0, Fighter.DRAW_LEN)
+			if k != ("engineer" if what == "wire" else "mage") or pts.is_empty() or not _spend(h, pid, 1.0):
+				_no(h, pid, what)
+				return
+			if pts.size() < 2:            # a tap on one spot is a short piece of line there
+				pts.append(pts[0] + (pts[0] - at).normalized().orthogonal() * 2.0)
+				pts[0] -= pts[1] - pts[0]
+			if what == "wire":
+				Six.wire(h, pid, pts)
+			else:
+				Six.spines(h, pid, _along(pts, Fighter.SPINE_GAP, Fighter.SPINE_MOST))
+		"mech", "nobody":
+			if k != ("engineer" if what == "mech" else "medic") or _resting(h, pid) or not _spend(h, pid, float(Fighter.BARS)):
+				_no(h, pid, what)
+				return
+			if what == "mech":
+				Six.mech(h, pid, me, at, e.get("to"))
+			else:
+				Six.nobody(h, pid, at)
+		"dragon":
+			var pts := _line(e, at, 0.0, Fighter.CARPET_LEN)
+			if k != "mage" or pts.size() < 2 or _resting(h, pid) or not _spend(h, pid, float(Fighter.BARS)):
+				_no(h, pid, what)
+				return
+			Six.dragon(h, pid, pts)
 		"volley":
 			var fids: Variant = e.get("fids")
 			var id: String = h.owned(pid, "gun", me.get("gun", ""))
@@ -198,6 +230,8 @@ static func step(h: Foes, dt: float) -> void:
 			if gone + seg >= from and gone <= d.d and seg > 0.0:
 				var a := pts[j - 1].lerp(pts[j], clampf((from - gone) / seg, 0.0, 1.0))
 				var b := pts[j - 1].lerp(pts[j], clampf((d.d - gone) / seg, 0.0, 1.0))
+				if d.has("aid"):
+					Six.aid(h, d, a, b)
 				for fid: int in h.near((a + b) * 0.5, a.distance_to(b) * 0.5 + Fighter.DASH_WIDE):
 					var f: Dictionary = h.st.foes[fid]
 					var p := Vector2(f.x, f.y)
@@ -252,6 +286,7 @@ static func step(h: Foes, dt: float) -> void:
 		if h.st.fighters.get(pid, {}).get("down", true):
 			mv.caught.erase(pid)          # down or gone: what hung beside them falls
 	_step_specials(h, dt)
+	Six.step(h, dt)
 	# flashes that have arrived: the one strike, or the Gunner's shot
 	for i in range(mv.flashes.size() - 1, -1, -1):
 		if h.t >= float(mv.flashes[i].t):
@@ -622,6 +657,7 @@ static func _flash(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dictionary
 	if klass(h, pid) == "blast":          # the Explosives expert leaves a charge where they stood
 		h.drop_charge(from, pid)
 		said.charge = true
+	Six.flashed(h, pid, from)             # the Engineer leaves a turret, the Medic a shield on themselves
 	h.emit(said)
 
 
@@ -645,7 +681,7 @@ static func _flash_lands(h: Foes, d: Dictionary) -> void:
 			var mine := info.duplicate()
 			mine.merge({"spd": g.speed, "left": g.range / g.speed, "dmg": float(d.n), "posture": g.posture,
 				"pierce": 0 if g.has("blast") else int(g.pierce) + int(Arsenal.stat(h, pid, "pierce")), "blast": g.get("blast", 0.0), "how": "gun"})
-			Arsenal.add_shot(h, Attacks.GUN_SHOT[id], to + Vector2.from_angle(dir) * 0.5, way, pid, 0, mine)
+			Arsenal.add_shot(h, Attacks.gun_shot(id), to + Vector2.from_angle(dir) * 0.5, way, pid, 0, mine)
 		h.emit({"kind": "shot", "cid": pid, "gun": id, "at": to, "dir": dir, "flash": true})
 		return
 	var more := {"flash": true}

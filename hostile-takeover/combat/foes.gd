@@ -352,7 +352,7 @@ func kit(pid: int) -> Dictionary:
 	return Gear.perks(company(pid)) if pid > 0 else Gear.kit_stats([])      # 5.7: read for the player's stored class
 
 
-## Sets a mark on a creature and tells the view. what: "mark", "pin" or "crack"
+## Sets a mark on a creature and tells the view. what: "mark", "pin", "crack", "short", "dose" or "cold"
 func brand(fid: int, what: String, pid: int) -> void:
 	var f: Dictionary = st.foes.get(fid, {})
 	if f.is_empty() or f.act == "dead" or f.cid != 0:
@@ -525,6 +525,8 @@ func _watch(dt: float) -> void:
 			rolled[cid] = t
 			if _was.get(cid, "") != "roll":
 				var k := kit(cid)
+				if k.turrets > 0:
+					Moves.Six.turret(self, cid, at)
 				if k.charge and _now_and_then("charge%d" % cid, maxf(Gear.KIT_TUNE.charge_least, Gear.KIT_TUNE.charge_wait + float(k.get("charge_wait", 0.0)))):
 					drop_charge(at, cid)
 			if _was.get(cid, "") != "roll" and perk(cid, "coldcalling"):
@@ -620,7 +622,7 @@ func _nest_blow(cid: int, p: Dictionary, all: Dictionary) -> void:
 
 ## The spells that hit at once.
 func _nest_spell(cid: int, spell: String, at: Vector2, dir: float) -> void:
-	var power := (1.25 if company(cid).get("ceo", "") == "mage" else 1.0) * (1.0 + Arsenal.stat(self, cid, "spell"))
+	var power := Arsenal.spell_power(self, cid)
 	match spell:
 		"frost":
 			for id: Variant in _nests_near(at, 5.0):
@@ -716,7 +718,7 @@ func _act(f: Dictionary, a: String) -> void:
 func _step_foe(fid: int, f: Dictionary, dt: float) -> void:
 	var a := _mind(fid, f)
 	var d: Dictionary = Attacks.FOES[f.kind]
-	for k: String in ["mark", "pin", "crack", "served", "open", "tar", "smoke"]:
+	for k: String in ["mark", "pin", "crack", "short", "dose", "cold", "served", "open", "tar", "smoke"]:
 		if f.get(k, 0.0) > 0.0:
 			f[k] = maxf(0.0, f[k] - dt)
 	if f.act == "sleep":
@@ -763,6 +765,10 @@ func _step_foe(fid: int, f: Dictionary, dt: float) -> void:
 		f.posture = maxf(0.0, f.posture - d.calm * dt)
 	if f.has("fly"):
 		_fly(fid, f, d, dt)
+		return
+	if f.get("ice", 0.0) > 0.0 and f.act != "stagger":      # 6.1: frozen by a Mage. It stands there until the ice is gone
+		f.ice = maxf(0.0, f.ice - dt)
+		f.act_t -= sd
 		return
 	if int(f.get("rider", 0)) != 0:
 		_ridden(fid, f, a, d, sd)
@@ -1537,6 +1543,9 @@ func _hit_others(fid: int, f: Dictionary, a: Dictionary, atk: Dictionary) -> voi
 		if e.act != "dead" and e.cid != int(f.get("from", -1)) and int(e.get("from", -1)) != f.cid and Attacks.hits(atk, f, Vector2(e.x, e.y), Attacks.radius_of(e)):
 			a.done[o] = true
 			var rider := int(f.get("rider", 0))
+			if f.has("mech"):             # 6.1: what it does counts for the Engineer who called it
+				Moves.Six.zap(self, o, atk.dmg * Fighter.MECH_PART, int(f.mech), atk.posture * 0.5)
+				continue
 			damage(o, atk.dmg * (TAKE_DMG if rider != 0 else 1.0), rider, atk.posture * (1.5 if rider != 0 else 0.6), "melee")
 	if Attacks.FOES[f.kind].get("boss", false):
 		# fences don't slow a boss for long: whatever its blows cover breaks
@@ -1610,6 +1619,13 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 		_wake(fid, f)
 	if how == "gun":
 		posture *= d.get("gun_sway", 1.0)
+	if cid > 0:
+		if f.get("ice", 0.0) > 0.0 and how in ["heavy", "blast", "ult"]:
+			Moves.Six.shatter(self, fid, f, cid)      # 6.1: the ice around it bursts first
+			if not st.foes.has(fid) or f.act == "dead" or f.hp <= 0.0:
+				return 0.0
+		if t < float(mv.saved.get(firm(cid), -9.0)) and how != "bleed" and how != "burn":
+			n *= 1.0 + Fighter.NOBODY_MORE
 	var boost := Gear.marked(f, how)
 	if boost > 1.0:
 		n *= boost
@@ -1653,6 +1669,8 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 			a.flinch = t
 			f.atk = {}
 			_act(f, "flinch")
+	if cid > 0 and f.hp > 0.0:
+		Moves.Six.after(self, fid, cid, how, more)      # 6.1: chills and doses
 	return n
 
 
@@ -1806,6 +1824,8 @@ func _die(fid: int, f: Dictionary) -> void:
 	if f.cid == 0 and _ai.has(fid) and _ai[fid].hit_by > 0 and kit(_ai[fid].hit_by).chain:
 		# four blast items: what you kill goes off a moment later, and whatever that kills does too
 		charge(Vector2(f.x, f.y), _ai[fid].hit_by, Gear.KIT_TUNE.chain_fuse, Gear.KIT_TUNE.chain_dmg, Gear.KIT_TUNE.chain_r, Gear.KIT_TUNE.chain_posture)
+	if f.cid == 0:
+		Moves.Six.killed(self, Vector2(f.x, f.y))
 	emit({"kind": "foe_dead", "fid": fid, "at": Vector2(f.x, f.y), "foe": f.kind, "cid": f.cid, "dealt": f.get("dealt", {}).duplicate()})
 	if Attacks.FOES[f.kind].get("boss", false):
 		if st.get("boss", 0) == fid:
@@ -1879,6 +1899,8 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			var more := {}
 			if lvl > 0:
 				more = {"lvl": lvl}
+			if act == "swing3" and not heavy:
+				more.third = true
 			posture *= Attacks.power_posture(f.kind, lvl)      # 5.8 (tune, T5): a full-power blow shakes the Warden more. lvl is the host's own count
 			var from_front := absf(angle_difference(f.dir, (at - Vector2(f.x, f.y)).angle())) < 1.2
 			if perks.has("backdated"):
@@ -2184,6 +2206,7 @@ func eject(fid: int) -> void:
 
 ## Four blade items: a parry strikes everything around the one who parried
 func _sweep(pid: int, at: Vector2) -> void:
+	Moves.Six.parried(self, pid, at)
 	if not kit(pid).sweep:
 		return
 	var weapon := owned(pid, "weapon", "pipe")
