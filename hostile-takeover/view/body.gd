@@ -110,6 +110,10 @@ static func size(kind: String) -> Vector3:
 	return _all[kind].get("size", Vector3.ONE) if has(kind) else Vector3.ONE
 
 
+static func clip(kind: String, name: String) -> bool:
+	return has(kind) and _all[kind].clips.has(name)
+
+
 static func material(kind: String) -> ShaderMaterial:
 	has(kind)
 	var m := ShaderMaterial.new()

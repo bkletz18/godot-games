@@ -281,6 +281,9 @@ func boss_pose(v: Object, f: Dictionary, delta: float, d: Dictionary) -> Diction
 func _chain(v: Object, f: Dictionary, c: Color) -> void:
 	var fx: ViewFx = _view.fx
 	var hand := Vector3(v.at.x + v.flip * v.top * 0.26, v.top * 0.48, v.at.y + 0.3)
+	if WorldView.Body.has(v.kind):             # his own right hand, thrown out ahead of him
+		var way: Vector2 = Vector2.from_angle(v.dir) * float(v.top) * 0.42
+		hand = Vector3(v.at.x + way.x, v.top * 0.5, v.at.y + way.y + 0.1)
 	var a: Dictionary = f.get("atk", {})
 	if v.act == "attack" and not a.is_empty():
 		var wind: float = a.windup

@@ -4,7 +4,7 @@ LOW.on=true;window.tinted=()=>null;
 const names=Object.keys(MATS),black=names.length;
 // Everything a class wears as plain triangles on the standing hero, each part with what it is fixed to.
 // What it holds comes along only for the foes: seen from the palm, along the y axis (the game has its own weapons for the players)
-const FOES=['guard','thug','enforcer'];
+const FOES=['guard','thug','enforcer','repo','board','foreman'];
 window.wear=cls=>{const G=new T.Group(),B={material:{}};buildClass(cls,G,B);const scale=G.scale.toArray();G.scale.set(1,1,1);G.updateMatrixWorld(true);const parts=[];
  const heads=G.children[0],chest=G.children[1];
  const go=(o,on,palm)=>{if(o.userData.skip)return;if(o.userData.held){if(!FOES.includes(cls))return;on='held';palm=o.matrixWorld.clone().invert()}const r=o.userData.rig||(o===heads?'head':o===chest?'chest':on);if(o.isMesh){const g=(o.geometry.index?o.geometry:o.geometry).clone();const at=palm?palm.clone().multiply(o.matrixWorld):o.matrixWorld;g.applyMatrix4(at);if(!g.attributes.normal)g.computeVertexNormals();

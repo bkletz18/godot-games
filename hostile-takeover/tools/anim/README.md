@@ -82,4 +82,6 @@ They are the hero's body too, in clothes of their own from the same `outfits/kit
 1. Steps 1 and 2 of "Outfits".
 2. `python3 tools/anim/foes.py <kits.json> <hero.raw> <raw folder>`. It joins pieces of the hero's moves, or works a move out from a few held poses (`keys`): `turn` for the back, `reach` for an arm or a leg, `aim` for both hands on the shotgun.
 3. `godot --headless --path . --import`, then `godot --headless --path . -s res://tools/anim/bodies_bake.gd -- <raw folder>`.
-Look with test/beast_film.gd. If the hero's body or moves change, do it again: these three keep a copy.
+Look with test/beast_film.gd. If the hero's body or moves change, do it again: these keep a copy.
+
+The Repo Man, the Chairman and the Foreman (`repo`, `board`, `foreman`) go the same way. In `kit.js` a part on `b<number>` hangs on that one bone. The Foreman is in `MACHINE`: no hero's body under him. To make only some, add their names: `foes.py <kits.json> <hero.raw> <raw folder> repo board`. After step 3, foes_stills.gd in this folder makes their pictures for the menus and the title page (Forward+, see its first lines).

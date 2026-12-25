@@ -663,6 +663,13 @@ The owner approved new looks for these three (worn paper, wax, rusted steel). At
 - **Colours.** No teal on them, since teal is the player: the ring and outline carry the company's colour. A rival's people keep their tint.
 - **Making them.** tools/anim/README.md, "Guard, Thug and Enforcer".
 
+## Repo Man, Chairman and Foreman notes
+The owner approved new looks for these three bosses (paper, wax, rusted steel, orange for hot iron). The Warden stays as he is. Attack timing, reach, health and all other rules are unchanged.
+- **Drawing.** True bodies, like the Guard: `assets/bodies/<repo|board|foreman>`, `beast_<kind>.json`, and `Beast.BLOWS` says which move a blow uses. The Foreman has no man inside: he is built from his armour only.
+- **Special to them.** `roar` while a boss comes in (the Repo Man keeps his fall from the sky: `lift` in `_foe`), `open` for the Repo Man while `f.open` runs (his door hangs aside), `leap` for the Chairman's and `run` for the others' attacks that cover ground.
+- **The stills** `foe_<kind>_*.png` are pictures of the same bodies. They give the height (`Art.info`), the faces in the menus and the figure on the title page.
+- **Making them.** tools/anim/README.md, "Guard, Thug and Enforcer" and what follows it.
+
 ## Map look (redesign)
 
 - **The big map is the company's survey**: ink on a torn sheet of paper on black, in the same frame as the menus. A strip above (`UiMap.HEAD`) has the name and the buttons, one below (`FOOT`) says what the mouse points at and what the inks mean. `UiMap.window()` is the part between them: clicks, tags and the cannon's cross only count there. `pixel()` and `cell()` still use the whole control.

@@ -2,7 +2,7 @@ extends RefCounted
 ## Creatures with drawn moves: hundreds of small pictures in assets/art/beast_<kind>.png, and in beast_<kind>.json which belong to which move.
 ## Both are made by tools/anim/film.py. A creature without them keeps its five or six stills, so new ones can arrive one at a time.
 ## Like Hero, which picture shows is worked out from the seconds an act has run: the rules keep their timing and the drawing follows.
-## Kinds with a true body only (thug, enforcer, guard) have the .json alone, made by tools/anim/foes.py.
+## Kinds with a true body only (thug, enforcer, guard, repo, board, foreman) have the .json alone, made by tools/anim/foes.py.
 ## Moves, each with f_ or b_ in front (seen from the front or the back): idle, walk, stagger, down, hurt, and one for each kind of blow.
 
 const BLOWS := {                        # which move an attack uses
@@ -16,6 +16,11 @@ const BLOWS := {                        # which move an attack uses
 	"needler": {"jab": "swipe", "needle": "shoot", "lead_skip": "shoot"},
 	"bulwark": {"bash": "bash", "crush": "crush", "ram": "ram"},
 	"warden": {"fist1": "swipe", "fist2": "haymaker", "fist3": "third", "overhead": "heavy", "sweep": "haymaker", "charge": "charge", "quake": "stomp", "grab": "grab", "rocks": "cast", "summon": "cast"},
+	"repo": {"baton1": "swipe", "baton2": "haymaker", "notice": "third", "ledger": "heavy", "chain": "chain", "bull": "charge"},
+	"board": {"cane1": "swipe", "cane2": "haymaker", "cane3": "third", "cane4": "swipe", "riposte": "haymaker", "pause": "heavy", "lunge": "lunge", "charge": "lunge", "sawline": "lunge",
+		"clause": "stomp", "clause2": "stomp", "merger": "grab", "memos": "cast", "fineprint": "cast", "hire": "call", "whirl": "whirl"},
+	"foreman": {"saw1": "swipe", "saw2": "haymaker", "saw3": "third", "saw4": "heavy", "bucket": "bucket", "backhand": "backhand", "hold": "swipe", "sawline": "charge", "sawback": "charge",
+		"scrap": "cast", "shred": "grab", "whirl": "whirl"},
 }
 const SNAP := 0.13                      # seconds before a blow lands in which the arm comes down at full speed
 const FALL := 0.55                      # seconds a dying creature takes to fall
