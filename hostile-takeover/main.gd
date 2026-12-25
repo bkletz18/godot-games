@@ -2,6 +2,8 @@ extends Node
 ## Connects the pieces: the session (rules and friends), your fighter, the world view and the menus.
 
 const RESPAWN := 6.0
+const Lesson := preload("res://sim/school.gd")
+const UiSchool := preload("res://ui/school.gd")
 const Gesture := preload("res://combat/gesture.gd")
 
 var _flask_top := 0                    # the most flasks this fighter has carried
@@ -21,6 +23,7 @@ var _gear := ""
 var _painted := Vector2i(-1, -1)
 var _practice := false
 var _practice_boss := "warden"
+var _lesson := {}                     # {"lesson", "klass"} while one is being started
 var _practice_klass := ""             # the class picked on the practice page, "" for none
 var _lock := 0                            # the creature you are locked on to, 0 = free aim
 var _no_guard := false                    # this right click closed a menu, so it doesn't also guard or strike
@@ -94,11 +97,13 @@ func _on_menu(what: String, info: Dictionary) -> void:
 	_practice = what == "practice"
 	_practice_boss = String(info.get("boss", "warden"))
 	_practice_klass = String(info.get("klass", "")) if _practice else ""
+	_lesson = info if what == "lesson" else {}
 	match what:
 		"solo": problem = session.play(info, false)
 		"host": problem = session.play(info, true)
 		"join": problem = session.join(String(info.get("code", info.get("address", ""))), info)
 		"practice": problem = session.play({"name": info.get("name", "Acme"), "ceo": info.get("ceo", "mage"), "rivals": 0, "practice": true}, false)
+		"lesson": problem = session.play({"name": "Acme Training", "ceo": "engineer", "seed": Lesson.SEED, "klass": info.get("klass", UiSchool.SKILL), "lesson": info.lesson}, false)
 		"continue": problem = session.resume(info.get("open", false), int(info.get("slot", 1)))
 		"menu": session.stop()
 		"quit":
@@ -126,7 +131,7 @@ func _on_started(pid: int, seed_number: int) -> void:
 	ui.practice = _practice
 	ui.pause_menu().solo = session.can_pause()
 	ui.pause_menu().joined = session.role == Session.Role.GUEST
-	_ask_class = not _practice
+	_ask_class = not _practice and _lesson.is_empty()
 	if _practice:
 		var p: Dictionary = session.state.players[pid]
 		p.weapon = "sabre"
@@ -143,6 +148,9 @@ func _on_started(pid: int, seed_number: int) -> void:
 			session.command("klass_change", {"id": _practice_klass})
 			if _practice_klass == "gun":
 				fighter.hand = "gun"
+	elif not _lesson.is_empty():
+		ui.show_state(session.state)
+		ui.school.begin(self, String(_lesson.lesson), String(_lesson.get("klass", UiSchool.SKILL)))
 
 
 func _on_ended(why: String) -> void:
@@ -521,7 +529,7 @@ func _physics_process(delta: float) -> void:
 	if _gear != _gear_key(look):
 		_gear = _gear_key(look)
 		fighter.set_gear(look)
-	fighter.set_ease(Settings.v("fights"))
+	fighter.set_ease("easy" if ui.school.on() else Settings.v("fights"))      # a lesson forgives, whatever the setting
 	if session.sim != null:
 		session.sim.boss_hp = Fighter.EASE.get(Settings.v("fights"), Fighter.EASE.normal).boss
 	var on_stage: bool = not fighter.stage.is_empty()
@@ -585,6 +593,9 @@ func _physics_process(delta: float) -> void:
 		Engine.time_scale = 1.0
 	if fighter.down:
 		_down_for += delta
+		if ui.school.on() and _down_for > UiSchool.RESPAWN:
+			_down_for = 0.0
+			ui.school.up_again()
 		if _down_for > RESPAWN:
 			_down_for = 0.0
 			fighter.respawn(_portal() + Vector2(0, 14) if _practice else _home())
@@ -595,6 +606,7 @@ func _physics_process(delta: float) -> void:
 		if not _practice and fighter.pos.distance_to(_home()) < 9.0:
 			fighter.refill(delta)
 	session.fighter(fighter.to_net(), to_host)
+	ui.school.frame(delta, happened)
 	_paint()
 	_draw_fence()
 

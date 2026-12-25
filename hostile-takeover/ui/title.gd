@@ -2,9 +2,12 @@ class_name UiTitle
 extends Control
 ## First screen: one question at a time. What do you want to do, then who are you, then go.
 ## Pages: main, slots (continue a saved game), solo, join (friends, step 1: host or join), host and who (step 2: who you are),
-## klass (the last step of every new seat: your class), replace (the question before a new game takes a used slot), practice.
+## klass (the last step of every new seat: your class), replace (the question before a new game takes a used slot), practice,
+## learn (the lessons of ui/lessons.gd) and learn_klass (the class to learn, before the lesson about it).
 
 const Hero := preload("res://view/hero.gd")
+const Lessons := preload("res://ui/lessons.gd")
+const UiSchool := preload("res://ui/school.gd")
 const NAMES: Array[String] = ["Grindstone Global", "Synergy & Sons", "Apex Extraction", "Limitless Holdings", "Bright Future Mining", "Good Neighbor Oil"]
 const CEO_ICON := {"banker": "bank", "engineer": "make", "mage": "spells"}
 ## How each character plays, in one line, and the drawn move that stands for it on its card.
@@ -187,6 +190,8 @@ func _fill() -> void:
 		"slots": _slots_page()
 		"replace": _replace_page()
 		"practice": _practice()
+		"learn": _learn_page()
+		"learn_klass": _learn_klass()
 		_: _main()
 	_note_box.visible = _note.text != ""
 	_box.add_child(_note_box)
@@ -208,8 +213,15 @@ func _main() -> void:
 	var saved := not last.is_empty()
 	if saved:
 		_box.add_child(_choice("play", "Continue", "%s, %s" % [last.name, Session.played(last.t).to_lower()], func() -> void: _open_slots("main"), "go"))
-	_box.add_child(_choice("company", "New game", "Alone, against what holds the land", func() -> void: page("solo"), "" if saved else "go"))
+	var done := UiSchool.done_list()
+	var fresh := not saved and done.is_empty()      # nobody has played here yet: the lessons are the way in
+	var learn := _choice("skills", "Learn to play", "Short lessons, one thing at a time. Start with fighting" if done.is_empty() else "%d of %d lessons done" % [done.size(), Lessons.LIST.size()] if done.size() < Lessons.LIST.size() else "All lessons done. Look something up again", func() -> void: page("learn"), "go" if fresh else "")
+	if fresh:
+		_box.add_child(learn)
+	_box.add_child(_choice("company", "New game", "Alone, against what holds the land", func() -> void: page("solo"), "" if saved or fresh else "go"))
 	_box.add_child(_choice("people", "Play with friends", "Host or join: one company, up to 4 of you", func() -> void: page("join")))
+	if not fresh:
+		_box.add_child(learn)
 	_box.add_child(_choice("boss", "Fight a boss", "Practice for free, straight away", func() -> void: page("practice")))
 	_box.add_child(gap(2))
 	_box.add_child(UiSkin.row([_small("settings", "Settings", func() -> void: ui.open_settings("play")), _small("gear", "Keys", func() -> void: ui.open_settings("keys")), _small("quit", "Quit", func() -> void: choose("quit"))], 8))
@@ -614,6 +626,58 @@ func _klass_page() -> void:
 	_buttons(go, {"solo": "solo", "host": "host"}.get(what, "who"))
 
 
+# ---------------------------------------------------------------- learning
+
+const LESSON_W := 330.0
+
+
+## The lessons, in the order that builds up. Any of them can be played on its own, and again.
+func _learn_page() -> void:
+	var done := UiSchool.done_list()
+	_title("Learn to play", "A few minutes each. You do everything yourself, nothing is saved and nothing can go wrong.")
+	var next := ""
+	for l: Dictionary in Lessons.LIST:
+		if next == "" and not l.id in done:
+			next = l.id
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 8)
+	for i in Lessons.LIST.size():
+		var l: Dictionary = Lessons.LIST[i]
+		var b := _choice(l.icon, "%d  %s" % [i + 1, l.title], l.about, func() -> void: learn(l.id), "go" if l.id == next else "")
+		b.custom_minimum_size.x = LESSON_W
+		b.set_meta("lesson", l.id)
+		if l.id in done:
+			var ok := UiW.Glyph.new("ok", 20, UiSkin.BONE)
+			ok.position = Vector2(LESSON_W - 34.0, 8)
+			ok.size = Vector2(20, 20)
+			b.add_child(ok)
+		g.add_child(b)
+	_box.add_child(g)
+	_buttons(null)
+
+
+## Starts a lesson. The one about your class asks first which class.
+func learn(id: String) -> void:
+	if id == "klass" and _at != "learn_klass":
+		page("learn_klass")
+		return
+	get_viewport().gui_release_focus()
+	ui.practice = false
+	ui.hosting = false
+	ui.menu_choice.emit("lesson", {"lesson": id, "klass": _klass if id == "klass" else UiSchool.SKILL})
+
+
+func _learn_klass() -> void:
+	_title("Which class?", "The lesson shows what this class does and how it grows. Try the others too.")
+	var r := UiSkin.row([], 8)
+	for id: String in Gear.STARTERS:
+		r.add_child(_klass_card(id))
+	_box.add_child(r)
+	_buttons(UiW.Btn.new("Start the lesson", func() -> void: learn("klass"), "go").big(220, 48, 18), "learn")
+
+
 func _practice() -> void:
 	_title("Fight a boss", "Nothing to lose here. It gets up again every time you do.")
 	var won := UiFacts.beaten_here()
@@ -662,7 +726,7 @@ func _practice() -> void:
 func back() -> bool:
 	if _at == "main":
 		return false
-	page({"host": "join", "who": "join", "slots": _slots_from, "replace": "klass", "klass": "who" if _klass_for == "join" else _klass_for}.get(_at, "main"))
+	page({"host": "join", "who": "join", "slots": _slots_from, "learn_klass": "learn", "replace": "klass", "klass": "who" if _klass_for == "join" else _klass_for}.get(_at, "main"))
 	return true
 
 

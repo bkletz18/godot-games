@@ -170,6 +170,11 @@ func fresh() -> void:
 	_ult_was = 0.0
 
 
+## Is a sheet with the next step up at the left: the guide's, or a lesson's?
+func card_on() -> bool:
+	return _goal_x.visible or ui.school.shown()
+
+
 func over(m: Vector2) -> bool:
 	return m.y < BAR or (_chap.visible and _chap.get_global_rect().has_point(m)) or (_goal_x.visible and _goal_x.get_global_rect().has_point(m))
 
@@ -731,11 +736,15 @@ func _draw_goals(c: Control) -> void:
 		_goal_x.visible = false
 		if not ui.left_taken() and not ui.on_stage():
 			_draw_rift(c)
+		if ui.school.shown():
+			_goals_end = ui.school.bottom()
 		return
 	if _chap.visible:
 		_goals_end = BAR + 50.0
 	_goal_x.visible = ui.goals.active() and not ui.left_taken() and not ui.rules.boss_awake() and not ui.on_stage()
 	if not _goal_x.visible:
+		if ui.school.shown():
+			_goals_end = ui.school.bottom()
 		return
 	var g := ui.goals.now()
 	var how := ui.goals.how()
@@ -802,7 +811,7 @@ func _draw_fight() -> void:
 
 ## Left and right edge of the free middle, or nothing when a menu fills it.
 func _middle() -> Vector2:
-	var side: bool = _goal_x.visible or (ui.facts.inside() or _chap.visible) and (size.x < 1240.0 or ui.free_right() < size.x)      # with a menu open the middle starts beside the chapter line
+	var side: bool = card_on() or (ui.facts.inside() or _chap.visible) and (size.x < 1240.0 or ui.free_right() < size.x)      # with a menu open the middle starts beside the chapter line
 	var l := 356.0 if ui.left_taken() else (332.0 if side else 8.0)
 	var r := ui.free_right()
 	if r >= size.x and (ui._mini.visible or _corner_taken()) and (side or ui.left_taken() or size.x < 1000.0 or _corner_taken()):
@@ -901,7 +910,7 @@ func _draw_pops(c: Control) -> void:
 	if ui._panels["skills"].visible or ui.practice:
 		return
 	var y := BAR + 8.0 if ui.left_taken() else maxf(_goals_end, _team_end)
-	if _goal_x.visible or _chap.visible or _team_end > 0.0:
+	if card_on() or _chap.visible or _team_end > 0.0:
 		x = 12.0 if not ui.left_taken() else x
 	var low := y
 	for i in _pops.size():
@@ -1338,7 +1347,7 @@ func _screen(at: Vector2, me: Vector2) -> Array:
 		area.size.x = maxf(area.size.x, 0.0)
 	if cam != null and not cam.is_position_behind(foot):
 		var p := cam.unproject_position(foot + Vector3(0, 0.8, 0))
-		return [p, area.has_point(p) and not (ui._mini.visible and ui._mini.get_rect().grow_individual(90, 0, 0, 80).has_point(p)) and not (_goal_x.visible and p.x < 440.0 and p.y < _goals_end + 90.0)]      # not behind the guide
+		return [p, area.has_point(p) and not (ui._mini.visible and ui._mini.get_rect().grow_individual(90, 0, 0, 80).has_point(p)) and not (card_on() and p.x < 440.0 and p.y < _goals_end + 90.0)]      # not behind the guide
 	return [size * 0.5 + (at - me).normalized() * 4000.0, false]
 
 
@@ -1375,6 +1384,9 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 				to = UiFacts.spot(a)
 		if to != Vector2.INF and to.distance_to(me) > 9.0:
 			_pointer(c, to, me, "anchor", "Nearest anchor", "Up the ramp, %d m" % roundi(to.distance_to(me)), UiSkin.VIOLET)
+	var sign_ := ui.school.point()
+	if not sign_.is_empty():
+		_pointer(c, sign_[0], me, sign_[1], sign_[2], sign_[3], UiSkin.AMBER)
 	if ui.mark is Vector2:
 		var far := (ui.mark as Vector2).distance_to(me)
 		_pointer(c, ui.mark, me, "mark", ui.mark_name if ui.mark_name != "" else "Your marker", "%d m, %s" % [roundi(far), UiFacts.walk(far)], UiSkin.BONE)
@@ -1417,7 +1429,7 @@ func _pointer(c: Control, at: Vector2, me: Vector2, icon: String, top: String, l
 		_label(c, r, icon, top, low, col)
 		return
 	# at the edge of the free part of the screen, on the line towards it
-	var left := 356.0 if ui.left_taken() else (336.0 if _goal_x.visible else 14.0)
+	var left := 356.0 if ui.left_taken() else (336.0 if card_on() else 14.0)
 	var right := ui.free_right()
 	if right - left < w + 80.0:
 		return            # a menu covers that side

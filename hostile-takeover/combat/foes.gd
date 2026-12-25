@@ -759,6 +759,10 @@ func _step_foe(fid: int, f: Dictionary, dt: float) -> void:
 
 
 func _think(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, sd: float, dt: float) -> void:
+	if f.get("still", false):             # a lesson's target: it stands there and does nothing (sim/school.gd)
+		if f.act != "idle":
+			_act(f, "idle")
+		return
 	var here := Vector2(f.x, f.y)
 	var tied := _tied(f, d)
 	if tied and f.has("back"):
@@ -1261,6 +1265,8 @@ func _pick(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, dist: float) -
 	var moves: Array = d.moves + ["spark"] if has(f, "sponsored") else d.moves
 	if f.has("lead") and a.what == "fighter":      # 5.9: a leader uses the move it carries
 		moves = moves + [String(Moves.Specials.LEADERS[f.lead].move)]
+	if f.has("only"):                     # a lesson's creature uses only the move the lesson is about (sim/school.gd)
+		moves = f.only
 	for m: String in moves:
 		var v: Dictionary = Attacks.MOVES[m]
 		var near: float = v.near
