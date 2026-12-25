@@ -53,7 +53,7 @@ func build() -> void:
 	title.text = d["title"]
 	extra.text = "Level %d" % (int(t["level"]) + 1) if kind not in ["hq", "field", "fence"] else ""
 	# is it working?
-	var mark := UiW.Glyph.new("ok", 20, UiSkin.TEAL)
+	var mark := UiW.Glyph.new("ok", 20, UiSkin.BONE)
 	var why := UiSkin.para("", UiSkin.TEXT, 15)
 	if mine:
 		live(func() -> void:
@@ -61,7 +61,7 @@ func build() -> void:
 			var off: bool = not b().get("on", true)
 			why.text = "Switched off" if off else (s if s != "" else ("Open for business" if kind == "hq" else "Working"))
 			mark.id = "ok" if s == "" and not off else "warn"
-			mark.col = UiSkin.TEAL if s == "" and not off else UiSkin.AMBER
+			mark.col = UiSkin.BONE if s == "" and not off else UiSkin.AMBER
 			why.add_theme_color_override("font_color", mark.col))
 	else:
 		mark.id = "people"
@@ -75,7 +75,7 @@ func build() -> void:
 	body.add_child(UiSkin.row([hl, hp], 8))
 	live(func() -> void:
 		var v := float(b()["hp"]) / ui.rules.max_hp(b()) if not b().is_empty() else 0.0
-		hp.put(v, UiSkin.TEAL if v > 0.5 else (UiSkin.AMBER if v > 0.25 else UiSkin.RED)))
+		hp.put(v, UiSkin.BONE if v > 0.5 else (UiSkin.AMBER if v > 0.25 else UiSkin.RED)))
 	if not mine:
 		body.add_child(UiSkin.para("Buy 51 of their shares and it is yours."))
 		var go := UiW.Btn.new("Open Stocks", func() -> void:
@@ -103,13 +103,13 @@ func _actions(t: Dictionary, kind: String) -> void:
 	var up := ui.rules.upgrade(t)
 	if up["cost"] > 0:
 		foot.add_child(UiSkin.rule())
-		foot.add_child(note("up", String(up["text"]), UiSkin.TEAL))
+		foot.add_child(note("up", String(up["text"]), UiSkin.BONE))
 		var takes: Dictionary = up.get("needs", {})
 		if not takes.is_empty():
 			foot.add_child(needs(takes))
 		foot.add_child(act("Upgrade", func() -> void: ui.cmd("upgrade", {"bid": ui.target}), func() -> float: return float(up["cost"]), func() -> String: return first([short_goods(takes), short_of(up["cost"])])))
 	elif String(up["text"]) != "":
-		foot.add_child(note("ok", String(up["text"]), UiSkin.TEAL))
+		foot.add_child(note("ok", String(up["text"]), UiSkin.BONE))
 	foot.add_child(UiSkin.rule())
 	var back := floorf(ui.rules.refund(t))
 	var row := UiSkin.row([], 6)
@@ -146,7 +146,7 @@ func _load() -> void:
 		UiMarket._fill_load(goods, b().get("load", {}))
 		var yes := ui.facts.truck_to(ui.target)
 		when.text = "A truck is coming" if yes else "Waiting for a truck"
-		when.add_theme_color_override("font_color", UiSkin.TEAL if yes else UiSkin.AMBER))
+		when.add_theme_color_override("font_color", UiSkin.BONE if yes else UiSkin.AMBER))
 	body.add_child(UiSkin.card([UiSkin.row([UiW.Glyph.new("truck", 20, UiSkin.AMBER), when], 8), goods, UiW.Btn.new("Trucks", func() -> void: ui.open("market", "trucks"))], 8))
 
 

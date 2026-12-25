@@ -3,7 +3,9 @@ extends Control
 ## never takes a click and never stops you walking. It sends the same commands the old row of buttons sent.
 ## Loaded with preload by UiRoot (no class name, so nothing has to be registered).
 
-const R := 118.0                  # how far the choices sit from the middle
+const R := 118.0                  # how far the choices sit from the middle, when there is room
+const R_LEAST := 86.0             # and on a low screen, so the wheel stays under the Warden's plate
+const GROW := 5.0                 # the choice you point at grows by this much on every side
 const DEAD := 36.0                # closer than this to the middle picks nothing
 const PLATE := Vector2(132, 46)   # one choice
 const NO_ROBOTS := "That takes robots. Build menu, Farm"
@@ -13,7 +15,9 @@ var active := false
 var at := Vector2.ZERO            # the middle of the wheel
 var hot := -1                     # the choice the mouse points at, -1 for none
 var pointer: Variant = null       # a Vector2 here stands in for the mouse (tests)
+var rad := R                      # how far the choices sit from the middle right now
 var _since := 0.0
+var _wide := PLATE.x              # the plates, wide enough for the longest line on them
 
 
 func _init(ui_: UiRoot) -> void:
@@ -50,14 +54,33 @@ func choices() -> Array:
 func spot(i: int, n := -1) -> Vector2:
 	if n < 0:
 		n = choices().size()
-	return Vector2.from_angle(-PI * 0.5 + i * TAU / n) * R
+	return Vector2.from_angle(-PI * 0.5 + i * TAU / n) * rad
 
 
+## Where the wheel begins, from the top of the screen.
+func top() -> float:
+	return at.y - rad - PLATE.y * 0.5 - GROW
+
+
+## Every line on a plate is read whole: the plates are as wide as the longest one needs.
+func _measure() -> void:
+	_wide = PLATE.x
+	for c: Dictionary in choices():
+		_wide = maxf(_wide, UiSkin.font("b").get_string_size(c["title"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 36.0)
+		_wide = maxf(_wide, UiSkin.font().get_string_size(c["sub"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 22.0)
+	_wide = ceilf(_wide)
+
+
+## Opens round `where`, moved so that all of it is on screen and none of it is over the Warden's plate at the top.
 func open(where: Vector2) -> void:
-	var edge := Vector2(R + PLATE.x * 0.5 + 8.0, R + PLATE.y * 0.5 + 12.0)
-	var lo := edge + Vector2(0, UiHud.BAR)
-	var hi := size - edge
-	at = where.clamp(lo, hi) if hi.x > lo.x and hi.y > lo.y else size * 0.5
+	_measure()
+	var roof := maxf(UiHud.BAR, ui._hud.siege.low) + 6.0
+	var floor_ := size.y - 8.0
+	rad = clampf((floor_ - roof - PLATE.y - GROW * 2.0 - 8.0) * 0.5, R_LEAST, R)
+	var edge := Vector2(rad + _wide * 0.5 + 8.0, rad + PLATE.y * 0.5 + GROW + 4.0)
+	var lo := edge + Vector2(0, roof)
+	var hi := Vector2(size.x - edge.x, floor_ - edge.y)
+	at = Vector2(clampf(where.x, lo.x, maxf(lo.x, hi.x)), clampf(where.y, lo.y, maxf(lo.y, hi.y)))
 	active = true
 	visible = true
 	hot = -1
@@ -106,22 +129,26 @@ func _draw() -> void:
 	if not active:
 		return
 	var grow := minf((Time.get_ticks_msec() / 1000.0 - _since) * 9.0, 1.0)
-	draw_circle(at, (R + 34.0) * grow, Color(UiSkin.BG, 0.62), true, -1.0, true)
-	draw_arc(at, DEAD, 0, TAU, 40, Color("39435a"), 2.0, true)
+	draw_circle(at, (rad + 34.0) * grow, Color(UiSkin.BG, 0.66), true, -1.0, true)
+	draw_arc(at, DEAD, 0, TAU, 40, UiSkin.LINE, 2.0, true)
 	var list := choices()
 	if hot >= 0:
-		draw_line(at + spot(hot, list.size()).normalized() * DEAD, at + spot(hot, list.size()) * 0.72 * grow, UiSkin.TEAL, 3.0, true)
+		draw_line(at + spot(hot, list.size()).normalized() * DEAD, at + spot(hot, list.size()) * 0.72 * grow, UiSkin.BLOOD, 3.0, true)
 	var f := UiSkin.font("b")
-	draw_string(f, at + Vector2(-DEAD, -2), "Orders", HORIZONTAL_ALIGNMENT_CENTER, DEAD * 2.0, 13, UiSkin.TEXT)
+	draw_string(f, at + Vector2(-DEAD, -2), "Orders", HORIZONTAL_ALIGNMENT_CENTER, DEAD * 2.0, 13, UiSkin.BONE)
 	draw_string(UiSkin.font(), at + Vector2(-DEAD, 13), "let go", HORIZONTAL_ALIGNMENT_CENTER, DEAD * 2.0, 12, UiSkin.DIM)
+	var plate := Vector2(_wide, PLATE.y)
 	for i in list.size():
 		var c: Dictionary = list[i]
 		var lit := i == hot
-		var r := Rect2(at + spot(i, list.size()) * grow - PLATE * 0.5, PLATE)
+		var r := Rect2(at + spot(i, list.size()) * grow - plate * 0.5, plate)
 		var blocked: bool = c["why"] != ""
-		var line := UiSkin.TEAL if lit and not blocked else (UiSkin.AMBER if lit else (UiSkin.TEAL.darkened(0.4) if c["on"] else Color("39435a")))
-		UiSkin.plate(self, r, Color("0f2526") if lit and not blocked else (UiSkin.CELL_HI if lit else Color(UiSkin.PANEL, 0.97)), line, 8, 2.0 if lit or c["on"] else 1.0)
+		if lit:                           # the one you point at grows, and has the blood red edge that means chosen in every menu
+			r = r.grow(GROW)
+		var line := UiSkin.BLOOD if lit and not blocked else (UiSkin.AMBER if lit else (UiSkin.BRONZE if c["on"] else UiSkin.LINE))
+		UiSkin.plate(self, r, Color("2a1016") if lit and not blocked else (UiSkin.CELL_HI if lit else Color(UiSkin.PANEL, 0.97)), line, 8, 2.0)
+		var tx := r.position + (Vector2(10 + GROW, GROW) if lit else Vector2(10, 0))
 		if c["on"]:
-			UiGlyph.draw(self, "ok", Rect2(r.end.x - 20, r.position.y + 6, 13, 13), UiSkin.TEAL)
-		draw_string(f, r.position + Vector2(10, 19), c["title"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 14.0, 14, UiSkin.DEAD if blocked else (UiSkin.TEAL if c["on"] else UiSkin.TEXT))
-		draw_string(UiSkin.font(), r.position + Vector2(10, 37), c["sub"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 14.0, 13, UiSkin.AMBER if blocked else UiSkin.DIM)
+			UiSkin.diamond(self, Vector2(r.end.x - 13, r.position.y + 13), 4.5)
+		draw_string(f, tx + Vector2(0, 19), c["title"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UiSkin.DEAD if blocked else (UiSkin.BONE if c["on"] or lit else UiSkin.TEXT))
+		draw_string(UiSkin.font(), tx + Vector2(0, 37), c["sub"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UiSkin.AMBER if blocked else UiSkin.DIM)

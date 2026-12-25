@@ -58,7 +58,7 @@ func build() -> void:
 			pr.text = UiSkin.price(k["price"])
 			var n := int(k["shares"].get(ui.cid, 0))
 			mine.text = "%d%%" % n if n > 0 else "-"
-			mine.add_theme_color_override("font_color", UiSkin.TEAL if n > 50 else (UiSkin.TEXT if n > 0 else UiSkin.DEAD))
+			mine.add_theme_color_override("font_color", UiSkin.BONE if n > 50 else (UiSkin.TEXT if n > 0 else UiSkin.DEAD))
 			ch.put(k["price_hist"]))
 		var l := UiW.Line.new([ui._panels["bank"].dot(c), UiSkin.grow(co(c)["name"] if c != ui.cid else "%s (you)" % co(c)["name"], UiSkin.TEXT, 14, true), mine, pr, ch], func() -> void:
 			pick = c
@@ -117,7 +117,7 @@ func _rival() -> void:
 	var k := co(c)
 	var kids: Array = [UiSkin.grow(k["name"], UiSkin.TEXT, 17, true)]
 	if int(k.get("owner", 0)) == ui.cid:
-		kids.append(note("ok", "This one is yours. Raiding it would only cost you.", UiSkin.TEAL))
+		kids.append(note("ok", "This one is yours. Raiding it would only cost you.", UiSkin.BONE))
 		foot.add_child(UiSkin.card(kids, 8))
 		return
 	if ui.facts.feud(c) > 0.0:
@@ -151,7 +151,7 @@ func _parts(k: Dictionary) -> Array:
 	who.sort_custom(func(a: int, b: int) -> bool: return (-1 if a == ui.cid else (a if a != 0 else 999)) < (-1 if b == ui.cid else (b if b != 0 else 999)))
 	for o: int in who:
 		if int(sh[o]) > 0:
-			out.append([int(sh[o]), UiSkin.co_color(ui.state, o) if o != 0 else Color("39435a")])
+			out.append([int(sh[o]), UiSkin.co_color(ui.state, o) if o != 0 else Color("54403a")])
 	return out
 
 
@@ -180,10 +180,10 @@ func _detail() -> void:
 		var col := UiSkin.TEXT
 		if self_:
 			goal.text = "You are safe while you hold more than half." if n > 50 else "You hold %d%%. A rival who gets 51 takes the company!" % n
-			col = UiSkin.TEAL if n > 50 else UiSkin.RED
+			col = UiSkin.BONE if n > 50 else UiSkin.RED
 		elif int(k["owner"]) == ui.cid:
 			goal.text = "Yours. A quarter of their profit goes to you."
-			col = UiSkin.TEAL
+			col = UiSkin.BONE
 		elif k.get("weak", false):
 			goal.text = "They are in trouble. %d more shares and they are yours. When none are for sale, you can force the founder out for 60%% extra." % (51 - n)
 			col = UiSkin.AMBER

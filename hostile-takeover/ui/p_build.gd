@@ -183,7 +183,7 @@ func _explain() -> void:
 		g.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		return r
 	about.custom_minimum_size.y = 40 if _group()[3].size() > 1 else 20      # so nothing jumps as you point at different ones
-	foot.add_child(UiSkin.card([name_, about, line.call("power", need, UiSkin.AMBER), line.call("market", gets, UiSkin.TEAL),
+	foot.add_child(UiSkin.card([name_, about, line.call("power", need, UiSkin.AMBER), line.call("market", gets, UiSkin.BONE),
 		act("Stop placing" if ui.picked != "" and ui.picked == look else "Place it", func() -> void: _pick(look),
 			func() -> float: return -1.0 if look == "claim" else _price(look), func() -> String: return first([ui.facts.lock_text(look), short_of(_price(look))]), "" if ui.picked == look else "go")], 6))
 
@@ -245,7 +245,7 @@ func _ore_note() -> Control:
 	var v := UiSkin.col([], 8)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if ui.rules.has_ore():
-		v.add_child(note("ok", "There is ore on your land. Pick the drill, then click the pulsing ground.", UiSkin.TEAL))
+		v.add_child(note("ok", "There is ore on your land. Pick the drill, then click the pulsing ground.", UiSkin.BONE))
 	else:
 		v.add_child(note("warn", "No ore on your land. Buy a plot next to yours that has some.", UiSkin.AMBER))
 		v.add_child(UiW.Btn.new("Buy land", func() -> void:
@@ -264,7 +264,7 @@ func _mine() -> void:
 		live(func() -> void:
 			var has := ui.rules.my_land().has(g)
 			st.text = "On your land" if has else "None free on your land"
-			st.add_theme_color_override("font_color", UiSkin.TEAL if has else UiSkin.DEAD))
+			st.add_theme_color_override("font_color", UiSkin.BONE if has else UiSkin.DEAD))
 		var pr := UiSkin.num("", 84, UiSkin.TEXT, true)
 		live(func() -> void: pr.text = "%s each" % UiSkin.price(ui.state["market"][g]["price"]).trim_suffix(".0"))
 		body.add_child(UiW.Line.new([UiSkin.icon("icon_" + g, 26), UiSkin.grow(UiSkin.good(g), UiSkin.TEXT, 14, true), st, pr], Callable(), 8, 1))
@@ -295,7 +295,7 @@ func _outpost() -> void:
 		return
 	body.add_child(UiSkin.head("Outpost"))
 	if o["at"] is Vector2i:
-		body.add_child(note("ok", "Your outpost stands. Plots that touch it are yours to buy at the usual price. A warehouse there takes in what you dig, and trucks can use it.", UiSkin.TEAL))
+		body.add_child(note("ok", "Your outpost stands. Plots that touch it are yours to buy at the usual price. A warehouse there takes in what you dig, and trucks can use it.", UiSkin.BONE))
 		body.add_child(UiW.Btn.new("Mark it on the map", func() -> void:
 			ui.set_mark((Vector2(o["at"]) + Vector2(0.5, 0.5)) * Defs.CLAIM * Defs.CELL, "Your outpost")
 			ui.open_map()).big(0, 38, 14))
@@ -303,11 +303,11 @@ func _outpost() -> void:
 	body.add_child(UiSkin.para("One plot in the hills that touches none of your land. From there you buy the plots around it as usual. Build a warehouse on it, so goods don't have to travel home."))
 	var gate := UiSkin.lab("", UiSkin.TEXT, 14, true)
 	gate.text = "%d of %d" % [mini(o["have"], o["need"]), o["need"]]
-	gate.add_theme_color_override("font_color", UiSkin.TEAL if o["have"] >= o["need"] else UiSkin.AMBER)
+	gate.add_theme_color_override("font_color", UiSkin.BONE if o["have"] >= o["need"] else UiSkin.AMBER)
 	body.add_child(UiSkin.row([UiSkin.grow("Plots you need first", UiSkin.DIM), gate]))
 	body.add_child(UiSkin.row([UiSkin.grow("Price", UiSkin.DIM), UiSkin.lab("From %s" % Defs.fmt(o["from"]) if o["from"] > 0 else "%.1f times the usual price" % o["times"], UiSkin.TEXT, 14, true)]))
 	if o["have"] >= o["need"]:
-		body.add_child(note("land", "You may claim one now. Walk there, choose Buy land and click the plot.", UiSkin.TEAL))
+		body.add_child(note("land", "You may claim one now. Walk there, choose Buy land and click the plot.", UiSkin.BONE))
 	body.add_child(note("nest", "Plots beside a creature nest are not for sale until the nest is gone.", UiSkin.RED))
 
 
@@ -327,7 +327,7 @@ func _seeds() -> void:
 		t.hint = g == "wheat" and ui.goals.want().get("pick", "") == "field"
 		t.over.connect(func(yes: bool) -> void: look = "field" if yes or ui.crop != "" else "farm"; _refresh())
 		t.tooltip_text = "%d a harvest, %d seconds to grow" % [_yield(g), roundi(Defs.CROPS[g])]
-		live(func() -> void: t.put("%s a minute" % Defs.fmt(_yield(g) * float(ui.state["market"][g]["price"]) * 60.0 / Defs.CROPS[g]), UiSkin.TEAL))
+		live(func() -> void: t.put("%s a minute" % Defs.fmt(_yield(g) * float(ui.state["market"][g]["price"]) * 60.0 / Defs.CROPS[g]), UiSkin.BONE))
 		r.add_child(t)
 	body.add_child(r)
 
@@ -341,7 +341,7 @@ func _machines() -> void:
 		var next: Dictionary = Defs.MACHINES[lv + 1]
 		_buy(next["title"], "Work fields %.1f times as fast" % (float(next["speed"]) / float(now["speed"])), int(next["cost"]), "machine")
 	if m["robots"]:
-		body.add_child(note("ok", "Robots work every field for you", UiSkin.TEAL))
+		body.add_child(note("ok", "Robots work every field for you", UiSkin.BONE))
 	else:
 		_buy("Robots", "They work every field, so you don't have to", Defs.ROBOTS_COST, "robots")
 

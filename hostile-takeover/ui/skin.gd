@@ -1,43 +1,151 @@
 class_name UiSkin
 extends RefCounted
-## One look for every menu: dark steel plates with cut corners, thin lines, teal for "go", amber for "look here".
+## One look for every menu: black, bone and blood. Ink pages with one thin bronze line and a leaf in each corner,
+## paper for what the company wrote, one wax red button for the main thing to do. Teal is the player and never a menu colour.
 
-const BG := Color("0a0c11")
-const PANEL := Color(0.052, 0.064, 0.086, 0.975)
-const CELL := Color("171b25")
-const CELL_HI := Color("212735")
-const LINE := Color("2b3242")
-const TEXT := Color("e8ecf4")
-const DIM := Color("98a2b6")
-const TEAL := Color("35d0ba")
-const VIOLET := Color("bd86ff")
-const AMBER := Color("ffb938")
-const RED := Color("ff5d73")
-const DEAD := Color("7f889b")        # text on something you can't use now
+const BG := Color("0b0809")            # ink: the base of everything
+const PANEL := Color(0.063, 0.051, 0.055, 0.975)      # inside frames
+const CELL := Color("171213")
+const CELL_HI := Color("261b1c")
+const LINE := Color("54403a")          # dark bronze: frame lines, rules, bar edges
+const BRONZE := Color("8f7160")        # the line under a word you can press
+const TAN := Color("be9b7a")           # the leaf in each corner
+const TEXT := Color("d9c0a0")          # everything you read
+const DIM := Color("a38a76")           # second line, units, words not chosen
+const BONE := Color("e3cba6")          # names, money, what is chosen, what is good
+const TEAL := BONE                     # the old name: nothing in a menu is teal any more
+const YOU := Color("2ff3d6")           # the player. Only where something on screen IS you
+const VIOLET := Color("b98cff")        # the Land, bosses
+const AMBER := Color("e2a54a")         # look here: hints and warnings that are not yet a "no"
+const RED := Color("e0626a")           # can't, losses. Always with a word
+const DEAD := Color("85726a")          # text on something you can't use now
+const WAX := Color("8f1826")           # the one main button, ribbons
+const BLOOD := Color("b3202f")         # the chosen slot, the small diamond, bosses
+const TITLE_RED := Color("c92a38")     # the game's title only
+const PAPER := Color("d3bb98")         # the company wrote this
+const PAPER_INK := Color("2a1a14")     # words on paper
+const PAPER_RED := Color("7a1420")     # the one red line on paper
+const HEALTH := Color("a5222f")
+const STAMINA := Color("7d8450")
+const MANA := Color("51659a")
 ## The map: ground and signs. What each ore looks like on it, close to the ore itself but bright enough to find.
-const MAP := {"void": Color("08090d"), "land": Color("34322b"), "soil": Color("472f1c"), "rock": Color("596070"), "water": Color("1d4a63"), "fog": Color("11141c"), "mist": Color("1f2130")}
-const ORE := {"iron_ore": Color("bd6237"), "coal": Color("0c0e13"), "crystal": Color("2fb4c0"), "oil": Color("7a4fb0")}
+const MAP := {"void": Color("070506"), "land": Color("34322b"), "soil": Color("472f1c"), "rock": Color("5a5856"), "water": Color("1d4a63"), "fog": Color("141011"), "mist": Color("241d20")}
+const ORE := {"iron_ore": Color("bd6237"), "coal": Color("0c0e13"), "crystal": Color("9fd0dc"), "oil": Color("7a4fb0")}
+const FACE_CELLS := 40.0               # a portrait is this many big pixels across
+const FACE_LO := 0.17
+const FACE_HI := 0.42
+const NAME_PX := 34                    # the blackletter is never drawn smaller than this
+const ART := "res://assets/ui/"
+## The drawn parts: [corner, padding left, top, right, bottom, does the middle repeat]
+const PARTS := {"frame": [32, 22, 16, 22, 26, false], "box": [8, 12, 9, 12, 10, false], "slot": [8, 7, 7, 7, 7, false], "slot_on": [8, 7, 7, 7, 7, false], "key": [8, 6, 0, 6, 2, false],
+	"wax": [8, 20, 7, 20, 10, false], "wax_hi": [8, 20, 7, 20, 10, false], "wax_off": [8, 20, 7, 20, 10, false], "paper": [32, 26, 20, 26, 22, true]}
 const SIZE := 14                       # normal text
 
 static var _fonts := {}
 static var _icons := {}
 static var _theme: Theme
 static var _art: Variant = null
+static var _parts := {}
+static var _ui_tex := {}
 
 
+## "" is for sentences, "b" for buttons, prices and names of things, "t" for big figures, "n" is the blackletter for names (34 px or more, never a sentence).
 static func font(which := "") -> Font:
 	if _fonts.has(which):
 		return _fonts[which]
-	var path: String = {"": "Inter-Regular.otf", "b": "Inter-SemiBold.otf", "t": "ArchivoBlack-Regular.ttf"}[which]
-	path = "res://ui/fonts/" + path
 	var f: Font = ThemeDB.fallback_font
-	if ResourceLoader.exists(path):
+	if which == "n":
+		if ResourceLoader.exists("res://ui/fonts/Jacquard24-Regular.ttf"):
+			f = load("res://ui/fonts/Jacquard24-Regular.ttf")
+	elif ResourceLoader.exists("res://ui/fonts/Alegreya.ttf"):
+		var ts := TextServerManager.get_primary_interface()
 		var v := FontVariation.new()
-		v.base_font = load(path)
-		v.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("tnum"): 1}
+		v.base_font = load("res://ui/fonts/Alegreya.ttf")
+		v.variation_opentype = {ts.name_to_tag("wght"): {"": 500, "b": 800, "t": 900}[which]}
+		v.opentype_features = {ts.name_to_tag("lnum"): 1, ts.name_to_tag("tnum"): 1}
 		f = v
 	_fonts[which] = f
 	return f
+
+
+## A picture from assets/ui, kept loaded.
+static func part(file: String) -> Texture2D:
+	if not _ui_tex.has(file):
+		_ui_tex[file] = load(ART + file + ".png") if ResourceLoader.exists(ART + file + ".png") else null
+	return _ui_tex[file]
+
+
+## One of the drawn boxes: "frame" for a window, "box" for a small one, "paper" for a letter, "wax" for the main button, "slot" for a picture.
+## Each call gives a fresh copy, so one caller's padding never moves another's.
+static func art(kind: String, pad_x := -1, pad_y := -1) -> StyleBox:
+	var k: Array = PARTS[kind]
+	if part(kind) == null:
+		return box(PANEL, LINE, k[1], k[2])
+	if not _parts.has(kind):
+		var s := StyleBoxTexture.new()
+		s.texture = part(kind)
+		s.set_texture_margin_all(k[0])
+		s.content_margin_left = k[1]
+		s.content_margin_top = k[2]
+		s.content_margin_right = k[3]
+		s.content_margin_bottom = k[4]
+		if k[5]:
+			s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+			s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+		_parts[kind] = s
+	var out: StyleBoxTexture = _parts[kind].duplicate()
+	if pad_x >= 0:
+		out.content_margin_left = pad_x
+		out.content_margin_right = pad_x
+	if pad_y >= 0:
+		out.content_margin_top = pad_y
+		out.content_margin_bottom = pad_y
+	return out
+
+
+## The same boxes for code that draws by hand.
+static func draw_art(c: CanvasItem, r: Rect2, kind: String, tint := Color.WHITE) -> void:
+	var k: Array = PARTS[kind]
+	if part(kind) == null or r.size.x < float(k[0]) * 2.0 or r.size.y < float(k[0]) * 2.0:
+		c.draw_rect(r, Color(PANEL, tint.a))
+		c.draw_rect(r, Color(LINE, tint.a), false, 2.0)
+		return
+	if not _parts.has(kind):
+		art(kind)
+	var sb: StyleBoxTexture = _parts[kind]
+	sb.modulate_color = tint
+	c.draw_style_box(sb, r)
+	sb.modulate_color = Color.WHITE
+
+
+## A bar with its bronze edge: kind is "health", "stamina", "mana" or "bone".
+static func bar(c: CanvasItem, r: Rect2, part_: float, kind: String, alpha := 1.0) -> void:
+	c.draw_rect(r.grow(2), Color(LINE, alpha))
+	c.draw_rect(r, Color(Color("120b0d"), alpha))
+	var w := roundf(r.size.x * clampf(part_, 0.0, 1.0))
+	if w > 0.0:
+		var t := part("bar_" + kind)
+		if t != null:
+			c.draw_texture_rect_region(t, Rect2(r.position, Vector2(w, r.size.y)), Rect2(0, 0, 1, t.get_height()), Color(1, 1, 1, alpha))
+		else:
+			c.draw_rect(Rect2(r.position, Vector2(w, r.size.y)), Color({"health": HEALTH, "stamina": STAMINA, "mana": MANA}.get(kind, BONE), alpha))
+
+
+## Ink, blood and bone only (ui/tone.gdshader). cells above 0 also cuts the picture into that many big pixels across.
+## A fresh material on every call: each picture has its own thresholds.
+static func tone(lo := 0.2, hi := 0.46, cells := 0.0, dots := 0.5) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://ui/tone.gdshader")
+	m.set_shader_parameter("lo", lo)
+	m.set_shader_parameter("hi", hi)
+	m.set_shader_parameter("cells", cells)
+	m.set_shader_parameter("dots", dots)
+	return m
+
+
+## The small red diamond that says "this one is chosen".
+static func diamond(c: CanvasItem, at: Vector2, r := 5.0, col := BLOOD) -> void:
+	c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]), col)
 
 
 static func box(bg: Color, line := Color.TRANSPARENT, pad_x := 8, pad_y := 4, w := 1) -> StyleBoxFlat:
@@ -45,7 +153,6 @@ static func box(bg: Color, line := Color.TRANSPARENT, pad_x := 8, pad_y := 4, w 
 	s.bg_color = bg
 	s.border_color = line
 	s.set_border_width_all(w if line.a > 0.0 else 0)
-	cut(s, 5)
 	s.content_margin_left = pad_x
 	s.content_margin_right = pad_x
 	s.content_margin_top = pad_y
@@ -53,35 +160,26 @@ static func box(bg: Color, line := Color.TRANSPARENT, pad_x := 8, pad_y := 4, w 
 	return s
 
 
-## Cut corners, top left and bottom right.
-static func cut(s: StyleBoxFlat, n: int) -> StyleBoxFlat:
-	s.corner_detail = 1
-	s.corner_radius_top_left = n
-	s.corner_radius_bottom_right = n
-	s.corner_radius_top_right = 0
-	s.corner_radius_bottom_left = 0
+## Nothing is rounded or cut any more: frames are straight. Kept so old callers still work.
+static func cut(s: StyleBoxFlat, _n: int) -> StyleBoxFlat:
 	return s
 
 
-## The same shape for code that draws by hand.
-static func plate(c: CanvasItem, r: Rect2, bg: Color, line := Color.TRANSPARENT, n := 6.0, w := 1.0) -> void:
-	n = minf(n, minf(r.size.x, r.size.y) * 0.5)
-	var p := PackedVector2Array([r.position + Vector2(n, 0), Vector2(r.end.x, r.position.y), r.end - Vector2(0, n), r.end - Vector2(n, 0), Vector2(r.position.x, r.end.y), r.position + Vector2(0, n)])
+## A plain straight plate for code that draws by hand (n, the old cut corner, is not used).
+static func plate(c: CanvasItem, r: Rect2, bg: Color, line := Color.TRANSPARENT, _n := 6.0, w := 1.0) -> void:
 	if bg.a > 0.0:
-		c.draw_colored_polygon(p, bg)
+		c.draw_rect(r, bg)
 	if line.a > 0.0:
-		p.append(p[0])
-		c.draw_polyline(p, line, w, true)
+		c.draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), line, false, maxf(w, 1.0))
 
 
 ## Round corners, for the small map only.
-static func rounded(c: CanvasItem, r: Rect2, bg: Color, line: Color, n := 12, w := 2) -> void:
+static func rounded(c: CanvasItem, r: Rect2, bg: Color, line: Color, _n := 12, w := 2) -> void:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.draw_center = bg.a > 0.0
 	s.border_color = line
 	s.set_border_width_all(w)
-	s.set_corner_radius_all(n)
 	c.draw_style_box(s, r)
 
 
@@ -101,21 +199,21 @@ static func theme() -> Theme:
 	t.default_font = font()
 	t.default_font_size = SIZE
 	t.set_color("font_color", "Label", TEXT)
-	t.set_stylebox("panel", "PanelContainer", cut(box(PANEL, Color("39435a"), 14, 12), 12))
+	t.set_stylebox("panel", "PanelContainer", art("frame"))
 	t.set_constant("separation", "VBoxContainer", 6)
 	t.set_constant("separation", "HBoxContainer", 6)
-	t.set_stylebox("panel", "TooltipPanel", box(Color("1c2230"), Color("56627d"), 10, 8))
+	t.set_stylebox("panel", "TooltipPanel", box(Color("161011"), BRONZE, 10, 8))
 	t.set_color("font_color", "TooltipLabel", TEXT)
 	t.set_font_size("font_size", "TooltipLabel", SIZE)
 	t.set_stylebox("normal", "LineEdit", box(BG, LINE, 10, 6))
-	t.set_stylebox("focus", "LineEdit", box(Color.TRANSPARENT, TEAL, 10, 6))
+	t.set_stylebox("focus", "LineEdit", box(Color.TRANSPARENT, BONE, 10, 6))
 	t.set_color("font_color", "LineEdit", TEXT)
 	t.set_color("font_placeholder_color", "LineEdit", DIM)
-	t.set_color("caret_color", "LineEdit", TEAL)
-	var bar := box(Color("12161f"), Color.TRANSPARENT, 4, 0)
+	t.set_color("caret_color", "LineEdit", BONE)
+	var bar := box(Color("140f10"), Color.TRANSPARENT, 4, 0)
 	t.set_stylebox("scroll", "VScrollBar", bar)
 	for k: String in ["grabber", "grabber_highlight", "grabber_pressed"]:
-		t.set_stylebox(k, "VScrollBar", box(Color("3b4458") if k == "grabber" else Color("5a667f"), Color.TRANSPARENT, 4, 0))
+		t.set_stylebox(k, "VScrollBar", box(LINE if k == "grabber" else BRONZE, Color.TRANSPARENT, 4, 0))
 	_theme = t
 	return t
 
@@ -178,17 +276,48 @@ static func col(kids: Array, sep := 4) -> VBoxContainer:
 
 static func card(kids: Array, sep := 5, line := LINE) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", box(CELL, line, 12, 10))
+	p.add_theme_stylebox_override("panel", art("box") if line == LINE else box(CELL, line, 12, 10, 2))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(col(kids, sep))
 	return p
 
 
+## A sheet of paper: for what the company wrote (goals, mail, contracts, class rules). One sheet on a screen.
+## Labels made with lab() and para() inside it turn to ink by themselves (see ink()).
+static func paper(kids: Array, sep := 5) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", art("paper"))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var v := col(kids, sep)
+	p.add_child(v)
+	ink(v)
+	return p
+
+
+## Turns the words under n to ink: bright text becomes dark, the good and bad colours become the one red that paper has.
+static func ink(n: Node) -> void:
+	if n is Label:
+		var l: Label = n
+		var c: Color = l.get_theme_color("font_color")
+		l.add_theme_color_override("font_color", PAPER_RED if c in [RED, AMBER, BLOOD] else (PAPER_INK if c.get_luminance() > 0.62 or c == TEXT else Color("5c4636")))
+	elif n is UiW.Glyph:
+		(n as UiW.Glyph).col = PAPER_INK
+	for k in n.get_children():
+		ink(k)
+
+
+## A name in blackletter. Never under 34 px and never a sentence.
+static func name_lab(text: String, px := NAME_PX, col_ := BONE) -> Label:
+	var l := lab(text, col_, maxi(px, NAME_PX))
+	l.add_theme_font_override("font", font("n"))
+	return l
+
+
 static func head(text: String) -> Control:
-	var l := lab(text, DIM, SIZE, true)
+	var l := lab(text, BONE, SIZE, true)
 	var r := ColorRect.new()
 	r.color = LINE
-	r.custom_minimum_size.y = 1
+	r.custom_minimum_size.y = 2
 	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return row([l, r], 8)
@@ -197,7 +326,7 @@ static func head(text: String) -> Control:
 static func rule() -> ColorRect:
 	var r := ColorRect.new()
 	r.color = LINE
-	r.custom_minimum_size.y = 1
+	r.custom_minimum_size.y = 2
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
 
@@ -216,13 +345,17 @@ static func icon(id: String, px := 20.0) -> TextureRect:
 ## A face or a creature. While its picture is missing: a plain sign in its place, never a hole.
 static func face(id: String, px := 48.0) -> Control:
 	if ResourceLoader.exists("res://assets/art/%s.png" % id):
-		return icon(id, px)
+		var pic := icon(id, px)
+		if id.begins_with("face_"):       # the painted portraits become pixel portraits in the three tones
+			pic.material = tone(FACE_LO, FACE_HI, FACE_CELLS, 0.6)
+			pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		return pic
 	var p := PanelContainer.new()
 	p.custom_minimum_size = Vector2(px, px)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_theme_stylebox_override("panel", box(CELL_HI, LINE, 0, 0))
 	var what: String = "boss" if id.begins_with("foe_") else {"face_bank": "bank", "face_board": "company", "face_land": "anger", "face_assistant": "mail"}.get(id, "people")
-	var g := UiW.Glyph.new(what, px * 0.55, VIOLET if what == "boss" else TEAL)
+	var g := UiW.Glyph.new(what, px * 0.55, VIOLET if what == "boss" else BONE)
 	g.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	p.add_child(g)
@@ -288,7 +421,7 @@ static func pct(n: float) -> String:
 
 
 static func updown(n: float) -> Color:
-	return DIM if absf(n) < 0.0001 else (TEAL if n > 0.0 else RED)
+	return DIM if absf(n) < 0.0001 else (BONE if n > 0.0 else RED)
 
 
 static func clock(sec: float) -> String:
@@ -298,14 +431,14 @@ static func clock(sec: float) -> String:
 
 static func co_color(state: Dictionary, cid: int) -> Color:
 	if cid == 0 or not state.get("companies", {}).has(cid):
-		return Color("515b70")
+		return Color("6b5a52")
 	return Defs.COLORS[int(state["companies"][cid].get("color", 0)) % Defs.COLORS.size()]
 
 
 ## A player's own colour and name (the ring and the tag over their head).
 static func pl_color(state: Dictionary, pid: int) -> Color:
 	var p: Dictionary = state.get("players", state.get("companies", {})).get(pid, {})
-	return Defs.COLORS[int(p.get("color", 0)) % Defs.COLORS.size()] if not p.is_empty() else Color("515b70")
+	return Defs.COLORS[int(p.get("color", 0)) % Defs.COLORS.size()] if not p.is_empty() else Color("6b5a52")
 
 
 static func pl_name(state: Dictionary, pid: int) -> String:

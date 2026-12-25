@@ -1,5 +1,5 @@
 @echo off
-title Hostile Takeover
+title Siege ^& Desist
 rem Starts the game with the copy of Godot in your Downloads folder.
 rem If you move Godot, change the path on the next line.
 set "GODOT=%USERPROFILE%\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64.exe"

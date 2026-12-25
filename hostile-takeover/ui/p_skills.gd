@@ -47,7 +47,7 @@ func build() -> void:
 		var n := Gear.spent(_skills(), br)
 		var h := UiSkin.lab(branch(br), UiSkin.TEXT, 17)
 		h.add_theme_font_override("font", UiSkin.font("t"))
-		v.add_child(UiSkin.row([UiW.Glyph.new({"fight": "melee", "gun": "gun", "magic": "spells", "trade": "stocks"}[br], 20, UiSkin.TEAL), h, UiSkin.grow(""), UiSkin.lab("%d spent" % n if n > 0 else "", UiSkin.DIM)], 8))
+		v.add_child(UiSkin.row([UiW.Glyph.new({"fight": "melee", "gun": "gun", "magic": "spells", "trade": "stocks"}[br], 20, UiSkin.BONE), h, UiSkin.grow(""), UiSkin.lab("%d spent" % n if n > 0 else "", UiSkin.DIM)], 8))
 		v.add_child(UiTitle.gap(6))
 		var first_ := true
 		for id: String in Gear.SKILLS:
@@ -69,7 +69,7 @@ func _top() -> void:
 	var pts := int(ui.me().get("points", 0))
 	var big := UiSkin.lab("Level %d" % lv, UiSkin.TEXT, 20)
 	big.add_theme_font_override("font", UiSkin.font("t"))
-	var bar := UiW.Meter.new(12, UiSkin.TEAL)
+	var bar := UiW.Meter.new(12, UiSkin.BONE)
 	var num := UiSkin.lab("", UiSkin.DIM)
 	live(func() -> void:
 		var need := Gear.xp_for(int(ui.me().get("level", 1)))
@@ -109,7 +109,7 @@ func _detail() -> void:
 	var spare := UiSkin.lab("Costs 1 point", UiSkin.DIM)
 	spare.visible = have < most
 	var why := plain(Gear.can_learn(_as_company(), id))
-	var no := UiSkin.row([UiW.Glyph.new("ok" if why == "Fully learned" else ("locked" if why.begins_with("Spend") else "warn"), 16, UiSkin.TEAL if why == "Fully learned" else UiSkin.AMBER), UiSkin.lab(why, UiSkin.TEAL if why == "Fully learned" else UiSkin.AMBER)], 6)
+	var no := UiSkin.row([UiW.Glyph.new("ok" if why == "Fully learned" else ("locked" if why.begins_with("Spend") else "warn"), 16, UiSkin.BONE if why == "Fully learned" else UiSkin.AMBER), UiSkin.lab(why, UiSkin.BONE if why == "Fully learned" else UiSkin.AMBER)], 6)
 	no.visible = why != ""
 	var b := UiW.Btn.new("Learn", func() -> void: ui.cmd("learn", {"id": id}), "go", why).big(170)
 	var card := UiSkin.card([UiSkin.row([UiSkin.icon("skill_" + id, 48), text, UiSkin.col([no, spare], 2), b], 14)])
@@ -151,9 +151,9 @@ class Knot extends Control:
 		var open := why == ""
 		var r := Rect2(0, 0 if top else 9, size.x, size.y - (0 if top else 9) - 1)
 		if not top:
-			draw_rect(Rect2(28, 0, 3, 9), Color("2b3242") if shut else UiSkin.TEAL.darkened(0.3))
-		var line := UiSkin.TEAL if on else (UiSkin.AMBER.darkened(0.15) if open else (Color("5a667f") if _hot else (UiSkin.TEAL.darkened(0.45) if rank > 0 else UiSkin.LINE)))
-		UiSkin.plate(self, r, Color("0f2526") if on or full else (UiSkin.CELL_HI if _hot else UiSkin.CELL), line, 8, 2.0 if on or open else 1.0)
+			draw_rect(Rect2(28, 0, 3, 9), Color("3a2c28") if shut else UiSkin.BONE.darkened(0.3))
+		var line := UiSkin.BONE if on else (UiSkin.AMBER.darkened(0.15) if open else (Color("8f7160") if _hot else (UiSkin.BONE.darkened(0.45) if rank > 0 else UiSkin.LINE)))
+		UiSkin.plate(self, r, Color("2a1016") if on or full else (UiSkin.CELL_HI if _hot else UiSkin.CELL), line, 8, 2.0 if on or open else 1.0)
 		var px := minf(r.size.y - 12.0, 42.0)
 		draw_texture_rect(UiSkin.tex("skill_" + id), Rect2(8, r.position.y + (r.size.y - px) * 0.5, px, px), false, Color(0.4, 0.42, 0.48) if shut else Color.WHITE)
 		var x := px + 18.0
@@ -168,4 +168,4 @@ class Knot extends Control:
 			draw_string(UiSkin.font(), Vector2(x + 18, y + 10), "%d more point%s" % [need, "" if need == 1 else "s"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UiSkin.DEAD)
 			return
 		for i in most:
-			draw_rect(Rect2(x + i * 17, y, 13, 7), UiSkin.TEAL if i < rank else Color("333c4f"))
+			draw_rect(Rect2(x + i * 17, y, 13, 7), UiSkin.BONE if i < rank else Color("3a2c28"))

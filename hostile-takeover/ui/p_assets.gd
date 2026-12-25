@@ -87,7 +87,7 @@ func _kind(kind: String, ids: Array) -> void:
 	live(func() -> void:
 		var bad := ids.filter(func(id: int) -> bool: return not _b(id).is_empty() and trouble(_b(id)) != "").size()
 		state_.text = "All working" if bad == 0 else ("%d of %d need you" % [bad, ids.size()] if ids.size() > 1 else trouble(_b(ids[0])))
-		state_.add_theme_color_override("font_color", UiSkin.TEAL if bad == 0 else UiSkin.AMBER))
+		state_.add_theme_color_override("font_color", UiSkin.BONE if bad == 0 else UiSkin.AMBER))
 	var words_ := UiSkin.col([UiSkin.grow("%s%s" % [name_, " x%d" % ids.size() if ids.size() > 1 else ""], UiSkin.TEXT, 16, true), state_], 0)
 	words_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var kids: Array = [UiSkin.icon(UiBuild.pic(kind), 44), words_]
@@ -95,7 +95,7 @@ func _kind(kind: String, ids: Array) -> void:
 	ups.sort_custom(func(a: int, c: int) -> bool: return ui.rules.upgrade(_b(a))["cost"] < ui.rules.upgrade(_b(c))["cost"])
 	if ups.is_empty():
 		if kind not in Sim.NO_UPGRADE:
-			kids.append(UiSkin.lab("Top level", UiSkin.TEAL, 14, true))
+			kids.append(UiSkin.lab("Top level", UiSkin.BONE, 14, true))
 	elif ids.size() == 1:
 		kids.append(_up(ups[0]))
 	else:
@@ -147,7 +147,7 @@ func _one(bid: int, full: bool) -> Control:
 	hp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	live(func() -> void:
 		var v := float(_b(bid)["hp"]) / ui.rules.max_hp(_b(bid)) if not _b(bid).is_empty() else 0.0
-		hp.put(v, UiSkin.TEAL if v > 0.5 else (UiSkin.AMBER if v > 0.25 else UiSkin.RED)))
+		hp.put(v, UiSkin.BONE if v > 0.5 else (UiSkin.AMBER if v > 0.25 else UiSkin.RED)))
 	var kids: Array = [UiSkin.num("Level %d" % (int(b["level"]) + 1), 56, UiSkin.TEXT, true) if b["kind"] not in Sim.NO_UPGRADE else UiSkin.lab("Health", UiSkin.DIM), hp]
 	var plant := not goods_at(String(b["kind"])).is_empty()
 	if plant:
@@ -289,7 +289,7 @@ func _fields(ids: Array) -> void:
 		live(func() -> void:
 			var bad := some.filter(func(id: int) -> bool: return not _b(id).is_empty() and trouble(_b(id)) != "")
 			how.text = "Growing" if bad.is_empty() else trouble(_b(bad[0])) + (" (%d)" % bad.size() if some.size() > 1 else "")
-			how.add_theme_color_override("font_color", UiSkin.TEAL if bad.is_empty() else UiSkin.AMBER))
+			how.add_theme_color_override("font_color", UiSkin.BONE if bad.is_empty() else UiSkin.AMBER))
 		var rows: Array = [UiSkin.row([UiSkin.icon("icon_" + crop, 34), UiSkin.grow("%s x%d" % [UiSkin.good(crop), some.size()], UiSkin.TEXT, 16, true), how], 10)]
 		var to := UiSkin.row([UiSkin.lab("Replant with", UiSkin.DIM)], 6)
 		for g: String in Defs.CROPS:

@@ -36,7 +36,7 @@ func _region(r: Dictionary) -> Control:
 	var id := String(r["id"])
 	var who := ui.venture.held(id)
 	var ours := who == "ours"
-	var col := UiSkin.TEAL if ours else UiSkin.RED
+	var col := UiSkin.BONE if ours else UiSkin.RED
 	var tag := UiSkin.lab("Yours" if ours else ("The Warden holds it" if who == "boss" else "Nobody's"), col if who != "" else UiSkin.DIM, 14, true)
 	var kids: Array = [UiSkin.row([UiW.Glyph.new("ok" if ours else "boss", 20, col), UiSkin.grow(String(r.get("title", id)), UiSkin.TEXT, 17, true), tag], 8),
 		UiSkin.para(String(r.get("about", "")) + ".")]
@@ -57,13 +57,13 @@ func _hills(kids: Array) -> void:
 		more.text = String(now["more"]))
 	kids.append(UiSkin.rule())
 	kids.append(UiSkin.lab("Next" if st["id"] not in ["won", "fight"] else ("Done" if st["id"] == "won" else "Now"), UiSkin.DIM, 13, true))
-	kids.append(UiSkin.row([UiW.Glyph.new("ok" if st["id"] == "won" else "point", 20, UiSkin.TEAL if st["id"] == "won" else UiSkin.AMBER), line], 8))
+	kids.append(UiSkin.row([UiW.Glyph.new("ok" if st["id"] == "won" else "point", 20, UiSkin.BONE if st["id"] == "won" else UiSkin.AMBER), line], 8))
 	kids.append(more)
 	if st["id"] == "won":
 		return
 	var btns := UiSkin.row([], 8)
 	if st.has("nav"):
-		btns.add_child(UiW.Btn.new("Open %s" % String(st["nav"]).capitalize(), func() -> void: ui.open(st["nav"], st["tab"]), "go").big(150, 40, 15))
+		btns.add_child(UiW.Btn.new("Open %s" % ui.nav_for(String(st["nav"])).capitalize(), func() -> void: ui.open(st["nav"], st["tab"]), "go").big(150, 40, 15))
 	if st["id"] == "start":
 		var go := UiW.Btn.new("Start the siege", func() -> void: ui.cmd("siege", {"do": "start", "start": true}), "magic").big(170, 40, 15)
 		live(func() -> void: go.put("Start the siege", ui.venture.start_why()))
@@ -103,7 +103,7 @@ func _hills(kids: Array) -> void:
 	for id: String in UiVenture.STEPS:
 		var ok := v._done(id)
 		var now: bool = id == st["id"]
-		var cell := UiSkin.row([UiW.Glyph.new("ok" if ok else ("point" if now else "todo"), 16, UiSkin.TEAL if ok else (UiSkin.AMBER if now else UiSkin.DEAD)),
+		var cell := UiSkin.row([UiW.Glyph.new("ok" if ok else ("point" if now else "todo"), 16, UiSkin.BONE if ok else (UiSkin.AMBER if now else UiSkin.DEAD)),
 			UiSkin.grow(names[id], UiSkin.DIM if ok else (UiSkin.TEXT if now else UiSkin.DEAD), 14, now)], 7)
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(cell)

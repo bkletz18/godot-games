@@ -26,10 +26,12 @@ func _init(ui_: UiRoot, width: float) -> void:
 	custom_minimum_size.x = width
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
-	glyph = UiW.Glyph.new("info", 22, UiSkin.TEAL)
-	title = UiSkin.lab("", UiSkin.TEXT, 20)
-	title.add_theme_font_override("font", UiSkin.font("t"))
-	extra = UiSkin.grow("", UiSkin.TEXT, 15, true)
+	glyph = UiW.Glyph.new("info", 22, UiSkin.BONE)
+	glyph.visible = false                 # the leaf in the corner of the frame is the only ornament now
+	glyph.custom_minimum_size.x = 10
+	title = UiSkin.name_lab("", 36)
+	title.custom_minimum_size.y = 34
+	extra = UiSkin.grow("", UiSkin.BONE, 18, true)
 	extra.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	pinned = UiSkin.col([], 8)
 	foot = UiSkin.col([], 8)
@@ -118,10 +120,26 @@ func tabs(list: Array) -> void:
 			tab = id
 			scroll.scroll_vertical = 0
 			_redo_soon(), "tab_on" if id == tab else "tab").wide()
-		b.custom_minimum_size.y = 36
+		b.custom_minimum_size.y = 32
 		b.set_meta("tab", id)
 		r.add_child(b)
 	pinned.add_child(UiSkin.col([r, UiSkin.rule()], 0))
+
+
+## The pages of a menu with several (Company: Overview, Buildings, Bank). The chosen one has the red diamond.
+func pages(list: Array) -> void:
+	var r := UiSkin.row([], 4)
+	for t: Array in list:
+		var id: String = t[0]
+		var group: String = t[4]
+		var b := UiW.Btn.new(t[1], func() -> void: ui.show_page(group, id), "page_on" if t[2] else "page").wide()
+		b.custom_minimum_size.y = 34
+		b.add_theme_font_size_override("font_size", 17)
+		b.set_meta("page", id)
+		if t[3] != "":
+			b.set_meta("tab", t[3])
+		r.add_child(b)
+	pinned.add_child(r)
 
 
 func _redo_soon() -> void:
@@ -158,6 +176,11 @@ func short_of(cost: float) -> String:
 func head(icon: String, name_: String) -> void:
 	glyph.id = icon
 	title.text = name_
+	var pg := ui.pages_of(self)
+	if not pg.is_empty():                 # one of the pages of Company or Character: the menu's name, and the pages in a row
+		title.text = String(pg[0][4]).capitalize()
+		glyph.id = "gear" if pg[0][4] == "character" else String(pg[0][4])
+		pages(pg)
 	live(func() -> void: extra.text = Defs.fmt(ui.me()["cash"]))
 
 
@@ -198,7 +221,7 @@ func note(icon: String, text: String, col := UiSkin.DIM) -> Control:
 
 ## Shown instead of an empty list: what would be here, and how to get it.
 func empty(icon: String, text: String) -> void:
-	var g := UiW.Glyph.new(icon, 40, Color("465068"))
+	var g := UiW.Glyph.new(icon, 40, Color("604f48"))
 	g.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var l := UiSkin.para(text, UiSkin.DIM, 15)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -216,7 +239,7 @@ func needs(list: Dictionary) -> Control:
 		live(func() -> void:
 			var n := int(ui.me()["stock"].get(g, 0))
 			l.text = "%d / %d" % [mini(n, list[g]), list[g]]
-			l.add_theme_color_override("font_color", UiSkin.TEAL if n >= int(list[g]) else UiSkin.RED))
+			l.add_theme_color_override("font_color", UiSkin.BONE if n >= int(list[g]) else UiSkin.RED))
 		f.add_child(UiSkin.row([UiSkin.icon("icon_" + g, 22), UiSkin.lab(UiSkin.good(g), UiSkin.DIM), l], 5))
 	return f
 
@@ -248,7 +271,7 @@ func boss_card(id: String) -> Control:
 		kids.append(note("locked", "Waits at the end of chapter %d" % n))
 		return UiSkin.card(kids, 8)
 	if n < ui.facts.chapter():
-		kids.append(note("ok", "Beaten. You can fight it again", UiSkin.TEAL))
+		kids.append(note("ok", "Beaten. You can fight it again", UiSkin.BONE))
 	kids.append(act("Wake it" if n < ui.facts.chapter() else "Wake %s" % String(d["title"]).replace("The ", "the "), func() -> void: ui.cmd("wake", {"boss": id}), func() -> float: return ui.rules.wake_cost(id),
 		func() -> String:
 			var left := ui.facts.goals_left() if n == ui.facts.chapter() else 0

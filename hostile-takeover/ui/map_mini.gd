@@ -80,7 +80,7 @@ func _draw_top() -> void:
 	if not g.is_empty():
 		_dot(c, UiFacts.spot(g), "grave", UiSkin.AMBER, true)
 	if ui.mark is Vector2:
-		_dot(c, ui.mark, "mark", UiSkin.TEAL, true)
+		_dot(c, ui.mark, "mark", UiSkin.BONE, true)
 	var gun: Variant = st.get("cannon", {})
 	if gun is Dictionary:                 # cannon shells on their way
 		for x: Variant in gun.get("shells", []):
@@ -105,7 +105,7 @@ func _draw_top() -> void:
 		if Rect2(Vector2.ZERO, size).grow(-8.0).has_point(p):
 			UiMap._arrow(c, p, f["dir"], f["color"], 7.0)
 	UiMap._arrow(c, size * 0.5, float(ui.net.get("dir", 0.0)), Color.WHITE, 8.0)
-	UiSkin.rounded(c, Rect2(Vector2.ZERO, size), Color.TRANSPARENT, Color("4a5570"), ROUND)
+	UiSkin.rounded(c, Rect2(Vector2.ZERO, size), Color.TRANSPARENT, Color("67554d"), ROUND)
 	if _place != "":
 		UiSkin.on_map(c, Vector2(12, size.y - 11), ui._hud._fit(_place, size.x - 50.0, 13, "b"), UiSkin.TEXT, 13, "b", false)
 	var cap := UiSkin.cap("map")

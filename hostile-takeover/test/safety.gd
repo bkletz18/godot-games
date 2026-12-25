@@ -260,7 +260,7 @@ func klass() -> void:
 	for l in T.find_children("*", "Label", true, false):
 		if l.is_visible_in_tree() and l.get_theme_font_size("font_size") >= 60:
 			big = l.text
-	check(big.replace("\n", " ") == "SIEGE & DESIST" and not text_of(T).to_upper().contains("HOSTILE"), "the title page reads Siege & Desist: %s" % big.replace("\n", " / "))
+	check(big.replace("\n", " ") == "Siege & Desist" and UiTitle.name_lines().replace("\n", " ") == "SIEGE & DESIST" and not text_of(T).to_upper().contains("HOSTILE"), "the title page reads Siege & Desist: %s" % big.replace("\n", " / "))
 	check(get_window().title == "Siege & Desist" and Session.game_name() == "Siege & Desist", "the window is called Siege & Desist: %s" % get_window().title)
 	await shot("k1_title_%s" % size_)
 	# alone

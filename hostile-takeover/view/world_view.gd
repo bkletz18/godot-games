@@ -49,7 +49,7 @@ const Siege := preload("siege.gd")
 const Pings := preload("ping.gd")
 const RIM_EDGE := 0.6                   # how bright the thin line in a player's colour round their fighter is
 const RIM_GLOW := 0.3                   # and the pool of that colour on the ground under them
-const HEAVY: Array[String] = ["heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush"]
+const HEAVY: Array[String] = ["heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush", "light"]
 const BIG: Array[String] = ["warden", "foreman", "repo", "board"]
 const BULKY: Array[String] = ["brute", "bulwark", "warden", "foreman", "repo", "board"]
 const PEOPLE: Array[String] = ["thug", "enforcer"]      # hired by a rival: "from" sent them, "cid" is who they are after
@@ -67,8 +67,15 @@ const TRAIL := {
 	"edge": {"style": 4, "c": Color("c07bff"), "mix": 0.0}, "glaive": {"style": 3, "c": Color("ff4468"), "mix": 0.1}}
 ## What a hit feels like by "how": number size and colour, seconds of hitstop, shake
 const FEEL := {
-	"melee": [20, Color(1, 0.97, 0.92), 0.028, 0.0], "heavy": [28, Color(1, 0.9, 0.7), 0.06, 0.3], "gun": [18, Color(1.0, 0.85, 0.45), 0.012, 0.0], "spell": [22, Color(0.72, 0.82, 1.0), 0.02, 0.1],
+	"melee": [20, Color(1, 0.97, 0.92), 0.05, 0.1], "heavy": [28, Color(1, 0.9, 0.7), 0.06, 0.3], "gun": [18, Color(1.0, 0.85, 0.45), 0.012, 0.0], "spell": [22, Color(0.72, 0.82, 1.0), 0.02, 0.1],
 	"ult": [26, Color(1.0, 0.72, 0.95), 0.0, 0.0], "tower": [14, Color(0.45, 0.95, 0.85), 0.0, 0.0], "fence": [14, Color(0.5, 0.85, 1.0), 0.0, 0.0], "bleed": [13, Color(0.95, 0.25, 0.28), 0.0, 0.0], "burn": [13, Color(1.0, 0.55, 0.18), 0.0, 0.0]}
+
+## 5.4: the power a fighter has built shows on them and on the weapon, a colour a level
+const POWER_COL: Array[Color] = [Color(0.6, 0.65, 0.75), Color("7fd8ff"), Color("ffd24a"), Color("ff6a3c")]
+const HIT_LVL: Array[float] = [1.0, 1.35, 1.7, 2.2]      # hit stop of a blow with that much power in it
+const SHAKE_LVL: Array[float] = [0.0, 0.2, 0.35, 0.6]
+const BEAM_COL := Color(1.0, 0.86, 0.55)
+const LIGHT_COL := Color(1.0, 0.95, 0.78)
 
 
 class Mover:
@@ -177,6 +184,11 @@ class FighterView:
 	var cut_t := INF                   # how far into the blow the trail of the blade has been drawn
 	var path: Array[Array] = []        # [born, hand, tip, metres travelled] along that trail
 	var way := 0.0
+	var hand := "blade"                # what he fights with: "blade" or "gun"
+	var shape := ""                    # what the mouse made of this blow
+	var power := 0.0                   # 0..3 built
+	var lvl := 0                       # power in the blow that is out
+	var ride := 0                      # the creature he sits in
 
 
 class BuildView:
@@ -1029,6 +1041,8 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	if cid == me:
 		me_at = v.at
 	var act: String = net.act
+	v.shape = net.get("shape", "")
+	v.lvl = int(net.get("lvl", 0))
 	if act != v.act or float(net.act_t) + 0.05 < v.seen_t:
 		_act_changed(v, act)
 	v.act = act
@@ -1044,6 +1058,20 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	v.hp = net.hp
 	v.full = net.max
 	v.down = net.down
+	var hand: String = net.get("hand", "blade")
+	if hand != v.hand:                         # swapped
+		v.hand = hand
+		if v.seen_t >= 0.0:
+			fx.burst(v.at, 1.1, 6, 2.5, 0.3, 0.08, v.color.lightened(0.5), 2)
+			Audio.cue("equip", v.at)
+	var power := float(net.get("power", 0.0))
+	if int(power) > int(v.power):             # a level more
+		var pc: Color = POWER_COL[clampi(int(power), 0, 3)]
+		fx.ring(v.at, 1.6 + int(power) * 0.5, 0.3, pc)
+		fx.burst(v.at, 0.3, 6 + 4 * int(power), 3.0, 0.6, 0.09, pc, 0, -2.5)
+		v.flash = maxf(v.flash, 0.35)
+	v.power = power
+	v.ride = int(net.get("ride", 0))
 	if v.weapon != net.get("weapon", "pipe") or v.gun != net.get("gun", ""):
 		if v.seen_t >= 0.0 and v.grip != 0.0:         # a new one in the hand: show it off
 			fx.ring(v.at, 1.8, 0.35, v.color)
@@ -1057,6 +1085,19 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	v.arm = INF
 	v.charge = 0.0
 	v.dir = net.dir if own else lerp_angle(v.dir, net.dir, 1.0 - exp(-real * 25.0))
+	if v.ride != 0:                            # inside a creature: only his colour shows, on it
+		v.node.visible = false
+		if v.hold:
+			v.hold.visible = false
+		v.cut_t = INF
+		var body: FoeView = foes.get(v.ride)
+		var top := body.top if body else 2.4
+		fx.decal(v.at, Vector2(3.6, 3.6), Color(v.color, 0.9), 4, 0.0, 0.06)
+		fx.decal(v.at, Vector2(5.0, 4.0), Color(v.color, 0.45), 1)
+		fx.mark(v.at, 2.2, v.dir, 0.08, {"shape": 7, "r": 2.0, "half_a": 0.5, "p": 1.0, "col": v.color, "fade": 0.8})
+		if _rng.randf() < delta * 18.0:
+			fx.spark(Vector3(v.at.x + _rng.randf_range(-0.8, 0.8), _rng.randf_range(0.2, top), v.at.y + 0.3), Vector3(0, 1.5, 0), 0.5, 0.09, v.color.lightened(0.3), 0, -1.0)
+		return
 	v.flash = maxf(0.0, v.flash - delta * 7.0)
 	v.red = maxf(0.0, v.red - delta * 3.5)
 	var moved := v.at.distance_to(was)
@@ -1094,9 +1135,9 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 				var h := _rng.randf_range(0.4, 1.7)
 				var from := Vector3(v.at.x - look.x * 0.7, h, v.at.y - look.y * 0.7 + 0.05)
 				fx.cut(12, from, from - Vector3(look.x, 0, look.y) * _rng.randf_range(0.8, 1.5), 0.05, 0.16, Color(0.75, 0.85, 1.0, 0.35))
-		"swing1", "swing2", "swing3", "rush", "counter", "heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush":
+		"swing1", "swing2", "swing3", "rush", "counter", "heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush", "light":
 			pose = _swing_pose(v, act, delta)
-			var s := _swing(act, v.weapon)
+			var s := _swing(act, v.weapon, v.shape)
 			if v.t < s.w:
 				push = -look * (0.3 if act == "thrust" else 0.12) * v.t / s.w
 			elif act == "thrust":
@@ -1110,6 +1151,24 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 			v.arm = v.dir
 			push = -look * 0.22 * v.kick
 			tilt = -0.10 * v.flip * v.kick
+		"beam":                                # the gun's level 3: one line of light for as long as it lasts
+			pose = "swing"
+			v.arm = v.dir + sin(v.t * 61.0) * 0.015
+			push = -look * (0.3 + 0.05 * sin(v.t * 80.0))
+			tilt = -0.12 * v.flip
+			var from := Vector3(v.at.x + look.x * 1.3, 1.15, v.at.y + look.y * 1.3 + 0.1)
+			var to := from + Vector3(look.x, 0, look.y) * Fighter.BEAM_LEN
+			fx.cut(13, from, to, Fighter.BEAM_WIDE * (1.1 + 0.25 * sin(v.t * 50.0)), 0.06, BEAM_COL)
+			fx.cut(12, from, to, Fighter.BEAM_WIDE * 0.35, 0.05, Color.WHITE)
+			fx.spark(from, Vector3.ZERO, 0.06, 2.6, BEAM_COL, 3)
+			v.trail -= delta
+			if v.trail <= 0.0:
+				v.trail = 0.03
+				var along := _rng.randf_range(1.0, Fighter.BEAM_LEN)
+				fx.burst(v.at + look * along, 1.1, 2, 4.0, 0.3, 0.09, BEAM_COL, 2, 4.0, look.orthogonal() * (1.0 if _rng.randf() < 0.5 else -1.0))
+			_wants.append({"id": "beam%d" % cid, "at": v.at + look * 4.0, "h": 1.4, "c": BEAM_COL, "e": 5.0, "r": 12.0, "w": 2.0})
+			if cid == me:
+				shake(0.22)
 		"ult":
 			var h := _held_foe(v.at, int(net.get("ult_on", 0)))
 			back = false
@@ -1171,7 +1230,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	if v.down:
 		pose = "down"
 	v.pose = pose
-	var got := Hero.move("down", maxf(v.t, 9.0 if act != "down" else 0.0), 0, 0, 0) if v.down else (_ult_move(v) if act == "ult" else (Hero.blow(act, v.t, _swing(act, v.weapon)) if Fighter.SWINGS.has(act) else Hero.move(act, v.t, v.steps, v.pace, fx.now + v.pid * 0.37)))
+	var got := Hero.move("down", maxf(v.t, 9.0 if act != "down" else 0.0), 0, 0, 0) if v.down else (_ult_move(v) if act == "ult" else (Hero.blow(act, v.t, _swing(act, v.weapon, v.shape)) if Fighter.SWINGS.has(act) else Hero.move(act, v.t, v.steps, v.pace, fx.now + v.pid * 0.37)))
 	var side := "b_" if back else "f_"
 	v.clip = side + String(got[0])
 	v.frame = got[1]
@@ -1199,6 +1258,11 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	if not v.down:
 		fx.decal(v.at if act != "ult" else q, Vector2(1.25, 1.25), Color(v.color, 0.55 if cid == me else 0.8), 4, 0.0, 0.06)
 	fx.decal(v.at + Vector2(0.0, 1.5), Vector2(1.0, 2.8), Color(v.color, 0.16), 6)
+	if v.power >= 1.0 and not v.down:          # built power: a ring a level, brighter the more there is
+		var lv := clampi(int(v.power), 1, 3)
+		fx.mark(v.at, 1.2 + 0.2 * lv, fx.now * (1.0 + lv), 0.07, {"shape": 11, "r": 0.9 + 0.15 * lv, "col": POWER_COL[lv], "fade": 0.5 + 0.15 * lv + 0.15 * sin(fx.now * (4.0 + 2.0 * lv))})
+		if _rng.randf() < delta * 5.0 * lv:
+			fx.spark(Vector3(v.at.x + _rng.randf_range(-0.5, 0.5), 0.1, v.at.y + _rng.randf_range(-0.3, 0.3)), Vector3(0, 1.6 + 0.4 * lv, 0), 0.6, 0.08, POWER_COL[lv], 0, -0.6)
 	var lit := rim * (0.45 if v.down else 1.0)      # their colour on them: a thin line round the figure and a soft pool under it
 	v.node.set_instance_shader_parameter("i_edge", Color(v.color.lightened(0.15), RIM_EDGE * lit))
 	if lit > 0.0:
@@ -1208,9 +1272,9 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 
 
 ## Real seconds and size of a blow. Fighter knows best; the old table is only there for older rules.
-func _swing(act: String, weapon: String) -> Dictionary:
+func _swing(act: String, weapon: String, shape := "") -> Dictionary:
 	if _has(_rules, "swing_of"):
-		return _rules.call("swing_of", act, weapon)
+		return _rules.call("swing_of", act, weapon, shape) if shape != "" else _rules.call("swing_of", act, weapon)
 	var d: Dictionary = Defs.WEAPONS.get(weapon, Defs.WEAPONS.pipe)
 	var s: Dictionary = Fighter.SWINGS.get(act, Fighter.SWINGS.heavy)
 	return {"w": s.w / d.speed, "a": s.a / d.speed, "end": s.end / d.speed, "half": s.half * d.get("half", 1.0), "reach": d.reach}
@@ -1233,7 +1297,7 @@ func _trail_color(v: FighterView) -> Color:
 
 ## The pose for this moment of a blow. Also sets where the weapon points and plays the cut once it lands.
 func _swing_pose(v: FighterView, act: String, delta: float) -> String:
-	var s := _swing(act, v.weapon)
+	var s := _swing(act, v.weapon, v.shape)
 	var w: float = s.w
 	var a: float = s.a
 	var heavy := act in HEAVY
@@ -1246,7 +1310,7 @@ func _swing_pose(v: FighterView, act: String, delta: float) -> String:
 		if act in ["thrust", "saw"]:
 			v.arm = v.dir
 			return "guard"
-		return "heavy" if act in ["heavy", "slam", "crush"] else "windup"
+		return "heavy" if act in ["heavy", "slam", "crush", "light"] else "windup"
 	var past := v.t - w
 	var look := Vector2.from_angle(v.dir)
 	var hits := int(s.get("hits", 3 if act == "flurry" else 1))
@@ -1267,6 +1331,23 @@ func _swing_pose(v: FighterView, act: String, delta: float) -> String:
 				fx.dust(v.at - look * 0.4, 4)
 				_swung(v, act)
 			return "swing" if past < a + 0.22 else "walk"
+		"light":                               # level 3: the blade comes down and a line of light runs out along the ground
+			if not v.slashed:
+				v.slashed = true
+				var far: float = s.reach
+				fx.play(v.at + look * 0.3, far + 0.6, v.dir, SOLID, 0.45, {"shape": 10, "r": far + 0.3, "width": float(s.get("wide", 1.1)) * 2.0, "col": LIGHT_COL}, 0.12)
+				var a3 := Vector3(v.at.x + look.x, 0.9, v.at.y + look.y + 0.1)
+				fx.cut(13, a3, a3 + Vector3(look.x, 0, look.y) * (far - 1.0), 1.6, 0.4, LIGHT_COL)
+				fx.cut(12, a3, a3 + Vector3(look.x, 0, look.y) * (far - 1.0), 0.5, 0.3, Color.WHITE)
+				for i in 6:
+					fx.burst(v.at + look * (1.5 + i * (far - 1.5) / 6.0), 0.3, 5, 5.0, 0.7, 0.12, LIGHT_COL, 0, -3.0)
+				fx.ring(v.at + look, 2.6, 0.35, LIGHT_COL)
+				fx.dust(v.at + look, 12, 1.6)
+				flash(v.at + look * 3.0, 1.6, LIGHT_COL, 9.0, 16.0, 0.4)
+				Audio.cue("slam", v.at)
+				if v.pid == me:
+					shake(0.8)
+			return "swing" if past < a + 0.3 else "walk"
 		"slam", "crush":
 			var k := clampf(past / 0.07, 0, 1)
 			if not v.slashed:
@@ -1309,6 +1390,11 @@ func _swing_pose(v: FighterView, act: String, delta: float) -> String:
 	if not v.slashed:
 		v.slashed = true
 		v.side = -1.0 if act in ["swing2", "rise"] else 1.0
+		if v.shape == "yank":                 # drawn back towards him
+			v.side = -v.side
+		elif v.shape == "stab":
+			v.arm = v.dir
+			fx.play(v.at + look * 0.3, s.reach + 0.5, v.dir, SOLID, 0.16, {"shape": 10, "r": s.reach + 0.2, "width": 0.7, "col": _trail_color(v)}, 0.03)
 		if act == "rise":
 			fx.burst(v.at + look * 1.3, 0.3, 18, 8.0, 0.9, 0.13, _trail_color(v), 0, 9.0)
 		elif act == "counter":
@@ -1341,8 +1427,11 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 		v.hold = _stand("held_pipe")
 	var id := v.weapon
 	var reload := float(net.get("reload", 0.0))
-	var shooting: bool = v.act == "shoot" and v.gun != ""
-	var gun := shooting or (reload > 0.0 and v.gun != "" and v.act in ["idle", "walk"])
+	var shooting: bool = v.act in ["shoot", "beam"] and v.gun != ""
+	var drawn: bool = v.hand == "gun" and v.gun != "" and not Fighter.SWINGS.has(v.act) and v.act != "ult"      # 5.4: the gun is what he fights with
+	var gun := shooting or drawn or (reload > 0.0 and v.gun != "" and v.act in ["idle", "walk"])
+	if drawn and reload <= 0.0 and v.act in ["idle", "walk"] and not v.down:
+		v.arm = v.dir                          # it points where he aims
 	if gun:
 		id = v.gun
 	v.hold.visible = v.act != "flask"
@@ -1389,12 +1478,15 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 	var hone := int(Sim.look(_state, v.pid).get("hone", {}).get(id, 0))
 	var shine := clampf((hone - 2) / 3.0, 0, 1)
 	var c := _trail_color(v) if not gun else v.color
+	var lv := clampi(int(v.power), 0, 3)       # built power glows on what he holds
+	if lv > 0:
+		c = c.lerp(POWER_COL[lv], 0.7)
 	var traited := tells.item_of(v.pid, gun)
 	if not traited.is_empty():
 		c = tells.weapon(v, traited, delta, c)
 		shine = maxf(shine, 0.75)
 	v.hold.set_instance_shader_parameter("i_fx", Vector4(v.flash + v.charge * v.charge * 0.35, 0.8 + 0.4 * shine + v.charge, 0.0, 0.3))
-	v.hold.set_instance_shader_parameter("i_edge", Color(c, maxf(shine * (0.45 + 0.15 * sin(fx.now * 3.0)), v.charge)))
+	v.hold.set_instance_shader_parameter("i_edge", Color(c, maxf(maxf(shine * (0.45 + 0.15 * sin(fx.now * 3.0)), v.charge), lv * (0.22 + 0.06 * sin(fx.now * 6.0)))))
 	if shine > 0.0 and _rng.randf() < delta * 5.0 * shine:
 		var p := v.hold.transform * Vector3(_rng.randf_range(-0.2, 0.5), 0.5, 0)
 		fx.spark(p, Vector3(0, 0.6, 0), 0.6, 0.07, c, 0, -0.5)
@@ -1424,7 +1516,7 @@ func _trace(v: FighterView, act: String, side: String, tilt: float) -> void:
 	if t < v.cut_t:                        # a new blow: a gap in the trail
 		v.cut_t = maxf(0.0, t - 0.02)
 		v.path.append([now, Vector3.INF, Vector3.INF, 0.0])
-	var s := {} if ult else _swing(act, v.weapon)
+	var s := {} if ult else _swing(act, v.weapon, v.shape)
 	var item := Held.item(v.weapon)
 	var tip: float = float(item.m) * (1.0 - float(item.x)) * (1.12 if act in HEAVY or ult else 1.0)
 	var lean := Basis(Vector3.BACK, -tilt)
@@ -1535,7 +1627,19 @@ func _act_changed(v: FighterView, act: String) -> void:
 			fx.dust(v.at, 7, 1.2)
 	if act in HEAVY:
 		Audio.cue("charge", v.at)
+		if v.lvl > 0:                         # the power in it shows as it starts
+			var pc: Color = POWER_COL[clampi(v.lvl, 0, 3)]
+			fx.ring(v.at, 2.0 + v.lvl, 0.3, pc)
+			fx.burst(v.at, 0.4, 8 * v.lvl, 5.0, 0.5, 0.11, pc, 2, 0.0)
+			flash(v.at, 1.4, pc, 3.0 + 2.0 * v.lvl, 8.0, 0.3)
+			if v.pid == me:
+				overlay.number(v.at, 2.5, "POWER %d" % v.lvl, pc, 18 + 3 * v.lvl, 0.7)
 	match act:
+		"beam":
+			Audio.cue("charge", v.at)
+			v.flash = 0.6
+			if v.pid == me:
+				overlay.number(v.at, 2.5, "POWER 3", POWER_COL[3], 27, 0.7)
 		"ult":
 			v.beat = 9.0
 			v.ending = 9.0
@@ -2162,6 +2266,11 @@ static func _who(e: Dictionary) -> int:
 func _pcolor(pid: int) -> Color:
 	var p: Dictionary = _state.get("players", _state.get("companies", {})).get(pid, {})
 	return Defs.COLORS[int(p.get("color", pid - 1)) % Defs.COLORS.size()]
+
+
+## A fighter's own colour, by pid
+func _color_of(pid: int) -> Color:
+	return fighters[pid].color if fighters.has(pid) else TEAL
 
 
 func _color(cid: int) -> Color:
@@ -2849,6 +2958,38 @@ func play_event(e: Dictionary) -> void:
 		"shot":
 			if _who(e) != me and fighters.has(_who(e)):
 				fighters[_who(e)].fire = e.get("dir", 0.0)
+		"launch":                              # 5.4: a creature sent flying, and what it met
+			var lc := _color_of(_who(e))
+			match e.get("what", ""):
+				"go":
+					var to: Vector2 = e.get("to", at)
+					fx.cut(12, Vector3(at.x, 1.0, at.y + 0.1), Vector3(to.x, 1.0, to.y + 0.1), 0.9, 0.22, Color(lc.lightened(0.5), 0.7))
+					fx.dust(at, 8, 1.3)
+					fx.ring(at, 2.2, 0.22, lc.lightened(0.4))
+					if _who(e) == me:
+						shake(0.3)
+				"wall", "crash":
+					fx.ring(at, 2.6, 0.3, Color(1.0, 0.9, 0.7))
+					fx.burst(at, 1.0, 16, 8.0, 0.5, 0.13, Color(1.0, 0.9, 0.7), 2)
+					fx.dust(at, 10, 1.5)
+					Audio.cue("slam", at)
+					if _who(e) == me:
+						hitstop(0.07)
+						shake(0.45)
+						overlay.number(at, 2.6, "CRASH" if e.what == "crash" else "WALL", Color(1.0, 0.9, 0.7), 20, 0.8)
+		"ride":                                # 5.4: a player takes a brute over, or leaves it
+			var rc := _color_of(_who(e))
+			fx.ring(at, 4.5, 0.5, rc)
+			fx.burst(at, 1.4, 26, 7.0, 0.7, 0.13, rc.lightened(0.3), 2)
+			fx.cut(13, Vector3(at.x, 0.0, at.y + 0.1), Vector3(at.x, 7.0, at.y + 0.1), 1.4, 0.45, rc)
+			flash(at, 1.8, rc, 7.0, 12.0, 0.5)
+			shake(0.4 * near)
+			if _who(e) == me and e.get("what", "") == "start":
+				overlay.word("TAKEOVER", rc.lightened(0.3), 0.9)
+		"beam":
+			if e.get("what", "") == "start":
+				flash(at, 1.4, BEAM_COL, 8.0, 14.0, 0.5)
+				Audio.cue("gun_rail", at)
 		"boom":
 			var r: float = e.get("r", 2.5)
 			fx.ring(at, r + 1.0, 0.4, Color(1.0, 0.6, 0.25))
@@ -2999,6 +3140,14 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 				fighters[me].fire = float(e.get("dir", fighters[me].dir))
 		"dry":
 			overlay.number(at, 2.0, "Empty", Color(1.0, 0.75, 0.4), 15, 0.7)
+		"no_gun":
+			overlay.number(at, 2.0, "No gun", Color(1.0, 0.75, 0.4), 15, 0.7)
+		"takeover":
+			hitstop(0.1)
+			shake(0.6)
+		"leap":
+			fx.dust(at, 10, 1.4)
+			fx.ring(at, 2.4, 0.3, Color(1.0, 0.9, 0.7))
 		"reloaded":
 			fx.burst(at, 1.2, 5, 2.0, 0.3, 0.1, GOLD, 2)
 		"ult_ready":
@@ -3071,10 +3220,11 @@ func _foe_hit(e: Dictionary, at: Vector2) -> void:
 		at = v.at
 		if how not in ["bleed", "burn"]:
 			v.flash = 0.22 if v.kind in BIG else 0.55
+	var lvl := clampi(int(e.get("lvl", 0)), 0, 3)      # the power that was in the blow
 	if by == me or (by == 0 and at.distance_to(me_at) < 6.0):
-		hitstop(feel[2] * (0.4 if blocked else (1.5 if crit else 1.0)))
-		if (feel[3] > 0.0 or crit) and not blocked:
-			shake(maxf(feel[3], 0.32 if crit else 0.0))
+		hitstop(feel[2] * (0.4 if blocked else (1.5 if crit else 1.0)) * HIT_LVL[lvl] * (0.0 if e.has("beam") else 1.0))
+		if (feel[3] > 0.0 or crit or lvl > 0) and not blocked and not e.has("beam"):
+			shake(maxf(maxf(feel[3], 0.32 if crit else 0.0), SHAKE_LVL[lvl]))
 	var shielded: bool = blocked or v != null and (v.kind == "bulwark" and n < 6.0 or v.kind == "repo" and not v.open and n < 9.0) and not crit and how in ["melee", "gun"]
 	if n > 0.0 and Settings.v("numbers"):
 		var c: Color = Color(1, 0.85, 0.35) if crit else feel[1]

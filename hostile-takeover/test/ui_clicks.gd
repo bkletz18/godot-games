@@ -431,7 +431,7 @@ func _keys() -> void:
 	await create_timer(0.1).timeout
 	await hit("Reset all keys", ui._settings)
 	await create_timer(0.1).timeout
-	ok(UiSkin.key("market") == "M" and UiSkin.key("flask") == "Q" and UiSkin.key("roll") == "Space" and UiSkin.key("guard") == "Right click", "reset brings every key back")
+	ok(UiSkin.key("market") == "M" and UiSkin.key("flask") == "Q" and UiSkin.key("roll") == "Space" and UiSkin.key("guard") == "F" and UiSkin.key("heavy") == "Right click", "reset brings every key back (guard %s, heavy %s)" % [UiSkin.key("guard"), UiSkin.key("heavy")])
 	await hit("Game", ui._settings)
 	await create_timer(0.1).timeout
 	var was: bool = Settings.v("numbers")

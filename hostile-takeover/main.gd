@@ -2,6 +2,7 @@ extends Node
 ## Connects the pieces: the session (rules and friends), your fighter, the world view and the menus.
 
 const RESPAWN := 6.0
+const Gesture := preload("res://combat/gesture.gd")
 
 var _flask_top := 0                    # the most flasks this fighter has carried
 var session := Session.new()
@@ -21,7 +22,9 @@ var _painted := Vector2i(-1, -1)
 var _practice := false
 var _practice_boss := "warden"
 var _lock := 0                            # the creature you are locked on to, 0 = free aim
-var _no_guard := false                    # this right click closed a menu, so it doesn't also guard
+var _no_guard := false                    # this right click closed a menu, so it doesn't also guard or strike
+var _gesture := Gesture.new()             # what the mouse draws round the fighter, for the shape of a blow
+var _slow_left := 0.0                     # real seconds of slow time left (solo only, see Fighter.slow_time)
 var _ult_full := false
 var _rift := ""
 var _ask_class := false                   # set when a game starts, see UiGear.ask_once
@@ -135,6 +138,8 @@ func _on_started(pid: int, seed_number: int) -> void:
 
 func _on_ended(why: String) -> void:
 	fighter = null
+	_slow_left = 0.0
+	Engine.time_scale = 1.0
 	_prompt.visible = false
 	ui.set_code("", "")
 	view.clear()
@@ -152,6 +157,8 @@ func _on_events(list: Array) -> void:
 		elif e.kind == "camp" and e.get("what", "") == "mend" and int(e.get("pid", 0)) == session.my_pid and fighter and not fighter.down:
 			fighter.heal(float(e.get("heal", 0.0)) * fighter.max_hp)       # the camp sends a share of full health
 			fighter.flasks = mini(fighter.flasks + int(e.get("flask", 0)), _most_flasks())
+		elif e.kind == "foe_hit" and e.get("how", "") == "gun" and int(e.get("pid", 0)) == session.my_pid and fighter and not e.has("lvl") and not e.has("beam"):
+			fighter.shot_landed()            # bullets that land build power, as blows do
 		view.play_event(e)
 		audio.on_event(e, session.my_cid, session.my_pid)
 		ui.show_event(e)
@@ -266,7 +273,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	for a: StringName in [&"attack", &"guard", &"roll", &"flask", &"shoot", &"reload", &"ultimate", &"spell_1", &"spell_2", &"spell_3", &"spell_4"]:
+	for a: StringName in [&"attack", &"heavy", &"swap", &"guard", &"roll", &"flask", &"shoot", &"reload", &"ultimate", &"spell_1", &"spell_2", &"spell_3", &"spell_4"]:
 		if event.is_action_pressed(a):
 			_pressed[a] = true
 	if fighter == null:
@@ -274,7 +281,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"attack"):
 		_click()
 	elif event.is_action_pressed(&"use"):
-		if _siege_here() and _nearest(5.0) <= 0:
+		if fighter.act == "ride" or fighter.take_target() != 0:
+			_pressed[&"use"] = true          # the Takeover comes before doors
+		elif _siege_here() and _nearest(5.0) <= 0:
 			session.command("siege", {"do": "start"})
 		else:
 			_open_nearest()
@@ -414,7 +423,11 @@ func _show_prompt() -> void:
 	if not fighter.down and fighter.stage.is_empty() and not ui.is_building() and not _panel_open and not ui.pause_menu().visible:
 		var at_portal: Array = ui.prompt()
 		var ride := _riding()
-		if not ride.is_empty():
+		if fighter.act == "ride":
+			text = "%s   Leap out and burst it   %d" % [UiSkin.key("use"), ceili(maxf(0.0, Fighter.TAKE_TIME - fighter.act_t))]
+		elif fighter.take_target() != 0:
+			text = "%s   Take over the %s" % [UiSkin.key("use"), String(state_foe(fighter.take_target()).get("kind", "brute"))]
+		elif not ride.is_empty():
 			text = "Riding to %s in %d   Move to stay" % ["headquarters" if ride.get("to", "") == "hq" else "the camp", ceili(maxf(0.0, float(ride.get("at", 0.0)) - float(session.state.t)))]
 		elif not at_portal.is_empty():
 			text = "%s   %s" % [UiSkin.key(at_portal[0]), at_portal[1]]
@@ -436,6 +449,26 @@ func _show_prompt() -> void:
 		_prompt.reset_size()
 		var screen := get_viewport().get_visible_rect().size
 		_prompt.position = Vector2((screen.x - _prompt.size.x) / 2.0, screen.y - 150.0 - text.count("\n") * _prompt_text.get_line_height())      # more lines grow upwards
+
+
+func state_foe(fid: int) -> Dictionary:
+	return session.state.get("foes", {}).get(fid, {})
+
+
+## The right mouse button is one of this action's keys
+func _on_right(action: StringName) -> bool:
+	for e: InputEvent in InputMap.action_get_events(action):
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
+			return true
+	return false
+
+
+## Solo only: the world slows for a blink at the big moments. With friends nothing ever slows
+func _slow(what: String) -> void:
+	var s: Array = Fighter.slow_time(what, session.can_pause())
+	if float(s[1]) > 0.0:
+		Engine.time_scale = float(s[0])
+		_slow_left = float(s[1])
 
 
 func _open_nearest() -> void:
@@ -501,11 +534,16 @@ func _physics_process(delta: float) -> void:
 	if on_stage and _pressed.has(&"attack"):
 		var spot := _stage_spot()
 		tap = (get_viewport().get_mouse_position() - spot[0]) / float(spot[1])
-	var input := {"state": state, "move": move, "aim": aim, "lock": _lock, "tap": tap, "ammo": int(c.stock.get("ammo", 0)),
+	var shape := _gesture.feed(view.mouse_ground(get_viewport().get_mouse_position()) - fighter.pos, delta) if Settings.v("blade_moves") else ""
+	var no_guard := _no_guard and _on_right(&"guard")
+	var no_heavy := busy or (_no_guard and _on_right(&"heavy"))
+	var input := {"state": state, "move": move, "aim": aim, "lock": _lock, "tap": tap, "ammo": int(c.stock.get("ammo", 0)), "hold": Settings.v("hold_attack"), "shape": shape,
+		"heavy": Input.is_action_pressed(&"heavy") and not no_heavy and not typing, "heavy_hit": _pressed.has(&"heavy") and not no_heavy and not typing,
+		"swap_hit": _pressed.has(&"swap") and not typing, "use_hit": _pressed.has(&"use") and not typing,
 		"shoot": Input.is_action_pressed(&"shoot") and not typing and not busy, "shoot_hit": _pressed.has(&"shoot") and not typing and not busy,
 		"reload_hit": _pressed.has(&"reload") and not typing, "ult_hit": _pressed.has(&"ultimate") and not typing,
 		"attack": Input.is_action_pressed(&"attack") and not busy, "attack_hit": _pressed.has(&"attack") and not busy,
-		"guard": Input.is_action_pressed(&"guard") and not busy and not _no_guard, "guard_hit": _pressed.has(&"guard") and not busy and not _no_guard,
+		"guard": Input.is_action_pressed(&"guard") and not busy and not no_guard and not typing, "guard_hit": _pressed.has(&"guard") and not busy and not no_guard and not typing,
 		"roll_hit": _pressed.has(&"roll") and not typing, "flask_hit": _pressed.has(&"flask") and not typing, "spell": 0 if typing else spell}
 	_pressed.clear()
 	var happened := fighter.step(delta, input, state.foes, _blocked, state.get("zones", []), state.get("shots", []))
@@ -514,6 +552,8 @@ func _physics_process(delta: float) -> void:
 		if e.kind == "fx":
 			view.play_event(e)
 			audio.on_event(e, session.my_cid, session.my_pid)
+			if e.what == "takeover" or e.what == "beam" or (e.what == "power" and int(e.get("lvl", 0)) >= Fighter.POWER_MAX):
+				_slow("light" if e.what == "power" else e.what)
 		else:
 			to_host.append(e)
 	if fighter.down:
@@ -594,6 +634,10 @@ func _draw_fence() -> void:
 
 
 func _process(delta: float) -> void:
+	if _slow_left > 0.0:                  # counted in real time, or it would last longer the slower it is
+		_slow_left -= delta / maxf(Engine.time_scale, 0.05)
+		if _slow_left <= 0.0:
+			Engine.time_scale = 1.0
 	if fighter == null or session.state.is_empty():
 		return
 	var state := session.state

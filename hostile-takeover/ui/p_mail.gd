@@ -79,7 +79,9 @@ func _line(m: Dictionary) -> void:
 func _letter(m: Dictionary) -> void:
 	var who := ui.facts.sender(String(m.get("from", "board")))
 	var text := UiSkin.para(String(m.get("text", "")), UiSkin.TEXT, 15)
-	var kids: Array = [UiSkin.row([UiSkin.face(who[1], 56), _two(String(m.get("subject", "")), "From " + (who[0] if who[0] != "The bank" and who[0] != "The board" and who[0] != "The land" else String(who[0]).to_lower()))], 12), text]
+	# the letter itself is paper: it is what the company wrote. The answers under it are yours
+	var sheet: Array = [UiSkin.row([UiSkin.face(who[1], 56), _two(String(m.get("subject", "")), "From " + (who[0] if who[0] != "The bank" and who[0] != "The board" and who[0] != "The land" else String(who[0]).to_lower()))], 12), text]
+	var kids: Array = [UiSkin.paper(sheet, 10)]
 	var id := int(m["id"])
 	var chosen := String(m.get("chosen", ""))
 	for c: Dictionary in m.get("choices", []):
@@ -89,8 +91,8 @@ func _letter(m: Dictionary) -> void:
 			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			kids.append(b)
 		elif chosen == cid_:
-			kids.append(note("ok", "You answered: " + String(c["text"]), UiSkin.TEAL))
-	foot.add_child(UiSkin.card(kids, 10))
+			kids.append(note("ok", "You answered: " + String(c["text"]), UiSkin.BONE))
+	foot.add_child(UiSkin.col(kids, 8))
 
 
 static func _two(a: String, b: String) -> Control:
