@@ -5,6 +5,7 @@ extends RefCounted
 ## Each foe carries two fields beyond the contract: "dealt" {pid: damage, or -cid for a company's towers and fences} for splitting loot, and "target", the company it raids.
 ## Ids here: a fighter is a pid (dealt, heat, shots a player fired, zones, mags, ults); f.cid, f.from, f.target and b.cid are companies. firm(pid) joins them.
 
+const SMOKED := 3.0                   # metres a creature in smoke still strikes at
 const AGGRO := 11.0
 const DROP := 18.0
 const TOKENS := 2                     # creatures allowed to swing at one fighter at the same time
@@ -16,6 +17,7 @@ const HEAL_LEFT := 6.0
 const ROCK := 1                       # kinds of solid cell
 const HOUSE := 2
 const FENCE := 3
+const BASE := 4                       # a wall, gun or core of an enemy base (Sim.Raid). Its own gate lets its creatures through
 const DETOUR := 16.0                  # metres further than the straight line that a creature walks round a fence before it breaks through
 const ULT_PAST := 0.1                 # an ultimate may carry on this far into a boss's next phase, never through it
 const LATE := 4.0                     # metres of slack for a guest whose position is up to 150 ms old
@@ -85,6 +87,7 @@ var _trucks := false
 var _built := []
 var _built_n := -1
 var _built_at := 0.0
+var _base_v := 0                      # what the enemy base looked like at the last look
 var _by_cid := {}                     # cid -> [bid]
 var boss_hp: float:                   # the host's difficulty
 	get:
@@ -556,8 +559,10 @@ func _nests(dt: float) -> void:
 		var to := from + Arsenal.way_of(s) * float(s.get("spd", Attacks.SHOTS[s.kind].spd)) * minf(dt, maxf(0.0, s.left))
 		for id: Variant in all:
 			var at := Vector2(all[id].x, all[id].y)
+			if all[id].has("hx"):          # a part of a base is a box
+				at = _on_box(all[id], Geometry2D.get_closest_point_to_segment(at, from, to))
 			var by := Geometry2D.get_closest_point_to_segment(at, from, to)
-			if all[id].hp <= 0.0 or info.is_empty() or info.hit.has("nest%s" % id) or by.distance_to(at) > SimNests.SIZE + Attacks.SHOTS[s.kind].rad:
+			if all[id].hp <= 0.0 or info.is_empty() or info.hit.has("nest%s" % id) or by.distance_to(at) > (0.2 if all[id].has("hx") else SimNests.SIZE) + Attacks.SHOTS[s.kind].rad:
 				continue
 			info.hit["nest%s" % id] = true
 			var how: String = info.get("how", "spell")
@@ -604,7 +609,8 @@ func _nest_blow(cid: int, p: Dictionary, all: Dictionary) -> void:
 		return
 	var at := Vector2(p.x, p.y)
 	for id: Variant in all:
-		if all[id].hp > 0.0 and Fighter.reaches(s, at, p.get("dir", 0.0), Vector2(all[id].x, all[id].y), SimNests.SIZE):
+		var box: bool = all[id].has("hx")
+		if all[id].hp > 0.0 and Fighter.reaches(s, at, p.get("dir", 0.0), _on_box(all[id], at) if box else Vector2(all[id].x, all[id].y), 0.3 if box else SimNests.SIZE):
 			_hurt_nest(id, cuts * s.dmg * Defs.WEAPONS.get(weapon, Defs.WEAPONS.pipe).dmg * (1.0 + Arsenal.stat(self, cid, "melee")) * Arsenal.hone(self, cid, weapon), cid, "heavy" if Fighter.is_heavy(act) else "melee")
 
 
@@ -622,18 +628,40 @@ func _nest_spell(cid: int, spell: String, at: Vector2, dir: float) -> void:
 
 func _nests_near(at: Vector2, r: float) -> Array:
 	var all := _stones()
-	return all.keys().filter(func(id: Variant) -> bool: return all[id].hp > 0.0 and at.distance_to(Vector2(all[id].x, all[id].y)) <= r + SimNests.SIZE)
+	return all.keys().filter(func(id: Variant) -> bool: return all[id].hp > 0.0 and at.distance_to(_on_box(all[id], at)) <= r + (0.0 if all[id].has("hx") else SimNests.SIZE))
 
 
-## Everything that stands still and can be struck: nests by their id, a siege's anchors as "a<id>"
+## The point of a thing that stands still nearest to p: its middle, or for a part of a base the edge of its box
+static func _on_box(x: Dictionary, p: Vector2) -> Vector2:
+	var at := Vector2(x.x, x.y)
+	if not x.has("hx"):
+		return at
+	var half := Vector2(x.hx, x.hy)
+	return p.clamp(at - half, at + half)
+
+
+## Everything that stands still and can be struck: nests by their id, a siege's anchors as "a<id>", the parts of an enemy base as "b<i>"
 func _stones() -> Dictionary:
 	var anchors: Array = siege().get("anchors", [])
-	if anchors.is_empty():
+	var parts: Dictionary = _parts()
+	if anchors.is_empty() and parts.is_empty():
 		return st.get("nests", {})
 	var all: Dictionary = st.get("nests", {}).duplicate()
+	all.merge(parts)
 	for x: Dictionary in anchors:
 		all["a%d" % int(x.get("id", 0))] = x
 	return all
+
+
+## The parts of an enemy base, while a fighter is near enough to strike one
+func _parts() -> Dictionary:
+	var base: Dictionary = Sim.Raid.base(st)
+	if base.get("held", "") != "them":
+		return {}
+	for p: Dictionary in st.fighters.values():
+		if Sim.Raid.off(base, Vector2(p.x, p.y)) < 45.0:
+			return Sim.Raid.stones(st)
+	return {}
 
 
 ## Blasts reach nests and anchors too
@@ -647,6 +675,10 @@ func _hurt_nest(id: Variant, n: float, cid: int, how: String) -> void:
 	var sim: Object = _sim.get_ref()
 	if id is String:
 		var aid := int(String(id).substr(1))
+		if String(id).begins_with("b"):
+			if sim != null and sim.has_method("hurt_part"):
+				sim.hurt_part(aid, n, cid, how)
+			return
 		if sim != null and sim.has_method("hurt_anchor"):
 			sim.hurt_anchor(aid, n, cid, how)
 		else:
@@ -680,7 +712,7 @@ func _act(f: Dictionary, a: String) -> void:
 func _step_foe(fid: int, f: Dictionary, dt: float) -> void:
 	var a := _mind(fid, f)
 	var d: Dictionary = Attacks.FOES[f.kind]
-	for k: String in ["mark", "pin", "crack", "served", "open"]:
+	for k: String in ["mark", "pin", "crack", "served", "open", "tar", "smoke"]:
 		if f.get(k, 0.0) > 0.0:
 			f[k] = maxf(0.0, f[k] - dt)
 	if f.act == "sleep":
@@ -788,6 +820,8 @@ func _think(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, sd: float, dt
 	var speed: float = d.speed * (1.2 if f.phase == 3 else 1.0) * (1.25 if has(f, "fasttracked") else 1.0)
 	if f.get("pin", 0.0) > 0.0:           # 5.7: a boss feels a share of it
 		speed *= 1.0 - Gear.KIT_TUNE.pin_slow * (Gear.KIT_TUNE.pin_boss if d.get("boss", false) else 1.0)
+	if f.get("tar", 0.0) > 0.0:           # from a shell of ours: a boss feels half of it
+		speed *= 0.75 if d.get("boss", false) else 0.5
 	if f.get("rooted", false):
 		speed = 0.0
 		a.push = Vector2.ZERO         # nothing shoves him either
@@ -799,7 +833,9 @@ func _think(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, sd: float, dt
 	a.gap -= sd
 	if a.what == "":
 		# nobody to fight: walk home, then wander round it
-		if here.distance_to(a.roam) < 1.0 or a.mark_t < -4.0:
+		if Sim.Mend.works(f):             # one of a repair crew stays at its spot
+			a.roam = f.home
+		elif here.distance_to(a.roam) < 1.0 or a.mark_t < -4.0:
 			a.roam = f.home + (Vector2.ZERO if d.get("boss", false) else Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.0, 6.0))
 		if here.distance_to(a.roam) > 0.8:
 			go = _way(a, here, a.roam, dt) * speed * 0.6
@@ -942,6 +978,9 @@ func _retarget(fid: int, f: Dictionary, a: Dictionary, here: Vector2) -> void:
 				near = here.distance_to(q)
 				best = o
 		_set_target(a, "foe" if best != 0 else "", best)
+		return
+	if Sim.Mend.works(f):                 # it has work to do until somebody hits it
+		_set_target(a, "", 0)
 		return
 	var who := 0
 	var deep := in_rift(here)
@@ -1274,6 +1313,8 @@ func _pick(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, dist: float) -
 			near = 0.0
 		if dist < near or dist > v.far or t < a.cd.get(m, 0.0) or f.phase < d.get("phase_of", {}).get(m, v.get("phase", 1)):
 			continue
+		if f.get("smoke", 0.0) > 0.0 and (_far_move(v) or not d.get("boss", false) and dist > SMOKED):
+			continue                  # it sees no further than its own arms
 		if a.what == "build" and (v.has("brings") or v.get("red", false) and v.shape != "arc"):
 			continue
 		if v.has("brings") and _adds() >= mini(4, v.most):
@@ -2141,8 +2182,10 @@ func _rect(b: Dictionary) -> Rect2:
 
 
 func _refresh_builds() -> void:
-	if st.builds.size() == _built_n and t < _built_at:
+	var base: Dictionary = Sim.Raid.base(st)
+	if st.builds.size() == _built_n and t < _built_at and int(base.get("v", 0)) == _base_v:
 		return
+	_base_v = int(base.get("v", 0))
 	_built_n = st.builds.size()
 	_built_at = t + 2.0
 	for c: Vector2i in _built:
@@ -2171,6 +2214,17 @@ func _refresh_builds() -> void:
 						_fence[c.y * Defs.MAP.x + c.x] = [bid, int(b.cid)]
 					_grid.set_point_solid(c)
 					_built.append(c)
+	if base.get("held", "") == "them":
+		for i in Sim.Raid.PARTS.size():
+			if not Sim.Raid.kind(i) in ["wall", "gun", "core"] or not Sim.Raid.alive(base, i):
+				continue
+			var r: Rect2i = Sim.Raid.cells(base, i)
+			for y in range(r.position.y, r.end.y):
+				for x in range(r.position.x, r.end.x):
+					if _rock[y * Defs.MAP.x + x] == 0:
+						_solid[y * Defs.MAP.x + x] = BASE
+						_grid.set_point_solid(Vector2i(x, y))
+						_built.append(Vector2i(x, y))
 
 
 ## Can't a creature walk here? own: the company it belongs to, whose fences let it pass

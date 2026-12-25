@@ -58,10 +58,18 @@ func rings(kind_now: String, spot: Vector2) -> void:
 		ring_at = _view.siege.lair
 		ring_in = camp_near
 		ring_out = camp_far
+		if not Sim.Raid.base(_view._state).get("free", true):      # 5.12: on the ground of the ore depot
+			ring_at = Sim.Raid.middle(_view._state)
+			ring_in = 0.0
+			ring_out = Sim.Raid.GROUND
 	elif kind_now == "mortar" and _checks:
 		ring_at = _checks.camp_at(_view._state, _view.firm)
 		ring_in = 0.0
 		ring_out = camp_ground
+		if ring_at == Vector2.INF and not Sim.Raid.base(_view._state).is_empty():      # in range of the depot, or on its ground once it is ours
+			ring_at = Sim.Raid.middle(_view._state)
+			ring_in = 0.0 if Sim.Raid.ours(_view._state) else Sim.Raid.MORTAR_SAFE + Sim.Raid.SIZE.y
+			ring_out = Sim.Raid.GROUND if Sim.Raid.ours(_view._state) else SimSiege.MORTAR_RANGE
 	if ring_at == Vector2.INF:
 		return
 	ring_far = spot.distance_to(ring_at)
@@ -216,7 +224,9 @@ func _paint_rings(o: Control) -> void:
 		var p: Vector2 = _view.world_to_screen(ring_at + way * r, 0.0)      # where the ring passes nearest the spot
 		if area.has_point(p) and absf(ring_far - r) > 4.0:
 			o._text(p + Vector2(0, 5), "%d m" % roundi(r), 15, (BAD if (ring_far < r) == (r == ring_in) else GOOD).lightened(0.3))
-	var what := "the lair" if ring_in > 0.5 else "your camp"
+	var what := "the lair" if _view.ghost_kind == "camp" else "your camp"
+	if not Sim.Raid.base(_view._state).is_empty() and ring_at == Sim.Raid.middle(_view._state):
+		what = "the ore depot"
 	var text := "%d m from %s" % [roundi(ring_far), what]
 	if ring_far < ring_in:
 		text += ". Too close: stay %d m away" % roundi(ring_in)

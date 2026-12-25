@@ -16,6 +16,8 @@ static func begin(sim: Sim, id: String) -> void:
 	var s := sim.state
 	s["school"] = id
 	s["guide_gift"] = true                # the free factory belongs to a real game
+	s["bases"] = {}                       # no lesson raids the ore depot yet, and the siege lesson needs its ground for the camp
+	sim._road_new = true
 	hold(sim)
 
 

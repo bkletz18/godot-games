@@ -227,6 +227,12 @@ static func _roads(sim: Sim) -> AStarGrid2D:
 		for b: Dictionary in sim.state.builds.values():
 			if b.kind != "field" and b.kind != "fence":       # there is a gate in every fence for a man with a horn
 				now.append(Rect2i(Vector2i(b.x, b.y), Defs.BUILDS[b.kind].size))
+		var depot := Sim.Raid.base(sim.state)               # 5.12: nobody drives through its walls
+		if depot.get("held", "") == "them":
+			for y in range(int(depot.y), int(depot.y) + Sim.Raid.SIZE.y):
+				for x in range(int(depot.x), int(depot.x) + Sim.Raid.SIZE.x):
+					if not sim.world.blocked(x, y):
+						now.append(Rect2i(x, y, 1, 1))
 		if now != sim._road_builds:
 			for r in sim._road_builds:
 				sim._roads.fill_solid_region(r, false)

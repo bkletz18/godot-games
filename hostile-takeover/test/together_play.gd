@@ -170,6 +170,7 @@ func _ready() -> void:
 	check(st.regions.hills.held == "boss" and st.foes.has(int(st.regions.hills.fid)), "the Warden sleeps in the hills")
 	var lair := World.lair("hills")
 	st.companies[cid].cash += 20000.0
+	Sim.Raid.take(S.sim)                  # 5.12: the ore depot is theirs already, so a camp can be set
 	# a camp and a mortar as near the lair as the rules allow
 	var camp := Vector2i(-1, -1)
 	for r in range(12, 30):

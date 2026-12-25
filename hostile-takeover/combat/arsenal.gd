@@ -572,6 +572,8 @@ static func _wall(h: Foes, s: Dictionary, to: Vector2) -> bool:
 			var info: Dictionary = h.shot_info[s.id]
 			var n: float = info.dmg * Gear.WRECK.get(h.owned(s.cid, "gun", ""), 0.4)
 			h.raze(s.cid, bid, n)
+	if cell == Foes.BASE and s.cid == 0 and h.shot_info.get(s.id, {}).get("over", false):
+		return false                      # the guns of a base shoot over its own walls
 	return cell != 0 and cell != Foes.FENCE
 
 
@@ -591,6 +593,9 @@ static func step_zones(h: Foes, dt: float) -> void:
 						h._mind(fid, h.st.foes[fid]).poise = h.t
 					if not z.get("soft", false) or not Attacks.FOES[h.st.foes[fid].kind].get("boss", false):
 						h.st.foes[fid].slow = maxf(h.st.foes[fid].slow, 1.0)
+			"tar", "smoke":               # from the shells of a company that took the depot (sim/spoils.gd)
+				for fid: int in h.near(at, z.r):
+					h.st.foes[fid][z.kind] = 0.3
 			"spikes":
 				spiky = true
 				if z.wait > 0.0:

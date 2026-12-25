@@ -7,6 +7,7 @@ extends RefCounted
 const WIDE := 1.18                     # how much bigger than life bodies are drawn, as the cards are
 const HIGH := 0.93                     # and how much higher, on top of the stretch everything in the world gets
 const BLEND := 0.09                    # seconds one move takes to melt into the next
+const SNAP := {"lunge": 0.035, "plant": 0.035, "hop": 0.035, "hopshot": 0.0, "shot": 0.0, "shotbig": 0.0, "rico": 0.0}      # the quick ones, or half of them would be gone before they show. A shot is there at once: its light comes with the click
 
 const PULL := (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)      # which bones pull a point, and how much
 
@@ -23,7 +24,8 @@ static func has(kind: String) -> bool:
 		elif ResourceLoader.exists(path):
 			var m: ArrayMesh = load(path)
 			var info: Dictionary = m.get_meta("info")
-			info.mesh = m
+			info.raw = m
+			info.mesh = _for_opengl(m)
 			info.poses_im = m.get_meta("poses")
 			info.poses = ImageTexture.create_from_image(m.get_meta("poses"))
 			_all[kind] = info
@@ -42,7 +44,7 @@ static func _dressed(outfit: ArrayMesh) -> Dictionary:
 	whole.generate_mipmaps()
 	out.skin = ImageTexture.create_from_image(whole)
 	var share := float(high) / whole.get_height()
-	var a: Array = (out.mesh as ArrayMesh).surface_get_arrays(0)
+	var a: Array = (out.raw as ArrayMesh).surface_get_arrays(0)
 	var b: Array = outfit.surface_get_arrays(0)
 	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
 	for i in uv.size():
@@ -63,7 +65,7 @@ static func _dressed(outfit: ArrayMesh) -> Dictionary:
 	all[Mesh.ARRAY_INDEX] = ix
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all, [], {}, PULL)
-	out.mesh = m
+	out.mesh = _for_opengl(m)
 	out.size = outfit.get_meta("size")
 	return out
 
@@ -87,6 +89,24 @@ static func size(kind: String) -> Vector3:
 	return _all[kind].get("size", Vector3.ONE) if has(kind) else Vector3.ONE
 
 
+## OpenGL (a computer without Vulkan, and most screen tests) hands the shader only the first of the four bones and weights when they are packed as bytes,
+## and every body looks crushed. As plain numbers they arrive whole.
+static func _for_opengl(m: ArrayMesh) -> ArrayMesh:
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return m
+	var a := m.surface_get_arrays(0)
+	for i: int in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1]:
+		var from: PackedByteArray = a[i]
+		var to := PackedFloat32Array()
+		to.resize(from.size())
+		for k in from.size():
+			to[k] = from[k] / 255.0
+		a[i] = to
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
+	return out
+
+
 static func material(kind: String) -> ShaderMaterial:
 	has(kind)
 	var m := ShaderMaterial.new()
@@ -101,6 +121,15 @@ static func material(kind: String) -> ShaderMaterial:
 	line.shader = preload("body_line.gdshader")
 	line.set_shader_parameter("poses", _all[kind].poses)
 	m.next_pass = line
+	return m
+
+
+## 5.11: a body of nothing but light, for the pictures a flash leaves behind. Its colour and strength are i_tint
+static func ghost_material(kind: String) -> ShaderMaterial:
+	has(kind)
+	var m := ShaderMaterial.new()
+	m.shader = preload("body_ghost.gdshader")
+	m.set_shader_parameter("poses", _all[kind].poses)
 	return m
 
 
@@ -123,13 +152,14 @@ static func show(n: MeshInstance3D, kind: String, clip: String, f: float, second
 		left = maxf(0.0, float(n.get_meta("left")) - seconds)
 		var last: Vector4 = n.get_meta("pose")
 		if n.get_meta("clip") != clip:
-			left = BLEND if _ahead(d, last).dot(_ahead(d, now)) > -0.2 else 0.0      # hips that turn right round would melt to nothing half way
+			n.set_meta("melt", float(SNAP.get(clip, BLEND)))
+			left = float(n.get_meta("melt")) if _ahead(d, last).dot(_ahead(d, now)) > -0.2 else 0.0      # hips that turn right round would melt to nothing half way
 			n.set_instance_shader_parameter("i_was", last)
 			n.set_meta("was", last)
 	n.set_meta("clip", clip)
 	n.set_meta("left", left)
 	n.set_meta("pose", now)
-	now.w = smoothstep(0.0, 1.0, left / BLEND)
+	now.w = smoothstep(0.0, 1.0, left / maxf(float(n.get_meta("melt", BLEND)), 0.001))
 	n.set_instance_shader_parameter("i_pose", now)
 
 
@@ -137,6 +167,10 @@ static func show(n: MeshInstance3D, kind: String, clip: String, f: float, second
 static func _ahead(d: Dictionary, r: Vector4) -> Vector2:
 	var im: Image = d.poses_im
 	return Vector2(im.get_pixel(0, int(r.x)).b, im.get_pixel(2, int(r.x)).b)
+
+
+static func count(kind: String, clip: String) -> int:
+	return int(_all[kind].clips[clip][1])
 
 
 static func row(kind: String, clip: String, f: float) -> Vector4:
@@ -169,7 +203,7 @@ static func hand_of(n: Node, kind: String) -> Array:
 	has(kind)
 	var now: Vector4 = n.get_meta("pose")
 	var out := _hand(now)
-	var k := smoothstep(0.0, 1.0, float(n.get_meta("left")) / BLEND)
+	var k := smoothstep(0.0, 1.0, float(n.get_meta("left")) / maxf(float(n.get_meta("melt", BLEND)), 0.001))
 	if k > 0.0:
 		var was := _hand(n.get_meta("was"))
 		out[0] = (out[0] as Vector3).lerp(was[0], k)

@@ -60,6 +60,14 @@ The crawler has six legs, so the hero's moves do not fit it. `legs.py` gives its
 ## True 3D bodies (5.5)
 1. `python3 tools/anim/bodies.py hero <model.glb> <raw folder>`, or a creature's json from tools/anim/creatures/ in place of `hero`. Writes `<raw folder>/<kind>.bin` and `.json`, and the skin `assets/bodies/<kind>.webp`.
 2. `godot --headless --path . --import`, then `godot --headless --path . -s res://tools/anim/bodies_bake.gd -- <raw folder>` writes `assets/bodies/<kind>.res`.
+3. A model made again loses the hero's moves made by hand: do the next part after it, before `bodies_bake.gd`.
+
+## Moves of the hero made by hand (5.11)
+`hero_keys.json` holds them, `keyed.py` explains the settings. No model and no credits needed: his joints are worked out from `assets/bodies/hero.res`.
+1. `godot --headless --path . -s res://tools/anim/bodies_open.gd -- hero <raw folder>` writes the body out.
+2. `python3 tools/anim/keyed.py tools/anim/hero_keys.json <raw folder>` adds the moves, or makes them again.
+3. `bodies_bake.gd -- <raw folder>` as above.
+4. Say in `Hero.keyed` (view/hero.gd) when a new one plays, and look at it with `test/hero_moves_film.gd`.
 
 ## Outfits: what each class wears
 The hero has one body and one set of moves. What a class wears is laid over it: `assets/bodies/hero-<class>.res` holds only the masks, shoulders, chains and spikes, each hung on the hero's own bones, and `outfits.png` holds their metals and cloths. view/body.gd puts them together with `hero.res` when the game loads, so new moves in `hero.res` need nothing here.

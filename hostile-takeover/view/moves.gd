@@ -16,7 +16,11 @@ const SHEATHE_FROM := 3.4              # the ring that closes in on the moment t
 const SHEATHE_TO := 1.2
 const GRADES := ["", "SHEATHED", "CLEAN", "PERFECT"]
 const FLASH_COL := Color(0.86, 0.97, 1.0)      # 5.8: the flash: the streak, and the mark on whoever a click would take you to
-const FLASH_STREAK := 0.28             # seconds the streak stays
+const FLASH_STREAK := 0.2              # seconds the streak stays
+const WAVE_FROM := 1.2                 # 5.11: metres a Flying slash has gone before it is drawn, so the swing shows
+const GHOSTS := 4                      # 5.11: pictures of himself a flash leaves behind, for one fighter
+const GHOST_LIFE := 0.26
+const GHOST_WAIT := 0.03               # seconds until he has left the place, or it would lie over himself
 const FLASH_RING := 0.7                # metres the mark stands off the creature's edge
 
 var _view: Node3D
@@ -24,6 +28,7 @@ var _rng := RandomNumberGenerator.new()
 var _bombers: Array[Dictionary] = []   # {"pts","wait","t","age","c"}
 var _waves: Array[Dictionary] = []     # 5.9: Flying slashes on their way: {"at","dir","len","wide","d","lvl"}
 var _tosses: Array[Dictionary] = []    # Sticky charges in the air: {"at","to","t","age","lvl"}
+var _ghosts: Array[Dictionary] = []    # pictures of a hero that fade: {"node","age","c"}. The nodes are kept for the next flash
 var _dashes: Array[Dictionary] = []    # lines that fade after a dash or a trail: {"pts","age","life","c","w"}
 
 
@@ -45,6 +50,11 @@ func ground(pts: PackedVector2Array, c: Color, wide: float) -> void:
 		left -= d
 	if pts.size() > 0:
 		fx.decal(pts[pts.size() - 1], size * 1.6, c, 4, 0.0, 0.06)      # where it ends
+
+
+## A new game: what stood in the old one is gone
+func clear() -> void:
+	_ghosts.clear()
 
 
 ## Called for every fighter that is drawn, every frame. True when the hero himself is not to be seen (in the middle of Thousand Cuts)
@@ -82,9 +92,11 @@ func fighter(v: RefCounted, net: Dictionary, act: String, delta: float, own: boo
 		"flash":                               # 5.8: light trails behind him while he is on the way
 			if float(net.get("act_t", 0.0)) < Fighter.FLASH_TIME + 0.05:
 				var back := Vector2.from_angle(float(net.get("dir", 0.0)))
-				var a3 := Vector3(v.at.x, 1.1, v.at.y + 0.1)
-				fx.line(13, a3 - Vector3(back.x, 0, back.y) * 3.0, a3, 0.7, Color(c, 0.9))
-				fx.line(12, a3 - Vector3(back.x, 0, back.y) * 4.0, a3, 0.25, Color.WHITE)
+				if v.how == "gun":             # he goes backwards
+					back = -back
+				for h: float in [0.35, 0.95]:  # 5.11: thin and behind him, so his body reads first
+					var a3 := Vector3(v.at.x - back.x * 0.7, h, v.at.y - back.y * 0.7 + 0.1)
+					fx.line(12, a3 - Vector3(back.x, 0, back.y) * 1.6, a3, 0.08, Color(c, 0.55))
 		"dash":
 			if pts.size() > 1:
 				ground(pts, Color(c, 0.9), LINE_WIDE)
@@ -134,7 +146,7 @@ func fighter(v: RefCounted, net: Dictionary, act: String, delta: float, own: boo
 func _flash_mark(v: RefCounted, net: Dictionary, c: Color) -> void:
 	var fx: Node3D = _view.fx
 	var left := clampf(float(net.get("flash", 0.0)) / Fighter.FLASH_WINDOW, 0.0, 1.0)
-	fx.mark(v.at, 2.6, fx.now * 3.0, 0.07, {"shape": 11, "r": 0.7 + 0.5 * left, "col": Color(FLASH_COL, 0.55), "fade": 0.5 + 0.5 * left})
+	fx.mark(v.at, 2.6, fx.now * 3.0, 0.07, {"shape": 11, "r": 0.7 + 0.5 * left, "col": Color(FLASH_COL, 0.4), "fade": 0.35 + 0.35 * left})
 	var f: RefCounted = _view.foes.get(int(net.get("flash_fid", 0)))
 	if f == null:
 		return
@@ -155,28 +167,60 @@ func fx_own(what: String, at: Vector2, e: Dictionary, c: Color) -> void:
 	var fx: Node3D = _view.fx
 	match what:
 		"flash_open":
-			fx.ring(at, 1.8, 0.22, FLASH_COL)
-			fx.spark(Vector3(at.x, 1.4, at.y + 0.3), Vector3.ZERO, 0.2, 2.4, FLASH_COL, 3)
+			fx.ring(at, 1.2, 0.18, Color(FLASH_COL, 0.7))
+			fx.spark(Vector3(at.x, 2.1, at.y + 0.1), Vector3.ZERO, 0.16, 1.0, FLASH_COL, 3)
 			Audio.cue("lock", at, 0.5)
 		"flash":
 			_streak(at, e.get("to", at), c)
+			if e.get("gun", false):
+				_view.told_flash(_view.me)
 			Audio.cue("thrust", at, 0.35)
 		"flash_cut":
 			if e.get("hit", false):
-				fx.ring(at, 1.6, 0.18, FLASH_COL)
 				_view.shake(0.22)
 
 
 ## The line of light a flash leaves between where it began and where it ended
 func _streak(from: Vector2, to: Vector2, c: Color) -> void:
 	var fx: Node3D = _view.fx
-	var a := Vector3(from.x, 1.1, from.y + 0.1)
-	var b := Vector3(to.x, 1.1, to.y + 0.1)
-	fx.cut(13, a, b, 0.7, FLASH_STREAK, Color(c, 0.85))
-	fx.cut(12, a, b, 0.22, FLASH_STREAK * 0.8, Color.WHITE)
-	fx.burst(from, 1.0, 8, 3.0, 0.3, 0.09, FLASH_COL, 2)
-	fx.ring(to, 1.4, 0.2, c)
-	_keep(PackedVector2Array([from, to]), FLASH_COL, 0.35, 0.3)
+	var way := (to - from).normalized() * minf(0.8, from.distance_to(to) * 0.3)      # 5.11: it stops short of him, and lies low
+	var a := Vector3(from.x, 0.5, from.y + 0.1)
+	var b := Vector3(to.x - way.x, 0.5, to.y - way.y + 0.1)
+	fx.cut(12, a, b, 0.06, FLASH_STREAK, Color(c.lightened(0.4), 0.6))
+	fx.burst(from, 0.4, 6, 2.5, 0.3, 0.08, FLASH_COL, 2)
+	fx.dust(from, 4, 0.8)
+
+
+## 5.11: leaves pictures of the hero as he is right now along a flash
+func ghosts(v: RefCounted) -> void:
+	var node: MeshInstance3D = v.node
+	if not node.has_meta("pose"):          # a drawn hero has no body to leave
+		return
+	var mine := 0
+	for g: Dictionary in _ghosts:
+		if g.pid == v.pid and g.age < GHOST_LIFE:
+			mine += 1
+	if mine > int(v.t / Fighter.FLASH_TIME * GHOSTS):      # evenly along the way
+		return
+	var g := {}
+	for old: Dictionary in _ghosts:
+		if old.age >= GHOST_LIFE:
+			g = old
+			break
+	if g.is_empty():
+		if _ghosts.size() >= GHOSTS * 4:
+			return
+		g.node = _view._stand("ghost_hero")
+		g.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ghosts.append(g)
+	g.merge({"age": 0.0, "pid": v.pid, "c": (v.color as Color).lightened(0.35)}, true)
+	var n: MeshInstance3D = g.node
+	n.mesh = node.mesh
+	n.transform = node.transform
+	var pose: Vector4 = node.get_meta("pose")
+	n.set_instance_shader_parameter("i_pose", Vector4(pose.x, pose.y, pose.z, 0.0))
+	n.set_instance_shader_parameter("i_tint", Color(g.c, 0.0))
+	n.visible = false
 
 
 ## The Gunner's marks: a ring on each marked creature, wider for every mark it carries
@@ -247,6 +291,8 @@ func event(e: Dictionary, at: Vector2, c: Color, own: bool, near: float) -> void
 		"flash":                               # 5.8. Your own was drawn the moment you clicked (fx_own)
 			if not own:
 				_streak(at, e.get("to", at), c)
+				if e.get("gun", false):
+					_view.told_flash(_view._who(e))
 				Audio.cue("thrust", at, 0.35)
 		"dash":
 			fx.ring(at, 2.0, 0.25, COL.blade)
@@ -258,8 +304,8 @@ func event(e: Dictionary, at: Vector2, c: Color, own: bool, near: float) -> void
 			Audio.cue("lock", at)
 		"slash":                               # 5.9
 			_waves.append({"at": at, "dir": float(e.get("dir", 0.0)), "len": float(e.get("len", 8.0)), "wide": float(e.get("wide", 1.1)), "d": 0.0, "lvl": int(e.get("lvl", 2))})
-			fx.ring(at, 2.0, 0.22, COL.blade)
-			_view.flash(at, 1.4, COL.blade, 4.0, 8.0, 0.25)
+			fx.dust(at + Vector2.from_angle(float(e.get("dir", 0.0))) * 0.8, 6, 1.0)      # 5.11: his front foot comes down; no ring over him
+			_view.flash(at, 1.4, COL.blade, 3.0, 8.0, 0.2)
 			Audio.cue("finisher" if int(e.get("lvl", 2)) >= Fighter.POWER_MAX else "thrust", at)
 			if own:
 				_view.shake(0.3)
@@ -365,6 +411,11 @@ func _keep(got: Variant, c: Color, life: float, wide: float) -> void:
 ## Once a frame: lines that fade, and bombers on their way
 func step(delta: float) -> void:
 	var fx: Node3D = _view.fx
+	for g: Dictionary in _ghosts:
+		if g.age < GHOST_LIFE:
+			g.age += delta
+			g.node.visible = g.age > GHOST_WAIT and g.age < GHOST_LIFE
+			g.node.set_instance_shader_parameter("i_tint", Color(g.c, 0.42 * pow(maxf(0.0, 1.0 - g.age / GHOST_LIFE), 1.3)))
 	for i in range(_dashes.size() - 1, -1, -1):
 		var d: Dictionary = _dashes[i]
 		d.age += delta
@@ -378,6 +429,8 @@ func step(delta: float) -> void:
 		if w.d >= w.len:
 			fx.burst(w.at + Vector2.from_angle(w.dir) * w.len, 0.9, 10, 3.5, 0.3, 0.1, COL.blade, 2)
 			_waves.remove_at(i)
+			continue
+		if w.d < WAVE_FROM:                   # not over his own body
 			continue
 		var full: bool = w.lvl >= Fighter.POWER_MAX
 		crescent(w.at + Vector2.from_angle(w.dir) * w.d, w.dir, w.wide, COL.blade, 1.0 - 0.4 * w.d / w.len)

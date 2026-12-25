@@ -63,6 +63,8 @@ static func claim_free(state: Dictionary, cid: int, cx: int, cy: int) -> String:
 		return "Nobody can own the portal"
 	if Vector2i(cx, cy) == World.lair_claim("hills"):
 		return "Nobody can own the Warden's lair"
+	if Sim.Raid.keeps(state, cx, cy):
+		return "The ground of the ore depot is kept for your siege camp"
 	var region := Defs.region_of(Vector2i(cx, cy))
 	if not region.open:
 		return "Nobody can get into %s yet" % region.title.replace("The ", "the ")
@@ -160,10 +162,17 @@ static func spot(state: Dictionary, world: World, cid: int, kind: String, x: int
 			return "Too close to the lair. Stay %d m away" % int(CAMP_NEAR)
 		if far > CAMP_FAR:
 			return "Too far from the lair: within %d m of it" % int(CAMP_FAR)
-	elif kind == "mortar" and (camp == Vector2.INF or mid.distance_to(camp) > CAMP_GROUND):
+		if Sim.Raid.camp_no(state, mid) != "":
+			return Sim.Raid.camp_no(state, mid)
+	elif kind == "mortar" and camp != Vector2.INF and mid.distance_to(camp) > CAMP_GROUND:
 		return "Mortars stand within %d m of your siege camp" % int(CAMP_GROUND)
+	elif kind == "mortar" and camp == Vector2.INF and Sim.Raid.mortar_no(state, mid) != "":
+		return Sim.Raid.mortar_no(state, mid)      # 5.12: before there is a camp, for the raid on the ore depot
 	elif kind == "mortar" and SimGrowth.has_build(state, cid, "mortar"):
 		return "One mortar per camp. Upgrade the one you have"
+	if Sim.Raid.in_way(state, Rect2i(x, y, size.x, size.y)):
+		return "The ore depot stands here"
+	var loose: bool = kind == "mortar" and camp == Vector2.INF and Defs.region_at(Vector2i(x, y)).get("id", "") == "hills"
 	var ore := false
 	for j in range(y, y + size.y):
 		for i in range(x, x + size.x):
@@ -173,7 +182,7 @@ static func spot(state: Dictionary, world: World, cid: int, kind: String, x: int
 					return "A camp goes on open ground that nobody owns"
 				if Defs.region_at(Vector2i(i, j)).get("id", "") != "hills":
 					return "Siege camps belong in the Iron Hills"
-			elif owner != cid and not (owner == 0 and camp != Vector2.INF and kind in ON_CAMP and mid.distance_to(camp) <= CAMP_GROUND):
+			elif owner != cid and not (owner == 0 and loose) and not (owner == 0 and camp != Vector2.INF and kind in ON_CAMP and mid.distance_to(camp) <= CAMP_GROUND):
 				return "You don't own this land"
 			if occ[j * w + i] != 0:
 				return "Something already stands here"
@@ -558,9 +567,12 @@ static func _help_camp(f: Dictionary, kind: String, out: Array) -> void:
 	var camp := camp_at(f.state, f.cid)
 	var lair := World.lair("hills")
 	var mid := lair if kind == "camp" else camp
+	var loose: bool = kind == "mortar" and camp == Vector2.INF
+	if loose:                             # 5.12: a mortar for the raid stands in range of the ore depot
+		mid = Sim.Raid.middle(f.state)
 	if mid == Vector2.INF:
 		return
-	var far := CAMP_FAR if kind == "camp" else CAMP_GROUND
+	var far := CAMP_FAR if kind == "camp" else (SimSiege.MORTAR_RANGE if loose else CAMP_GROUND)
 	var lo := Vector2i(((mid - Vector2.ONE * far) / Defs.CELL).floor()) - Vector2i.ONE
 	var hi := Vector2i(((mid + Vector2.ONE * far) / Defs.CELL).ceil())
 	for y in range(maxi(0, lo.y), mini(Defs.LAND.y, hi.y)):

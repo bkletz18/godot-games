@@ -32,6 +32,7 @@ func _run(sim: Sim, seconds: float) -> Array:
 func _fresh(world_seed := 7, over := true) -> Array:
 	var sim := Sim.new(world_seed)
 	sim.set_mode("together")
+	Sim.Raid.take(sim)                    # the camp stands on its ground
 	var cid := sim.add_company("Acme", false, "")
 	var ann := sim.add_player(cid, "Ann", "", "blade")
 	var bo := sim.add_player(cid, "Bo", "", "gun")

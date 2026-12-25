@@ -13,7 +13,7 @@ const PING_SPAN := 5.0                # in this many seconds
 const GUIDE_EVERY := 1.0              # seconds between looks at the tutorial steps
 const FREE := {"factory": 1}          # the reward for finishing the tutorial
 ## Commands that buy something. Paying a loan back, shares and the like are not purchases
-const BUYS := ["claim", "build", "upgrade", "hq", "machine", "robots", "research", "gear", "hone", "spell_learn", "respec", "trucks", "buy", "item_reroll", "rift", "rush", "breaker"]
+const BUYS := ["claim", "build", "upgrade", "hq", "machine", "robots", "research", "gear", "hone", "spell_learn", "respec", "trucks", "buy", "item_reroll", "rift", "rush", "breaker", "depot_fix"]
 
 
 static func rules() -> Dictionary:
@@ -121,6 +121,7 @@ static func cost_of(sim: Sim, pid: int, what: String, args: Dictionary) -> int:
 		"spell_learn":
 			return int(Gear.SPELLS.get(Sim.word(args, "id"), {}).get("cost", 0))
 		"respec": return SimGrowth.respec_cost(c)
+		"depot_fix": return Sim.Spoils.FIX if Sim.Spoils.can_fix(s, pid) == "" else 0
 		"rush": return SimSiege.RUSH_COST if SimSiege.can_rush(s, pid, Sim.word(args, "good")) == "" else 0
 		"breaker": return SimSiege.BREAKER_COST if SimSiege.can_breaker(s, pid) == "" else 0
 		"buy":
@@ -233,6 +234,8 @@ static func _ping(sim: Sim, pid: int, args: Dictionary) -> String:
 	if sent.size() >= PING_MOST:
 		return "Too many pings. Wait a moment"
 	sent.append(s.t)
+	if what == "ground":                  # 5.12: a part of the ore depot is named, marked and shelled
+		label = Sim.Raid.pinged(sim, pid, at)
 	var p: Dictionary = s.players[pid]
 	sim.emit_event({"kind": "ping", "pid": pid, "cid": Sim.firm(s, pid), "at": at, "what": what, "id": id, "name": String(p.name), "color": int(p.get("color", 0)), "label": label, "until": s.t + Sim.PING_TIME})
 	return ""

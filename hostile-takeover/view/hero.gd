@@ -15,6 +15,13 @@ const TRAIL := 0.17                    # seconds the trail of a blade stays
 const WALK_LONG := 3.0                 # metres covered by both steps
 const RUN_LONG := 4.0
 const BLOW := {"swing1": 1, "swing2": 2, "swing3": 3, "rush": 1, "counter": 2, "saw": 2, "thrust": 2}
+const KEYED := 60.0                    # 5.11: pictures a second of the moves made by hand (tools/anim/hero_keys.json)
+const FINE := {"wave": 3.0, "lunge": 3.0, "plant": 3.0}      # these have more of them, so the trail of the blade is round
+const WAVE_AT := 21.6                  # the picture of "wave" in which the Flying slash leaves the blade
+const FLASH_CUT := 0.1                 # seconds the blade cuts at the end of a flash
+const SHOTS := {"": "shot", "heavy": "shotbig", "ricochet": "rico", "land": "hopshot"}      # how he shoots -> the move
+const FLASHES := {"": "lunge", "blast": "plant", "gun": "hop"}
+const FLAT := {"wave": ["wh", 24.0], "lunge": ["s2", 5.0], "plant": ["s2", 5.0], "hop": ["s2", 5.0], "hopshot": ["s2", 5.0], "shot": ["s2", 5.0], "shotbig": ["s2", 5.0], "rico": ["s2", 5.0]}      # for the drawn hero, who has none of them
 const OVERHEAD: Array[String] = ["heavy", "slam", "crush", "light"]
 const INK := ["549b97", "3a6461", "5a5454", "4a4545", "114544", "3c3838", "323133", "2d2d2f", "103332", "2a2728", "212324", "1e1d1f", "192021", "181617", "131415", "101314", "0d0d0f", "0b0709", "070809", "040405",
 	"e0dcd4", "b8b2ac", "8a8480", "5e5a58", "d0a080", "a87860", "74503f", "46302a", "1f7f7a", "2aa59c", "145a58", "eef6ff", "b8cce0", "8098b4", "506078", "c8a050", "7a5c28", "040507", "16968e"]
@@ -63,6 +70,9 @@ static func show(n: GeometryInstance3D, clip: String, f: float) -> void:
 
 
 static func _index(clip: String, f: float) -> int:
+	if FLAT.has(clip.substr(2)):
+		f = FLAT[clip.substr(2)][1]
+		clip = clip.left(2) + String(FLAT[clip.substr(2)][0])
 	var c: Array = _d.clips[clip]
 	return int(c[0]) + clampi(int(f), 0, int(c[1]) - 1)
 
@@ -131,8 +141,27 @@ static func blow(act: String, t: float, s: Dictionary) -> Array:
 	return ["f%d" % n, _at((past - a - LINGER) / maxf(0.12, float(s.end) - s.w - s.a - LINGER), 14), false]
 
 
+## 5.11: the moves made by hand: [move, picture, whether the blade is cutting], or [] when this is none of them. how: a key of SHOTS or FLASHES.
+## Past the end of the act they go on: the way back to standing, shown while he stands still
+static func keyed(act: String, t: float, how: String) -> Array:
+	match act:
+		"slash":
+			var w: float = Fighter.SP_ACTS.slash.w
+			return ["wave", (t / w * WAVE_AT if t < w else WAVE_AT + (t - w) * KEYED) * FINE.wave, t > w - 0.04 and t < w + 0.12]
+		"flash":
+			var clip: String = FLASHES.get(how, "lunge")
+			return [clip, (t / Fighter.FLASH_TIME * 9.0 if t < Fighter.FLASH_TIME else 9.0 + (t - Fighter.FLASH_TIME) * KEYED) * float(FINE.get(clip, 1.0)),
+				how != "gun" and t > Fighter.FLASH_TIME - 0.02 and t < Fighter.FLASH_TIME + FLASH_CUT]
+		"shoot":
+			return [SHOTS.get(how, "shot"), t * KEYED, false]
+	return []
+
+
 ## Everything that isn't a blow. steps: 1 for each step taken, pace: metres a second, now: a clock that never stops
 static func move(act: String, t: float, steps: float, pace: float, now: float) -> Array:
+	var made := keyed(act, t, "")
+	if not made.is_empty():
+		return [made[0], made[1]]
 	match act:
 		"walk":
 			var long := fposmod(steps * 0.5, 1.0)
@@ -141,14 +170,12 @@ static func move(act: String, t: float, steps: float, pace: float, now: float) -
 			return ["guard", fposmod(now / 1.8, 1.0) * 16.0]
 		"roll":
 			return ["roll", _at(t / Fighter.ROLL, 24)]
-		"shoot", "beam", "storm", "volley", "dash", "flash":       # 5.6: the arm out, as in a shot or a thrust (5.8: the flash too)
+		"beam", "storm", "volley", "dash":       # 5.6: the arm out, as in a shot or a thrust
 			return ["s2", 5.0]
 		"draw", "call":                               # a hand raised while the line is drawn
 			return ["cast", lerpf(4.0, 10.0, smoothstep(0.0, 0.2, t))]
 		"lob":
 			return ["cast", lerpf(8.0, 21.0, clampf(t / Fighter.LOB_TIME, 0, 1))]
-		"slash":                                      # 5.9: the Flying slash: raised, and through
-			return ["wh", _at(t / Fighter.SP_ACTS.slash.end, 24)]
 		"toss":                                       # 5.9: the Sticky charge leaves the hand
 			return ["cast", lerpf(8.0, 21.0, clampf(t / Fighter.SP_ACTS.toss.end, 0, 1))]
 		"sheathe":                                    # the sword goes up, and comes down with the click

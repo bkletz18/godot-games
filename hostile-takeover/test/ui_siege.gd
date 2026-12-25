@@ -98,7 +98,9 @@ func _ready() -> void:
 	var factory := fake("factory", home + Vector2i(5, 3), {"make": "parts"})
 	fake("factory", home + Vector2i(8, 3), {"make": "shell" if Defs.RECIPES.has("shell") else "parts"})
 	fake("kitchen", home + Vector2i(8, 0), {"make": "bread"})
-	ok(String(ui.venture.step().id) == "camp", "with a factory the next step is the camp: %s" % ui.venture.step().line)
+	ok(String(ui.venture.step().id) == "depot" and String(ui.venture.step().line) == "Raid the ore depot", "with a factory the next step is the ore depot: %s" % ui.venture.step().line)
+	Sim.Raid.take(sim)
+	ok(String(ui.venture.step().id) == "camp", "with the depot the next step is the camp: %s" % ui.venture.step().line)
 	c.stock.merge({"steel": 40, "fuel": 22, "parts": 6, "shell": 12, "ration": 9, "k_edge": 2, "k_guard": 1, "k_drum": 2, "k_fuse": 1, "k_satchel": 1}, true)
 	var lair: Vector2 = ui.venture.hills_at()
 	var camp := 0

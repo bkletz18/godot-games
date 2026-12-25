@@ -7,7 +7,7 @@ const Kit := preload("model_kit.gd")
 const TILES := "res://assets/models/tiles.json"
 const TURNED := {"hq": 35.0, "farm": 35.0, "drill": 32.0, "generator": 35.0, "refinery": 24.0, "kitchen": 33.0, "tower": 45.0, "factory": 33.0, "warehouse": 28.0,
 	"barracks": 32.0, "armory": 30.0, "shield": 45.0, "reactor": 45.0, "exchange": 38.0, "fence": 45.0,
-	"camp": 30.0, "camp_store": 30.0, "mortar": 30.0, "mortar_tube": 30.0}
+	"camp": 30.0, "camp_store": 30.0, "mortar": 30.0, "mortar_tube": 30.0, "rampart": 0.0, "rampart_gate": 0.0}
 const WARM := Color(1.0, 0.50, 0.14)
 const COLD := Color(0.72, 0.84, 1.0)
 const ICE := Color(0.80, 0.92, 1.0)      # cold white: was teal, which is the player's colour now
@@ -40,6 +40,8 @@ static func build(kind: String, level: int = 0) -> ArrayMesh:
 		"camp_store": _camp_store(k, level)
 		"mortar": _mortar(k, real)
 		"mortar_tube": _mortar_tube(k)
+		"rampart": _rampart(k)
+		"rampart_gate": _rampart_gate(k, real)
 	var mesh := k.bake()
 	var lamps := []
 	for l: Array in real:
@@ -1230,6 +1232,31 @@ static func _fence(k: Kit) -> void:
 	k.at = keep
 	k.amber(Vector3(-0.27, 0.64, 0.27), 0.7)
 	k.lamp(Vector3(0, 1.6, 0.3), ICE, 0.8, 1.3)
+
+
+# ---------------------------------------------------------------- an enemy base (5.12)
+
+## One cell of a thick wall. The same on every side, so it runs any way: plates of concrete, a steel band, a parapet with gaps
+static func _rampart(k: Kit) -> void:
+	k.box(Vector3.ZERO, Vector3(2.04, 0.3, 2.04), "slab", "concrete", {"in": Vector2(0.06, 0.06)})
+	k.box(Vector3(0, 0.3, 0), Vector3(1.84, 0.95, 1.84), "bunker", "plateroof", {"in": Vector2(0.08, 0.08)})
+	k.box(Vector3(0, 0.72, 0), Vector3(1.86, 0.16, 1.86), "beamrust", "beamrust", {"noshade": 1})
+	for x: float in [-0.62, 0.62]:
+		for z: float in [-0.62, 0.62]:
+			k.box(Vector3(x, 1.25, z), Vector3(0.44, 0.34, 0.44), "bunker", "platefine", {"in": Vector2(0.03, 0.03)})
+	k.box(Vector3(-0.4, 0.34, 0.93), Vector3(0.5, 0.32, 0.06), "piperust", "steelflat", {"noshade": 1})
+
+
+## The gate, two cells wide: a post on each side and a striped steel door between them
+static func _rampart_gate(k: Kit, real: Array) -> void:
+	for x: float in [-1.62, 1.62]:
+		k.box(Vector3(x, 0, 0), Vector3(0.74, 1.75, 1.5), "bunker", "plateroof", {"in": Vector2(0.05, 0.05)})
+		k.amber(Vector3(x, 1.8, 0.4), 1.4)
+	k.box(Vector3(0, 0, 0), Vector3(2.6, 1.3, 0.5), "hazard", "steelflat", {"front": "gate", "back": "gate", "fit": true})
+	k.box(Vector3(0, 1.3, 0), Vector3(2.6, 0.16, 0.66), "hazard", "beamrust", {})
+	k.halo(Vector3(0, 1.0, 0.9), 0.9, Color(WARM, 0.35))
+	k.lamp(Vector3(0, 1.5, 1.2), WARM, 0.9, 2.2)
+	real.append([Vector3(0, 1.6, 1.4), Color(1.0, 0.45, 0.2), 1.4, 7.0])
 
 
 # ---------------------------------------------------------------- the siege camp and its mortar
