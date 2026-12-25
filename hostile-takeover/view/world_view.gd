@@ -30,8 +30,8 @@ const WAKE_IN := 1.0                  # seconds until a woken boss has taken the
 const WAKE_OUT := 1.4                 # and until it is back
 const WAKE_LAMPS := 0.45              # what is left of every lamp then
 const WAKE_AIR := 0.78                # and of the light in the air
-const MOON := Color("b4c0dc")         # cold, pale light (it was 9db1e4)
-const AIR := Color("6c7286")
+const MOON := Color("a9b8d8")         # cold, pale light (it was 9db1e4)
+const AIR := Color("414a68")
 ## Lamps are warm amber or cold white: teal is the player's colour and violet the Land's
 const LAMP := {"hq": Color(1.0, 0.83, 0.58), "farm": Color(1.0, 0.80, 0.52), "drill": Color(0.85, 0.92, 1.0), "generator": Color(1.0, 0.62, 0.25), "kitchen": Color(0.85, 0.92, 1.0),
 	"camp": Color(1.0, 0.72, 0.4), "mortar": Color(1.0, 0.6, 0.25),
@@ -42,6 +42,7 @@ const STACK := {"generator": Vector2(0.3, 4.3), "refinery": Vector2(1.2, 6.6), "
 const Held := preload("held.gd")
 const Hero := preload("hero.gd")
 const Beast := preload("beast.gd")
+const Body := preload("body.gd")
 const Help := preload("help.gd")
 const Tells := preload("tells.gd")
 const Freight := preload("freight.gd")
@@ -130,6 +131,7 @@ class FoeView:
 	var walked := 0.0                  # metres, for creatures with drawn moves
 	var woke := 99.0                   # seconds since it slept
 	var back := false                  # seen from behind
+	var face := INF                    # where a true body has turned to, on the map
 
 
 class FighterView:
@@ -177,6 +179,9 @@ class FighterView:
 	var cut_t := INF                   # how far into the blow the trail of the blade has been drawn
 	var path: Array[Array] = []        # [born, hand, tip, metres travelled] along that trail
 	var way := 0.0
+	var face := INF                    # where his true body has turned to, on the map
+	var frame3 := Transform3D()        # from his body's own metres to the world
+	var point := Vector3(0, 0, 1)      # the way his weapon points, seen by his body
 
 
 class BuildView:
@@ -358,7 +363,7 @@ func _ready() -> void:
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.glow_hdr_threshold = 0.85
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.15
+	env.tonemap_exposure = 1.2
 	env.tonemap_white = 1.6
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.06
@@ -372,10 +377,10 @@ func _ready() -> void:
 	_moon.directional_shadow_fade_start = 0.95
 	_moon.shadow_bias = 0.04
 	_moon.shadow_normal_bias = 1.2
-	_moon.shadow_opacity = 0.85
+	_moon.shadow_opacity = 0.97
 	add_child(_moon)
-	_hand.light_color = Color("cfe0ff")
-	_hand.light_energy = 2.0
+	_hand.light_color = Color("ffd0a0")
+	_hand.light_energy = 2.1
 	_hand.omni_range = 13.0
 	_hand.omni_attenuation = 1.1
 	_hand.light_specular = 0.0
@@ -422,6 +427,16 @@ func _ready() -> void:
 	var under := CanvasLayer.new()
 	under.layer = -10
 	add_child(under)
+	_sky.shader = preload("sky.gdshader")
+	_sky.render_priority = -1                  # over the pools of light, under every warning
+	var sheet := QuadMesh.new()
+	sheet.size = Vector2(2, 2)
+	var sky := _haze
+	sky.mesh = sheet
+	sky.material_override = _sky
+	ViewFx.wide(sky)
+	add_child(sky)
+	_make_stones()
 	var grade := ColorRect.new()
 	_grade.shader = preload("grade.gdshader")
 	grade.material = _grade
@@ -455,8 +470,8 @@ func _dress_up() -> void:
 		if i >= _lamp_n:
 			_lamp_of[i] = {}
 			_lamps[i].visible = false
-	env.ambient_light_energy = 0.5 if Settings.plus() else 0.7      # the simple renderer mixes light darker
-	env.adjustment_contrast = 1.06 if Settings.plus() else 1.0
+	env.ambient_light_energy = 0.46 if Settings.plus() else 0.7      # the simple renderer mixes light darker
+	env.adjustment_contrast = 1.1 if Settings.plus() else 1.0
 	var ao: int = Settings.look("ao") if Settings.plus() else 0
 	env.ssao_enabled = ao > 0
 	env.ssao_radius = 1.6
@@ -516,10 +531,12 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 		for pose: String in ["idle", "walk", "windup", "strike", "stagger", "hurt", "slam"]:
 			if pose not in ["hurt", "slam"] or (pose == "slam") == (kind in BIG):
 				_mat("foe_%s_%s" % [kind, pose])
-		if Beast.has(kind):
+		if Body.has(kind):
+			_mat("body_" + kind)
+		elif Beast.has(kind):
 			_mat("beast_" + kind)
 	for look in 4:
-		_mat("hero_%d" % look)
+		_mat(("body_hero_%d" if Body.has("hero") else "hero_%d") % look)
 	if models:                               # the first of each kind costs up to 0.2 s
 		for kind: String in Defs.BUILDS:
 			if models.has(kind):
@@ -528,6 +545,9 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 	for id: String in Defs.WEAPONS.keys() + Defs.GUNS.keys():
 		if Held.ready():
 			_mat("held_" + id)
+			if Body.has("hero"):
+				_mat("solid_" + id)
+				Held.solid(id)
 	_ghost = _stand("build_farm", _home)
 	_ghost.visible = false
 	_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -589,6 +609,19 @@ func clear() -> void:
 # ---------------------------------------------------------------- sprites
 
 func _mat(id: String) -> ShaderMaterial:
+	if not _mats.has(id) and (id.begins_with("body_") or id.begins_with("solid_")):
+		var kind := id.get_slice("_", 1)
+		var m := Held.solid_material(kind) if id.begins_with("solid_") else Body.material(kind)
+		Body.set_stretch(m, _stretch)
+		if kind == "hero" and id.begins_with("body_"):
+			m.set_shader_parameter("company", Color(Defs.COLORS[int(id.right(1))], 1.0))
+			m.set_shader_parameter("bright", 1.25)
+			m.set_shader_parameter("lift", 0.22)
+		elif id.begins_with("body_"):
+			m.set_shader_parameter("shine", 1.6)
+			m.set_shader_parameter("tall", kind in BULKY)
+			(m.next_pass as ShaderMaterial).set_shader_parameter("tall", kind in BULKY)
+		_mats[id] = m
 	if not _mats.has(id) and id.begins_with("hero_"):
 		_mats[id] = Hero.material(Defs.COLORS[int(id.right(1))])
 		_mats[id].set_shader_parameter("stretch", _stretch)
@@ -696,6 +729,201 @@ func world_to_screen(at: Vector2, height: float = 0.0) -> Vector2:
 	return camera.unproject_position(Vector3(at.x, ground_y(at) + height * _stretch, at.y))
 
 
+const WARM := Color(1.0, 0.62, 0.30)   # what the fire in a lamp adds to its colour
+const LAMP_E := 4.2                   # and how much stronger lamps are than they were
+const LAMP_R := 1.5
+var _sky := ShaderMaterial.new()
+var _haze := MeshInstance3D.new()
+var _rubble := MultiMesh.new()         # round the feet of the big ones
+var _loose := MultiMesh.new()
+var _prints: Array[Dictionary] = []
+var _loose_at := Vector2.INF
+var _burn := 0.0                      # a clock for the flicker of lamps
+
+
+## One stone: a crushed ball with flat faces
+static func _stone() -> ArrayMesh:
+	var b := SphereMesh.new()
+	b.radius = 0.5
+	b.height = 1.0
+	b.radial_segments = 6
+	b.rings = 3
+	var a := b.get_mesh_arrays()
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	for i in ix:
+		var p := v[i]
+		var q := (p * 40.0).round()
+		var k := 0.72 + 0.4 * fposmod(sin(q.x * 12.9 + q.y * 78.2 + q.z * 37.7) * 437.5, 1.0)
+		st.add_vertex(Vector3(p.x * k, p.y * k * 0.75, p.z * k))
+	st.generate_normals()
+	return st.commit()
+
+
+func _make_stones() -> void:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = Art.tex("ground_rock")
+	m.albedo_color = Color(1.25, 1.12, 1.02)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE / 5.0
+	m.roughness = 0.9
+	m.metallic_specular = 0.15
+	var mesh := _stone()
+	for mm: MultiMesh in [_rubble, _loose]:
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = 600 if mm == _rubble else 5000
+		mm.visible_instance_count = 0
+		var n := MultiMeshInstance3D.new()
+		n.multimesh = mm
+		n.material_override = m
+		ViewFx.wide(n)
+		add_child(n)
+
+
+func _put_stone(mm: MultiMesh, i: int, at: Vector2, size: float, seed_n: int, sink: float) -> void:
+	var a := float(hash(seed_n) % 628) / 100.0
+	var b := float(hash(seed_n * 3 + 1) % 100) / 100.0
+	var t := Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, (b - 0.5) * 0.9)
+	t = t.scaled(Vector3(size * (0.8 + 0.6 * b), size * (1.1 - 0.4 * b), size))
+	mm.set_instance_transform(i, Transform3D(t, on_ground(at, size * (0.18 - sink))))
+
+
+## A foot has come down here: the ground stays broken for a while after it has gone
+func _step_on(who: int, k: int, at: Vector2, wide: float) -> void:
+	for p in _prints:
+		if p.at.distance_to(at) < maxf(0.45, wide * 0.4):
+			p.t = 0.0
+			p.w = maxf(p.w, wide)
+			return
+	if _prints.size() < 24:
+		_prints.append({"at": at, "w": wide, "t": 0.0, "age": 0.0, "id": hash([who, k, snappedf(at.x, 0.1)])})
+
+
+func _show_prints(delta: float) -> void:
+	var n := 0
+	for i in range(_prints.size() - 1, -1, -1):
+		var p := _prints[i]
+		p.t += delta
+		p.age += delta
+		var gone := smoothstep(4.0, 6.0, p.t)
+		if gone >= 1.0:
+			_prints.remove_at(i)
+			continue
+		var up := smoothstep(0.0, 0.12, p.age)
+		var left := smoothstep(1.1, 0.25, p.t)              # the stones crumble soon after the foot is lifted, only the cracks stay
+		fx.decal(p.at, Vector2(p.w * 2.9, p.w * 2.3) * lerpf(0.6, 1.0, up), Color(0, 0, 0, 0.95 * (1.0 - gone)), 8, float(p.id % 97))
+		for j in 16:
+			if n >= 600 or left <= 0.0:
+				break
+			var h := hash(p.id + j * 71)
+			var front := j < 11                              # most of them lie in front, over the sole
+			var a := (0.12 + 0.76 * (j + 0.5) / 11.0) * PI if front else PI + float(h % 314) / 100.0
+			var far: float = p.w * (0.44 + 0.36 * pow(float(h % 23) / 23.0, 2.0)) if front else p.w * (0.55 + 0.5 * float(h % 11) / 11.0)
+			var size: float = p.w * (0.14 + 0.32 * pow(float((h / 7) % 10) / 10.0, 1.6)) * (1.0 if front else 0.7)
+			_put_stone(_rubble, n, p.at + Vector2(cos(a), sin(a) * 0.62) * far, size * up * left, h, gone)
+			n += 1
+	_rubble.visible_instance_count = n
+
+
+func _scatter() -> void:
+	_loose_at = _focus
+	var taken := {}
+	for b: Dictionary in _state.get("builds", {}).values():
+		for y in range(-1, 5):
+			for x in range(-1, 5):
+				taken[Vector2i(b.x + x, b.y + y)] = true
+	var i := 0
+	var mid := Vector2i((_focus / 0.7).floor())
+	for y in range(-48, 40):
+		for x in range(-58, 59):
+			var c := mid + Vector2i(x, y)
+			var h := hash(c) & 0xffff
+			var many := 0.20 + 0.34 * sin(c.x * 0.13 + 2.0 * sin(c.y * 0.09)) * cos(c.y * 0.16 + 1.0)
+			if float(h % 1000) / 1000.0 > many or i >= 5000:
+				continue
+			var at := (Vector2(c) + Vector2(float((h / 3) % 100), float((h / 11) % 100)) / 100.0) * 0.7
+			var cell := Vector2i((at / Defs.CELL).floor())
+			if taken.has(cell) or world.blocked(cell.x, cell.y) or world.steep(cell.x, cell.y):
+				continue
+			if float((h / 7) % 100) / 100.0 < terrain.calm_at(cell) * 1.1:
+				continue
+			var big := pow(float((h / 5) % 100) / 100.0, 4.0)
+			_put_stone(_loose, i, at, 0.13 + 0.20 * float(h % 17) / 17.0 + 0.55 * big, h, 0.08)
+			i += 1
+	_loose.visible_instance_count = i
+
+
+var _grass: MultiMesh
+var _grass_at := Vector2.INF
+
+
+## The loose things on the ground go along with the camera
+func _dress_land() -> void:
+	_haze.visible = not inside
+	if inside:
+		_loose.visible_instance_count = 0
+		_loose_at = Vector2.INF
+		if _grass:
+			_grass.visible_instance_count = 0
+		_grass_at = Vector2.INF
+		return
+	if _loose_at.distance_to(_focus) > 6.0:
+		_scatter()
+	if _grass_at.distance_to(_focus) > 8.0:
+		_grow()
+
+
+func _grow() -> void:
+	_grass_at = _focus
+	if _grass == null:
+		_grass = MultiMesh.new()
+		_grass.transform_format = MultiMesh.TRANSFORM_3D
+		_grass.use_custom_data = true
+		_grass.mesh = _card
+		_grass.instance_count = 4000
+		var m := ShaderMaterial.new()
+		m.shader = preload("sprite.gdshader")
+		m.set_shader_parameter("tex", load("res://assets/art/grass.png"))
+		m.set_shader_parameter("sway", 0.08)
+		m.set_shader_parameter("rim_col", Color("1a1816"))
+		var n := MultiMeshInstance3D.new()
+		n.multimesh = _grass
+		n.material_override = m
+		ViewFx.wide(n)
+		add_child(n)
+	var taken := {}
+	for b: Dictionary in _state.get("builds", {}).values():
+		for y in range(-1, 6):
+			for x in range(-1, 6):
+				taken[Vector2i(b.x + x, b.y + y)] = true
+	var i := 0
+	var mid := Vector2i((_focus / 0.8).floor())
+	for y in range(-50, 40):
+		for x in range(-50, 51):
+			var c := mid + Vector2i(x, y)
+			var h := float(hash(c) % 1000) / 1000.0
+			var patch := sin(c.x * 0.11 + 1.3) * cos(c.y * 0.17) + sin(c.x * 0.05 - c.y * 0.07)
+			if h > patch * 0.34 or i >= 4000:
+				continue
+			var at := (Vector2(c) + Vector2(h, float(hash(c * 7) % 1000) / 1000.0)) * 0.8
+			if siege.lair.distance_to(at) < 24.0:
+				continue
+			var cell := Vector2i((at / Defs.CELL).floor())
+			if taken.has(cell) or world.blocked(cell.x, cell.y) or world.steep(cell.x, cell.y) or world.deposit(cell.x, cell.y) != "":
+				continue
+			var s := 0.7 + 0.8 * float(hash(c * 13) % 100) / 100.0
+			_grass.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(s * 1.1, s * 0.75, 1.0)), Vector3(at.x, 0, at.y)))
+			_grass.set_instance_custom_data(i, Color(0, 0, 0, 0))
+			i += 1
+	_grass.visible_instance_count = i
+
+
 func _move_camera(delta: float) -> void:
 	build_k = move_toward(build_k, 1.0 if _mode == "build" else 0.0, delta * 3.2)
 	var k := smoothstep(0.0, 1.0, build_k)
@@ -728,7 +956,7 @@ func _move_camera(delta: float) -> void:
 	if absf(s - _stretch) > 0.002:
 		_stretch = s
 		for id: String in _mats:
-			_mats[id].set_shader_parameter("stretch", s)
+			Body.set_stretch(_mats[id], s)
 		fx.set_stretch(s)
 	_shake = maxf(0.0, _shake - delta * 1.9)
 	var q := _shake * _shake * 0.55 * float(Settings.v("shake"))
@@ -738,6 +966,7 @@ func _move_camera(delta: float) -> void:
 	var under := (ground_y(_focus) * 2.0 + ground_y(me_at) * 2.0 + ground_y(_focus + Vector2(0, -6)) + ground_y(_focus + Vector2(0, 5))) / 6.0
 	_foot = under if cut else lerpf(_foot, under, 1.0 - exp(-delta * 3.5))
 	camera.position = Vector3(_focus.x, _foot + 0.9, _focus.y) + Vector3(0, sin(a), cos(a)) * _dist + j
+	_dress_land()
 	env.fog_depth_begin = _dist * 1.12
 	env.fog_depth_end = _dist * 2.1
 	var tl := _on_plane(Vector2.ZERO, _foot - 3.0)
@@ -869,6 +1098,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 	_draw_cues(real)
 	tells.step(state, delta, real)
 	_light(real)
+	_show_prints(delta)
 	fx.finish(delta)
 	_mood(real)
 	overlay.step(real)
@@ -953,7 +1183,7 @@ func _mood(delta: float) -> void:
 	_grade.set_shader_parameter("white", _white)
 	if v:
 		_grade.set_shader_parameter("tone", v.color)
-	env.adjustment_saturation = lerpf(1.08, 0.0, _down)
+	env.adjustment_saturation = lerpf(1.08 if inside else 1.12, 0.0, _down)
 	env.adjustment_brightness = lerpf(1.0, 0.85, _down)
 	var heat := _anger * 0.6                # only the old anger turns the air violet: a boss takes the light away instead
 	if inside:
@@ -964,9 +1194,12 @@ func _mood(delta: float) -> void:
 		_moon.light_color = m.light
 		_moon.light_energy = 1.7
 	else:
-		_moon.light_energy = 4.6 * lerpf(1.0, WAKE_AIR, wake)
-		env.background_color = Color("04050a")
-		env.fog_light_color = Color("0a1020").lerp(Color("1d0a26"), heat).lerp(Color("020203"), wake)
+		_burn += delta
+		_moon.light_energy = 4.4 * lerpf(1.0, WAKE_AIR, wake)
+		_sky.set_shader_parameter("haze", Color(0.10, 0.14, 0.26, 0.10))
+		_sky.set_shader_parameter("calm", wake)
+		env.background_color = Color("070b18")
+		env.fog_light_color = Color("070b18").lerp(Color("1d0a26"), heat).lerp(Color("020203"), wake)
 		env.ambient_light_color = AIR.lerp(Color("7a559c"), heat * 0.7).lerp(Color("3c3e46"), wake * 0.6)
 		_moon.light_color = MOON.lerp(Color("c08aff"), heat * 0.8)
 		if _boss_kind() == "board":               # his office: gold on black
@@ -1181,16 +1414,33 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	var side := "b_" if back else "f_"
 	v.clip = side + String(got[0])
 	v.frame = got[1]
-	v.node.material_override = _mat("hero_%d" % v.look)
-	Hero.show(v.node, v.clip, v.frame)
-	v.node.scale = Vector3(Hero.WIDE * Hero.PER * sq.x, Hero.TALL * Hero.PER * sq.y, 1)
-	lift -= (Hero.TALL - Hero.FEET) * Hero.PER
 	var q := v.at + push
-	v.node.transform.basis = Basis(Vector3.BACK, -tilt) * Basis.from_scale(v.node.scale)
-	v.node.position = Vector3(q.x, lift, q.y + 0.02)
-	v.node.set_instance_shader_parameter("i_flip", v.flip)
+	if Body.has("hero"):
+		v.node.material_override = _mat("body_hero_%d" % v.look)
+		Body.show(v.node, "hero", got[0], v.frame, delta)
+		var to := v.dir
+		if act == "ult":
+			to = PI if v.foe_side > 0.0 else 0.0
+		elif act == "roll" and moved > 0.01:
+			to = (v.at - was).angle()
+		elif act == "walk" and v.pace > 7.0:
+			to = look.angle()
+		elif act == "walk":                        # his legs go where he goes, as far as his hips allow while he looks at the mouse
+			to += clampf(angle_difference(v.dir, v.going.angle() if on > 0.0 else v.going.angle() + PI), -0.7, 0.7)
+		v.face = to if v.face == INF or v.down else lerp_angle(v.face, to, 1.0 - exp(-real * 24.0))
+		v.foot = Vector3(q.x, lift, q.y)
+		v.frame3 = Body.frame(v.foot, Body.yaw(v.face))
+		v.node.transform = v.frame3 * Transform3D(Basis.from_scale(Vector3(sq.x, sq.y, sq.x)), Vector3.ZERO)
+	else:
+		v.node.material_override = _mat("hero_%d" % v.look)
+		Hero.show(v.node, v.clip, v.frame)
+		v.node.scale = Vector3(Hero.WIDE * Hero.PER * sq.x, Hero.TALL * Hero.PER * sq.y, 1)
+		lift -= (Hero.TALL - Hero.FEET) * Hero.PER
+		v.node.transform.basis = Basis(Vector3.BACK, -tilt) * Basis.from_scale(v.node.scale)
+		v.node.position = Vector3(q.x, lift, q.y + 0.02)
+		v.node.set_instance_shader_parameter("i_flip", v.flip)
+		v.foot = Vector3(q.x, lift + (Hero.TALL - Hero.FEET) * Hero.PER, q.y + 0.02)
 	v.node.set_instance_shader_parameter("i_fx", Vector4(v.flash, 1.1, 0.0, 0.3))
-	v.foot = Vector3(q.x, lift + (Hero.TALL - Hero.FEET) * Hero.PER, q.y + 0.02)
 	_draw_held(v, net, pose, v.foot, tilt, sq, delta)
 	_trace(v, act, side, tilt)
 	if float(net.get("shield", 0.0)) > 0.0:                    # the ward
@@ -1208,7 +1458,8 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	var lit := rim * (0.45 if v.down else 1.0)      # their colour on them: a thin line round the figure and a soft pool under it
 	v.node.set_instance_shader_parameter("i_edge", Color(v.color.lightened(0.15), RIM_EDGE * lit))
 	if lit > 0.0:
-		fx.decal(q, Vector2(3.4, 2.6), Color(v.color, RIM_GLOW * lit), 1)
+		fx.decal(q, Vector2(3.4, 2.6), Color(v.color, RIM_GLOW * 0.4 * lit), 1)
+	fx.foot(q + Vector2(0.05, 0.02), Vector2(1.25, 0.55) if not v.down else Vector2(2.2, 0.9), 0.85 * clampf(1.0 - lift - (Hero.TALL - Hero.FEET) * Hero.PER, 0.0, 1.0))
 	if cid != me:
 		_wants.append({"id": "f%d" % cid, "at": v.at, "h": 1.8, "c": v.color.lerp(Color.WHITE, 0.5), "e": 0.9, "r": 6.0, "w": 0.7})
 
@@ -1352,6 +1603,7 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 	if gun:
 		id = v.gun
 	v.hold.visible = v.act != "flask"
+	var solid := Body.has("hero")
 	var h := Hero.hand(v.clip, floorf(v.frame))
 	var item := Held.item(id)
 	var art := Art.info("held_" + id)
@@ -1381,12 +1633,15 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 				want = asin(clampf(room, -1, 1)) if cos(want) >= 0.0 else PI - asin(clampf(room, -1, 1))
 	want -= v.kick * float(GUN_KICK.get(v.gun, 0.5)) if shooting else 0.0
 	v.grip = want if v.arm != INF or Fighter.SWINGS.has(v.act) or v.act in ["roll", "down", "ult"] else lerp_angle(v.grip, want, 1.0 - exp(-delta * 24.0))
+	if solid:
+		_hold_solid(v, id, gun, shooting, reload, size, item, sq, delta)
 	var side_up := 1.0 if cos(v.grip) >= 0.0 else -1.0      # guards and heads stay the right way up when it points backwards
 	var lean := Basis(Vector3.BACK, -tilt)
 	var basis := lean * Basis.from_scale(Vector3(v.flip * sq.x, sq.y, 1)) * Basis(Vector3.BACK, -v.grip) * Basis.from_scale(Vector3(size.x * long, size.y * side_up, 1))
 	var hand := foot + lean * Vector3(at.x * v.flip * sq.x, at.y * sq.y, 0)
-	v.hold.material_override = _mat("held_" + id)
-	v.hold.transform = Transform3D(basis, hand - basis * Vector3(float(item.x) - 0.5, 1.0 - float(item.y), 0) + Vector3(0, 0, -0.03 if behind else 0.03))
+	if not solid:
+		v.hold.material_override = _mat("held_" + id)
+		v.hold.transform = Transform3D(basis, hand - basis * Vector3(float(item.x) - 0.5, 1.0 - float(item.y), 0) + Vector3(0, 0, -0.03 if behind else 0.03))
 	v.hold.set_instance_shader_parameter("i_foot", Vector2(foot.x - v.hold.position.x, foot.z - v.hold.position.z))
 	if v.fire != INF and (shooting or v.t > 0.1):
 		if v.gun != "":
@@ -1399,11 +1654,48 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 	if not traited.is_empty():
 		c = tells.weapon(v, traited, delta, c)
 		shine = maxf(shine, 0.75)
-	v.hold.set_instance_shader_parameter("i_fx", Vector4(v.flash + v.charge * v.charge * 0.35, 0.8 + 0.4 * shine + v.charge, 0.0, 0.3))
+	v.hold.set_instance_shader_parameter("i_fx", Vector4(v.flash * 0.6 + v.charge * v.charge * (0.12 if solid else 0.35), 0.8 + 0.4 * shine + v.charge, 0.0, 0.3))
 	v.hold.set_instance_shader_parameter("i_edge", Color(c, maxf(shine * (0.45 + 0.15 * sin(fx.now * 3.0)), v.charge)))
 	if shine > 0.0 and _rng.randf() < delta * 5.0 * shine:
 		var p := v.hold.transform * Vector3(_rng.randf_range(-0.2, 0.5), 0.5, 0)
 		fx.spark(p, Vector3(0, 0.6, 0), 0.6, 0.07, c, 0, -0.5)
+
+
+## The weapon in a true hand. In a blow it goes where the hand takes it; a gun, a thrust and a saw point where he aims; at rest it stays off the ground.
+func _hold_solid(v: FighterView, id: String, gun: bool, shooting: bool, reload: float, size: Vector2, item: Dictionary, sq: Vector2, delta: float) -> void:
+	var h := Body.hand_of(v.node, "hero")
+	var at: Vector3 = h[0]
+	var d: Vector3 = h[1]
+	var over: Vector3 = h[2]
+	var aimed := v.arm != INF and v.act != "spin"
+	if aimed or gun:
+		var turn := angle_difference(v.face, v.arm if aimed else v.face)
+		d = Vector3(-sin(turn), 0, cos(turn))
+		if gun and not shooting:                # reloading: muzzle up, rocking with each round
+			d = Vector3(0, 0.75 + 0.12 * sin(reload * 28.0), 0.65).normalized()
+		elif shooting:
+			d = (d + Vector3.UP * v.kick * float(GUN_KICK.get(v.gun, 0.5))).normalized()
+		over = Vector3.UP
+	elif v.act in ["idle", "walk"] and not v.down:
+		var long := size.x * (1.0 - float(item.x))
+		if id in Held.POLES:
+			d = Vector3(-0.12, 0.96, 0.25).normalized()
+		elif at.y + d.y * long < 0.08:
+			d.y = clampf((0.08 - at.y) / long, -1.0, 1.0)
+			var flat := Vector2(d.x, d.z).normalized() * sqrt(1.0 - d.y * d.y)
+			d = Vector3(flat.x, d.y, flat.y)
+	if Fighter.SWINGS.has(v.act) or v.act in ["roll", "down", "ult"] or v.point.dot(d) < -0.9:
+		v.point = d
+	else:
+		v.point = v.point.slerp(d, 1.0 - exp(-delta * 24.0)).normalized()
+	d = v.point
+	var up := (over - d * over.dot(d)).normalized()
+	if up.length() < 0.5:
+		up = d.cross(Vector3.RIGHT).normalized()
+	var basis := Basis(d * size.x, up * size.y, d.cross(up) * size.x)
+	v.hold.mesh = Held.solid(id)
+	v.hold.material_override = _mat("solid_" + id)
+	v.hold.transform = v.frame3 * Transform3D(basis, at * Vector3(sq.x, sq.y, sq.x) - basis * Vector3(float(item.x) - 0.5, 1.0 - float(item.y), 0))
 
 
 ## An ultimate goes by its beats: a cut left and right on each, and one from above at the end
@@ -1444,13 +1736,20 @@ func _trace(v: FighterView, act: String, side: String, tilt: float) -> void:
 			if not v.path.is_empty() and v.path[-1][1] != Vector3.INF:
 				v.path.append([now, Vector3.INF, Vector3.INF, 0.0])
 			continue
-		var h := Hero.hand(side + String(got[0]), got[1])
-		var way := Vector2.from_angle(h.a) * lerpf(0.3, 1.0, h.long)
-		var z := -0.06 if h.behind else 0.08
-		var a := v.foot + lean * Vector3(h.at.x * v.flip, h.at.y, 0)
-		var b := a + lean * Vector3(way.x * v.flip, -way.y, 0) * tip
-		a.z += z
-		b.z += z
+		var a := Vector3.ZERO
+		var b := Vector3.ZERO
+		if Body.has("hero"):
+			var h := Body.hand(got[0], got[1])
+			a = v.frame3 * (h[0] as Vector3)
+			b = v.frame3 * (h[0] + h[1] * tip)
+		else:
+			var h := Hero.hand(side + String(got[0]), got[1])
+			var way := Vector2.from_angle(h.a) * lerpf(0.3, 1.0, h.long)
+			var z := -0.06 if h.behind else 0.08
+			a = v.foot + lean * Vector3(h.at.x * v.flip, h.at.y, 0)
+			b = a + lean * Vector3(way.x * v.flip, -way.y, 0) * tip
+			a.z += z
+			b.z += z
 		var last: Array = v.path[-1] if not v.path.is_empty() else []
 		if not last.is_empty() and last[1] != Vector3.INF:
 			v.way += b.distance_to(last[2])
@@ -1782,25 +2081,38 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 	elif pose == "slam" and not Art.is_real("foe_%s_slam" % v.kind):
 		pose = "windup"
 	var drawn := Beast.has(v.kind)
+	var solid := Body.has(v.kind)
+	var touch: Array = []
 	if drawn:                                    # the body moves by itself, so the card only leans, shakes and steps a little
 		v.walked += v.at.distance_to(was) / v.scale if act in ["walk", "attack"] else 0.0
 		v.woke = 0.0 if act == "sleep" else v.woke + delta
 		if absf(look.y) > 0.2:
 			v.back = look.y < 0.0
 		var got := Beast.pick(v.kind, act, v.t, f.atk, float(f.get("stag", 0.0)), v.walked, fx.now + fid * 0.37, v.woke)
-		v.node.material_override = _mat("beast_" + v.kind)
-		Beast.show(v.node, v.kind, ("b_" if v.back else "f_") + String(got[0]), got[1])
+		if solid:
+			v.node.material_override = _mat("body_" + v.kind)
+			Body.show(v.node, v.kind, got[0], got[1], delta)
+		else:
+			v.node.material_override = _mat("beast_" + v.kind)
+			touch = Beast.touches(v.kind, Beast.show(v.node, v.kind, ("b_" if v.back else "f_") + String(got[0]), got[1]))
 		tilt = 0.0
 		sq = sq if act == "sleep" else Vector2.ONE      # its breath
-		lift = (lift if act in ["held", "spawn"] else 0.0) - Beast.sole(v.kind) * v.scale
+		lift = (lift if act in ["held", "spawn"] else 0.0) - (0.0 if solid else Beast.sole(v.kind) * v.scale)
 		if act == "dead":
 			melt = 0.0                               # it falls and lies there; it dissolves once the rules have let go of it
 	else:
 		_dress(v.node, "foe_%s_%s" % [v.kind, pose])
-	v.node.scale *= Vector3(sq.x * v.scale, sq.y * v.scale, 1)
 	var q := v.at + push
-	v.node.transform.basis = Basis(Vector3.BACK, -tilt * v.flip) * Basis.from_scale(v.node.scale)
-	v.node.position = Vector3(q.x, lift, q.y)
+	if solid:                                    # a heavy body takes its time to turn, but always looks where it strikes
+		v.face = lerp_angle(v.dir if v.face == INF else v.face, v.dir, 1.0 - exp(-delta * (5.0 if big and act != "attack" else 14.0)))
+		v.node.transform = Body.frame(Vector3(q.x, lift, q.y), Body.yaw(v.face), v.scale) * Transform3D(Basis.from_scale(Vector3(sq.x, sq.y, sq.x)), Vector3.ZERO)
+		for t: Array in Body.touches(v.kind, v.node):
+			var on := v.node.transform * Vector3(t[0], 0, t[1])
+			touch.append([Vector2(on.x, on.z), float(t[2]) * Body.WIDE * v.scale])
+	else:
+		v.node.scale *= Vector3(sq.x * v.scale, sq.y * v.scale, 1)
+		v.node.transform.basis = Basis(Vector3.BACK, -tilt * v.flip) * Basis.from_scale(v.node.scale)
+		v.node.position = Vector3(q.x, lift, q.y)
 	if v.slow > 0.0 and tint.w == 0.0:
 		tint = Vector4(0.4, 0.8, 1.0, 0.6)
 	elif v.from and tint.w == 0.0:
@@ -1821,11 +2133,19 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 	v.node.set_instance_shader_parameter("i_tint", tint)
 	v.node.set_instance_shader_parameter("i_edge", edge)
 	var w := v.top * (0.62 if v.kind != "crawler" else 1.6)
-	fx.decal(v.at, Vector2(w * 1.5, w * 0.85), Color(0, 0, 0, 0.8 * (1.0 - melt)), 0)
+	fx.decal(v.at, Vector2(w * 1.5, w * 0.85), Color(0, 0, 0, (0.45 if solid else 0.8) * (1.0 - melt)), 0)
+	fx.foot(v.at + Vector2(0, -0.25 * w), Vector2(w * 1.6, w * 0.7), 0.6 * (1.0 - melt))
+	var heavy := v.top > 2.4 and not touch.is_empty() and act != "dead"
+	for k in touch.size():                      # a dark patch under each foot and fist that is down
+		var t: Array = touch[k]
+		var sole: Vector2 = t[0] if solid else v.at + Vector2(t[0] * v.flip * v.scale, -t[1] * v.scale * _stretch - 0.42)
+		var wide: float = t[1] if solid else t[2] * v.scale
+		fx.foot(sole, Vector2(wide * 1.3 + 0.25, wide * 0.7 + 0.25), 0.95 * (1.0 - melt))
+		if heavy:
+			_step_on(fid, k, sole, wide)
 	if big:
-		var lit := 0.3 if act == "sleep" else 1.0
-		fx.decal(v.at + Vector2(0, 1.0), Vector2(12, 10), Color(hot, 0.34 * lit), 5)
-		fx.decal(v.at + Vector2(0, 3.0), Vector2(4.0, 6.0), Color(hot, 0.3 * lit), 6)
+		var lit := 0.12 if act == "sleep" else 0.35
+		fx.decal(v.at + Vector2(0, -1.0), Vector2(14, 11), Color(hot, 0.16 * lit), 5)
 		_wants.append({"id": "boss", "at": v.at + Vector2(0, 1.6), "h": 4.0, "c": hot.lerp(Color(1, 0.2, 0.4), 0.25 * (v.phase - 1)), "e": 3.6 * minf(glow, 2.0), "r": 15.0, "w": 9.0})
 	elif v.friend or v.from:
 		fx.decal(v.at, Vector2(1.2, 1.2) * (1.0 if v.kind != "enforcer" else 1.5), Color(_color(v.from if v.from else v.cid), 0.6 if v.friend else 0.9), 4, 0.0, 0.06)
@@ -1966,6 +2286,13 @@ func _warn(a: Dictionary, t: float, cid: int) -> void:
 func _foe_lands(v: FoeView, a: Dictionary) -> void:
 	var big := v.kind in BIG
 	var c := Color(1, 0.3, 0.35) if a.red else Color(0.8, 0.55, 1.0)
+	if Body.has(v.kind) and v.kind in BULKY and a.shape != "line":      # whatever of it is on the ground now has just come down there
+		for t: Array in Body.touches(v.kind, v.node):
+			var on := v.node.transform * Vector3(t[0], 0, t[1])
+			var wide := float(t[2]) * Body.WIDE * v.scale
+			_step_on(_prints.size() + v.seq * 7, 0, Vector2(on.x, on.z), wide * 1.2)
+			fx.dust(Vector2(on.x, on.z), 7 if big else 4, wide * 0.8)
+			fx.burst(Vector2(on.x, on.z), 0.3, 9 if big else 4, 6.0, 0.8, 0.13, Color(0.30, 0.29, 0.31))
 	var close := clampf(1.0 - v.at.distance_to(me_at) / 22.0, 0, 1)
 	match a.shape:
 		"arc":
@@ -2738,7 +3065,6 @@ func _draw_ghost() -> void:
 
 func _light(delta: float) -> void:
 	_hand.position = on_ground(me_at + Vector2(0, 1.6), 3.4)
-	_hand.light_energy = lerpf(2.0, 0.5, build_k)
 	var brief := 1 if _lamp_n < 8 else (2 if _lamp_n < 12 else 4)      # the last few lamps are kept for flashes
 	_flash_lamps(_lamp_n - brief, brief)
 	_look_lamps(delta, _lamp_n - brief)
@@ -2811,9 +3137,13 @@ func _look_lamps(delta: float, most: int) -> void:
 		var at: Vector2 = s.at
 		l.visible = true
 		l.position = Vector3(at.x, ground_y(s.get("g", at)) + float(s.h), at.y)
-		l.light_color = s.c
-		l.omni_range = s.r
-		l.light_energy = move_toward(l.light_energy, s.e * (_dim if s.has("lamp") else 1.0), delta * 9.0)
+		var cold: bool = s.c.b > s.c.r
+		l.light_color = s.c if cold or not s.has("lamp") else (s.c as Color).lerp(WARM, 0.75)
+		l.omni_range = s.r * (LAMP_R if s.has("lamp") else 1.0)
+		var fire: bool = s.has("lamp") and s.c.g < 0.75
+		var breath := 1.0 + (0.16 * sin(_burn * 5.1 + at.x) + 0.10 * sin(_burn * 8.3 + at.y * 2.0) if fire else 0.0)
+		l.light_specular = 0.12
+		l.light_energy = s.e * (LAMP_E * breath * _dim if s.has("lamp") else 1.0)
 
 
 # ---------------------------------------------------------------- events

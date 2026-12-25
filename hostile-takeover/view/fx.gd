@@ -56,6 +56,16 @@ func _init() -> void:
 		if m == _still:
 			_still_mat = mat
 		_add(m, mat)
+	_feet.transform_format = MultiMesh.TRANSFORM_3D
+	_feet.use_colors = true
+	_feet.use_custom_data = true
+	_feet.mesh = flat
+	_feet.instance_count = 64
+	_feet.visible_instance_count = 0
+	var under := ShaderMaterial.new()
+	under.shader = preload("decal.gdshader")
+	under.render_priority = 2                 # over the warnings: feet darken whatever they stand on
+	_add(_feet, under)
 	_moving.instance_count = DECALS
 	_moving.visible_instance_count = 0
 	for n: int in [5, 13, 31, 79]:         # small, middle, wide and very wide marks: about a corner a metre, the last one every metre and a half
@@ -168,10 +178,11 @@ func burst(at: Vector2, height: float, n: int, speed: float, life: float, size: 
 		spark(Vector3(at.x, height, at.y), Vector3(v.x, speed * _rng.randf_range(0.0, 0.8), v.y), life * _rng.randf_range(0.5, 1.0), size * _rng.randf_range(0.6, 1.2), c, kind, gravity, 2.0)
 
 
-func dust(at: Vector2, n: int, size: float = 0.9, c := Color(0.20, 0.22, 0.27, 0.42)) -> void:
+func dust(at: Vector2, n: int, size: float = 0.9, c := Color(0.075, 0.080, 0.100, 0.26)) -> void:
 	for i in n:
 		var v := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.6, 2.4)
-		spark(Vector3(at.x, 0.2, at.y), Vector3(v.x, 0.5, v.y), _rng.randf_range(0.4, 0.9), size * _rng.randf_range(0.7, 1.3), c, 1, -0.4, 3.0)
+		var off := v * 0.4 * size if n > 1 else Vector2.ZERO        # a ring of small clouds, not one ball
+		spark(Vector3(at.x + off.x, 0.2, at.y + off.y * 0.7), Vector3(v.x, 0.5, v.y), _rng.randf_range(0.4, 0.9), size * _rng.randf_range(0.7, 1.3), c, 1, -0.4, 3.0)
 
 
 func bolt(a: Vector2, b: Vector2, c: Color) -> void:
@@ -193,6 +204,8 @@ func bolt(a: Vector2, b: Vector2, c: Color) -> void:
 func begin() -> void:
 	_used = 0
 	_n = 0
+	_foot_n = 0
+	_feet.visible_instance_count = 0
 	_air_n = 0
 	_air_buf = PackedFloat32Array()
 
@@ -236,6 +249,21 @@ func ring(at: Vector2, r: float, life: float, c: Color) -> void:
 
 
 # ---- decals
+
+var _feet := MultiMesh.new()
+var _foot_n := 0
+
+
+## The small dark patch right where something touches the ground
+func foot(at: Vector2, size: Vector2, k: float) -> void:
+	if _foot_n >= 64 or k <= 0.0:
+		return
+	_feet.set_instance_transform(_foot_n, Transform3D(Basis(Vector3(size.x, 0, 0), Vector3.UP, Vector3(0, 0, size.y)), Vector3(at.x, 0.05, at.y)))
+	_feet.set_instance_color(_foot_n, Color(0, 0, 0, k))
+	_feet.set_instance_custom_data(_foot_n, Color(0, 0, 0, 0))
+	_foot_n += 1
+	_feet.visible_instance_count = _foot_n
+
 
 func decal(at: Vector2, size: Vector2, c: Color, kind: float, extra: float = 0.0, y: float = 0.05) -> void:
 	if _n >= DECALS:

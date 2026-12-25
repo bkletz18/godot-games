@@ -73,3 +73,70 @@ static func item(id: String) -> Dictionary:
 	var d := {"x": 0.12, "y": 0.5, "m": SPARE.get(id, 1.3)}
 	d.merge(_held.get(id, {}), true)
 	return d
+
+
+static var _solid := {}
+
+
+## The picture of a weapon with thickness, for a true body's hand: thickest in the middle of each part, thin at its edges.
+## Laid out like a card (x -0.5..0.5, y 0..1), z in widths of the card, so everything that hangs on a card hangs on this too.
+static func solid(id: String) -> ArrayMesh:
+	if _solid.has(id):
+		return _solid[id]
+	var im := Art.tex("held_" + id).get_image()
+	if im.is_compressed():
+		im.decompress()
+	var w := im.get_width()
+	var h := im.get_height()
+	var far := PackedFloat32Array()            # pixels from each picture point to the nearest empty one
+	far.resize((w + 2) * (h + 2))
+	for y in h:
+		for x in w:
+			far[(y + 1) * (w + 2) + x + 1] = 99.0 if im.get_pixel(x, y).a >= 0.5 else 0.0
+	for turn in 2:
+		for k in range(w + 3, far.size() - w - 3):
+			var i := k if turn == 0 else far.size() - 1 - k
+			var s := -1 if turn == 0 else 1
+			far[i] = minf(far[i], minf(minf(far[i + s], far[i + s * (w + 2)]) + 1.0, minf(far[i + s * (w + 3)], far[i + s * (w + 1)]) + 1.4))
+	var most := maxf(3.0, 0.05 / float(item(id).m) * w)       # half the thickness, at most: five centimetres
+	var thick := func(x: int, y: int) -> float:             # at a corner between four picture points
+		var i := y * (w + 2) + x
+		var least := minf(minf(far[i], far[i + 1]), minf(far[i + w + 2], far[i + w + 3]))
+		if least <= 0.0:
+			return 0.4
+		return minf(most, 0.6 + 1.1 * sqrt((far[i] + far[i + 1] + far[i + w + 2] + far[i + w + 3]) * 0.25 * most) * 0.6)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var put := func(x: int, y: int, side: float) -> void:
+		var z: float = thick.call(x, y)
+		var n := Vector3(float(thick.call(maxi(x - 1, 0), y)) - float(thick.call(mini(x + 1, w), y)), float(thick.call(x, mini(y + 1, h))) - float(thick.call(x, maxi(y - 1, 0))), 1.2 * side)
+		st.set_normal((n * Vector3(1, 1, 1)).normalized())
+		st.set_uv(Vector2(clampf(x, 0.5, w - 0.5) / w, clampf(y, 0.5, h - 0.5) / h))
+		st.add_vertex(Vector3(float(x) / w - 0.5, 1.0 - float(y) / h, z * side / w))
+	for y in h:
+		for x in w:
+			var i := (y + 1) * (w + 2) + x + 1
+			if far[i] <= 0.0:
+				continue
+			for side: float in [1.0, -1.0]:
+				for c: Vector2i in ([Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)] if side > 0.0 else [Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1)]):
+					put.call(x + c.x, y + c.y, side)
+			for e: Array in [[-1, Vector2i(0, 0), Vector2i(0, 1)], [1, Vector2i(1, 1), Vector2i(1, 0)], [-w - 2, Vector2i(1, 0), Vector2i(0, 0)], [w + 2, Vector2i(0, 1), Vector2i(1, 1)]]:      # the rim between the two sides
+				if far[i + int(e[0])] <= 0.0:
+					for q: Array in [[e[1], 1.0], [e[2], 1.0], [e[2], -1.0], [e[1], 1.0], [e[2], -1.0], [e[1], -1.0]]:
+						put.call(x + q[0].x, y + q[0].y, q[1])
+	st.index()
+	_solid[id] = st.commit()
+	return _solid[id]
+
+
+static func solid_material(id: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("body_held.gdshader")
+	m.set_shader_parameter("skin", Art.tex("held_" + id))
+	m.set_shader_parameter("bright", 1.25)
+	m.set_shader_parameter("lift", 0.16)
+	var line := ShaderMaterial.new()
+	line.shader = preload("body_held_line.gdshader")
+	m.next_pass = line
+	return m

@@ -37,6 +37,7 @@ instance uniform float i_roll = 0.0;                      // how far they have t
 #endif
 instance uniform vec2 i_foot = vec2(0.0);                 // from this card's origin to the feet it belongs to: for what is held in a hand
 varying float base_z;
+varying float above;                           // 0 at the feet .. 1 a third of the way up
 varying vec3 real;                             // where this point is without the stretch: what light and shadow go by
 
 void vertex() {
@@ -46,6 +47,7 @@ void vertex() {
 	VERTEX.y += bob * sin(TIME * 0.6 + o.z * 1.7 + o.x);
 	float ground = land_h(o.xz) + INSTANCE_CUSTOM.x;       // custom.x: metres of rock under its feet
 	real = VERTEX + vec3(0.0, ground, 0.0);
+	above = VERTEX.y / (length(MODEL_MATRIX[1].xyz) * 0.3);
 	if (IN_SHADOW_PASS) {
 		vec3 ray = PROJECTION_MATRIX[3][3] > 0.5 ? -INV_VIEW_MATRIX[2].xyz : normalize(vec3(o.x, ground + 1.0, o.z) - INV_VIEW_MATRIX[3].xyz);
 		vec2 across = vec2(-ray.z, ray.x);
@@ -171,6 +173,9 @@ void fragment() {
 		float lum = max(c.r, max(c.g, c.b));
 		c.rgb = mix(c.rgb, lum * mix(i_tone.rgb, vec3(1.0), smoothstep(0.7, 1.0, lum) * 0.6) * 1.15 + i_tone.rgb * front * 0.5, much);
 	}
+#ifdef HERO
+	c.rgb = c.rgb / (1.0 + max(0.0, max(c.r, max(c.g, c.b)) - 0.35) * 1.6);      // a white shirt is cloth, not a lamp
+#endif
 	float rim = 1.0 - solid(uv + vec2(-i_flip * px.x, -px.y) * 1.5);
 	float hi = max(c.r, max(c.g, c.b));
 	float lo = min(c.r, min(c.g, c.b));
@@ -180,9 +185,22 @@ void fragment() {
 #endif
 	ALBEDO = mix(c.rgb, c.rgb * i_tint.rgb * 1.6, i_tint.a);
 	EMISSION = c.rgb * hot * 1.5 * i_fx.y + rim * mix(rim_col, i_tint.rgb, i_tint.a) * i_fx.w + c.rgb * lift + i_tint.rgb * i_tint.a * 0.12 + vec3(1.0, 0.97, 0.92) * i_fx.x;
+#ifdef HERO
+	float dirt = mix(0.38, 1.0, smoothstep(0.0, 1.0, above));      // darker towards the ground it stands on
+	ALBEDO *= dirt;
+	EMISSION *= mix(dirt, 1.0, clamp(i_fx.x, 0.0, 1.0));
+#endif
 	if (line) {
 		ALBEDO = vec3(0.0);
-		EMISSION = i_edge.rgb * i_edge.a;
+		float side = 1.0;
+#ifdef HERO
+		if (i_edge.a < 0.7) {                                          // a player's own colour: light from the upper left, not a line all round
+			vec2 o = max(px * 1.1, (abs(dx) + abs(dy)) * 1.15);
+			float lit_side = max(solid(uv + vec2(o.x * i_flip, 0.0)), solid(uv + vec2(0.0, o.y)));
+			side = mix(0.12, 1.0, lit_side) * smoothstep(-0.1, 1.2, above);
+		}
+#endif
+		EMISSION = i_edge.rgb * i_edge.a * side;
 	}
 	ROUGHNESS = 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4((UV.x - 0.5) * 1.5, 0.55, 0.8, 0.0)).xyz);      // rounded, like a pillar
@@ -192,5 +210,5 @@ void fragment() {
 void light() {
 	float d = dot(NORMAL, LIGHT);
 	float k = 0.4 + 0.6 * clamp(d * 0.5 + 0.5, 0.0, 1.0);
-	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? k : k * k * 1.35) / PI;
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? k * 1.25 : k * k * 1.35) / PI;
 }

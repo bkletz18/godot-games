@@ -158,7 +158,7 @@ func _shadow(v: Object, c: Color) -> void:
 		e = {"node": _view._stand("foe_%s_idle" % v.kind), "past": []}
 		_echo[fid] = e
 	e.seen = _view._clock
-	e.past.append([v.node.transform, v.node.material_override, v.flip, v.node.get_instance_shader_parameter("i_box"), v.node.get_instance_shader_parameter("i_at")])
+	e.past.append([v.node.transform, v.node.material_override, v.flip, v.node.get_instance_shader_parameter("i_box"), v.node.get_instance_shader_parameter("i_at"), v.node.mesh, v.node.get_instance_shader_parameter("i_pose"), v.node.get_instance_shader_parameter("i_was")])
 	if e.past.size() > 9:
 		var p: Array = e.past.pop_front()
 		var n: MeshInstance3D = e.node
@@ -169,6 +169,10 @@ func _shadow(v: Object, c: Color) -> void:
 		if p[3] != null:                      # a drawn move: the same small picture too
 			n.set_instance_shader_parameter("i_box", p[3])
 			n.set_instance_shader_parameter("i_at", p[4])
+		n.mesh = p[5]
+		if p[6] != null:                      # a true body: the same moment of its move
+			n.set_instance_shader_parameter("i_pose", p[6])
+			n.set_instance_shader_parameter("i_was", p[7] if p[7] != null else p[6])
 		n.set_instance_shader_parameter("i_tint", Vector4(c.r, c.g, c.b, 1.0))
 		n.set_instance_shader_parameter("i_edge", Color(c, 0.8))
 		n.set_instance_shader_parameter("i_fx", Vector4(0, 1.5, 0.45, 0.6))

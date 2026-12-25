@@ -33,6 +33,18 @@ void fragment() {
 		float r = smoothstep(0.80 - w, 0.80, d) * smoothstep(0.98, 0.98 - w * 1.5, d);
 		rgb = co.rgb * r * co.a;
 		a = r * co.a * 0.8;
+	} else if (kind == 8) {                 // broken ground: a dark hollow and cracks running out of it
+		vec2 p = (floor(q * 90.0) + 0.5) / 90.0;
+		float r = length(p);
+		float s = cu.w;
+		float n = 7.0;
+		float bend = 0.030 * sin(r * 13.0 + s) + 0.016 * sin(r * 31.0 + s * 3.0);
+		float g = (atan(p.y, p.x) / 6.28318 + 0.5 + bend) * n + s;
+		float id = mod(floor(g), n);
+		float len = 0.50 + 0.48 * fract(sin(id * 12.9 + s) * 437.5);
+		float off = abs(fract(g) - 0.5) / n * 6.28318 * r;       // how far from the middle of the crack
+		float line = step(off, 0.034 * (1.0 - r / len) + 0.004) * step(r, len);
+		a = max(line, smoothstep(0.60, 0.20, r) * 0.6) * co.a;
 	} else if (kind == 7) {
 		float x = UV.x;
 		float wide = mix(0.16, 1.0, x);

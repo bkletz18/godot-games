@@ -38,13 +38,13 @@ static func material(tone: Color) -> ShaderMaterial:
 		if i + 1 in TEALS:
 			c = Color.from_hsv(tone.h, minf(c.s, tone.s * 1.15), c.v * (1.0 if tone.h > 0.4 else 1.12))
 		elif i < 20:
-			c = c.darkened(0.2)                   # the coat, as dark as in the older pictures
+			c = c.darkened(0.15) if i < 6 else c.darkened(0.45)                   # the coat, as dark as in the older pictures
 		im.set_pixel(i + 1, 0, c.srgb_to_linear())
 	var m := ShaderMaterial.new()
 	m.shader = preload("hero.gdshader")
 	m.set_shader_parameter("tex", _tex)
 	m.set_shader_parameter("pal", ImageTexture.create_from_image(im))
-	m.set_shader_parameter("lift", 0.75)
+	m.set_shader_parameter("lift", 0.26)
 	m.set_shader_parameter("dip", true)
 	return m
 
