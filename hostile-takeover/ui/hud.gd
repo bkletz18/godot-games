@@ -1067,6 +1067,24 @@ func klass_line() -> String:
 	return "" if k.is_empty() else ("%s  %s" % [k["title"], k["note"]]).strip_edges()
 
 
+## The special move on what is in your hand (5.9): {"id", "title", "sign", "col", "lit": enough power for it}. {} in versus
+func special_now() -> Dictionary:
+	var id := String(ui.net.get("special", ""))
+	if not ui.together() or not Fighter.Specials.MOVES.has(id):
+		return {}
+	var need: int = Fighter.POWER_MAX if Fighter.Specials.is_first(id) else Fighter.Specials.FROM_POWER
+	return {"id": id, "title": Fighter.Specials.title(id), "sign": Fighter.Specials.MOVES[id].sign, "col": Fighter.Specials.color(id), "lit": float(ui.net.get("power", 0.0)) + 0.001 >= need}
+
+
+## The two lines beside the marker of my pack: a leader's name and the move it carries, or what the pack is worth
+static func pack_lines(pack: Dictionary, far: float) -> Array:
+	var lead := String(pack.get("lead", ""))
+	var pay := UiSkin.money(float(pack.get("pay", 0.0)))
+	if Fighter.Specials.LEADERS.has(lead):
+		return ["%s, %s" % [Fighter.Specials.carrier(lead), pay], "Carries %s, %d m" % [Fighter.Specials.title(lead), roundi(far)]]
+	return ["Pack, %s" % pay, "%d left, %d m" % [int(pack.get("left", 0)), roundi(far)]]
+
+
 ## On top of the plate with your bars: your class and its items, and for a few seconds the level you just gained.
 func _draw_tabs(c: Control, top: float, up: float) -> void:
 	var x := 8.0
@@ -1080,6 +1098,17 @@ func _draw_tabs(c: Control, top: float, up: float) -> void:
 		_g(c, UiSiege.SIGNS.get(k["family"], "people"), Vector2(x + 8, top - TAB_H + 2.0), 16, col)
 		var tw := _t(c, Vector2(x + 30, top - 9.0), s, col if k["is"] else UiSkin.DIM, 13, "b")
 		_t(c, Vector2(x + 38 + tw, top - 9.0), num, UiSkin.TEXT, 13)
+		x += w + 6.0
+	var sp := special_now()
+	if not sp.is_empty():                 # 5.9: what the heavy key gives once the power marks are full enough
+		var col: Color = sp["col"] if sp["lit"] else UiSkin.DIM
+		var cap := UiSkin.cap("heavy")
+		var kw := UiW.Key.cap_width(cap, 12)
+		var w := 6.0 + kw + 26.0 + _wide(String(sp["title"]), 13, "b") + 10.0
+		UiSkin.plate(c, Rect2(x, top - TAB_H - 2.0, w, TAB_H), Color(UiSkin.BG, 0.9), sp["col"] if sp["lit"] else UiSkin.LINE, 6)
+		UiW.Key.paint(c, Vector2(x + 5, top - TAB_H - 1.0), cap, 12, UiSkin.TEXT if sp["lit"] else UiSkin.DIM)
+		_g(c, String(sp["sign"]), Vector2(x + kw + 9, top - TAB_H + 2.0), 16, col)
+		_t(c, Vector2(x + kw + 30, top - 9.0), String(sp["title"]), col, 13, "b")
 		x += w + 6.0
 	if up < LEVEL_NOTE:
 		var al := clampf(LEVEL_NOTE - up, 0.0, 1.0) * minf(up * 5.0 + 0.2, 1.0)
@@ -1326,7 +1355,8 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 	if not pack.is_empty():
 		var spot := Vector2(float(pack["x"]), float(pack["y"]))
 		if spot.distance_to(me) > 7.0:
-			_pointer(c, spot, me, "melee", "Pack, %s" % UiSkin.money(float(pack["pay"])), "%d left, %d m" % [int(pack["left"]), roundi(spot.distance_to(me))], UiSkin.AMBER)
+			var said := pack_lines(pack, spot.distance_to(me))
+			_pointer(c, spot, me, "boss" if pack.has("lead") else "melee", said[0], said[1], UiSkin.AMBER)
 	var wave := ui.rules.wave()
 	if not wave.is_empty() and wave["mine"] and wave["at"] != null:
 		_pointer(c, wave["at"], me, "warn", "Attack", "from here", UiSkin.RED)

@@ -53,6 +53,8 @@ static func trait_color(id: String) -> Color:
 
 ## The one colour of an elite
 func tone(v: Object) -> Color:
+	if v.lead != "":                      # 5.9: a leader wears the colour of the move it carries
+		return Fighter.Specials.color(v.lead)
 	return trait_color(v.traits[0]) if v.traits.size() > 0 else Color("ffc24a")
 
 
@@ -571,6 +573,10 @@ func paint(o: Control) -> void:
 	for v: Object in _view.foes.values():             # an elite wears its name
 		if v.elite and v.act != "dead" and v.gone <= 0.0 and v.traits.size() > 0:
 			var p: Vector2 = _view.world_to_screen(v.at, v.top + 0.2) - Vector2(0, 9)
+			if v.lead != "":              # a leader: who it is, and under that the move you win from it
+				o._text(p - Vector2(0, 17), Fighter.Specials.carrier(v.lead), 18, tone(v).lightened(0.35), o.bold)
+				o._text(p, Fighter.Specials.title(v.lead), 14, tone(v).lightened(0.25))
+				continue
 			var names: PackedStringArray = []
 			for id: String in v.traits:
 				names.append(Gear.TRAITS.get(id, {}).get("title", id))

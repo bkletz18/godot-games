@@ -577,3 +577,22 @@ Balance after 5.7, the follow-ups of the 5.4 evaluation, and the dead ends of th
 - **Prompt and power marks.** The "what E does" prompt has the menus' look and hides under any page, the map, the wheel and the cards (`ui.covers_prompt()`). Three power marks sit under your own feet while you have power (view/overlay.gd `_power`).
 - **Dead ends of the shared mode.** The Rift has no depth cap there; the truck upgrade is for sale; the Bank's Lend and Auctions tabs, the Market maker skill and the buildings that never open (shield dome, reactor, trading tower) are hidden; contracts are worded for one company; packs come one tier harder once the Iron Hills are held.
 - `test/sim_wins.gd -- 24 class` plays all three classes, starting set and full set, with no mortar and with one.
+
+## Version 5.9 moves notes
+Special moves on the heavy key and the leaders who carry them (step B of the combat design). Shared game only: versus fights as before.
+- **Data**: `combat/specials.gd` (no class_name: use `Fighter.Specials`). `MOVES` {line, beam: everybody's; slash, ricochet, sticky: won}, `LEADERS` {move: name, foe, move, trait, hp}, `FROM_POWER` 2. A move fits by what is in the hand, whatever the class: slash any blade, ricochet any gun, sticky both.
+- **On a player's record**: `moves` [ids won], `move_on` {weapon or gun id: move id}. The host owns both. `Specials.settle` gives them to old saves and throws out junk. A found weapon uses the slot of the plain one it was made from.
+- **Rules**: power 0 and 1 give the weapon's own heavy. A won move that is put on comes out at power 2 and, bigger, at 3, also in the middle of a combo. With a first move on, all is as in 5.8. Numbers: `SP_*`, `SLASH_*`, `RICO_*`, `STICK_*` in fighter.gd.
+- **Fighter**: acts `slash` and `toss` (`SP_ACTS`), `special()`, `special_landed()` (main.gd calls it when the host says a slash or a charge hit), net field `special`.
+- **Fighter to host**: `move` with `what` `slash` or `toss` {lvl, dir, at, to}; `shoot` with `special: "ricochet"`. `Moves.has_special` and the host's own count of power decide. Otherwise the event `move/refuse` {of}.
+- **Host events**, kind `move`: `slash` {at, dir, len, wide, lvl}, `toss` {at, to, t, lvl}, `stick` {at, fid}, `stick_burst` {at, hit}, `jump` {at, to, fid}, `skip` {at, to} (a leader's ricochet turns round). `foe_hit` of a wave has `special: "slash"`.
+- **Zones**: a player's charge is `charge` with `special` and maybe `stick` (the creature it rides on). A leader's is `stuck` {n, r, left, dmg, fid, foe}: each fighter judges the burst alone, a roll is safe, a guard is not.
+- **Leaders**: `Foes.make_leader(fid, move, more_hp)` makes an elite with `lead` on it. Their moves are shots (`wave`, `skip`, `stick`), so parry, throw back and roll work as with any shot. Numbers: `lead_*` in `Attacks.MOVES`, `SHOTS`, `SKIP_*`, `STUCK`.
+- **Packs** (sim/hunt.gd): one leader in each row of `LEAD_OF` 4 packs, at a random place in the row (`hid.hunt_lead`), none before the guide is done or in the first brute pack. `state.hunt[cid]` has `lead` and `lead_fid` while the leader lives; the `hunt/start` event has `lead`. First a move that somebody lacks for their own class, then any that somebody lacks.
+- **Winning**: `SimHunt.saw` on `foe_dead`: from `SHARE` a tenth of the damage up, and always the player who did most. Event `special/won` {pid, id, text}. A second win pays cash only (`LEAD_PAY` 2 times the bounty). Leaders drop no found weapon.
+- **Command** `special_set` {on: weapon or gun id, id: move id}: free, within `SimSiege.KIT_REACH` of headquarters or the siege camp (`SimHunt.can_slot`). Event `special/set`.
+- **Tests**: `test/specials.gd` (headless), `test/specials_shots.tscn` (pictures; add `page` for the marker and the Gear page only).
+
+## Version 5.9 balance notes
+- **Explosives expert, rank 2** (`kit().chain`): the charge a roll or a flash leaves bursts twice (`Foes.drop_charge`: the second 0.3 s later with `chain_dmg`), and kills explode as before. Before, the full set was worth nothing against the Warden.
+- Bullets on the Warden: `FOES.warden.gun` 0.78 -> 0.85.

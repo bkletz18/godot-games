@@ -5,12 +5,12 @@ extends RefCounted
 ## Moves, each with f_ or b_ in front (seen from the front or the back): idle, walk, stagger, down, hurt, and one for each kind of blow.
 
 const BLOWS := {                        # which move an attack uses
-	"brute": {"swipe": "swipe", "slam": "heavy", "haymaker": "haymaker", "stomp": "stomp"},
-	"stalker": {"cut1": "swipe", "cut2": "haymaker", "feint": "third", "dash": "dash"},
+	"brute": {"swipe": "swipe", "slam": "heavy", "haymaker": "haymaker", "stomp": "stomp", "lead_stick": "heavy"},
+	"stalker": {"cut1": "swipe", "cut2": "haymaker", "feint": "third", "dash": "dash", "lead_slash": "haymaker"},
 	"spitter": {"claw": "swipe", "spit": "spit", "volley": "spit"},
 	"crawler": {"bite": "bite", "late_bite": "late_bite", "pounce": "pounce"},
 	"guard": {"baton": "swipe", "shove": "shove"},
-	"needler": {"jab": "swipe", "needle": "shoot"},
+	"needler": {"jab": "swipe", "needle": "shoot", "lead_skip": "shoot"},
 	"bulwark": {"bash": "bash", "crush": "crush", "ram": "ram"},
 	"warden": {"fist1": "swipe", "fist2": "haymaker", "fist3": "third", "overhead": "heavy", "sweep": "haymaker", "charge": "charge", "quake": "stomp", "grab": "grab", "rocks": "cast", "summon": "cast"},
 }

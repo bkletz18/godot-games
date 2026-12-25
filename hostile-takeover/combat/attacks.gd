@@ -24,7 +24,7 @@ const FOES := {
 	"guard": {"hp": 160, "speed": 4.4, "rad": 0.45, "turn": 8.0, "resist": 1.0, "parry": 0, "calm": 10.0, "stagger": 1.5, "keep": 3.0, "gap": Vector2(0.5, 1.1), "flinch": false, "vs_build": 0.0,
 		"moves": ["baton", "shove"]},
 	"warden": {"hp": 4000, "speed": 3.5, "rad": 1.5, "turn": 3.6, "resist": 0.22, "parry": 17, "calm": 2.2, "stagger": 4.5, "keep": 4.5, "gap": Vector2(0.5, 1.1), "flinch": false, "vs_build": 3.0,
-		"moves": ["fist1", "overhead", "sweep", "charge", "quake", "grab", "rocks", "summon"], "boss": true, "gun": 0.78, "power_posture": 2.0},
+		"moves": ["fist1", "overhead", "sweep", "charge", "quake", "grab", "rocks", "summon"], "boss": true, "gun": 0.85, "power_posture": 2.0},
 	"bulwark": {"hp": 230, "speed": 2.4, "rad": 0.8, "turn": 2.6, "resist": 0.85, "parry": 45, "calm": 4.0, "stagger": 3.2, "keep": 3.6, "gap": Vector2(0.7, 1.5), "flinch": false, "vs_build": 1.8,
 		"moves": ["bash", "crush", "ram"], "shield": 1.15},
 	"stalker": {"hp": 95, "speed": 6.0, "rad": 0.5, "turn": 10.0, "resist": 1.9, "parry": 65, "calm": 8.0, "stagger": 2.2, "keep": 4.6, "gap": Vector2(0.7, 1.7), "flinch": true, "vs_build": 0.8, "circle": 0.85,
@@ -124,6 +124,10 @@ const MOVES := {
 	"boot": {"windup": 0.62, "active": 0.09, "recover": 0.9, "shape": "arc", "r": 2.2, "half": 0.6, "dmg": 11, "posture": 26, "near": 0.0, "far": 1.7, "lunge": 0.6, "cd": 3.5, "w": 1.6},
 	# what elites add: a bolt to turn back, and one last mistake
 	"spark": {"windup": 0.8, "active": 0.05, "recover": 0.5, "shape": "line", "r": 14.0, "width": 0.6, "dmg": 0, "posture": 0, "near": 1.5, "far": 11.0, "shots": 1, "shot": "memo", "cd": 4.0, "w": 3.0, "ranged": true},
+	# what a pack's leader adds (5.9): its own use of the move it carries. Each is a shot, so it can be parried, thrown back or rolled through
+	"lead_slash": {"windup": 1.1, "active": 0.05, "recover": 1.0, "shape": "line", "r": 11.0, "width": 1.8, "dmg": 0, "posture": 0, "near": 0.0, "far": 10.0, "shots": 1, "shot": "wave", "cd": 5.5, "w": 6.0, "ranged": true},
+	"lead_skip": {"windup": 1.25, "active": 0.05, "recover": 1.1, "shape": "line", "r": 16.0, "width": 0.6, "dmg": 0, "posture": 0, "near": 2.0, "far": 15.0, "shots": 1, "shot": "skip", "cd": 6.0, "w": 6.0, "ranged": true},
+	"lead_stick": {"windup": 1.2, "active": 0.05, "recover": 1.2, "shape": "line", "r": 9.0, "width": 0.8, "dmg": 0, "posture": 0, "near": 1.0, "far": 9.0, "shots": 1, "shot": "stick", "cd": 6.5, "w": 6.0, "ranged": true, "slam": true},
 	"burst": {"windup": 1.1, "active": 0.12, "recover": 0.0, "shape": "circle", "r": 3.4, "ahead": 0.0, "dmg": 26, "posture": 0, "red": true, "cd": 0.0, "w": 0.0, "slam": true},
 }
 const SHOTS := {
@@ -132,11 +136,17 @@ const SHOTS := {
 	"scrap": {"spd": 13.0, "left": 1.6, "rad": 0.4, "dmg": 17, "posture": 20},
 	"memo": {"spd": 13.0, "left": 1.6, "rad": 0.35, "dmg": 16, "posture": 20},
 	"slug": {"spd": 15.0, "left": 0.75, "rad": 0.28, "dmg": 13, "posture": 18},
+	"wave": {"spd": 13.0, "left": 0.85, "rad": 0.9, "dmg": 24, "posture": 28},
+	"skip": {"spd": 14.0, "left": 1.2, "rad": 0.32, "dmg": 18, "posture": 22},      # comes back at you SKIP_TURNS times
+	"stick": {"spd": 12.0, "left": 0.8, "rad": 0.4, "dmg": 12, "posture": 20},       # where it lands it lies, then bursts (STUCK)
 	"bolt": {"spd": 17.0, "left": 1.1, "rad": 0.35, "dmg": 34, "posture": 14},
 	"lance": {"spd": 24.0, "left": 0.7, "rad": 0.4, "dmg": 42, "posture": 12, "pierce": 99, "slow": 3.0},
 	# speed, reach, damage and pierce of these come from the gun
 	"bullet": {"spd": 30.0, "left": 0.5, "rad": 0.12, "dmg": 13, "posture": 4}, "pellet": {"spd": 26.0, "left": 0.3, "rad": 0.12, "dmg": 9, "posture": 7},
 	"rail": {"spd": 70.0, "left": 0.4, "rad": 0.2, "dmg": 78, "posture": 16}, "shell": {"spd": 15.0, "left": 0.95, "rad": 0.3, "dmg": 60, "posture": 30}}
+const SKIP_TURNS := 1                 # times a leader's ricochet turns round for a fighter
+const SKIP_FAR := 16.0                # metres it still finds one
+const STUCK := {"r": 2.4, "left": 0.95, "dmg": 26.0}      # a leader's charge on the ground
 const GUN_SHOT := {"pistol": "bullet", "shotgun": "pellet", "rail": "rail", "cannon": "shell"}
 
 

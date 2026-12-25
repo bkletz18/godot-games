@@ -22,6 +22,8 @@ const FLASH_RING := 0.7                # metres the mark stands off the creature
 var _view: Node3D
 var _rng := RandomNumberGenerator.new()
 var _bombers: Array[Dictionary] = []   # {"pts","wait","t","age","c"}
+var _waves: Array[Dictionary] = []     # 5.9: Flying slashes on their way: {"at","dir","len","wide","d","lvl"}
+var _tosses: Array[Dictionary] = []    # Sticky charges in the air: {"at","to","t","age","lvl"}
 var _dashes: Array[Dictionary] = []    # lines that fade after a dash or a trail: {"pts","age","life","c","w"}
 
 
@@ -195,6 +197,49 @@ func _marks(net: Dictionary, c: Color, k: float) -> void:
 		fx.glow(2, Vector3(f.at.x, f.top + 0.5, f.at.y), 0.5, 0.5, c)
 
 
+# ---- special moves (5.9) ----
+
+## A blade of light flying along dir, drawn as a bow of four pieces, wide to both sides
+func crescent(at: Vector2, dir: float, wide: float, c: Color, k: float) -> void:
+	var fx: Node3D = _view.fx
+	var way := Vector2.from_angle(dir)
+	var last := Vector3.ZERO
+	for i in 5:                           # each piece reaches over its neighbours, so they read as one edge
+		var a := lerpf(-1.2, 1.2, i / 4.0)
+		var p := at + way * (cos(a) - 0.6) * wide + way.orthogonal() * sin(a) * wide
+		var p3 := Vector3(p.x, 0.95, p.y + 0.1)
+		if i > 0:
+			var over := (p3 - last) * 0.55
+			fx.line(13, last - over, p3 + over, 0.7, Color(c, 0.8 * k), 0.2)
+			fx.line(12, last - over, p3 + over, 0.2, Color(1, 1, 1, k), 0.2)
+		last = p3
+	fx.decal(at, Vector2(wide * 2.6, wide * 2.2), Color(c, 0.6 * k), 1)
+	if _rng.randf() < 0.6:
+		var side := way.orthogonal() * _rng.randf_range(-wide, wide)
+		fx.spark(Vector3(at.x + side.x, 0.9, at.y + side.y), Vector3(-way.x * 2.0, 0.6, -way.y * 2.0), 0.3, 0.09, c, 2)
+
+
+## A charge: a dark ball with a hot heart
+func bomb(p: Vector3, c: Color, k: float) -> void:
+	var fx: Node3D = _view.fx
+	fx.glow(2, p, 1.5 * k, 1.5 * k, c)
+	fx.glow(2, p, 0.5, 0.5, Color(1.0, 0.95, 0.8))
+	fx.spark(p, Vector3(_rng.randf_range(-1.0, 1.0), 1.4, _rng.randf_range(-0.6, 0.6)), 0.3, 0.09, c, 0, 3.0)
+
+
+## A charge that sticks or lies there: the ring fills until it bursts. A leader's is red, a player's in the colour of the class
+func stuck(at: Vector2, z: Dictionary) -> Color:
+	var fx: Node3D = _view.fx
+	var foe: bool = z.get("foe", false)
+	var c: Color = _view.DANGER if foe else COL.blast
+	var k := clampf(1.0 - float(z.left) / (float(Attacks.STUCK.left) if foe else Fighter.STICK_FUSE), 0.0, 1.0)
+	var beat := 0.7 + 0.3 * sin(fx.now * (14.0 + 26.0 * k))
+	fx.mark(at, z.r * 2.0 + 0.4, 0.0, 0.09, {"shape": 14, "r": z.r, "col": c, "p": k})
+	var f: RefCounted = _view.foes.get(int(z.get("stick", 0)))
+	bomb(Vector3(at.x, 0.45 if f == null else f.top * 0.55, at.y + 0.3), c, beat * (0.8 + 0.5 * k))
+	return c
+
+
 ## The host's "move" events. at: where it happened, c: the colour of whoever did it, own: it was me
 func event(e: Dictionary, at: Vector2, c: Color, own: bool, near: float) -> void:
 	var fx: Node3D = _view.fx
@@ -211,6 +256,32 @@ func event(e: Dictionary, at: Vector2, c: Color, own: bool, near: float) -> void
 				_view.shake(0.3)
 		"volley":
 			Audio.cue("lock", at)
+		"slash":                               # 5.9
+			_waves.append({"at": at, "dir": float(e.get("dir", 0.0)), "len": float(e.get("len", 8.0)), "wide": float(e.get("wide", 1.1)), "d": 0.0, "lvl": int(e.get("lvl", 2))})
+			fx.ring(at, 2.0, 0.22, COL.blade)
+			_view.flash(at, 1.4, COL.blade, 4.0, 8.0, 0.25)
+			Audio.cue("finisher" if int(e.get("lvl", 2)) >= Fighter.POWER_MAX else "thrust", at)
+			if own:
+				_view.shake(0.3)
+		"toss":
+			_tosses.append({"at": at, "to": e.get("to", at), "t": maxf(0.05, float(e.get("t", 0.3))), "age": 0.0})
+			Audio.cue("roll", at)
+		"stick":
+			fx.ring(at, 1.2, 0.2, COL.blast)
+			fx.burst(at, 0.8, 8, 3.0, 0.3, 0.09, COL.blast, 2)
+			Audio.cue("charge", at)
+		"stick_burst":                         # the burst itself comes with the host's "boom"
+			_view.flash(at, 1.4, COL.blast, 6.0, 10.0, 0.3)
+			if own:
+				_view.shake(0.3 * near)
+		"jump", "skip":                        # a Ricochet turns to the next one; a leader's comes back for you
+			var next: Vector2 = e.get("to", at)
+			fx.ring(at, 1.3, 0.2, COL.gun)
+			fx.burst(at, 1.0, 8, 5.0, 0.3, 0.1, COL.gun, 2)
+			if e.what == "jump":
+				fx.cut(13, Vector3(at.x, 1.0, at.y + 0.1), Vector3(next.x, 1.0, next.y + 0.1), 0.4, 0.28, COL.gun)
+				fx.cut(12, Vector3(at.x, 1.0, at.y + 0.1), Vector3(next.x, 1.0, next.y + 0.1), 0.12, 0.24, Color.WHITE)
+			Audio.cue("clang", at, 0.25)
 		"bolt":
 			var to: Vector2 = e.get("to", at)
 			fx.cut(13, Vector3(at.x, 1.3, at.y + 0.1), Vector3(to.x, 1.0, to.y + 0.1), 0.35, 0.12, COL.gun)
@@ -301,6 +372,27 @@ func step(delta: float) -> void:
 			_dashes.remove_at(i)
 			continue
 		ground(d.pts, Color(d.c, 0.7 * (1.0 - d.age / d.life)), d.w)
+	for i in range(_waves.size() - 1, -1, -1):
+		var w: Dictionary = _waves[i]
+		w.d += Fighter.SLASH_SPEED * delta
+		if w.d >= w.len:
+			fx.burst(w.at + Vector2.from_angle(w.dir) * w.len, 0.9, 10, 3.5, 0.3, 0.1, COL.blade, 2)
+			_waves.remove_at(i)
+			continue
+		var full: bool = w.lvl >= Fighter.POWER_MAX
+		crescent(w.at + Vector2.from_angle(w.dir) * w.d, w.dir, w.wide, COL.blade, 1.0 - 0.4 * w.d / w.len)
+		if full:                              # at full power a second one right behind it
+			crescent(w.at + Vector2.from_angle(w.dir) * maxf(0.0, w.d - 0.9), w.dir, w.wide * 0.8, Color(1.0, 0.9, 0.6), 0.7)
+	for i in range(_tosses.size() - 1, -1, -1):
+		var b: Dictionary = _tosses[i]
+		b.age += delta
+		if b.age >= b.t:
+			_tosses.remove_at(i)
+			continue
+		var k: float = b.age / b.t
+		var p: Vector2 = b.at.lerp(b.to, k)
+		bomb(Vector3(p.x, 1.2 + 1.4 * sin(k * PI) - 0.8 * k, p.y), COL.blast, 0.8)
+		fx.decal(p, Vector2(0.9, 0.6), Color(0, 0, 0, 0.5), 0)
 	for i in range(_bombers.size() - 1, -1, -1):
 		var b: Dictionary = _bombers[i]
 		b.age += delta

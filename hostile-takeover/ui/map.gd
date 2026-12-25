@@ -574,7 +574,9 @@ func _draw_live() -> void:
 		_sign(c, lair, "boss", UiSkin.RED, "The Warden's lair", 13.0)
 	var pack: Dictionary = st.get("hunt", {}).get(ui.cid, {})
 	if not pack.is_empty():
-		_sign(c, UiFacts.spot(pack), "melee", UiSkin.AMBER, "Pack worth %s" % UiSkin.money(float(pack.get("pay", 0.0))))
+		var lead := String(pack.get("lead", ""))      # 5.9: a leader and its move, by name
+		_sign(c, UiFacts.spot(pack), "melee" if lead == "" else "boss", UiSkin.AMBER,
+			"Pack worth %s" % UiSkin.money(float(pack.get("pay", 0.0))) if lead == "" else "%s, carries %s" % [Fighter.Specials.carrier(lead), Fighter.Specials.title(lead)])
 	var g: Dictionary = st.get("graves", {}).get(ui.pid, {})
 	if not g.is_empty():
 		_sign(c, UiFacts.spot(g), "grave", UiSkin.AMBER, "You dropped %s here" % UiSkin.money(float(g.get("cash", 0.0))))

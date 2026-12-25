@@ -199,6 +199,18 @@ func spawn(kind: String, at: Vector2, cid: int = 0, more := {}) -> int:
 	return fid
 
 
+## 5.9: this creature leads its pack and carries that move (a Specials.LEADERS id): tougher, named, and it uses the move
+func make_leader(fid: int, move: String, more_hp := 1.0) -> void:
+	var l: Dictionary = Moves.Specials.LEADERS.get(move, {})
+	if l.is_empty() or not st.foes.has(fid):
+		return
+	make_elite(fid, 1, [l.trait])
+	var f: Dictionary = st.foes[fid]
+	f.lead = move
+	f.max *= float(l.hp) * more_hp
+	f.hp = f.max
+
+
 ## rank 1: a tougher one with a trait. 2: a mini-boss with two. Traits an elite can't use, or missing ones, are drawn by lot
 func make_elite(fid: int, rank := 1, with: Array = []) -> void:
 	_fresh()
@@ -349,6 +361,15 @@ func charge(at: Vector2, pid: int, fuse: float, dmg: float, r: float, posture: f
 		"dmg": dmg * (1.0 + float(k.get("blast", 0.0))), "posture": posture})
 
 
+## The charge an Explosives expert leaves behind, from a roll or a flash. With four blast items it bursts a second time (5.9), which also counts
+## against a lone boss, where there is nothing to kill in a chain.
+func drop_charge(at: Vector2, pid: int) -> void:
+	var k: Dictionary = Gear.KIT_TUNE
+	charge(at, pid, k.charge_fuse, k.charge_dmg, k.charge_r, k.charge_posture)
+	if kit(pid).chain:
+		charge(at, pid, k.charge_fuse + k.chain_fuse, k.chain_dmg, k.charge_r, k.chain_posture)
+
+
 ## Turns a creature into a friend of that company
 func tame(fid: int, cid: int) -> void:
 	_fresh()
@@ -497,7 +518,7 @@ func _watch(dt: float) -> void:
 			if _was.get(cid, "") != "roll":
 				var k := kit(cid)
 				if k.charge and _now_and_then("charge%d" % cid, maxf(Gear.KIT_TUNE.charge_least, Gear.KIT_TUNE.charge_wait + float(k.get("charge_wait", 0.0)))):
-					charge(at, cid, Gear.KIT_TUNE.charge_fuse, Gear.KIT_TUNE.charge_dmg, Gear.KIT_TUNE.charge_r, Gear.KIT_TUNE.charge_posture)
+					drop_charge(at, cid)
 			if _was.get(cid, "") != "roll" and perk(cid, "coldcalling"):
 				st.zones.append({"kind": "frost", "x": at.x, "y": at.y, "r": Gear.TUNE.frost_r, "left": Gear.TUNE.frost_time, "soft": true})
 		elif Fighter.is_heavy(act) and perk(cid, "acquisitive"):
@@ -1236,7 +1257,10 @@ func _pick(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, dist: float) -
 		return ""
 	var total := 0.0
 	var can := []
-	for m: String in (d.moves + ["spark"] if has(f, "sponsored") else d.moves):
+	var moves: Array = d.moves + ["spark"] if has(f, "sponsored") else d.moves
+	if f.has("lead") and a.what == "fighter":      # 5.9: a leader uses the move it carries
+		moves = moves + [String(Moves.Specials.LEADERS[f.lead].move)]
+	for m: String in moves:
 		var v: Dictionary = Attacks.MOVES[m]
 		var near: float = v.near
 		if a.what == "build" and not v.get("ranged", false):
@@ -1415,6 +1439,10 @@ func _fire(fid: int, f: Dictionary, a: Dictionary, here: Vector2) -> void:
 		Arsenal.add_shot(self, kind, here + Vector2.from_angle(dir) * 0.6, dir, f.cid, fid)
 		if f.has("from"):
 			st.shots[-1].from = f.from
+		if kind == "skip":
+			shot_info[st.shots[-1].id].turns = Attacks.SKIP_TURNS
+		elif kind == "stick" and _ai.has(fid):      # lobbed at where you stand
+			st.shots[-1].left = clampf(here.distance_to(a.at) - 0.6, 1.0, 9.0) / float(Attacks.SHOTS.stick.spd)
 
 
 ## Fighters judge hits on themselves. Everything else that can be hit is judged here.
@@ -1860,6 +1888,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 					if st.shots[i].id == e.shot and st.shots[i].cid == 0:
 						if _ai.has(int(st.shots[i].get("fid", 0))):
 							_ai[int(st.shots[i].fid)].touch = t
+						Moves.lead_shot_ends(self, st.shots[i], at, cid)
 						st.shots.remove_at(i)
 						return
 		"cast":

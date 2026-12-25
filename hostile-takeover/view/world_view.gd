@@ -135,6 +135,7 @@ class FoeView:
 	var friend := false                # fights for somebody: a guard or a tamed creature
 	var from := 0                      # the rival who sent this thug
 	var elite := false
+	var lead := ""                     # 5.9: the move this leader carries, "" for everybody else
 	var traits: Array = []
 	var scale := 1.0
 	var spin := 0.0
@@ -1398,6 +1399,9 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 				push = look * 0.25 + Vector2(sin(v.t * 70.0), 0) * 0.03
 			else:
 				push = look * 0.28 * maxf(0.0, 1.0 - (v.t - s.w) * 5.0)
+		"slash", "toss":                       # 5.9: the arm goes with the move, the body leans into it
+			pose = "swing"
+			push = look * (-0.12 if v.t < Fighter.SP_ACTS[act].w else 0.22 * maxf(0.0, 1.0 - (v.t - Fighter.SP_ACTS[act].w) * 4.0))
 		"storm", "volley", "dash", "flash":    # 5.6: the arm points where the move goes (5.8: the flash too)
 			pose = "swing"
 			v.arm = v.dir
@@ -1999,7 +2003,8 @@ func _draw_foes(state: Dictionary, delta: float) -> void:
 			v.kind = f.kind
 			v.node = _stand("foe_%s_idle" % f.kind)
 			v.elite = bool(f.get("elite", false))
-			v.scale = (1.45 if int(f.elite) >= 2 else 1.2) if v.elite and f.kind not in BIG else 1.0
+			v.lead = String(f.get("lead", ""))
+			v.scale = (1.45 if int(f.elite) >= 2 or v.lead != "" else 1.2) if v.elite and f.kind not in BIG else 1.0
 			v.top = Art.info("foe_%s_idle" % f.kind).top * v.scale
 			v.hp = f.hp
 			v.ghost = f.hp
@@ -2492,6 +2497,19 @@ func _draw_shots(state: Dictionary, delta: float) -> void:
 				fx.line(11, here3 - g * 1.7, here3 + g * 0.2, 0.34, c)
 				fx.glow(2, here3, 0.7, 0.7, c)
 				fx.decal(m.at, Vector2(2.4, 1.9), Color(c, 0.5), 1)
+			"wave":                                 # 5.9: a leader's flying slash
+				c = Color(0.35, 1.0, 0.85) if mine else Fighter.Specials.COL.blade
+				moves.crescent(m.at, float(s.dir), float(k_of(s).rad), c, 1.0)
+			"skip":                                 # a leader's ricochet: it turns round for you
+				c = Color(0.35, 1.0, 0.85) if mine else Fighter.Specials.COL.gun
+				fx.line(11, here3 - g * 3.0, here3 + g * 0.3, 0.5, c)
+				fx.glow(2, here3, 1.2, 1.2, c)
+				fx.glow(2, here3, 0.5, 0.5, Color.WHITE)
+				fx.decal(m.at, Vector2(3.0, 2.4), Color(c, 0.6), 1)
+			"stick":                                # a leader's charge in the air
+				c = Color(0.35, 1.0, 0.85) if mine else Fighter.Specials.COL.blast
+				moves.bomb(Vector3(m.at.x, 1.3, m.at.y), c, 1.0)
+				fx.decal(m.at, Vector2(1.4, 0.9), Color(0, 0, 0, 0.55), 0)
 			"scrap":
 				c = Color(0.35, 1.0, 0.85) if mine else Color(1.0, 0.5, 0.15)
 				fx.glow(3, here3, 1.1, 1.1, c)
@@ -2523,6 +2541,10 @@ func _draw_shots(state: Dictionary, delta: float) -> void:
 			_shots.erase(id)
 
 
+static func k_of(s: Dictionary) -> Dictionary:
+	return Attacks.SHOTS.get(s.kind, Attacks.SHOTS.spit)
+
+
 func _draw_zones(state: Dictionary) -> void:
 	var i := 0
 	for z: Dictionary in state.get("zones", []):
@@ -2530,6 +2552,11 @@ func _draw_zones(state: Dictionary) -> void:
 		if not here_too(at):
 			continue
 		var c: Color = {"heal": Color(0.15, 1.0, 0.5), "frost": Color(0.3, 0.75, 1.0), "fire": Color(1.0, 0.33, 0.05), "void": Color(0.62, 0.25, 1.0), "meteor": Color(1.0, 0.5, 0.15), "spikes": Color(0.85, 0.75, 0.6)}.get(z.kind, Color.WHITE)
+		if z.kind == "stuck" or z.kind == "charge" and z.get("special", false):      # 5.9: a leader's charge (red: get out) and a player's Sticky charge
+			c = moves.stuck(at, z)
+			_wants.append({"id": "z%d" % i, "at": at, "h": 1.5, "c": c, "e": 2.6, "r": z.r + 4.0, "w": 2.0})
+			i += 1
+			continue
 		if z.kind == "void":
 			fx.mark(at, z.r + 0.4, 0.0, 0.08, {"shape": 13, "r": z.r, "col": c, "fade": clampf(z.left * 3.0, 0, 1)})
 			fx.glow(2, Vector3(at.x, 1.0, at.y), 1.8, 1.8, c)

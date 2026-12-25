@@ -48,17 +48,24 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 	var kit := h.kit(cid)
 	# the heavy shot: as hard as the power the host has seen built allows. Level 3 is the beam, which bites by itself (see beam)
 	var heavy := -1
+	var rico := -1                        # 5.9: 0 or 1, the size of a Ricochet
 	if e.has("heavy"):
 		heavy = clampi(int(e.heavy), 0, h.power_of(cid))
+		if e.has("special"):              # the host looks up what is on this gun and never takes the fighter's word for it
+			if String(e.special) != "ricochet" or not Foes.Moves.has_special(h, cid, "ricochet", id) or heavy < Foes.Moves.Specials.FROM_POWER:
+				Foes.Moves._no(h, cid, "ricochet")
+				return
+			rico = heavy - Foes.Moves.Specials.FROM_POWER
 		h.add_power(cid, -9.0)
-		if heavy >= Fighter.POWER_MAX:
+		if heavy >= Fighter.POWER_MAX and rico < 0:
 			m.n = 0
 			h.beams[cid] = [h.t, -9.0]
 			h.emit({"kind": "beam", "what": "start", "cid": cid, "gun": id, "at": at, "dir": dir})
 			return
 		m.t += g.wait * (Fighter.GUN_HEAVY_WAIT - 1.0) * 0.9
-	var last: bool = (perks.has("final") or kit.burst) and m.n <= (1 if heavy < 0 else int(Fighter.GUN_HEAVY[heavy].cost)) and not free
-	m.n = maxi(0, m.n - (0 if free else (1 if heavy < 0 else int(Fighter.GUN_HEAVY[heavy].cost))))
+	var cost: int = 1 if heavy < 0 else (int(Fighter.RICO_COST[rico]) if rico >= 0 else int(Fighter.GUN_HEAVY[heavy].cost))
+	var last: bool = (perks.has("final") or kit.burst) and m.n <= cost and not free
+	m.n = maxi(0, m.n - (0 if free else cost))
 	at = h.near_me(at, e, 3.0)
 	var info := {"perks": perks, "of": g.shots}
 	var extra := 1.0
@@ -79,6 +86,10 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 		info.after = int(e.get("lock", 0))
 	var power := (1.0 + stat(h, cid, "gun")) * hone(h, cid, id) * extra
 	var pierce: int = g.pierce + int(stat(h, cid, "pierce"))
+	if rico >= 0:
+		_ricochet(h, cid, id, at, dir, info, power, rico, kit.pin)
+		h.emit({"kind": "shot", "cid": cid, "gun": id, "at": at, "dir": dir, "heavy": heavy, "special": "ricochet"})
+		return
 	if heavy >= 0:
 		power *= float(Fighter.GUN_HEAVY[heavy].dmg)
 		pierce += int(Fighter.GUN_HEAVY[heavy].pierce)
@@ -99,6 +110,46 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 	if heavy >= 0:
 		said.heavy = heavy
 	h.emit(said)
+
+
+## The Gunner's special (5.9): one shot with a whole pull of the trigger in it. Whoever it hits, it jumps on to the next one near by
+static func _ricochet(h: Foes, cid: int, id: String, at: Vector2, dir: float, info: Dictionary, power: float, size: int, pin: bool) -> void:
+	var g: Dictionary = Gear.GUNS[id]
+	info.erase("after")
+	info.merge({"spd": minf(g.speed, 34.0), "left": g.range / minf(g.speed, 34.0), "dmg": g.dmg * g.shots * power * float(Fighter.RICO_DMG[size]), "posture": g.posture * 2.0,
+		"pierce": 99, "blast": 0.0, "how": "gun", "heavy": Foes.Moves.Specials.FROM_POWER + size, "jumps": Fighter.RICO_HITS - 1, "jump": float(Fighter.RICO_JUMP[size])}, true)
+	info.of = 1
+	if pin:
+		info.pin = true
+	add_shot(h, "bullet", at + Vector2.from_angle(dir) * 0.5, dir, cid, 0, info)
+
+
+## After a hit: turns to the nearest one it has not met yet, with open ground between. False when there is nobody left for it
+static func _jump(h: Foes, s: Dictionary, info: Dictionary, from: Vector2) -> bool:
+	if int(info.jumps) <= 0:
+		return false
+	var best := 0
+	var close: float = info.jump
+	for fid: int in h.near(from, info.jump):
+		var f: Dictionary = h.st.foes[fid]
+		var there := Vector2(f.x, f.y)
+		var d := from.distance_to(there) - Attacks.radius_of(f)
+		if info.hit.has(fid) or f.hp <= 0.0 or f.act == "sleep" or f.has("back") or Attacks.on_side(f, h.firm(s.cid)) or d >= close or not Foes.Moves.open_way(h, from, there):
+			continue
+		close = d
+		best = fid
+	if best == 0:
+		return false
+	var to := Vector2(h.st.foes[best].x, h.st.foes[best].y)
+	info.jumps -= 1
+	info.seek = best
+	info.turned = true
+	s.x = from.x
+	s.y = from.y
+	s.dir = (to - from).angle()
+	s.left = (from.distance_to(to) + 3.0) / float(s.spd)
+	h.emit({"kind": "move", "what": "jump", "cid": s.cid, "at": from, "to": to, "fid": best})
+	return true
 
 
 ## One bite of the beam (power level 3 of a gun): everything hostile on the line. Only inside the second after the heavy shot that began it
@@ -303,6 +354,8 @@ static func step_shots(h: Foes, dt: float) -> void:
 			h.shot_info[s.id] = {"hit": {}, "flown": 0.0}
 		var info: Dictionary = h.shot_info[s.id]
 		var spd: float = s.get("spd", Attacks.SHOTS[s.kind].spd)
+		if info.has("seek") and h.st.foes.has(info.seek) and h.st.foes[info.seek].act != "dead":      # a Ricochet follows whoever it jumped at
+			s.dir = (Vector2(h.st.foes[info.seek].x, h.st.foes[info.seek].y) - Vector2(s.x, s.y)).angle()
 		if info.has("after"):
 			_bend(h, s, info, dt)
 		var way := Vector2.from_angle(s.dir)
@@ -322,8 +375,13 @@ static func step_shots(h: Foes, dt: float) -> void:
 			gone = _touch(h, s, info, from, to) or _wall(h, s, to)
 			if gone:
 				break
+			if info.get("turned", false):
+				info.turned = false
+				s.left += dt              # it goes on from there in the next step
+				break
 		s.left -= dt
 		if gone or s.left <= 0.0:
+			Foes.Moves.lead_shot_ends(h, s, Vector2(s.x, s.y))
 			if info.get("blast", 0.0) > 0.0:
 				boom(h, Vector2(s.x, s.y), info.blast, info.dmg, info.posture, s.cid, "gun", info.flown, info.get("extra", 1.0))
 			if info.has("last"):
@@ -443,6 +501,8 @@ static func _touch(h: Foes, s: Dictionary, info: Dictionary, from: Vector2, to: 
 			_gun_traits(h, s, info, fid, f, n)
 		if how == "gun" and f.hp <= 0.0 and stat(h, s.cid, "gun_blast") > 0.0:
 			boom(h, p, 2.6, BLAST_SKILL, 20.0, s.cid, "gun")
+		if info.has("jumps"):
+			return not _jump(h, s, info, p)
 		if blocked or info.has("last") or info.hit.size() > info.get("pierce", k.get("pierce", 0)):
 			return true
 	return false
@@ -507,8 +567,18 @@ static func step_zones(h: Foes, dt: float) -> void:
 			"meteor":
 				if z.left <= 0.0:
 					boom(h, at, z.r, 125.0 * z.power, 70.0, z.cid, "spell")
-			"charge":
+			"stuck":                      # 5.9: a leader's charge. Fighters judge the burst on themselves
 				if z.left <= 0.0:
+					h.emit({"kind": "boom", "at": at, "r": z.r})
+			"charge":
+				var on: Dictionary = h.st.foes.get(int(z.get("stick", 0)), {})
+				if not on.is_empty() and on.act != "dead":      # a Sticky charge rides on whoever it stuck to
+					at = Vector2(on.x, on.y)
+					z.x = at.x
+					z.y = at.y
+				if z.left <= 0.0:
+					if z.has("special"):
+						h.emit({"kind": "move", "what": "stick_burst", "cid": z.cid, "at": at, "hit": h.near(at, z.r).size()})
 					boom(h, at, z.r, z.dmg, z.get("posture", 0.0), z.cid, "blast")
 		if z.left <= 0.0:
 			zones.remove_at(i)

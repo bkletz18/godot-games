@@ -347,7 +347,13 @@ func show_event(e: Dictionary) -> void:
 				show_reply("The %s you dropped is gone for good" % Defs.fmt(float(e.get("n", 0))))
 		"hunt":
 			if mine and e.get("what", "") == "start":
-				show_reply("A pack worth %s is near. Follow the marker" % Defs.fmt(float(e.get("n", 0))), true)
+				show_reply("A pack worth %s is near. Follow the marker" % Defs.fmt(float(e.get("n", 0))) if not e.has("lead") else String(e.get("text", "")), true)
+		"special":                       # 5.9: a leader's move is mine, or I put one on
+			if int(e.get("pid", 0)) == pid:
+				if e.get("what", "") == "won":
+					show_reply(String(e.get("text", "")), true)
+				elif e.get("what", "") == "set":
+					show_reply("%s is on your %s" % [Fighter.Specials.title(String(e.get("id", ""))), String(Gear.WEAPONS.get(e.get("on", ""), Gear.GUNS.get(e.get("on", ""), {})).get("title", "weapon")).to_lower()], true)
 		"nest":
 			if e.get("what", "") == "dead" and (mine or e.get("dealt", {}).has(cid)):
 				show_reply("The nest is gone. The plots around it are for sale now", true)

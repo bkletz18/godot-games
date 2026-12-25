@@ -95,6 +95,27 @@ const FLASH_BACK_LEAST := 1.5         # with less room than this it is a plain s
 const FLASH_BOSS := ["parry", "roll"] # what opens it on a boss: a kill beside him does not
 const FLASH_MODE := "together"        # the shared game only: versus fights as before
 
+# The special moves (5.9): from power 2 on the heavy key gives the move that is on the weapon in the hand. See combat/specials.gd; the host's part is in combat/moves.gd
+const Specials := preload("res://combat/specials.gd")
+const SP_ACTS := {"slash": {"w": 0.36, "end": 0.78}, "toss": {"w": 0.28, "end": 0.6}}      # seconds until it leaves the hand, and the whole move
+const SP_STA := 26.0                  # stamina with a blade in the hand
+const SLASH_LEN := [8.0, 12.0]        # metres the wave flies, at power 2 and 3
+const SLASH_WIDE := [1.1, 1.7]        # half its width
+const SLASH_SPEED := 24.0
+const SLASH_DMG := [2.0, 2.9]         # times the weapon's damage. Less than a heavy blow up close: its job is reach
+const SLASH_POSTURE := [2.0, 3.0]
+const RICO_HITS := 4                  # enemies one Ricochet can meet
+const RICO_JUMP := [7.0, 10.0]        # metres from one to the next
+const RICO_DMG := [2.4, 3.6]          # each, times one pull of the trigger
+const RICO_COST := [2, 3]             # bullets
+const STICK_LEN := 9.0                # metres it can be thrown
+const STICK_SPEED := 22.0
+const STICK_NEAR := 1.2               # it sticks to a creature this close to where it lands
+const STICK_FUSE := 1.0               # seconds until it bursts
+const STICK_DMG := [70.0, 110.0]
+const STICK_R := [2.6, 3.6]
+const STICK_POSTURE := [45.0, 80.0]
+
 const MARK_MOST := 6
 const MARK_SAME := 3                  # on one creature: the mouse must leave it and come back
 const MARK_R := 0.9                   # metres from its edge that still counts as over it
@@ -361,6 +382,9 @@ var _flash_to := Vector2.ZERO
 var _flash_on := 0                    # the enemy the running flash goes for
 var _flash_gun := false               # the Gunner's: away from it, and fire
 var _buf_hold := false                # the remembered press came from a button held down, not from a click: no flash for that
+var _moves := {}                      # "moves" and "move_on" as the player's record has them, see Specials
+var _sp_due := false                  # a special move is out and has not landed on anybody yet
+var _stuck := {}                      # a leader's charges on the ground: number -> [seconds left by our own clock, resolved, where, how wide, damage, whose]
 var _slipped := {}                    # blows already rolled through: fid or "s" + shot id -> its number
 
 
@@ -394,6 +418,9 @@ func set_gear(gear: Dictionary) -> void:
 		kit = gear.kit.duplicate()
 	if gear.has(Gear.KLASS):
 		_seat[Gear.KLASS] = String(gear[Gear.KLASS])
+	for what: String in ["moves", "move_on"]:
+		if gear.has(what):
+			_moves[what] = gear[what]
 	var who := _seat.duplicate()
 	who["kit"] = kit
 	perks = Gear.perks(who)               # only your own class's items wake powers
@@ -501,7 +528,7 @@ func to_net() -> Dictionary:
 		"down": down, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
 		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0),
 		"klass": klass, "caught": caught, "pts": path, "marks": marks, "cuts": _cut_n, "armed": _carpet_left > 0.0,
-		"flash": flash_left, "flash_fid": flash_fid}
+		"flash": flash_left, "flash_fid": flash_fid, "special": special()}
 
 
 ## Resting at headquarters: call it every tick while there. Flasks come back after a second of it
@@ -620,6 +647,8 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	var me: Variant = _state.get("players", {}).get(pid)
 	if me is Dictionary and me.get("kit") is Array and (me.kit != kit or (me.has(Gear.KLASS) and String(me[Gear.KLASS]) != String(_seat.get(Gear.KLASS, "?")))):
 		set_gear({"kit": me.kit, Gear.KLASS: me[Gear.KLASS]} if me.has(Gear.KLASS) else {"kit": me.kit})     # picked up or dropped a kit item, or changed class
+	if me is Dictionary and me.has("moves"):
+		_moves = {"moves": me.moves, "move_on": me.get("move_on", {})}
 	if down:
 		return ev
 	guard_t += dt
@@ -685,6 +714,8 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 		_shots_hit(dt, shots, ev)
 	if not down:
 		_zones(dt, zones, ev)
+	if not down:
+		_stuck_hit(dt, zones, ev)
 	return ev
 
 
@@ -871,6 +902,8 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 				_next_blow = s.end - act_t
 				combo = 0
 				_go("idle")
+		"slash", "toss":
+			_special_out(input, ev)
 		"shoot":
 			if act_t >= SHOOT_TIME:
 				_go("idle")
@@ -988,6 +1021,11 @@ func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 			else:
 				_take()
 				var lvl := level()
+				if lvl >= Specials.FROM_POWER and not Specials.is_first(special()):
+					if _pay(SP_STA / Defs.WEAPONS[weapon].speed, ev):
+						_begin_special(special(), lvl, input, ev)
+						return
+					want = ""
 				var big: String = HEAVY_ACT[Defs.WEAPONS[weapon].heavy]
 				if lvl >= POWER_MAX:
 					big = "light"
@@ -995,7 +1033,7 @@ func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 					big = "rise"
 				elif _combo_left > 0.0 and combo == 2:
 					big = "crush"
-				if _pay(swing_of(big, weapon).sta / Defs.WEAPONS[weapon].speed, ev):
+				if want != "" and _pay(swing_of(big, weapon).sta / Defs.WEAPONS[weapon].speed, ev):
 					reload_left = 0.0
 					_lvl = lvl
 					_begin(big, "p%d" % lvl if lvl in [1, 2] else "", input)
@@ -1085,7 +1123,7 @@ func _begin(blow: String, shape: String, input: Dictionary) -> void:
 
 ## Blade to gun and back. A click uses what is in the hand
 func _swap(ev: Array) -> void:
-	if act == "ult" or act == "beam" or act in BUSY:
+	if act == "ult" or act == "beam" or act in BUSY or SP_ACTS.has(act):
 		return
 	if gun == "":
 		ev.append({"kind": "fx", "what": "no_gun", "at": pos})
@@ -1111,6 +1149,9 @@ func _turn(aim: Vector2, dt: float) -> void:
 		dir = to.angle()
 	elif act == "saw":
 		dir = rotate_toward(dir, to.angle(), (AIM_TURN if act_t < _swing().w else AIM_TURN_CUT) * dt)
+	elif SP_ACTS.has(act):
+		if act_t < SP_ACTS[act].w:
+			dir = rotate_toward(dir, to.angle(), AIM_TURN * dt)
 	elif SWINGS.has(act):                 # the blade follows the mouse: fast while it is raised, a little while it cuts
 		var s := _swing()
 		if act_t < s.w + s.a:
@@ -1136,6 +1177,7 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 		"shoot": v = move * speed * 0.5
 		"draw", "volley", "lob", "call": v = move * speed * DRAW_MOVE
 		"storm": v = move * speed * STORM_MOVE
+		"slash", "toss": v = move * speed * SWING_MOVE
 		"beam": v = -Vector2.from_angle(dir) * BEAM_RECOIL * clampf(act_t / 0.15, 0.0, 1.0) if act_t < BEAM_TIME else Vector2.ZERO
 		"swing1", "swing2", "swing3", "rush", "counter", "heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush", "light":
 			var s := _swing()
@@ -1325,6 +1367,10 @@ func _shoot(input: Dictionary, ev: Array) -> bool:
 
 ## The gun's heavy shot: harder and through more of them with each level of power. At full power it is the beam
 func _heavy_shot(input: Dictionary, ev: Array) -> bool:
+	var sp := special() if level() >= Specials.FROM_POWER else ""
+	if sp == "sticky":                    # thrown by hand: it needs no bullet
+		_begin_special(sp, level(), input, ev)
+		return true
 	if mag <= 0:
 		if reload_left <= 0.0:
 			ev.append({"kind": "fx", "what": "dry", "at": pos})
@@ -1337,6 +1383,14 @@ func _heavy_shot(input: Dictionary, ev: Array) -> bool:
 	reload_left = 0.0
 	built = 0.0
 	_lvl = lvl
+	if sp == "ricochet":
+		mag = maxi(0, mag - int(RICO_COST[lvl - Specials.FROM_POWER]))
+		hot = maxi(0, hot - 1)
+		_gun_wait = Gear.GUNS[gun].wait * GUN_HEAVY_WAIT
+		_go("shoot")
+		ev.append({"kind": "shoot", "gun": gun, "at": pos, "dir": dir, "lock": lock, "heavy": lvl, "special": sp})
+		ev.append({"kind": "fx", "what": "shoot", "at": pos + Vector2.from_angle(dir) * 0.8, "gun": gun, "dir": dir, "heavy": lvl})
+		return true
 	if lvl >= POWER_MAX:
 		mag = 0                       # the beam drinks what is left in the gun
 		_beam_t = 0.12
@@ -1352,6 +1406,85 @@ func _heavy_shot(input: Dictionary, ev: Array) -> bool:
 	ev.append({"kind": "shoot", "gun": gun, "at": pos, "dir": dir, "lock": lock, "heavy": lvl})
 	ev.append({"kind": "fx", "what": "shoot", "at": pos + Vector2.from_angle(dir) * 0.8, "gun": gun, "dir": dir, "heavy": lvl})
 	return true
+
+
+# ---- special moves (5.9) ----
+
+## The move on what is in the hand right now (a Specials.MOVES id). The first moves when nothing was put on
+func special() -> String:
+	return Specials.on(_moves, gun if hand == "gun" and gun != "" else weapon)
+
+
+## Flying slash and Sticky charge start here. Power is only spent when the move leaves the hand
+func _begin_special(id: String, lvl: int, input: Dictionary, ev: Array) -> void:
+	var aim: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
+	if aim.distance_to(pos) > 0.05:
+		dir = (aim - pos).angle()
+	_lvl = lvl
+	_shape = ""
+	_rolled = 99.0
+	reload_left = 0.0
+	_go("slash" if id == "slash" else "toss")
+	ev.append({"kind": "fx", "what": "swing", "at": pos})
+	ev.append({"kind": "fx", "what": "power", "at": pos, "lvl": lvl})
+
+
+func _special_out(input: Dictionary, ev: Array) -> void:
+	var s: Dictionary = SP_ACTS[act]
+	if act_t < s.w:
+		if _wants_out():                  # a roll or a guard still gets you out, and you keep your power
+			_go("idle")
+		return
+	if not _done:
+		_done = true
+		built = 0.0
+		combo = 0
+		_sp_due = true
+		var e := {"kind": "move", "what": act, "lvl": _lvl, "dir": dir, "at": pos}
+		if act == "toss":
+			var aim: Vector2 = input.get("aim", pos + Vector2.from_angle(dir) * STICK_LEN)
+			e.to = pos + Vector2.from_angle(dir) * clampf(aim.distance_to(pos), 1.0, STICK_LEN)
+		ev.append(e)
+	if act_t >= s.end or (act_t >= s.w + 0.14 and (_wants_out() or _flash_waits(input))):
+		_go("idle")
+
+
+## The host says our Flying slash or Sticky charge hit somebody: worth what one heavy blow gives, once a move (main passes it on)
+func special_landed() -> void:
+	if not _sp_due or down:
+		return
+	_sp_due = false
+	mana = minf(max_mana, mana + mana_for(true, 1))
+	_fill(FILL.hit * float(SLASH_DMG[0]))
+	stacks += 1
+	chain += 1
+	_chain_left = CHAIN_TIME
+
+
+## A charge a leader threw lies there and bursts. Our own clock counts it down. A roll carries you through it; a guard does not hold it
+func _stuck_hit(dt: float, zones: Array, ev: Array) -> void:
+	var live := {}
+	for z: Dictionary in zones:
+		if z.kind != "stuck":
+			continue
+		var n := int(z.get("n", 0))
+		live[n] = true
+		if _stuck.has(n):
+			_stuck[n][0] = minf(_stuck[n][0] - dt, z.left)
+		else:
+			_stuck[n] = [float(z.left), false, Vector2(z.x, z.y), float(z.r), float(z.dmg), int(z.get("fid", 0))]
+	for n: int in _stuck.keys():
+		var m: Array = _stuck[n]
+		if not live.has(n):
+			m[0] -= dt
+		if not m[1] and m[0] <= 0.0:
+			m[1] = true
+			if iframes <= 0.0 and pos.distance_to(m[2]) <= m[3] + RADIUS:
+				_incoming(m[2], {"dmg": m[4], "posture": 0.0, "red": true}, m[5], {}, ev)
+				if down:
+					return
+		if m[1] and not live.has(n):
+			_stuck.erase(n)
 
 
 # ---- the Takeover ----

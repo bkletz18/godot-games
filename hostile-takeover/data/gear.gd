@@ -305,7 +305,7 @@ const FAMILIES := {
 	"gun": {"title": "Gunner", "two": "Bullets pin an enemy for 2 s. Pinned enemies are slower and take 25% more", "four": "Every parry or roll reloads your gun",
 		"six": "Your ultimate fills 25% faster and hits 25% harder"},
 	"blast": {"title": "Explosives expert", "one": "A roll leaves a charge that goes off after a second",
-		"two": "A roll leaves a charge. Heavy blows burst, and your blasts make enemies take 25% more from blades", "four": "What you kill explodes, and the chain keeps going",
+		"two": "A roll leaves a charge. Heavy blows burst, and your blasts make enemies take 25% more from blades", "four": "Your charges burst twice, and what you kill explodes",
 		"six": "Your ultimate fills 25% faster and hits 25% harder"},
 }
 ## The numbers behind kits. Fighter, Foes and Arsenal read these
@@ -412,7 +412,7 @@ const STARTERS := {
 	"gun": {"weapon": "sabre", "gun": "pistol", "kit": ["sight", "spring"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
 		"play": "From a distance. Shoot, then step away", "start": "Bullets slow an enemy. Slowed enemies take 25% more", "four": "Every parry or roll reloads your gun"},
 	"blast": {"weapon": "sabre", "gun": "", "kit": ["fuse", "satchel"], "goods": {}, "art": ["f_sh", 4],
-		"play": "In the thick of it. Roll in, hit hard", "start": "Rolls leave a charge, and heavy blows burst", "four": "Kills explode in a chain"}}
+		"play": "In the thick of it. Roll in, hit hard", "start": "Rolls leave a charge, and heavy blows burst", "four": "Charges burst twice, and kills explode"}}
 
 
 ## What a bare kit would make you, the way it was before 5.7: four of a family, and before that the family with the most items from two on.

@@ -147,6 +147,10 @@ static func move(act: String, t: float, steps: float, pace: float, now: float) -
 			return ["cast", lerpf(4.0, 10.0, smoothstep(0.0, 0.2, t))]
 		"lob":
 			return ["cast", lerpf(8.0, 21.0, clampf(t / Fighter.LOB_TIME, 0, 1))]
+		"slash":                                      # 5.9: the Flying slash: raised, and through
+			return ["wh", _at(t / Fighter.SP_ACTS.slash.end, 24)]
+		"toss":                                       # 5.9: the Sticky charge leaves the hand
+			return ["cast", lerpf(8.0, 21.0, clampf(t / Fighter.SP_ACTS.toss.end, 0, 1))]
 		"sheathe":                                    # the sword goes up, and comes down with the click
 			return ["wh", _at(t / Fighter.SHEATHE_AT, 24)]
 		"flask":                                      # hand to the mouth and back

@@ -252,7 +252,7 @@ func add_player(cid: int, name: String, ceo: String, klass := "") -> int:
 		name = name.left(21) + " II"
 	var pid: int = state.players.size() + 1
 	state.players[pid] = {"name": name, "color": _free_color(taken), "ceo": ceo, "cid": cid, "on": true,
-		"weapon": "pipe", "armor": "suit", "gun": "", "item": 0, "gun_item": 0, "spells": SimGrowth.SPELLS_FIRST.duplicate(), "kit": [], "stats": {}}
+		"weapon": "pipe", "armor": "suit", "gun": "", "item": 0, "gun_item": 0, "spells": SimGrowth.SPELLS_FIRST.duplicate(), "kit": [], "stats": {}, "moves": [], "move_on": {}}
 	Gear.seat(state.players[pid], state.companies[cid], klass, true)      # the class's weapon and two of its items
 	_perks_changed(cid, ceo)
 	return pid
@@ -1375,6 +1375,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return Gear.pick_command(p, c, word(args, "id"), together(state))
 		"klass_change":                      # 5.7: another class, only at headquarters (or anywhere in a practice fight)
 			return SimSiege.klass_change(self, pid, word(args, "id"))
+		"special_set":                       # 5.9: which special move is on a weapon or gun
+			return SimHunt.slot(self, pid, word(args, "on"), word(args, "id"))
 		"klass_make":                        # 5.7: set a factory to the next item of my class
 			return SimSiege.klass_make(self, pid)
 		"siege":
@@ -1548,6 +1550,7 @@ func emit_event(e: Dictionary) -> void:
 	_events.append(e)
 	SimAnger.saw(self, e)
 	if together(state):
+		SimHunt.saw(self, e)
 		SimSiege.saw(self, e)
 
 
@@ -1648,6 +1651,8 @@ func _catch_up() -> void:
 		for pid: int in state.players:
 			if state.players[pid] is Dictionary and not state.players[pid].has(Gear.KLASS):
 				Gear.settle(state.players[pid])
+			if state.players[pid] is Dictionary:      # 5.9: old saves have the first moves only
+				SimHunt.Specials.settle(state.players[pid])
 	if together(state):
 		if not state.has("guide_done"):       # a save from before the tutorial had an end: a company with a factory or a camp is past it
 			var past: bool = not state.siege.is_empty() or state.regions.get(SimSiege.REGION, {}).get("held", "boss") != "boss"

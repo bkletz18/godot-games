@@ -9,6 +9,7 @@ var _sure := 0             # the item you are asked about before it is scrapped
 var _swap := -1            # the trait you are asked about before it is changed
 var _changing := false     # the Class page shows the question "change class?"
 var _to := ""              # the class picked in that question
+var _choosing := false     # the bottom shows the special moves for the picked weapon instead of the weapon itself
 var _drop := -1            # the slot you are asked about before its item goes back
 
 const TABS := [["melee", "Melee"], ["guns", "Guns"], ["items", "Loot"], ["armor", "Armor"], ["spells", "Spells"], ["kit", "Kit"]]
@@ -69,7 +70,7 @@ func sig() -> String:
 			p.get(Gear.KLASS, "?"), _changing, _to, _drop, [plan.get("fix", ""), plan.get("why", ""), plan.get("pre", "")], _change_why() == ""]
 	if tab == "items":
 		return "items|%s|%d|%d|%d|%s|%s|%s" % [ui.facts.items(), item, _sure, _swap, p.get("item", 0), p.get("gun_item", 0), [p["weapon"], p.get("gun", ""), m.get("hone", {})]]
-	return "%s|%s|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [tab, pick, slot, p["weapon"], p["armor"], p.get("gun", ""), m["owned_gear"], m.get("hone", {}), _spells(), m.get("known_spells", []), armory, [p.get("item", 0), p.get("gun_item", 0), ui.facts.chapter()]]
+	return "%s|%s|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [tab, pick, slot, p["weapon"], p["armor"], p.get("gun", ""), m["owned_gear"], m.get("hone", {}), _spells(), m.get("known_spells", []), armory, [p.get("item", 0), p.get("gun_item", 0), ui.facts.chapter(), p.get("moves", []), p.get("move_on", {}), _move_why() == "", _choosing]]
 
 
 func build() -> void:
@@ -94,10 +95,48 @@ func build() -> void:
 		_line(id)
 	if tab == "guns":
 		_ammo()
-	_detail(pick[tab])
-
+	if _choosing and ui.together() and tab in ["melee", "guns"] and _own(pick[tab]):
+		_specials(pick[tab])
+	else:
+		_detail(pick[tab])
 	if tab == "melee":
 		_combos()
+
+
+## Why no move can be put on from here, "" at headquarters and at the siege camp
+func _move_why() -> String:
+	return SimHunt.can_slot(ui.state, ui.pid, ui.practice)
+
+
+## The special move on the picked weapon or gun (5.9): every move that fits it, and who carries the ones you do not have yet
+func _specials(id: String) -> void:
+	var me := ui.my()
+	var now := Fighter.Specials.on(me, id)
+	var back := UiW.Btn.new("Back", func() -> void:
+		_choosing = false
+		_redo_soon(), "tab")
+	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var rows: Array = [UiSkin.row([UiSkin.icon("gear_" + id, 40), words("Special move", "%s at two or three power marks. For your %s." % [UiSkin.key("heavy"), String(_table()[id]["title"]).to_lower()]), back], 10)]
+	for m: String in Fighter.Specials.MOVES:
+		if not Fighter.Specials.fits(m, id):
+			continue
+		var mine := Fighter.Specials.owns(me, m)
+		var d: Dictionary = Fighter.Specials.MOVES[m]
+		var about := UiSkin.para(String(d["about"]) if mine else "Beat the %s to win it" % Fighter.Specials.carrier(m))
+		var v := UiSkin.col([UiSkin.lab(d["title"], UiSkin.TEXT if mine else UiSkin.DIM, 15, true), about], 0)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var kids: Array = [UiW.Glyph.new(String(d["sign"]) if mine else "locked", 24, Fighter.Specials.color(m) if mine else UiSkin.DEAD), v]
+		if m == now:
+			kids.append(UiSkin.lab("In use", UiSkin.BONE, 14, true))
+		elif mine:
+			var b := UiW.Btn.new("Put on", func() -> void: ui.cmd("special_set", {"on": id, "id": m}), "go")
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			b.set_meta("special", m)
+			live(func() -> void: b.put("Put on", _move_why()))
+			kids.append(b)
+		rows.append(UiSkin.rule())
+		rows.append(UiSkin.row(kids, 10))
+	foot.add_child(UiSkin.card(rows, 8))
 
 
 ## How to press every combo, in the words of your own keys.
@@ -111,6 +150,8 @@ func _combos() -> void:
 			["Flash", "%s an enemy after a kill, a perfect parry or a roll through a blow" % hit, "Takes you to an enemy up to 10 m away"]]:
 		body.add_child(UiW.Line.new([UiSkin.num(m[0], 74, UiSkin.BONE, true), UiTarget._pair(m[1], m[2])], Callable(), 12, 3))
 	body.add_child(UiSkin.para("Hits build power, up to three levels. A heavy attack spends it all, and each level is a bigger blow."))
+	if ui.together():
+		body.add_child(UiSkin.para("With a won special move on your weapon, level two and three give that move."))
 	body.add_child(UiSkin.para("The last blow of a combo sends a creature flying the way you aim."))
 	body.add_child(UiSkin.para("Landing hits without being hurt builds a chain. A long chain fills your ultimate faster."))
 
@@ -212,6 +253,12 @@ func _detail(id: String) -> void:
 		foot.add_child(UiSkin.card(kids, 8))
 		return
 	kids.append(_compare(id))
+	if ui.together() and tab in ["melee", "guns"] and _own(id):      # 5.9: which special move it holds; "Change" shows the choice
+		var m := Fighter.Specials.on(ui.my(), id)
+		kids.append(UiSkin.row([UiW.Glyph.new(String(Fighter.Specials.MOVES[m].sign), 18, Fighter.Specials.color(m)), UiSkin.grow("Special move: %s" % Fighter.Specials.title(m), UiSkin.TEXT, 14, true),
+			UiW.Btn.new("Change", func() -> void:
+				_choosing = true
+				_redo_soon(), "tab")], 8))
 	if not _own(id):
 		if not d["needs"].is_empty():
 			kids.append(needs(d["needs"]))
@@ -456,6 +503,7 @@ func _ask() -> void:
 
 func opened() -> void:
 	_changing = false
+	_choosing = false
 	_drop = -1
 
 

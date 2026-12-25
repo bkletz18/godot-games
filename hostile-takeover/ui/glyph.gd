@@ -165,6 +165,15 @@ static func draw(c: CanvasItem, id: String, r: Rect2, col: Color) -> void:
 		"bag":
 			ln.call([5, 9, 19, 9, 21, 20, 3, 20, 5, 9], 1.2)
 			ln.call([8.5, 9, 9, 5, 15, 5, 15.5, 9], 1.1)
+		"wave":                          # 5.9: a cutting wave, and what throws it
+			c.draw_arc(o + Vector2(6, 12) * k, 13 * k, -1.0, 1.0, 20, col, w * 2.0, true)
+			ln.call([3, 8, 9, 8], 1.0)
+			ln.call([2, 12, 11, 12], 1.0)
+			ln.call([3, 16, 9, 16], 1.0)
+		"skip":                          # one shot from mark to mark
+			ln.call([3, 19, 8, 7, 14, 16, 20, 5], 1.3)
+			for p: Array in [[8, 7], [14, 16], [20, 5]]:
+				dot.call(p[0], p[1], 2.6)
 		"copy":
 			ln.call([8, 8, 20, 8, 20, 20, 8, 20, 8, 8], 1.1)
 			ln.call([16, 5, 4, 5, 4, 17], 1.1)

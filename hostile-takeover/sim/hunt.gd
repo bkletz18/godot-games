@@ -17,6 +17,13 @@ const OFF_ARENA := 10.0               # metres outside a lair's arena (Foes.AREN
 const ARENA := 34.0                   # the same number as Foes.ARENA, for a game without the fighting code
 const BRUTE_PACK := {"brute": 1, "crawler": 2}      # together, the first pack after the guide: one brute, to try the Takeover on before the siege
 const BRUTE_LINE := "A brute leads this pack. Break its balance, then take it over"
+## Leaders (5.9, together only): one pack in LEAD_OF, somewhere in each row of that many, so there is never a long wait. The packs of the guide have none
+const Specials := preload("res://combat/specials.gd")
+const LEAD_OF := 4
+const LEAD_PAY := 2.0                 # times the bounty of others of its kind
+const LEAD_CROWD := 0.5               # more health for each further player at the table
+const SHARE := 0.1                    # of the damage to a leader: from here up you get its move too
+const SLOT_FAR := "You change moves at headquarters or the siege camp"
 const PACKS := [
 	[{"crawler": 3}, {"crawler": 2, "spitter": 1}, {"crawler": 4}],
 	[{"crawler": 3, "stalker": 1}, {"spitter": 2, "crawler": 3}, {"brute": 1, "crawler": 2}],
@@ -104,6 +111,14 @@ static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float,
 	var brute: bool = Sim.together(s) and s.get("guide_done", false) and not s.companies[cid].get("brute_met", false)
 	if brute:
 		pack = BRUTE_PACK
+	var lead := "" if brute else _leader(sim, cid)
+	if lead != "":                        # it takes the place of the toughest one
+		pack = pack.duplicate()
+		var top := ""
+		for kind: String in pack:
+			if top == "" or SimAnger.BOUNTY.get(kind, 0) > SimAnger.BOUNTY.get(top, 0):
+				top = kind
+		pack[top] -= 1
 	var at := Vector2.INF
 	for i in 40:
 		var p := from + Vector2.from_angle(sim.rnd(0, TAU)) * sim.rnd(near, far)
@@ -127,6 +142,17 @@ static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float,
 					s.foes[fid]["xp"] = share
 				if by != 0 and Sim.together(s):
 					s.foes[fid].dealt[by] = 0.0      # a called pack comes to whoever called it
+	var boss := 0
+	if lead != "":
+		boss = sim.foes.spawn(Specials.LEADERS[lead].foe, SimAnger._free(sim, at), 0)
+	if boss != 0:
+		var f: Dictionary = s.foes[boss]
+		sim.foes.make_leader(boss, lead, 1.0 + LEAD_CROWD * (crowd - 1))
+		fids.append(boss)
+		pay += SimAnger.BOUNTY.get(f.kind, 10) * PAY[tier] * LEAD_PAY
+		f["xp"] = share if _wanted(s, cid, lead) else 0.0      # everybody has its move: only cash from now on
+		if by != 0:
+			f.dealt[by] = 0.0
 	if fids.is_empty():
 		return false
 	h.fids = fids
@@ -134,19 +160,28 @@ static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float,
 	h.tier = tier
 	h.sent = h.get("sent", 0) + 1
 	s.hunt[cid] = {"x": at.x, "y": at.y, "left": fids.size(), "all": fids.size(), "pay": roundi(pay * (1.0 + BONUS)), "ends": s.t + STAYS, "xp": share}
+	if lead != "" or not brute and Sim.together(s) and s.get("guide_done", false):
+		_dealt_card(sim, cid)
+	if boss != 0:
+		s.hunt[cid]["lead"] = lead        # the marker and the maps read it
+		s.hunt[cid]["lead_fid"] = boss
 	var e := {"kind": "hunt", "what": "start", "cid": cid, "n": s.hunt[cid].pay, "at": at, "xp": share, "called": by != 0}
 	if brute:
 		s.companies[cid]["brute_met"] = true
 		e["brute"] = true
 		e["text"] = BRUTE_LINE
 		sim.news(BRUTE_LINE)
+	if boss != 0:
+		e["lead"] = lead
+		e["text"] = "%s leads a pack. It carries %s" % [Specials.carrier(lead), Specials.title(lead)]
+		sim.news(e.text)
 	if by != 0 and Sim.together(s):
 		var calls: Array = sim.hid.get_or_add("hunt_calls", {}).get_or_add(cid, [])
 		calls.append(s.t)
 		while calls.size() > 8:
 			calls.pop_front()
 		var line: String = CALL_LINES[CALL_XP.find(share)] if CALL_XP.has(share) else ""
-		if line != "" and not brute:
+		if line != "" and not brute and boss == 0:
 			e["text"] = line
 			sim.news(line)
 	sim.emit_event(e)
@@ -184,6 +219,9 @@ static func _watch(sim: Sim, cid: int, h: Dictionary) -> void:
 			left += 1
 			mid += Vector2(f.x, f.y)
 	w.left = left
+	if w.has("lead") and s.foes.get(int(w.get("lead_fid", 0)), {}).get("act", "dead") == "dead":
+		w.erase("lead")                   # the leader is down: the rest is a plain pack
+		w.erase("lead_fid")
 	if left > 0:
 		mid /= left
 		w.x = mid.x
@@ -208,5 +246,115 @@ static func _watch(sim: Sim, cid: int, h: Dictionary) -> void:
 static func paid(sim: Sim, fid: int) -> float:
 	for h: Dictionary in sim.hid.get("hunt", {}).values():
 		if fid in h.fids:
-			return PAY[h.get("tier", 0)]
+			return PAY[h.get("tier", 0)] * (LEAD_PAY if sim.state.foes.get(fid, {}).has("lead") else 1.0)
 	return 1.0
+
+
+# ---------------------------------------------------------------- leaders and the moves they carry (5.9)
+
+## The move the leader of this pack carries, "" for a pack without one
+static func _leader(sim: Sim, cid: int) -> String:
+	var s := sim.state
+	if not Sim.together(s) or not s.get("guide_done", false):
+		return ""
+	var card: Array = sim.hid.get_or_add("hunt_lead", {}).get_or_add(cid, [0, int(sim.rnd(0, LEAD_OF)) % LEAD_OF])      # [packs of this row so far, which of them has the leader]
+	return _pick_move(sim, cid) if int(card[0]) == int(card[1]) else ""
+
+
+## This pack has come: on to the next one of the row, or a new row
+static func _dealt_card(sim: Sim, cid: int) -> void:
+	var all: Dictionary = sim.hid.get_or_add("hunt_lead", {})
+	var card: Array = all.get(cid, [0, 0])
+	card[0] = int(card[0]) + 1
+	if int(card[0]) >= LEAD_OF:
+		card = [0, int(sim.rnd(0, LEAD_OF)) % LEAD_OF]
+	all[cid] = card
+
+
+## Is there somebody at the table who does not own this move yet?
+static func _wanted(state: Dictionary, cid: int, move: String) -> bool:
+	return Sim.crew(state, cid).any(func(pid: int) -> bool: return not Specials.owns(state.players[pid], move))
+
+
+## First a move that somebody lacks and that is their own class's, then any that somebody lacks, then any
+static func _pick_move(sim: Sim, cid: int) -> String:
+	var s := sim.state
+	var own := []
+	var lack := []
+	for move: String in Specials.LEADERS:
+		for pid: int in Sim.crew(s, cid):
+			if Specials.owns(s.players[pid], move):
+				continue
+			if not move in lack:
+				lack.append(move)
+			if Gear.klass_of(s.players[pid]) == Specials.MOVES[move].klass and not move in own:
+				own.append(move)
+	var from: Array = own if not own.is_empty() else (lack if not lack.is_empty() else Specials.LEADERS.keys())
+	return from[int(sim.rnd(0, from.size())) % from.size()]
+
+
+## Every event passes here (Sim.emit_event). A leader is dead: its move goes to whoever fought it and does not own it yet
+static func saw(sim: Sim, e: Dictionary) -> void:
+	if e.get("kind") != "foe_dead" or sim.hid.get("practice", false):
+		return
+	var move := String(sim.state.foes.get(e.get("fid", 0), {}).get("lead", ""))
+	if not Specials.LEADERS.has(move) or not Sim.together(sim.state):
+		return
+	var dealt: Dictionary = e.get("dealt", {})
+	var sum := 0.0
+	var top := 0                          # whoever did most of all players always counts, however much the towers did
+	for id: int in dealt:
+		sum += float(dealt[id])
+		if id > 0 and float(dealt[id]) > 0.0 and (top == 0 or float(dealt[id]) > float(dealt[top])):
+			top = id
+	for id: int in dealt:
+		if id <= 0 or not sim.state.players.has(id) or float(dealt[id]) <= 0.0 or (id != top and float(dealt[id]) < sum * SHARE - 0.001):
+			continue
+		var p: Dictionary = sim.state.players[id]
+		if Specials.owns(p, move):
+			continue
+		if not p.get("moves") is Array:
+			Specials.settle(p)
+		p.moves.append(move)
+		sim.emit_event({"kind": "special", "what": "won", "pid": id, "cid": Sim.firm(sim.state, id), "id": move, "at": e.get("at", Vector2.INF),
+			"text": "%s is yours. Put it on at headquarters" % Specials.title(move)})
+		sim.news("%s won %s from the %s" % [sim.who(id), Specials.title(move), Specials.carrier(move)])
+
+
+## "" when this player may change moves where they stand. Works on a guest's copy
+static func can_slot(state: Dictionary, pid: int, practice := false) -> String:
+	if practice:
+		return ""
+	var f: Variant = state.get("fighters", {}).get(pid)
+	if not f is Dictionary or f.get("down", false):
+		return SLOT_FAR
+	var cid := Sim.firm(state, pid)
+	for b: Dictionary in state.get("builds", {}).values():
+		if (b.kind == "hq" or b.kind == "camp") and int(b.cid) == cid and Vector2(f.x, f.y).distance_to(Sim.build_pos(b)) <= SimSiege.KIT_REACH:
+			return ""
+	return SLOT_FAR
+
+
+## The command special_set {on: weapon or gun id, id: move id}: free, at headquarters or the siege camp. Only a move this player owns
+static func slot(sim: Sim, pid: int, on: String, move: String) -> String:
+	var s := sim.state
+	if not Sim.together(s):
+		return "Not in this mode"
+	if not Specials.MOVES.has(move):
+		return "There is no such move"
+	var p: Dictionary = s.players[pid]
+	if not Specials.owns(p, move):
+		return "Beat the %s to win that move" % Specials.carrier(move)
+	if not Specials.fits(move, on):
+		return "That move does not go on this"
+	var no := can_slot(s, pid, sim.hid.get("practice", false))
+	if no != "":
+		return no
+	if not p.get("move_on") is Dictionary:
+		Specials.settle(p)
+	if Specials.is_first(move):
+		p.move_on.erase(on)
+	else:
+		p.move_on[on] = move
+	sim.emit_event({"kind": "special", "what": "set", "pid": pid, "cid": Sim.firm(s, pid), "id": move, "on": on, "at": sim.where(pid)})
+	return ""

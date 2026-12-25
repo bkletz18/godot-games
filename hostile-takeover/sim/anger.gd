@@ -155,7 +155,7 @@ static func saw(sim: Sim, e: Dictionary) -> void:
 		var most := 0
 		for cid: int in dealt:
 			most = cid if dealt[cid] > dealt.get(most, 0.0) else most
-		if not below and sim.state.companies.has(most) and int(sim.state.foes.get(e.get("fid", 0), {}).get("elite", 0)) > 0 and sim.rnd() < 0.35:
+		if not below and sim.state.companies.has(most) and int(sim.state.foes.get(e.get("fid", 0), {}).get("elite", 0)) > 0 and not sim.state.foes[e.fid].has("lead") and sim.rnd() < 0.35:      # a leader pays with its move
 			SimItems.give(sim, most, SimItems.roll(sim, 2.0))
 		for cid: int in dealt:
 			if below and sum > 0.0 and sim.state.companies.has(cid):      # down there the haul is the pay

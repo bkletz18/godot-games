@@ -9,11 +9,13 @@ const HOLD_MOST := 1.5                # seconds after its last word that a runni
 const FLASH_TRUST := 0.4              # seconds longer than the fighter's own window that the host still believes a flash: a guest's click is on its way
 const SLIP_TIME := 0.5                # a roll must have been seen this short a while ago for a blow to have gone through it
 const FLASH_LATE := 1.5               # metres a creature may have moved since the fighter chose where to land
-const FROM := ["dash", "volley", "trail", "cuts", "cut", "sheathe", "storm", "spray", "carpet", "blow", "throw", "flash", "slip"]
+const Specials := preload("res://combat/specials.gd")
+const FROM := ["slash", "toss", "dash", "volley", "trail", "cuts", "cut", "sheathe", "storm", "spray", "carpet", "blow", "throw", "flash", "slip"]
 
 
 static func fresh() -> Dictionary:
 	return {"bars": {}, "dash": [], "volleys": [], "cuts": {}, "storms": {}, "carpets": {}, "caught": {},
+		"waves": [], "tosses": [], "stuck": 0,      # 5.9: Flying slashes and Sticky charges in the air, how many charges leaders have dropped
 		"flash": {}, "flashes": [], "mute": {}}      # 5.8: pid -> [open until, opened by], the flashes on their way, pid -> no window opens before this time
 
 
@@ -159,6 +161,8 @@ static func from_fighter(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dict
 				_blow(h, pid, true)
 		"throw":
 			_throw(h, pid, at, _number(e, "dir", NAN))
+		"slash", "toss":
+			_special(h, pid, me, at, e, what)
 		"slip":
 			_slip(h, pid, me, at, e)
 		"flash":
@@ -247,6 +251,7 @@ static func step(h: Foes, dt: float) -> void:
 	for pid: int in mv.caught.keys():
 		if h.st.fighters.get(pid, {}).get("down", true):
 			mv.caught.erase(pid)          # down or gone: what hung beside them falls
+	_step_specials(h, dt)
 	# flashes that have arrived: the one strike, or the Gunner's shot
 	for i in range(mv.flashes.size() - 1, -1, -1):
 		if h.t >= float(mv.flashes[i].t):
@@ -380,6 +385,127 @@ static func _throw(h: Foes, pid: int, at: Vector2, dir: float) -> void:
 	h.emit({"kind": "move", "what": "throw", "cid": pid, "at": at, "dir": dir, "n": got.size()})
 
 
+# ---- special moves (5.9) ----
+
+## The host's own answer: does this player own that move and is it on that weapon or gun? Only where players share one company
+static func has_special(h: Foes, pid: int, move: String, id: String) -> bool:
+	return flash_on(h) and Specials.on(h.company(pid), id) == move
+
+
+## No rock or building on the straight line. Fences do not count
+static func open_way(h: Foes, a: Vector2, b: Vector2) -> bool:
+	var n := maxi(1, ceili(a.distance_to(b) / 0.5))
+	for i in range(1, n + 1):
+		var cell := h.solid_at(a.lerp(b, float(i) / n))
+		if cell != 0 and cell != Foes.FENCE:
+			return false
+	return true
+
+
+## Flying slash and Sticky charge leave the hand. The host checks the move, the weapon and its own count of the power, and spends it
+static func _special(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dictionary, what: String) -> void:
+	var move := "slash" if what == "slash" else "sticky"
+	var gun_up: bool = me.get("hand", "blade") == "gun" and h.owned(pid, "gun", "") != ""
+	var id := h.owned(pid, "gun", "") if gun_up else h.owned(pid, "weapon", me.get("weapon", "pipe"))
+	var lvl := mini(clampi(_whole(e, "lvl"), 0, Fighter.POWER_MAX), h.power_of(pid))
+	if not has_special(h, pid, move, id) or lvl < Specials.FROM_POWER:
+		_no(h, pid, what)
+		return
+	h.add_power(pid, -9.0)
+	var size := lvl - Specials.FROM_POWER
+	at = h.near_me(at, e, 3.0)
+	if move == "slash":
+		var dir := _number(e, "dir", me.get("dir", 0.0))
+		var w: Dictionary = Defs.WEAPONS.get(id, Defs.WEAPONS.pipe)
+		h.mv.waves.append({"pid": pid, "at": at, "dir": dir, "d": 0.0, "len": Fighter.SLASH_LEN[size], "wide": Fighter.SLASH_WIDE[size], "hit": {}, "lvl": lvl, "posture": w.posture * Fighter.SLASH_POSTURE[size],
+			"n": w.dmg * Fighter.SLASH_DMG[size] * (1.0 + Arsenal.stat(h, pid, "melee")) * Arsenal.hone(h, pid, id)})
+		h.emit({"kind": "move", "what": "slash", "cid": pid, "at": at, "dir": dir, "len": Fighter.SLASH_LEN[size], "wide": Fighter.SLASH_WIDE[size], "lvl": lvl})
+		return
+	var to: Variant = e.get("to")
+	if not to is Vector2 or not to.is_finite():
+		to = at + Vector2.from_angle(_number(e, "dir", 0.0)) * Fighter.STICK_LEN
+	var goal: Vector2 = at + (to - at).limit_length(Fighter.STICK_LEN)
+	while at.distance_to(goal) > 0.5 and not open_way(h, at, goal):      # it falls in front of a rock or a house
+		goal = goal.move_toward(at, 0.5)
+	var fly := at.distance_to(goal) / Fighter.STICK_SPEED
+	h.mv.tosses.append({"pid": pid, "to": goal, "t": h.t + fly, "size": size, "n": Fighter.STICK_DMG[size] * Arsenal.hone(h, pid, id)})
+	h.emit({"kind": "move", "what": "toss", "cid": pid, "at": at, "to": goal, "t": fly, "lvl": lvl})
+
+
+static func _step_specials(h: Foes, dt: float) -> void:
+	for i in range(h.mv.waves.size() - 1, -1, -1):
+		var w: Dictionary = h.mv.waves[i]
+		var way := Vector2.from_angle(w.dir)
+		var from: Vector2 = w.at + way * w.d
+		w.d = minf(w.len, w.d + Fighter.SLASH_SPEED * dt)
+		var to: Vector2 = w.at + way * w.d
+		var over: bool = w.d >= w.len
+		if not open_way(h, from, to):
+			over = true
+		for fid: int in h.near((from + to) * 0.5, from.distance_to(to) * 0.5 + w.wide):
+			var f: Dictionary = h.st.foes[fid]
+			var p := Vector2(f.x, f.y)
+			if w.hit.has(fid) or Attacks.on_side(f, h.firm(w.pid)) or Geometry2D.get_closest_point_to_segment(p, from, to).distance_to(p) > w.wide + Attacks.radius_of(f):
+				continue
+			w.hit[fid] = true
+			var more := {"lvl": w.lvl, "special": "slash"}
+			var n: float = w.n
+			if h.shielded(f, from) and Attacks.FOES[f.kind].has("opens"):      # as any heavy blow on a riot shield
+				n *= 0.35
+				f.open = maxf(f.get("open", 0.0), 1.0)
+				more.blocked = true
+			h.damage(fid, n, w.pid, w.posture * Attacks.power_posture(f.kind, w.lvl), "heavy", more)
+		for id: Variant in h._nests_near((from + to) * 0.5, from.distance_to(to) * 0.5 + w.wide):
+			if not w.hit.has("n%s" % id):
+				w.hit["n%s" % id] = true
+				h._hurt_nest(id, w.n, w.pid, "heavy")
+		if over:
+			h.mv.waves.remove_at(i)
+	for i in range(h.mv.tosses.size() - 1, -1, -1):
+		var d: Dictionary = h.mv.tosses[i]
+		if h.t < d.t:
+			continue
+		h.mv.tosses.remove_at(i)
+		var on := 0
+		var close := INF
+		for fid: int in h.near(d.to, Fighter.STICK_NEAR):
+			var f: Dictionary = h.st.foes[fid]
+			var gap: float = d.to.distance_to(Vector2(f.x, f.y)) - Attacks.radius_of(f)
+			if gap < close and f.hp > 0.0 and not Attacks.on_side(f, h.firm(d.pid)):
+				close = gap
+				on = fid
+		h.charge(d.to, d.pid, Fighter.STICK_FUSE, d.n, Fighter.STICK_R[d.size], Fighter.STICK_POSTURE[d.size])
+		h.st.zones[-1]["special"] = true
+		if on != 0:
+			h.st.zones[-1]["stick"] = on
+		h.emit({"kind": "move", "what": "stick", "cid": d.pid, "at": d.to, "fid": on})
+
+
+## A leader's shot is over: it hit somebody (hit: their pid), met a wall or came to its end. The ricochet turns round for the nearest
+## fighter (another one, when it has just hit somebody), the charge lies where it fell and bursts
+static func lead_shot_ends(h: Foes, s: Dictionary, at: Vector2, hit := 0) -> void:
+	if int(s.cid) != 0 or s.get("back", false):
+		return
+	if s.kind == "stick":
+		h.mv.stuck += 1
+		h.st.zones.append({"kind": "stuck", "n": h.mv.stuck, "x": at.x, "y": at.y, "r": Attacks.STUCK.r, "left": Attacks.STUCK.left, "dmg": Attacks.STUCK.dmg, "fid": s.fid, "foe": true})
+	elif s.kind == "skip":
+		var turns := int(h.shot_info.get(s.id, {}).get("turns", 0))
+		if turns <= 0:
+			return
+		var from := at - Arsenal.way_of(s) * (1.2 if h.solid_at(at) != 0 else 0.0)
+		var best := Vector2.INF
+		for pid: int in h.st.fighters:
+			var p: Dictionary = h.st.fighters[pid]
+			var there := Vector2(p.x, p.y)
+			if pid != hit and not p.get("down", false) and int(p.get("ride", 0)) == 0 and from.distance_to(there) < minf(Attacks.SKIP_FAR, from.distance_to(best)) and open_way(h, from, there):
+				best = there
+		if best == Vector2.INF:
+			return
+		Arsenal.add_shot(h, "skip", from, (best - from).angle(), 0, s.fid, {"turns": turns - 1})
+		h.emit({"kind": "move", "what": "skip", "cid": 0, "at": from, "to": best})
+
+
 # ---- the flash (5.8) ----
 
 ## Is the flash part of this game? Only where players share one company
@@ -492,7 +618,7 @@ static func _flash(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dictionary
 	h.mv.flashes.append(d)
 	var said := {"kind": "move", "what": "flash", "cid": pid, "at": from, "to": to, "fid": fid, "gun": gun, "by": String(w[1])}
 	if klass(h, pid) == "blast":          # the Explosives expert leaves a charge where they stood
-		h.charge(from, pid, Gear.KIT_TUNE.charge_fuse, Gear.KIT_TUNE.charge_dmg, Gear.KIT_TUNE.charge_r, Gear.KIT_TUNE.charge_posture)
+		h.drop_charge(from, pid)
 		said.charge = true
 	h.emit(said)
 
