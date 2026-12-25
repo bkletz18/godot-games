@@ -2,6 +2,7 @@ extends RefCounted
 ## Where hands are and what they hold: assets/art/hands.json, held.json and held_<id>.png. Without hands.json nothing is drawn
 ## in the hand, because the old character pictures have their sword painted in.
 
+const Body := preload("body.gd")
 const DIR := "res://assets/art/"
 ## Used when a picture is missing its line in held.json: grip as a share of the picture, length in metres
 const SPARE := {"pipe": 1.35, "sabre": 1.4, "daggers": 0.8, "spear": 2.7, "hammer": 1.7, "ripper": 1.6, "edge": 1.75, "glaive": 2.5, "pistol": 0.55, "shotgun": 1.0, "rail": 1.35, "cannon": 1.2}
@@ -78,11 +79,17 @@ static func item(id: String) -> Dictionary:
 static var _solid := {}
 
 
+## The weapon for a true body's hand: assets/bodies/arm-<id>.res (tools/anim/arms.py), or its picture with thickness if it has none.
+static func solid(id: String) -> ArrayMesh:
+	if not _solid.has(id):
+		var path := "res://assets/bodies/arm-%s.res" % id
+		_solid[id] = load(path) if ResourceLoader.exists(path) else _thick(id)
+	return _solid[id]
+
+
 ## The picture of a weapon with thickness, for a true body's hand: thickest in the middle of each part, thin at its edges.
 ## Laid out like a card (x -0.5..0.5, y 0..1), z in widths of the card, so everything that hangs on a card hangs on this too.
-static func solid(id: String) -> ArrayMesh:
-	if _solid.has(id):
-		return _solid[id]
+static func _thick(id: String) -> ArrayMesh:
 	var im := Art.tex("held_" + id).get_image()
 	if im.is_compressed():
 		im.decompress()
@@ -126,14 +133,18 @@ static func solid(id: String) -> ArrayMesh:
 					for q: Array in [[e[1], 1.0], [e[2], 1.0], [e[2], -1.0], [e[1], 1.0], [e[2], -1.0], [e[1], -1.0]]:
 						put.call(x + q[0].x, y + q[0].y, q[1])
 	st.index()
-	_solid[id] = st.commit()
-	return _solid[id]
+	return st.commit()
 
 
 static func solid_material(id: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = preload("body_held.gdshader")
-	m.set_shader_parameter("skin", Art.tex("held_" + id))
+	if ResourceLoader.exists("res://assets/bodies/arm-%s.res" % id):
+		m.shader = preload("body_arm.gdshader")
+		m.set_shader_parameter("skin", Body.strip())
+		m.set_shader_parameter("shine", 1.2)
+	else:
+		m.shader = preload("body_held.gdshader")
+		m.set_shader_parameter("skin", Art.tex("held_" + id))
 	m.set_shader_parameter("bright", 1.25)
 	m.set_shader_parameter("lift", 0.16)
 	var line := ShaderMaterial.new()
