@@ -5,8 +5,9 @@ extends RefCounted
 const Body := preload("body.gd")
 const DIR := "res://assets/art/"
 ## Used when a picture is missing its line in held.json: grip as a share of the picture, length in metres
-const SPARE := {"pipe": 1.35, "sabre": 1.4, "daggers": 0.8, "spear": 2.7, "hammer": 1.7, "ripper": 1.6, "edge": 1.75, "glaive": 2.5, "pistol": 0.55, "shotgun": 1.0, "rail": 1.35, "cannon": 1.2}
-const POLES := ["spear", "glaive"]      # carried upright, or the tip would drag through the ground
+const SPARE := {"pipe": 1.35, "sabre": 1.4, "daggers": 0.8, "spear": 2.7, "hammer": 1.7, "ripper": 1.6, "edge": 1.75, "glaive": 2.5, "pistol": 0.55, "shotgun": 1.0, "rail": 1.35, "cannon": 1.2,
+	"wrench": 1.35, "breaker": 1.82, "rivet": 0.77, "arc": 1.19, "drip": 2.43, "bonesaw": 0.92, "dart": 0.89, "needle": 1.54, "cane": 1.49, "scythe": 2.27, "shard": 0.92, "icicle": 1.26, "returner": 0.66, "launcher": 1.0}
+const POLES := ["spear", "glaive", "drip", "scythe"]      # carried upright, or the tip would drag through the ground
 
 ## Copies of both files, in case an exported game leaves them out
 const HANDS := {
@@ -38,7 +39,21 @@ const HELD := {
 	"pistol": {"x": 0.215, "y": 0.62, "m": 0.55},
 	"shotgun": {"x": 0.12, "y": 0.66, "m": 1.0},
 	"rail": {"x": 0.255, "y": 0.8, "m": 1.35},
-	"cannon": {"x": 0.175, "y": 0.8, "m": 1.2}}
+	"cannon": {"x": 0.175, "y": 0.8, "m": 1.2},
+	"wrench": {"x": 0.237, "y": 0.457, "m": 1.35},
+	"breaker": {"x": 0.203, "y": 0.477, "m": 1.82},
+	"rivet": {"x": 0.263, "y": 0.393, "m": 0.77},
+	"arc": {"x": 0.157, "y": 0.487, "m": 1.19},
+	"drip": {"x": 0.333, "y": 0.565, "m": 2.43},
+	"bonesaw": {"x": 0.372, "y": 0.573, "m": 0.92},
+	"dart": {"x": 0.227, "y": 0.475, "m": 0.89},
+	"needle": {"x": 0.232, "y": 0.542, "m": 1.54},
+	"cane": {"x": 0.165, "y": 0.5, "m": 1.49},
+	"scythe": {"x": 0.337, "y": 0.254, "m": 2.27},
+	"shard": {"x": 0.219, "y": 0.493, "m": 0.92},
+	"icicle": {"x": 0.116, "y": 0.583, "m": 1.26},
+	"returner": {"x": 0.197, "y": 0.5, "m": 0.66},
+	"launcher": {"x": 0.189, "y": 0.481, "m": 1.0}}
 
 static var _hands := {}
 static var _held := {}

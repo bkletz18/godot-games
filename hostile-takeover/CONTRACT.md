@@ -768,4 +768,5 @@ A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", nex
 - All 12 weapons are meshes of their own: `assets/bodies/arm-<weapon>.res`, loaded by `Held.solid` (view/held.gd), painted by `view/body_arm.gdshader` with the strip `outfits.png` that the outfits use (`Body.strip`). Only their look is new: grips, lengths and rules are as they were.
 - The ribbon on each takes the player's colour: `_mat("solid_<weapon>_<look>")`, one material for each of the `Sim.MOST_PLAYERS`.
 - A weapon without a mesh gets its old picture `held_<id>.png` with thickness. That picture is also needed for the grip's proportions, so keep it.
+- **Class weapons (looks only).** Fourteen more meshes, icons and pictures wait for their entries in `Gear`: wrench, breaker, rivet, arc (Engineer), drip, bonesaw, dart, needle (Medic), cane, scythe, shard, icicle (Mage), returner (Lawyer), launcher (Liquidator). Grips and lengths are in held.json; `drip` and `scythe` are carried upright like the spear. `test/view_check.gd` checks each one as soon as it is in `Gear.WEAPONS` or `Gear.GUNS`.
 - **Making them.** tools/anim/README.md, "Weapons".
