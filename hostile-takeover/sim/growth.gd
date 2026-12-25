@@ -4,7 +4,7 @@ extends RefCounted
 
 const SPELLS_FIRST := ["bolt", "frost", "chain", "heal"]
 const KILLS := {"crawler": 9, "spitter": 14, "brute": 34, "bulwark": 38, "stalker": 24, "needler": 24, "warden": 420, "foreman": 850, "repo": 220, "board": 1600, "thug": 16, "enforcer": 34}
-const FIRSTS := {"field": 5, "farm": 15, "drill": 15, "generator": 10, "kitchen": 25, "refinery": 45, "factory": 90, "tower": 15, "barracks": 20, "warehouse": 15, "fence": 10,
+const FIRSTS := {"field": 10, "farm": 20, "drill": 25, "generator": 15, "kitchen": 30, "refinery": 45, "factory": 90, "tower": 20, "barracks": 20, "warehouse": 15, "fence": 10,
 	"armory": 60, "shield": 160, "reactor": 220, "exchange": 320}
 ## Your backers pay for each kind of building the first time, which carries a new company through its opening
 const BACKING := {"farm": 150, "field": 100, "drill": 250, "generator": 150, "kitchen": 400, "tower": 250, "refinery": 500, "factory": 800, "warehouse": 100, "barracks": 150}

@@ -14,7 +14,7 @@ const CALLS_FOR := 600.0              # seconds a called pack is remembered
 const CALL_XP := [1.0, 0.5, 0.0]      # experience from the first, second and every further pack called within CALLS_FOR. The money stays whole
 const CALL_LINES := ["", "Called again so soon, this pack teaches half", "Called packs teach nothing more for now"]
 const OFF_ARENA := 10.0               # metres outside a lair's arena (Foes.ARENA) where no pack gathers
-const ARENA := 26.0                   # the same number as Foes.ARENA, for a game without the fighting code
+const ARENA := 34.0                   # the same number as Foes.ARENA, for a game without the fighting code
 const PACKS := [
 	[{"crawler": 3}, {"crawler": 2, "spitter": 1}, {"crawler": 4}],
 	[{"crawler": 3, "stalker": 1}, {"spitter": 2, "crawler": 3}, {"brute": 1, "crawler": 2}],

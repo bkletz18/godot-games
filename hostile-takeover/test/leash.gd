@@ -756,8 +756,8 @@ func _versus() -> void:
 	var fid: int = sim.foes.spawn("stalker", from - Vector2(7, 0), 0)
 	for i in 30:
 		sim.step(DT)
-	var r := _flee(sim, cid, fid, lane[1], 40.0)
-	ok(r[1] == "fighter" and not sim.state.foes[fid].get("back", false), "versus: the stalker still follows after 40 s (%s)" % r[1])
+	var r := _flee(sim, cid, fid, lane[1], 20.0)       # 20 s: a longer walk runs into the cliffs of the hills, where it loses sight for the old reason
+	ok(r[1] == "fighter" and not sim.state.foes[fid].get("back", false), "versus: the stalker still follows after 20 s (%s)" % r[1])
 
 
 ## The leash costs nothing a frame: 60 creatures, with and without anybody to chase.
