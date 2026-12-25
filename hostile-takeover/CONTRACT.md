@@ -618,3 +618,12 @@ Making range work (step C of the combat design, section 4). Shared game only: ve
 - **Kept for the player.** `user://lessons.cfg` (in `Session.folder`): which lessons are done.
 - **Test.** `test/school.tscn` plays every step with keys, mouse and buttons; without a screen a lesson takes about half a minute. With `skip` it presses Skip on every step. With a window it saves a picture of every step.
 - **Not taught yet:** the ore depot, the breaker shell, repair crews, work orders, cannon calls and the new ranged weapons. They get their steps when they are playable.
+
+## Class outfits notes
+The owner approved a look for each class (black, bone and blood, worn steel), which replaces "do not change how the hero looks" for the 3D hero. His body, skeleton, moves, hits and timing are the same.
+- **Who wears what.** `Body.hero(net.klass)` gives the body to draw: "hero-blade" the Lawyer, "hero-gun" the Banker, "hero-blast" the Liquidator. "hero-engineer" the Engineer, "hero-mage" the Consultant and "hero-medic" the Intern are ready for when those classes exist: a fighter whose `klass` is that word wears it. No class, or no file: the plain hero.
+- **How.** view/body.gd `_dressed` joins `hero.res` and `hero-<class>.res` when the view is set up (about 30 ms each). Moves, `hand` and `touch` always come from `hero.res`. `Body.size(kind)` makes some a little broader or taller, with what they hold.
+- **Colours.** Teal parts (the tie, the crystals) turn into the player's colour like before. The slits of the masks glow bone (`shine`).
+- **Cards.** `UiTitle.class_art(id)` shows assets/art/class_<id>.png on the class cards.
+- **Making them.** tools/anim/README.md, "Outfits".
+- **Not done.** The flat hero (without `hero.res`), the title picture and the character cards still show the plain hero. Held weapons are the game's own, not the ones in the drawings.

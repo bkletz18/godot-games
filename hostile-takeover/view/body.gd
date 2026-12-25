@@ -2,10 +2,13 @@ extends RefCounted
 ## True 3D bodies. assets/bodies/<kind>.res is one mesh that carries its bones' places at every picture of every move (tools/anim/bodies.py makes it), <kind>.webp is its skin.
 ## Hero and Beast still decide which picture of which move shows, so the rules' timing is the same; between two pictures the body moves on smoothly, and one move melts into the next.
 ## A creature without a body here is drawn as a card, as before.
+## "hero-<class>" is the hero in the outfit of a class: hero-<class>.res holds only what he wears, and his own body, bones and moves come from hero.res.
 
 const WIDE := 1.18                     # how much bigger than life bodies are drawn, as the cards are
 const HIGH := 0.93                     # and how much higher, on top of the stretch everything in the world gets
 const BLEND := 0.09                    # seconds one move takes to melt into the next
+
+const PULL := (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)      # which bones pull a point, and how much
 
 static var _all := {}
 
@@ -14,13 +17,74 @@ static func has(kind: String) -> bool:
 	if not _all.has(kind):
 		var path := "res://assets/bodies/%s.res" % kind
 		_all[kind] = {}
-		if ResourceLoader.exists(path):
+		if kind.begins_with("hero-"):
+			if has("hero") and ResourceLoader.exists(path):
+				_all[kind] = _dressed(load(path))
+		elif ResourceLoader.exists(path):
 			var m: ArrayMesh = load(path)
 			var info: Dictionary = m.get_meta("info")
 			info.mesh = m
+			info.poses_im = m.get_meta("poses")
 			info.poses = ImageTexture.create_from_image(m.get_meta("poses"))
 			_all[kind] = info
 	return not _all[kind].is_empty()
+
+
+## The hero with an outfit on: one mesh, and his skin with the strip of metals and cloths under it
+static func _dressed(outfit: ArrayMesh) -> Dictionary:
+	var out: Dictionary = _all.hero.duplicate()
+	var skin := _picture("hero")
+	var strip := _picture("outfits")
+	var high := skin.get_height()
+	var whole := Image.create_empty(skin.get_width(), high + strip.get_height(), false, Image.FORMAT_RGBA8)
+	whole.blit_rect(skin, Rect2i(Vector2i.ZERO, skin.get_size()), Vector2i.ZERO)
+	whole.blit_rect(strip, Rect2i(Vector2i.ZERO, strip.get_size()), Vector2i(0, high))
+	whole.generate_mipmaps()
+	out.skin = ImageTexture.create_from_image(whole)
+	var share := float(high) / whole.get_height()
+	var a: Array = (out.mesh as ArrayMesh).surface_get_arrays(0)
+	var b: Array = outfit.surface_get_arrays(0)
+	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	for i in uv.size():
+		uv[i].y *= share
+	var uv2: PackedVector2Array = b[Mesh.ARRAY_TEX_UV]
+	for i in uv2.size():
+		uv2[i].y = share + uv2[i].y * (1.0 - share)
+	uv.append_array(uv2)
+	var from: int = a[Mesh.ARRAY_VERTEX].size()
+	var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	for i: int in b[Mesh.ARRAY_INDEX]:
+		ix.append(from + i)
+	var all := []
+	all.resize(Mesh.ARRAY_MAX)
+	for k: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1]:
+		all[k] = a[k] + b[k]
+	all[Mesh.ARRAY_TEX_UV] = uv
+	all[Mesh.ARRAY_INDEX] = ix
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all, [], {}, PULL)
+	out.mesh = m
+	out.size = outfit.get_meta("size")
+	return out
+
+
+static func _picture(kind: String) -> Image:
+	var im: Image = (load("res://assets/bodies/%s.%s" % [kind, "png" if kind == "outfits" else "webp"]) as Texture2D).get_image()      # a copy, so the editor never squeezes it
+	if im.is_compressed():
+		im.decompress()
+	im.clear_mipmaps()
+	im.convert(Image.FORMAT_RGBA8)
+	return im
+
+
+## The hero as his class dresses him, "hero" for one without a class or an outfit
+static func hero(klass: String) -> String:
+	return "hero-" + klass if klass != "" and has("hero-" + klass) else "hero"
+
+
+## How much wider and taller than the plain body this one is drawn
+static func size(kind: String) -> Vector3:
+	return _all[kind].get("size", Vector3.ONE) if has(kind) else Vector3.ONE
 
 
 static func material(kind: String) -> ShaderMaterial:
@@ -28,7 +92,7 @@ static func material(kind: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = preload("body.gdshader")
 	if not _all[kind].has("skin"):
-		var im: Image = (load("res://assets/bodies/%s.webp" % kind) as Texture2D).get_image()      # a copy, so the editor never squeezes it
+		var im := _picture(kind)
 		im.generate_mipmaps()
 		_all[kind].skin = ImageTexture.create_from_image(im)
 	m.set_shader_parameter("skin", _all[kind].skin)
@@ -71,7 +135,7 @@ static func show(n: MeshInstance3D, kind: String, clip: String, f: float, second
 
 ## Where the hips face in a picture
 static func _ahead(d: Dictionary, r: Vector4) -> Vector2:
-	var im: Image = (d.mesh as Mesh).get_meta("poses")
+	var im: Image = d.poses_im
 	return Vector2(im.get_pixel(0, int(r.x)).b, im.get_pixel(2, int(r.x)).b)
 
 
@@ -90,7 +154,7 @@ static func yaw(dir: float) -> float:
 
 
 ## From the body's own metres to picture metres in the world, for things in its hands. at: the place of its feet
-static func frame(at: Vector3, turn: float, size := 1.0) -> Transform3D:
+static func frame(at: Vector3, turn: float, size: Variant = 1.0) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(Vector3(WIDE, HIGH, WIDE) * size), at)
 
 

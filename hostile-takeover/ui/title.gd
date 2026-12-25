@@ -451,6 +451,12 @@ static func hero_art(clip: String, frame: int) -> Texture2D:
 	return out
 
 
+## The hero in the outfit of a class, for its card. Without a picture of it: the hero as he fights with that class.
+static func class_art(id: String) -> Texture2D:
+	var path := "res://assets/art/class_%s.png" % id
+	return load(path) as Texture2D if ResourceLoader.exists(path) else hero_art(Gear.STARTERS[id].art[0], Gear.STARTERS[id].art[1])
+
+
 ## One character: the drawn hero, the name, how it plays and what it gives. The weapon comes with the class, on the next page.
 func _character(id: String, guest: bool) -> Control:
 	var on := id == _ceo
@@ -565,7 +571,7 @@ func _klass_card(id: String) -> Control:
 	p.custom_minimum_size = Vector2(KLASS_W, 0)
 	p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var art := TextureRect.new()
-	art.texture = hero_art(s.art[0], s.art[1])
+	art.texture = class_art(id)
 	art.custom_minimum_size = Vector2(KLASS_ART_PX, KLASS_ART_PX)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

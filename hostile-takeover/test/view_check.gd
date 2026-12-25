@@ -242,6 +242,14 @@ func _initialize() -> void:
 	view.show_state(state, 0.02)
 	_ok("one that just vanishes still dissolves from the start", view.foes.has(71) and (view.foes[71].node.get_instance_shader_parameter("i_fx") as Vector4).z < 0.2)
 	for i in 20: view.show_state(state, 0.1)
+	var plain: Mesh = WorldView.Body._all.hero.mesh
+	for klass: String in ["blade", "gun", "blast", ""]:      # each class has its own outfit on the same bones
+		net.klass = klass
+		view.set_local_fighter(net)
+		view.show_state(state, 0.05)
+		var him: MeshInstance3D = view.fighters[1].node
+		var worn := WorldView.Body.hero(klass)
+		_ok("outfit of %s" % ("no class" if klass == "" else klass), him.mesh == WorldView.Body._all[worn].mesh and (him.mesh == plain) == (klass == "") and him.material_override == view._mats["body_%s_0" % worn])
 	var missing: Array = Audio.NAMES.filter(func(id: String) -> bool: return not audio._wav.has(id))
 	for i in 200:
 		if missing.is_empty(): break

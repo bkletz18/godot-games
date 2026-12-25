@@ -60,3 +60,11 @@ The crawler has six legs, so the hero's moves do not fit it. `legs.py` gives its
 ## True 3D bodies (5.5)
 1. `python3 tools/anim/bodies.py hero <model.glb> <raw folder>`, or a creature's json from tools/anim/creatures/ in place of `hero`. Writes `<raw folder>/<kind>.bin` and `.json`, and the skin `assets/bodies/<kind>.webp`.
 2. `godot --headless --path . --import`, then `godot --headless --path . -s res://tools/anim/bodies_bake.gd -- <raw folder>` writes `assets/bodies/<kind>.res`.
+
+## Outfits: what each class wears
+The hero has one body and one set of moves. What a class wears is laid over it: `assets/bodies/hero-<class>.res` holds only the masks, shoulders, chains and spikes, each hung on the hero's own bones, and `outfits.png` holds their metals and cloths. view/body.gd puts them together with `hero.res` when the game loads, so new moves in `hero.res` need nothing here.
+1. `outfits/kit.js` draws them (`buildClass`). In a scratch copy of `outfits/`: `npm i three playwright`, then `node run.js` writes `kits.json`. `pose.json` is how he stands in the drawings.
+2. `godot --headless --path . -s res://tools/anim/outfits_bake.gd -- out <hero.raw>`
+3. `python3 tools/anim/wear.py <kits.json> <hero.raw> <raw folder>` hangs every part on the bones and writes `outfits.png`.
+4. `godot --headless --path . -s res://tools/anim/outfits_bake.gd -- in <raw folder>`, then `--import` once.
+Look with `KLASS=blast ZOOM=0.35` and test/bodies_film.gd. If the hero's body itself (not his moves) ever changes, do all four again.
