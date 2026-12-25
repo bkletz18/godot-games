@@ -2380,9 +2380,9 @@ func kits() -> void:
 	var right := true
 	for key: String in by_how:
 		var parts := key.split("/")
-		var want := 45.0 if Gear.FAMILY_OF[parts[1]] == parts[0] else 100.0
+		var want := 100.0 * Gear.HARD if Gear.FAMILY_OF[parts[1]] == parts[0] else 100.0
 		right = right and is_equal_approx(by_how[key], want)
-	ok(right and Gear.HARD == 0.45, "hardened: 45%% for that family, also a mortar's blast, and 100%% for every other (%s)" % [by_how.values().slice(5, 10)])
+	ok(right and Gear.HARD == SimSiege.HARD, "hardened: a quarter for that family, also a mortar's blast, and 100%% for every other (%s)" % [by_how.values().slice(5, 10)])
 	s.state.siege.hard = "gun"
 	var crawler := s.foes.spawn("brute", Vector2(70, 50), 0)
 	ok(is_equal_approx(s.foes.damage(crawler, 100.0, 1, 0.0, "gun"), 100.0), "only he is hardened, not his creatures")

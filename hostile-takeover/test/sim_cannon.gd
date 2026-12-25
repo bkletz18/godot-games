@@ -184,7 +184,7 @@ func _lands() -> void:
 	ok(is_equal_approx(hq.hp, hq_hp), "headquarters stands as before")
 
 
-## In a siege: blast for his hardening, the firer's tally, 45% once he is hard to blasts. Out of one the sleeper sleeps on.
+## In a siege: blast for his hardening, the firer's tally, a quarter once he is hard to blasts. Out of one the sleeper sleeps on.
 func _siege() -> void:
 	var a := _fresh()
 	var sim: Sim = a[0]
@@ -229,7 +229,7 @@ func _siege() -> void:
 	f.y = lair.y
 	seen = _run(sim, 0.6)
 	hits = _events(seen, "foe_hit").filter(func(e: Dictionary) -> bool: return e.get("shell", false) and e.fid == fid)
-	ok(hits.size() == 1 and hits[0].get("blocked", false) and is_equal_approx(was - f.hp, SimSiege.CANNON_DMG * SimSiege.HARD), "hardened, it does 45%% (%.0f)" % (was - f.hp))
+	ok(hits.size() == 1 and hits[0].get("blocked", false) and is_equal_approx(was - f.hp, SimSiege.CANNON_DMG * SimSiege.HARD), "hardened, it does a quarter (%.0f)" % (was - f.hp))
 
 
 ## Anchors and nests.

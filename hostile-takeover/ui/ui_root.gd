@@ -431,6 +431,11 @@ func _siege(e: Dictionary) -> void:
 			if not e.get("up", false):          # one fell. Rising ones come with the stage
 				var left := int(e.get("left", venture.anchors().size()))
 				show_reply("Anchor down. %d left" % left if left > 0 else "The last anchor is down. He regrows no more", true)
+		"breaker":
+			if e.get("do", "") == "tip":        # once a company, the first time there is something to break
+				show_reply("Pam: he has hardened. Hold %s and order a breaker shell, it cracks him open" % UiSkin.cap("orders"), true)
+			else:
+				show_reply(String(e.get("text", "")), true)
 		"retreat": show_reply(String(e.get("text", "Retreat. Everybody out")))
 		"ready", "auto_shells": show_reply(String(e.get("text", "")), true)
 		"pack": show_reply(String(e.get("text", "")))

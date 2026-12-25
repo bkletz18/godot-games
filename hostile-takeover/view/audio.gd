@@ -221,6 +221,9 @@ func on_event(e: Dictionary, my_cid: int = 0, my_pid: int = -1) -> void:
 				"harden": play("harden_warn")
 				"lost", "retreat": play("siege_lost")
 				"won": play("siege_won")
+				"breaker":
+					if e.get("do", "") == "broke":
+						play("wreck", at)
 		"shell": play("shell_fire", e.get("from"))
 		"cannon":                                  # the same gun, lower. The landing is played by the view
 			if e.get("what", "") == "fire":

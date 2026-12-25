@@ -23,6 +23,7 @@ var used := 0                         # how many heavy blows were asked for, all
 var camp_rations := SimSiege.CAMP_RATIONS      # what the first camp arrives with: twice back on your feet, less what mending takes
 const STORE_SHELLS := 20              # and what waits in storage
 const CASH := 3000.0
+const BREAK_AFTER := 10.0             # seconds it takes this player to order a breaker shell: it lands about 27 s after the hardening
 const GUARDS := true                  # a guard post stands at the camp: two guards hold it against the packs
 const LOW := 10                       # shells at the camp: the adapting player orders the emergency delivery below this
 const WALK := 5.5                     # metres a second between the camp, the lair and the anchors (no fight on the way)
@@ -55,7 +56,11 @@ const ROWS := [
 	["Explosives class start, no mortar", -1, "start", false, "blast"],
 	["Explosives class start, one mortar", 0, "start", false, "blast"],
 	["Explosives class full, no mortar", -1, "full", false, "blast"],
-	["Explosives class full, one mortar", 0, "full", false, "blast"]]
+	["Explosives class full, one mortar", 0, "full", false, "blast"],
+	# and true at the end: orders a breaker shell BREAK_AFTER seconds after each hardening ("breaker" plays these three only)
+	["Swordsman breaker start, one mortar", 0, "start", false, "blade", true],
+	["Gunner breaker start, one mortar", 0, "start", false, "gun", true],
+	["Explosives breaker start, one mortar", 0, "start", false, "blast", true]]
 
 
 func _init() -> void:
@@ -80,11 +85,12 @@ func _init() -> void:
 		var rushes := 0
 		var camps := 0
 		var ups := 0
+		var broke := 0
 		var gap := 0.0
 		var gaps := 0
 		var ammo := 0
 		for i in n:
-			var r := siege(first + i, row[1], row[2], row[3], row[4] if row.size() > 4 else "")
+			var r := siege(first + i, row[1], row[2], row[3], row[4] if row.size() > 4 else "", row.size() > 5 and row[5])
 			ammo += r.ammo
 			wins += 1 if r.win else 0
 			time += r.time
@@ -93,13 +99,14 @@ func _init() -> void:
 			stage += r.stage
 			rushes += r.rushes
 			ups += r.ups
+			broke += r.get("broke", 0)
 			camps += 1 if r.camp_lost else 0
 			for g: float in r.gaps:
 				gap += g
 				gaps += 1
 			hard[r.hard] = int(hard.get(r.hard, 0)) + 1
-		print("%-38s %2d/%d  %4.0f s  down %.1f times  he keeps %3.0f%%  stage %.1f  between hardenings %3.0f s  rushes %.1f  upgrades %.1f  camps wrecked %d  rounds %d  heavy %.0f  %s" % [row[0], wins, n, time / n, float(downs) / n, left / n * 100.0,
-			float(stage) / n, gap / maxi(1, gaps), float(rushes) / n, float(ups) / n, camps, ammo / n, float(used) / n, hard])
+		print("%-38s %2d/%d  %4.0f s  down %.1f times  he keeps %3.0f%%  stage %.1f  between hardenings %3.0f s  rushes %.1f  upgrades %.1f  camps wrecked %d  rounds %d  heavy %.0f  breakers %.1f  %s" % [row[0], wins, n, time / n, float(downs) / n, left / n * 100.0,
+			float(stage) / n, gap / maxi(1, gaps), float(rushes) / n, float(ups) / n, camps, ammo / n, float(used) / n, float(broke) / n, hard])
 	quit(0)
 
 
@@ -126,7 +133,7 @@ func _idle(f: Fighter, aim: Vector2) -> Dictionary:
 
 ## One siege. mortar: -1 none, else its level. Returns {"win","time","downs","left": his health at the end,"stage","hard": what he resisted at the end,"rushes","gaps": seconds between hardenings}
 ## kit: the items carried, or with a class "start" (what Gear.STARTERS hands out) or "full" (two of each of its three items).
-func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "") -> Dictionary:
+func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "", breaks := false) -> Dictionary:
 	var sim := Sim.new(world_seed)
 	sim.set_mode("together")
 	sim.boss_hp = Fighter.EASE[EASE].boss
@@ -197,7 +204,7 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "")
 	sim.command(pid, "siege", {"do": "start"})
 	var free := func(_at: Vector2) -> bool: return false
 	var t := 0.0
-	var out := {"win": false, "time": 0.0, "downs": 0, "left": 1.0, "stage": 0, "hard": "", "rushes": 0, "ups": 0, "gaps": [], "camp_lost": false, "ammo": 0}
+	var out := {"win": false, "broke": 0, "time": 0.0, "downs": 0, "left": 1.0, "stage": 0, "hard": "", "rushes": 0, "ups": 0, "gaps": [], "camp_lost": false, "ammo": 0}
 	var ammo0 := _rounds(sim, pid)
 	var was_down := false
 	var rest_until := 0.0
@@ -248,6 +255,8 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "")
 		if adapt and sim.state.builds.has(camp) and gun != 0 and int(sim.state.builds[camp].store.get("shell", 0)) < LOW and SimSiege.can_rush(sim.state, pid, "shell") == "":
 			if sim.command(pid, "orders", {"key": "rush", "good": "shell"}) == "":
 				out.rushes += 1
+		if breaks and g.hard != "" and t - last_hard >= BREAK_AFTER and SimSiege.can_breaker(sim.state, pid) == "" and sim.command(pid, "orders", {"key": "breaker"}) == "":
+			out.broke += 1
 		if f.down and not was_down:
 			out.downs += 1
 		was_down = f.down

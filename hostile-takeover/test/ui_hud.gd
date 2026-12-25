@@ -335,7 +335,7 @@ func run() -> void:
 	uncut("calm")
 	siege({"dealt": {"blade": 510.0, "gun": 620.0}, "hp_part": 0.66, "warn": {"family": "gun", "at": float(st.t) + 3.6}})
 	await frames(4)
-	ok(String(hud.siege.hard_now()[1]) == "Hardening against bullets: guns do 45%, in 4", "the warning line: %s" % hud.siege.hard_now()[1])
+	ok(String(hud.siege.hard_now()[1]) == "Hardening against bullets: guns do 25%, in 4", "the warning line: %s" % hud.siege.hard_now()[1])
 	ok(String(hud.siege.hard_now()[3]) != "" and not hud.loud(), "it says what to use instead (%s) and is no banner %s" % [hud.siege.hard_now()[3], hud._banner])
 	ok(hud.siege.low < ui.size.y * 0.4, "the plate ends at %d of %d: the middle of the fight is free" % [roundi(hud.siege.low), roundi(ui.size.y)])
 	await shot("14_siege_warning")
@@ -356,6 +356,7 @@ func run() -> void:
 
 	# C4: the order wheel gives the same orders the buttons gave
 	var wheel: Control = ui._wheel
+	siege({"stage": 2, "anchors": ring, "hp_part": 0.29})      # nothing hardened: the robots have their place on it
 	var old := [["orders", {"key": "supply", "on": false}], ["orders", {"key": "escort", "on": "road", "value": "road"}], ["orders", {"key": "escort", "on": "me", "value": "me"}], ["orders", {"key": "auto_shells", "on": false}]]
 	c.robots = true
 	sent.clear()
@@ -379,6 +380,13 @@ func run() -> void:
 	ok(sent.is_empty() and ui._toast.get_child_count() > 0, "auto shells without robots says why")
 	for k in ui._toast.get_children():
 		k.queue_free()
+	# while he is hardened the breaker shell is in the robots' place
+	siege({"stage": 1, "hard": "blade", "hp_part": 0.55})
+	await frames(4)
+	c.cash = maxf(float(c.cash), 5000.0)
+	var crack: Dictionary = wheel.choices()[4]
+	ok(wheel.choices().size() == 6 and crack.id == "breaker" and crack.why == SimSiege.can_breaker(ui.state, ui.pid), "hardened: the wheel offers the breaker shell (%s)" % crack.why)
+	ok(ui.venture.breaker_line()[0] != "", "and the plate says so: %s" % ui.venture.breaker_line()[0])
 	Input.action_press("orders")
 	await frames(3)
 	ok(ui.wheel_open() and not ui.mouse_over_ui(), "holding %s opens it, and it takes no click" % UiSkin.key("orders"))

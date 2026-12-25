@@ -1610,6 +1610,17 @@ func _unbalance(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, n: float)
 		emit({"kind": "stagger", "fid": fid})
 
 
+## Knocks a creature off its feet for so many seconds, whatever its posture. Not one that an ultimate holds.
+func stagger(fid: int, seconds: float) -> void:
+	var f: Dictionary = st.foes.get(fid, {})
+	if f.is_empty() or f.act in ["dead", "held", "sleep"] or f.hp <= 0.0:
+		return
+	f.stag = maxf(seconds, f.stag if f.act == "stagger" else 0.0)
+	f.atk = {}
+	_act(f, "stagger")
+	emit({"kind": "stagger", "fid": fid})
+
+
 func ignite(fid: int, n: float, cid: int) -> void:
 	var f: Dictionary = st.foes.get(fid, {})
 	if not f.is_empty() and f.act != "dead" and f.hp > 0.0:

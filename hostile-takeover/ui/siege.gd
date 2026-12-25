@@ -85,7 +85,9 @@ func draw(c: Control, span: Vector2, y: float) -> float:
 	var tips: Array[String] = []
 	if tip != "" and not beside:
 		tips = UiHud.lines_of(tip, tw, 14, "")
-	var h := 62.0 + UiHud.NAME_UP + ROW * (rows.size() + tips.size())
+	var crack: Array = v.breaker_line()      # one row more while there is something to break
+	var crack_h := ROW + 5.0 if crack[0] != "" else 0.0
+	var h := 62.0 + UiHud.NAME_UP + ROW * (rows.size() + tips.size()) + crack_h
 	var hot: bool = now[4]
 	var beat := 0.5 + 0.5 * sin(UiHud._now() * 12.0)
 	UiSkin.plate(c, Rect2(x - 12, y - 4, w + 24, h), Color(UiSkin.BG, 0.88), UiSkin.AMBER.lerp(Color.WHITE, beat * 0.5) if hot else UiSkin.LINE, 9, 2.0 if hot else 1.0)
@@ -106,6 +108,9 @@ func draw(c: Control, span: Vector2, y: float) -> float:
 	for s in tips:
 		hud._t(c, Vector2(tx, ry + 17), s, UiSkin.TEXT, 14)
 		ry += ROW
+	if crack_h > 0.0:
+		hud._g(c, "blast", Vector2(x + 2, ry + 2), 18, UiSkin.BONE if crack[1] else UiSkin.DIM)
+		hud._t(c, Vector2(x + 32, ry + 17), hud._fit(crack[0], w - 32.0, 14, "b" if crack[1] else ""), UiSkin.BONE if crack[1] else UiSkin.DIM, 14, "b" if crack[1] else "")
 	low = y + h
 	return low + 4.0
 

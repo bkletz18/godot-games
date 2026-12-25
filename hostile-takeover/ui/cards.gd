@@ -65,7 +65,7 @@ func close() -> bool:
 func event(e: Dictionary) -> void:
 	if e.get("kind", "") == "siege" and e.get("what", "") in ["won", "lost"]:      # everybody's, whoever struck the last blow
 		var stats: Variant = e.get("stats", ui.venture.siege().get("stats", {}))
-		push({"kind": "siege", "won": e["what"] == "won", "stats": (stats as Dictionary).duplicate(true) if stats is Dictionary else {}})
+		push({"kind": "siege", "won": e["what"] == "won", "help": String(e.get("help", "")), "stats": (stats as Dictionary).duplicate(true) if stats is Dictionary else {}})
 		return
 	if not Sim.mine(e, ui.pid, ui.cid):
 		return
@@ -308,6 +308,9 @@ func _siege() -> void:
 		_clock.add_theme_font_override("font", UiSkin.font("b"))
 		kids.append(_clock)
 		kids.append(mid("Nothing else is lost. He is %d%% weaker for the next try." % roundi(ui.venture.weaker() * 100.0) if ui.venture.fails() > 0 else "Nothing else is lost. Losing only pushes you back.", UiSkin.DIM, 15))
+		var help := UiVenture.help_line(now.get("help", ""))
+		if help != "":
+			kids.append(mid(help, UiSkin.BONE, 16))
 	if not deeds.is_empty() and deeds[0]["builder"]:
 		var top := mid(String(deeds[0]["lines"][0]), UiSkin.AMBER, 21)
 		top.add_theme_font_override("font", UiSkin.font("b"))

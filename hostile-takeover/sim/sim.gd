@@ -1387,6 +1387,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return SimSiege.ride(self, pid, word(args, "to"))
 		"rush":
 			return SimSiege.rush(self, pid, args)
+		"breaker":
+			return SimSiege.breaker(self, pid)
 		"build":
 			if word(args, "kind") == "fence" and args.get("cells") is Array:
 				var done := _fence(cid, args.cells)
@@ -1481,6 +1483,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			var key := word(args, "key")
 			if key == "rush":                 # the emergency delivery is given like an order (the wheel), and is the "rush" command
 				return SimSiege.rush(self, pid, args)
+			if key == "breaker":
+				return SimSiege.breaker(self, pid)
 			if key == "escort" and c.orders.has(key):       # where the guards are to be: "camp", "road" or "me" (whoever says so)
 				if not word(args, "on") in SimSiege.ESCORTS:
 					return "Camp, road or me?"

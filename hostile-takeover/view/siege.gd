@@ -667,6 +667,14 @@ func event(e: Dictionary) -> void:
 					_view.fx.ring(at, 14.0, 0.9, HIS.lightened(0.2))
 					_view.fx.dust(at, 16, 3.0)
 					_view.shake(0.7)
+				"breaker":
+					if e.get("do", "") == "broke":      # his hide flies off in pieces
+						_view.fx.ring(at, 9.0, 0.6, Color(1.0, 0.85, 0.6))
+						_view.fx.ring(at, 15.0, 0.9, HIS.lightened(0.3))
+						_view.fx.burst(at, 1.6, 40, 13.0, 1.0, 0.2, HIS.lightened(0.2), 0, 14.0)
+						_view.flash(at, 2.2, Color(1.0, 0.85, 0.6), 9.0, 14.0, 0.3)
+						_view.overlay.number(at, 3.4, "CRACKED", UiSkin.BONE, 24, 1.4)
+						_view.shake(0.8)
 				"lost", "retreat":
 					for i in 3:
 						_view.fx.ring(at, 8.0 + i * 7.0, 1.0 + i * 0.5, Color(0.55, 0.2, 0.9))

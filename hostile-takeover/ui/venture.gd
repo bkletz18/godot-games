@@ -119,7 +119,7 @@ func warn() -> Dictionary:
 
 ## What a hardened family still does, 0..1.
 static func soft() -> float:
-	return float(rule("HARD", 0.45))
+	return float(rule("HARD", 0.25))
 
 
 static func word(family: String) -> String:
@@ -129,6 +129,29 @@ static func word(family: String) -> String:
 ## "Hardened against bullets: guns do 45%"
 static func hard_line(family: String, soon := false) -> String:
 	return "%s against %s: %s %d%%" % ["Hardening" if soon else "Hardened", word(family), FAM[family]["does"], roundi(soft() * 100.0)]
+
+
+## The breaker shell in one line for the plate under his health: [text, is it something to do now]. ["", false] when there is nothing to say.
+func breaker_line() -> Array:
+	var b: Variant = siege().get("breaker", {})
+	if b is Dictionary and not b.is_empty():
+		var left := float(b.get("t", 0.0)) - float(ui.state.get("t", 0.0))
+		match String(b.get("at", "")):
+			"road": return ["Breaker shell at the camp in %d s" % maxi(ceili(left), 0), false]
+			"camp": return ["The breaker shell needs a mortar" if SimSiege.mortar_bid(ui.state, ui.cid) == 0 else "Breaker shell loaded", false]
+		return ["Breaker shell in the air", false]
+	if hard() == "" or not warn().is_empty():
+		return ["", false]
+	var no := SimSiege.can_breaker(ui.state, ui.pid)
+	return ["Break it: hold %s, breaker shell, %s" % [UiSkin.cap("orders"), Defs.fmt(float(SimSiege.BREAKER_COST))], true] if no == "" else [no, false]
+
+
+## What would have helped in a lost siege, in one sentence for the defeat card. what: SimSiege._help.
+static func help_line(what: String) -> String:
+	return {"camp": "A siege camp would have helped: it heals you and gets you back on your feet.",
+		"mortar": "A mortar at the camp would have helped: it breaks his anchors and fires breaker shells.",
+		"shells": "More shells would have helped: the mortar stood empty. Set a factory to shells, or order a rush delivery.",
+		"breaker": "A breaker shell would have helped: he was still hardened. Order one with %s when his hide turns." % UiSkin.cap("orders")}.get(what, "")
 
 
 ## What still bites when one family does not.
