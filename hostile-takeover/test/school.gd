@@ -582,6 +582,8 @@ func drive(lesson_id: String, id: String, t: float) -> void:
 				if not ui.map_open():
 					key("cannon")
 				else:
+					ui._map.mid = World.lair("hills") / Defs.CELL      # a click only counts on what the window shows
+					ui._map._view()
 					point(ui._map.get_global_transform() * ui._map.pixel(World.lair("hills") / Defs.CELL), true)
 					ui._map._pick(ui._map.pixel(World.lair("hills") / Defs.CELL))
 		"wake":
