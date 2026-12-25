@@ -215,6 +215,11 @@ func _storm_lost() -> void:
 	var seen := _run(sim, 165.0)
 	ok(_of(seen, "shut").size() == 1 and Raid.ours(sim.state), "left alone they shut it down, but it stays ours (hold %s)" % Spoils.storm(sim.state).get("hold", "-"))
 	ok(Spoils.silent(sim.state, Raid.middle(sim.state)) and sim.command(a[2], "depot_fix", {}) != "", "its mortar is silent, and can't be repaired while they stand there")
+	var far := Raid.middle(sim.state) + (Raid.middle(sim.state) - sim.hq_pos(a[1])).normalized() * 65.0
+	b.shut = false
+	var open := SimSiege.in_reach(sim.state, a[1], far)
+	b.shut = true
+	ok(open and not SimSiege.in_reach(sim.state, a[1], far), "and the cannon loses its reach beyond it")
 	for fid: int in sim.state.foes.keys():
 		if sim.state.foes[fid].has("storm"):
 			sim.foes.damage(fid, 9999.0, a[2], 0.0, "blade")

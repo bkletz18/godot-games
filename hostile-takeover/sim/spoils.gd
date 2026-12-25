@@ -2,7 +2,7 @@ extends RefCounted
 ## What follows once the ore depot is taken: the company picks one of three prizes, and one counterattack comes for the ground. No class_name, use Sim.Spoils.
 ## In state.bases.depot: "prize" {"offer": [ids],"votes": [[pid, id]],"until","pick": "" | id}
 ##   "storm" {} or {"at": when it comes,"on": bool,"n": how many are left,"hold": 1..0,"from": Vector2}
-##   "shut": bool, the mortar on its ground is silent until somebody pays FIX. The depot itself stays yours whatever happens.
+##   "shut": bool, the mortar on its ground is silent and the cannon has no reach round it until somebody pays FIX. The depot itself stays yours whatever happens.
 ## All numbers are first guesses.
 
 const ALL := {

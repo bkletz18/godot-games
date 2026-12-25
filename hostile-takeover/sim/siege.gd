@@ -1628,7 +1628,7 @@ static func in_reach(state: Dictionary, cid: int, at: Vector2) -> bool:
 	var home: Variant = hq_at(state, cid)
 	var camp := Checks.camp_at(state, cid)
 	return home != null and at.distance_to(home) <= CANNON_FAR or camp != Vector2.INF and at.distance_to(camp) <= CANNON_CAMP \
-		or Sim.Raid.ours(state) and at.distance_to(Sim.Raid.middle(state)) <= CANNON_CAMP
+		or Sim.Raid.ours(state) and not Sim.Spoils.shut(state) and at.distance_to(Sim.Raid.middle(state)) <= CANNON_CAMP
 
 
 ## Can the company see this spot: somebody on their feet or a building of theirs near it? Works on a guest's state.

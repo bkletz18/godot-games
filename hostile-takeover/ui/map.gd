@@ -955,7 +955,7 @@ func _reach() -> Array:
 	var camp := Checks.camp_at(ui.state, ui.cid)
 	if camp != Vector2.INF:
 		out.append([camp, SimSiege.CANNON_CAMP])
-	if Sim.Raid.ours(ui.state):
+	if Sim.Raid.ours(ui.state) and not Sim.Spoils.shut(ui.state):
 		out.append([Sim.Raid.middle(ui.state), SimSiege.CANNON_CAMP])
 	return out
 

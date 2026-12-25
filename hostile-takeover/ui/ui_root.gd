@@ -477,7 +477,7 @@ func _base(e: Dictionary) -> void:
 		"mend", "mended": show_reply(text)
 		"mend_off", "picked", "held", "fixed": show_reply(text, true)
 		"storm": _hud.banner("HOLD THE DEPOT", UiSkin.RED, "They want it back. Don't leave them alone on the yard")
-		"shut": _hud.banner("THE DEPOT IS SHUT", UiSkin.RED, "It is still yours. Drive them off, then repair it")
+		"shut": _hud.banner("THE DEPOT IS SHUT", UiSkin.RED, "The cannon has no reach round it. Drive them off, then repair it")
 
 
 func _raid(e: Dictionary) -> void:
