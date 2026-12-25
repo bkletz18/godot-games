@@ -770,3 +770,8 @@ Chosen by the owner so the land fits the inked black, silver and rust characters
 - **Boss air.** `BOSS_AIR` tints the air, distance, haze and moon while a boss fights: Warden faint violet, Foreman rust, Repo Man dirty amber, Chairman bone gold. A new boss needs a row there, or it fights in plain ink. All bosses but the Warden also dim the lamps and the portal further (`WAKE_LAMPS_HIRED`).
 - **Violet is the Land's.** No violet pool under guards, thugs and enforcers. A sprite's `tone` leaves violet pixels alone, so the seams of the lair's stones stay lit.
 - **Test.** `test/colour_shots.tscn -- <folder> <scenes> [quality]`: frozen pictures of every boss, the hired people, the depot and the first base.
+## Weapon looks notes
+- All 12 weapons are meshes of their own: `assets/bodies/arm-<weapon>.res`, loaded by `Held.solid` (view/held.gd), painted by `view/body_arm.gdshader` with the strip `outfits.png` that the outfits use (`Body.strip`). Only their look is new: grips, lengths and rules are as they were.
+- The ribbon on each takes the player's colour: `_mat("solid_<weapon>_<look>")`, one material for each of the `Sim.MOST_PLAYERS`.
+- A weapon without a mesh gets its old picture `held_<id>.png` with thickness. That picture is also needed for the grip's proportions, so keep it.
+- **Making them.** tools/anim/README.md, "Weapons".

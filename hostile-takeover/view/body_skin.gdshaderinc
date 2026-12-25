@@ -1,5 +1,5 @@
 // How a true body looks: shared by bodies and by what they hold
-#ifdef HELD
+#ifdef FLAT
 uniform sampler2D skin : source_color, filter_nearest_mipmap;
 #else
 uniform sampler2D skin : source_color, filter_linear_mipmap_anisotropic;      // the see-through part is what glows
@@ -11,7 +11,7 @@ uniform vec4 company = vec4(0.0);                            // what the teal pa
 uniform vec3 rim_col = vec3(0.40, 0.52, 0.76);
 uniform bool tall = false;                                   // turns see-through where it stands in front of you
 varying vec3 up;
-#ifndef HELD
+#ifndef FLAT
 // Pixel art: a body is painted in squares that face the camera and move with it, as large as the points of the trees and ore beside it.
 uniform float points = 34.0;                                 // squares a metre, 0 = smooth
 varying flat vec3 stand;                                     // where it stands, seen from the camera
@@ -29,14 +29,14 @@ void vertex() {
 	VERTEX = v;
 	NORMAL = n;
 	up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
-#ifndef HELD
-	stand = (VIEW_MATRIX * vec4(MODEL_MATRIX[3].x, MODEL_MATRIX[3].y + land_h(MODEL_MATRIX[3].xz), MODEL_MATRIX[3].z, 1.0)).xyz;
+#ifndef FLAT
+	stand = (VIEW_MATRIX * vec4(MODEL_MATRIX[3].x, MODEL_MATRIX[3].y + land_h(MODEL_MATRIX[3].xz + i_foot), MODEL_MATRIX[3].z, 1.0)).xyz;
 #endif
 }
 
 void fragment() {
 	vec4 t = texture(skin, UV, -0.7);
-#ifndef HELD
+#ifndef FLAT
 	vec2 grid = (VERTEX.xy / VERTEX.z * stand.z - stand.xy) * points;
 	vec2 one = vec2(dFdx(grid.x), dFdy(grid.y));             // squares a screen point covers
 	float square = points > 0.0 ? smoothstep(1.0, 0.75, abs(one.x)) : 0.0;      // smooth where a square would be smaller than a point of the screen
@@ -62,7 +62,7 @@ void fragment() {
 #endif
 	vec3 c = t.rgb;
 	float hot = 0.0;
-#ifndef HELD
+#ifndef FLAT
 	hot = clamp((1.0 - t.a) / 0.88, 0.0, 1.0);
 	c = mix(vec3(dot(c, vec3(0.33))), c, 0.9);
 #endif
@@ -111,7 +111,7 @@ void fragment() {
 #endif
 }
 
-#ifndef HELD
+#ifndef FLAT
 void light() {
 	float d = max(dot(NORMAL, LIGHT), 0.0);
 	if (points > 0.0) d = mix(d, floor(d * 4.0 + 0.6) / 4.0, 0.7);      // light falls in a few steps, as if drawn

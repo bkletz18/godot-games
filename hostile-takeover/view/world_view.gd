@@ -590,8 +590,9 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 		if Held.ready():
 			_mat("held_" + id)
 			if Body.has("hero"):
-				_mat("solid_" + id)
 				Held.solid(id)
+				for look in Sim.MOST_PLAYERS:
+					_mat("solid_%s_%d" % [id, look])
 	_ghost = _stand("build_farm", _home)
 	_ghost.visible = false
 	_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -659,12 +660,14 @@ func _mat(id: String) -> ShaderMaterial:
 		var kind := id.get_slice("_", 1)
 		var m := Held.solid_material(kind) if id.begins_with("solid_") else Body.material(kind)
 		Body.set_stretch(m, _stretch)
-		if kind.begins_with("hero") and id.begins_with("body_"):
+		if id.begins_with("solid_"):
+			m.set_shader_parameter("company", Color(Defs.COLORS[int(id.right(1))], 1.0))      # the ribbon on it
+		elif kind.begins_with("hero"):
 			m.set_shader_parameter("company", Color(Defs.COLORS[int(id.right(1))], 1.0))
 			m.set_shader_parameter("bright", 1.25)
 			m.set_shader_parameter("lift", 0.22)
 			m.set_shader_parameter("shine", 0.7)       # the slits of the masks
-		elif id.begins_with("body_"):
+		else:
 			m.set_shader_parameter("shine", 1.6)
 			m.set_shader_parameter("tall", kind in BULKY)
 			(m.next_pass as ShaderMaterial).set_shader_parameter("tall", kind in BULKY)
@@ -1884,7 +1887,7 @@ func _hold_solid(v: FighterView, id: String, gun: bool, shooting: bool, reload: 
 		up = d.cross(Vector3.RIGHT).normalized()
 	var basis := Basis(d * size.x, up * size.y, d.cross(up) * size.x)
 	v.hold.mesh = Held.solid(id)
-	v.hold.material_override = _mat("solid_" + id)
+	v.hold.material_override = _mat("solid_%s_%d" % [id, v.look])
 	v.hold.transform = v.frame3 * Transform3D(basis, at * Vector3(sq.x, sq.y, sq.x) - basis * Vector3(float(item.x) - 0.5, 1.0 - float(item.y), 0))
 
 

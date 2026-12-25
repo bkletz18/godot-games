@@ -57,6 +57,8 @@ func _ready() -> void:
 			_seen[k] = int(_seen.get(k, 0)) + 1)
 	var before := _files("user://")
 	var all: Array = Fresh.LIST[0].things.map(func(x: Dictionary) -> String: return x.id)
+	for v: Dictionary in Fresh.LIST.slice(1, 2 if a.size() > 1 and a[1] != "-" else 1):      # by name, the version before too
+		all.append_array(v.things.map(func(x: Dictionary) -> String: return x.id))
 	var which: Array = a[1].split(",") if a.size() > 1 and a[1] != "-" else all
 	ok(_button(ui._title, "What's new") != null, "the title page has a button for it")
 	ui._title.page("fresh")
@@ -131,6 +133,12 @@ func start(id: String) -> void:
 	else:
 		ui._title.page("fresh")
 	await frames(3)
+	if not Fresh.LIST[0].things.any(func(x: Dictionary) -> bool: return x.id == id):      # a version before: its button first
+		for b in ui._title.find_children("*", "Button", true, false):
+			if b.get_meta("version", "") == Fresh.LIST[1].version:
+				b.pressed.emit()
+				break
+		await frames(3)
 	for b in ui._title.find_children("*", "Button", true, false):
 		if b.get_meta("fresh", "") == id:
 			b.pressed.emit()
@@ -447,6 +455,48 @@ func _both() -> void:
 	ok(school.n("breath") >= 1, "a swap right after a hit gives stamina")
 
 
+func awake() -> Array:
+	return ui.state.foes.values().filter(func(x: Dictionary) -> bool: return x.act != "dead" and Attacks.FOES[x.kind].get("boss", false))
+
+
+func _bosses() -> void:
+	for k: String in ["repo", "board", "foreman", "warden"]:
+		if school.pick != k:
+			await switch("pick", k)
+		await until(func() -> bool: return not awake().is_empty(), 4.0)
+		ok(awake().size() == 1 and awake()[0].kind == k and main.view.BOSS_AIR.has(k), "the %s is awake, with an air of its own" % k)
+		var hurt := await until(func() -> bool: return f.hp < f.max_hp, 30.0)
+		ok(hurt, "and comes for you")
+		f.hp = f.max_hp
+		if k == "repo":
+			for fid: int in ui.state.foes.keys():
+				main.session.sim.foes.damage(fid, 999999.0, ui.pid, 0.0, "melee")
+			await wait(1.0)
+			ok(await until(func() -> bool: return awake().any(func(x: Dictionary) -> bool: return x.kind == k and x.hp > 1.0), 12.0, func() -> void: f.hp = f.max_hp), "beaten, it wakes again")
+			f.hp = 0.0
+			f.down = true
+			await wait(school.rest() + 0.7)
+			ok(not f.down, "fallen, you get up")
+
+
+func _ink() -> void:
+	var was := f.pos
+	for k: String in ["hills", "lair", "home"]:
+		await switch("pick", k)
+		ok(f.pos.distance_to(was) > 20.0 and not main.world.blocked(int(f.pos.x / Defs.CELL), int(f.pos.y / Defs.CELL)), "%s: another place, on open ground" % k)
+		was = f.pos
+
+
+func _arms() -> void:
+	for id: String in Gear.WEAPONS.keys() + Gear.GUNS.keys():
+		if school.pick != id:
+			await switch("pick", id)
+		var net: Dictionary = ui.state.fighters[ui.pid]
+		var gun := Gear.GUNS.has(id)
+		ok(net.get("gun" if gun else "weapon", "") == id and net.hand == ("gun" if gun else "blade") and ResourceLoader.exists("res://assets/bodies/arm-%s.res" % id), "%s in the hand, with its new look" % id)
+	ok(foes().size() == 3, "three to try it on")
+
+
 func _people() -> void:
 	for k: String in ["guard", "thug", "enforcer"]:
 		if school.pick != k:
@@ -557,7 +607,7 @@ func ways(all: Array) -> void:
 	_button(school, "Next new thing").pressed.emit()
 	await wait(0.6)
 	ok(school.klass == "gun" and main.fighter.klass == "gun", "the class goes along to the next")
-	ok(Fresh.after(all[-1]) == all[0], "after the last comes the first")
+	ok(Fresh.after(Fresh.LIST[0].things[-1].id) == Fresh.LIST[0].things[0].id, "after the last comes the first")
 	_button(school, "Back to What's new").pressed.emit()
 	await wait(0.3)
 	ok(ui._title.visible and ui._title._at == "fresh" and not school.on() and main.fighter == null, "the way back leads to the list")

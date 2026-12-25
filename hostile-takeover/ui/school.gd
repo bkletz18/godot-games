@@ -733,6 +733,17 @@ func arm(gun: String, hand := "") -> void:
 		fighter().hand = hand
 
 
+## Any weapon or gun, owned and in the hand at once.
+func hold(id_: String) -> void:
+	if not id_ in company().owned_gear:
+		company().owned_gear.append(id_)
+	var gun := Gear.GUNS.has(id_)
+	me()["gun" if gun else "weapon"] = id_
+	have({"ammo": 60})
+	fighter().set_gear(Sim.look(sim().state, ui.pid))
+	fighter().hand = "gun" if gun else "blade"
+
+
 func any_act(kind: String, act: String) -> bool:
 	return _mine(kind).any(func(f: Dictionary) -> bool: return f.act == act)
 
