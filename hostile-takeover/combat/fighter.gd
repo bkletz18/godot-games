@@ -8,6 +8,12 @@ const HP := 100.0
 const STAMINA := 100.0
 const MANA := 100.0
 const FLASKS := 3
+## Mana (5.7): a swing pays once, however many it touches. First guesses
+const MANA_HIT := 3.0                 # a normal blow that lands
+const MANA_HEAVY := 6.0               # a heavy one. A move with several hits pays a third of this for each
+const MANA_PARRY := 8.0               # a clean parry
+const MANA_TIME := 1.0                # a second, by itself
+const MANA_TIME_MAGE := 1.5           # the Battle Mage
 const HOLD := true                    # holding the attack button keeps swinging. Each machine may switch it off (input "hold")
 const HOLD_AFTER := 0.18              # the button must have been down this long, so a plain click stays one swing
 const AIM_TURN := 14.0                # radians a second the blade follows the mouse while it winds up
@@ -312,7 +318,8 @@ var _shots := {}                      # shot id -> [where we think it is, where 
 var _burn := 0.0
 var _rest := 0.0
 var _resting := false
-var klass := ""                       # the class the kit makes you: "blade", "gun", "blast" or ""
+var klass := ""                       # your class as the rules store it (Gear.klass_of): "blade", "gun", "blast" or ""
+var _seat := {}                       # "klass" as the player's record has it, once the gear has said
 var caught := 0                       # parried shots hanging beside us
 var path := PackedVector2Array()      # the line being drawn, or the one a dash runs along
 var marks := PackedInt32Array()       # the Gunner's marks, in order
@@ -336,6 +343,9 @@ func _init(id: int, gear: Dictionary = {}) -> void:
 	cid = id
 	set_gear(gear)
 	hp = max_hp
+	var held := String(gear.get("hand", ""))      # a saved game remembers the hand; a new Gunner starts with the gun up
+	if gun != "" and (held == "gun" or (held == "" and klass == "gun")):
+		hand = "gun"
 
 
 ## gear: Sim.look(state, pid): what the player holds ("weapon","armor","gun","spells","ceo","cid") and what their company lends ("hone","skills","items")
@@ -355,8 +365,12 @@ func set_gear(gear: Dictionary) -> void:
 		spells = gear.spells.duplicate()
 	if gear.get("kit") is Array:
 		kit = gear.kit.duplicate()
-	perks = Gear.kit_stats(kit)
-	klass = Gear.playing(kit).id
+	if gear.has(Gear.KLASS):
+		_seat[Gear.KLASS] = String(gear[Gear.KLASS])
+	var who := _seat.duplicate()
+	who["kit"] = kit
+	perks = Gear.perks(who)               # only your own class's items wake powers
+	klass = Gear.klass_of(who)
 	for what: String in ["stamina", "regen", "hp", "melee", "roll_cost", "speed", "riposte", "leech", "mag", "reload", "mana", "mana_regen", "spell_cost", "heal", "ult"]:
 		_stats[what] = Gear.stat(skills, what) + float(perks.get(what, 0.0))
 	max_hp = HP + Defs.ARMOR[armor].hp + _stats.hp
@@ -386,6 +400,11 @@ static func mag_of(id: String, with: Dictionary, carried: Array = []) -> int:
 		return 0
 	var base: int = Gear.GUNS[id].mag
 	return base + maxi(roundi(base * (Gear.stat(with, "mag") + Gear.kit_stat(carried, "mag"))), int(with.get("mag", 0)) + int(Gear.kit_stat(carried, "mag_n")))
+
+
+## Mana a swing that lands gives back, once, however many enemies it touched
+static func mana_for(heavy: bool, hits: int) -> float:
+	return (MANA_HEAVY if heavy else MANA_HIT) / (1.0 if hits <= 1 else 3.0)
 
 
 static func is_heavy(a: String) -> bool:
@@ -571,8 +590,8 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_resting = false
 	_state = input.get("state", _state)
 	var me: Variant = _state.get("players", {}).get(pid)
-	if me is Dictionary and me.get("kit") is Array and me.kit != kit:
-		set_gear({"kit": me.kit})     # picked up or dropped a kit item
+	if me is Dictionary and me.get("kit") is Array and (me.kit != kit or (me.has(Gear.KLASS) and String(me[Gear.KLASS]) != String(_seat.get(Gear.KLASS, "?")))):
+		set_gear({"kit": me.kit, Gear.KLASS: me[Gear.KLASS]} if me.has(Gear.KLASS) else {"kit": me.kit})     # picked up or dropped a kit item, or changed class
 	if down:
 		return ev
 	guard_t += dt
@@ -610,7 +629,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_combo_left -= dt
 	if _press > SPAM:
 		_spam = 0
-	mana = minf(max_mana, mana + ((3.0 if ceo == "mage" else 1.5) + _stats.mana_regen) * dt)
+	mana = minf(max_mana, mana + ((MANA_TIME_MAGE if ceo == "mage" else MANA_TIME) + _stats.mana_regen) * dt)
 	_wait -= dt
 	if _wait <= 0.0:
 		stamina = minf(max_stamina, stamina + REGEN * (1.0 + _stats.regen) * (Gear.TUNE.low_regen if _low() else 1.0) * (0.3 if act == "guard" else 1.0) * dt)
@@ -1188,7 +1207,6 @@ func _cut(s: Dictionary, foes: Dictionary, ev: Array) -> void:
 			stamina = minf(max_stamina, stamina + s.sta)
 		if _stats.leech > 0.0:
 			heal(n * _stats.leech)
-		mana = minf(max_mana, mana + (10.0 if heavy else 5.0) / (1.0 if s.hits == 1 else 3.0))
 		_fill(FILL.hit * s.dmg * (1.0 + 0.08 * mini(chain, 12)))      # a long chain fills the ultimate faster
 		var e := {"kind": "strike", "fid": fid, "dmg": n, "posture": w.posture * s.posture, "heavy": heavy, "act": act}
 		if lvl > 0:
@@ -1201,6 +1219,7 @@ func _cut(s: Dictionary, foes: Dictionary, ev: Array) -> void:
 	if power > 0.0 and not heavy:
 		_gain((POWER_LAST if act == "swing3" else POWER_GAIN) / s.hits)
 	if power > 0.0:
+		mana = minf(max_mana, mana + mana_for(heavy, int(s.hits)))      # once a swing, not once for each enemy in it
 		stacks += 1
 		chain += 1
 		_chain_left = CHAIN_TIME
@@ -1963,7 +1982,7 @@ func _incoming(from: Vector2, atk: Dictionary, by: int, extra: Dictionary, ev: A
 	if (act == "guard" or act == "parry") and front and not atk.red:
 		if guard_t <= _window(_spam):
 			stamina = minf(max_stamina, stamina + 22.0 + float(perks.get("parry_sta", 0.0)))
-			mana = minf(max_mana, mana + 12.0)
+			mana = minf(max_mana, mana + MANA_PARRY)
 			_spam = 0
 			_press = 99.0             # a clean parry never counts as spam
 			_since_press = 99.0

@@ -331,6 +331,12 @@ func show_event(e: Dictionary) -> void:
 			show_reply(String(e.get("text", "")), true)
 		"ping":
 			show_ping(e)
+		"kit":                           # 5.7: my class item is being made, is ready, or brought a new rank
+			if mine and String(e.get("text", "")) != "" and e.get("what", "") in ["order", "ready", "take"]:
+				show_reply(String(e["text"]), true)
+		"klass":
+			if mine and e.get("what", "") == "change":
+				show_reply("You are now %s" % Gear.a_klass(String(e.get("id", ""))), true)
 		"guide":
 			if mine and e.get("what", "") == "done" and e.get("gift", false):
 				show_reply(String(e.get("text", "")), true)

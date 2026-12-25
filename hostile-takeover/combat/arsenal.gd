@@ -14,7 +14,7 @@ const REST := 8.0                     # seconds between the end of one ultimate 
 ## What a company's skills and honing give. Works for a company without those fields too
 static func stat(h: Foes, cid: int, what: String) -> float:
 	var c := h.company(cid)
-	return Gear.stat(c.get("skills", {}), what) + Gear.kit_stat(c.get("kit", []), what)
+	return Gear.stat(c.get("skills", {}), what) + Gear.carried(c, what)      # 5.7: the items' numbers and what the class rank adds
 
 
 static func hone(h: Foes, cid: int, id: String) -> float:

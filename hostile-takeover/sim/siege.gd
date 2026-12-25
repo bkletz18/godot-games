@@ -34,6 +34,8 @@ const PACK_FIRST := 25.0              # seconds into the siege
 const PACK_EVERY := [90.0, 90.0, 70.0]      # by stage (60, 60, 45 before the siege got three times longer)
 const PACK_POWER := [2.5, 3.5, 5.0]   # by stage, in SimAnger.POWER; half as much again for each more fighter
 const PACK_MOST := 10                 # of theirs on their feet at once
+const PACK_FROM := 16.0               # metres from the camp or the truck where a pack gathers
+const PACK_CLEAR := 31.0              # and never this near the lair: the arena (Foes.ARENA, 26 m) and a little
 const PACK_POOL := [{"crawler": 1.0, "spitter": 0.5}, {"crawler": 1.0, "spitter": 0.6, "stalker": 0.5}, {"crawler": 1.0, "spitter": 0.6, "stalker": 0.6, "brute": 0.4}]
 const REVIVE_REACH := 2.0
 const REVIVE_HOLD := 3.0
@@ -52,6 +54,9 @@ const MEND_HEAL := 0.35               # of full health
 const KIT_REACH := 12.0               # from headquarters or the camp
 const KIT_SLOTS := 6
 const KIT_SAME := 2
+const KIT_FAR := "Items are handed out and put back at headquarters and at the siege camp"
+const KLASS_FAR := "You can change class at headquarters. Walk there first"
+const KIT_ORDER_WAIT := 180.0         # seconds after a class item was made by which its order is closed, wherever the item went
 ## The headquarters cannon and the ride between the camp and headquarters (version 5.1). All first guesses
 const CANNON_SHELLS := 4              # from the company's storage, each shot
 const CANNON_RELOAD := 8.0            # seconds, shared by the whole company
@@ -143,6 +148,7 @@ static func step(sim: Sim, dt: float) -> void:
 	var part: float = h.acc
 	h.acc = 0.0
 	var cid := _cid(sim)
+	_kit_orders(sim)
 	_mortars(sim, part)
 	_shells(sim)
 	_cannon(sim)
@@ -616,6 +622,8 @@ static func _anchors(sim: Sim, f: Dictionary, dt: float) -> void:
 # ---------------------------------------------------------------- packs
 
 ## About once a minute a pack comes out of the hills: for the trucks and the road at first, for the camp once the anchors are up.
+## Round 5: a pack is for the camp and the supply line, never for the fighters. Its creatures carry "pack": the fighting code keeps them off every
+## fighter who has not struck them (Foes._retarget), so the Warden is fought alone. With no camp and no truck on the hill road no pack comes at all.
 static func _packs(sim: Sim, cid: int) -> void:
 	var s := sim.state
 	var g: Dictionary = s.siege
@@ -641,13 +649,11 @@ static func _packs(sim: Sim, cid: int) -> void:
 		return                            # Quiet machines: they did not hear the trucks this time
 	if aim == Vector2.INF and camp != Vector2.INF:
 		aim = camp
-	if aim == Vector2.INF:                    # no camp, no trucks: whoever stands nearest the lair
-		what = "fighters"
-		var p := sim.nearest(cid, lair)
-		aim = sim.where(p) if p != 0 else lair
-	var from := aim + aim.direction_to(lair).rotated(sim.rnd(-0.9, 0.9)) * (16.0 if what != "fighters" else 13.0)
-	if World.in_lair(from, 2.0):
-		from = aim - aim.direction_to(lair) * 14.0
+	if aim == Vector2.INF:                    # no camp, no trucks: nothing of the company's to come for
+		return
+	var from := aim + aim.direction_to(lair).rotated(sim.rnd(-0.9, 0.9)) * PACK_FROM
+	if from.distance_to(lair) < PACK_CLEAR:   # never out of the arena itself: they come from the far side instead
+		from = aim - aim.direction_to(lair) * (PACK_FROM - 2.0)
 	var power: float = PACK_POWER[g.stage] * (1.0 + 0.5 * (sim.present() - 1))
 	var pool: Dictionary = PACK_POOL[g.stage]
 	var n := 0
@@ -667,10 +673,11 @@ static func _packs(sim: Sim, cid: int) -> void:
 		var fid: int = sim.foes.spawn(kind, SimAnger._free(sim, from + Vector2.from_angle(sim.rnd(0.0, TAU)) * sim.rnd(0.5, 3.5)), cid)
 		if fid != 0:
 			h.pack.append(fid)
+			s.foes[fid]["pack"] = true
 			n += 1
 	if n > 0:
 		sim.emit_event({"kind": "siege", "what": "pack", "stage": g.stage, "family": g.hard, "at": from, "to": what, "n": n,
-			"text": "A pack is coming for the %s" % {"road": "trucks", "camp": "camp", "fighters": "fighters"}[what]})
+			"text": "A pack is coming for the %s" % {"road": "trucks", "camp": "camp"}[what]})
 		sim.emit_event({"kind": "wave", "what": "start", "cid": cid, "at": from})
 
 
@@ -1185,11 +1192,19 @@ static func kit_take(sim: Sim, pid: int, id: String) -> String:
 		return "The camp has none. Trucks bring what the factory makes" if place == "camp" else "There is none in storage. The factory makes it"
 	from[good] -= 1
 	p.kit.append(id)
-	sim.emit_event({"kind": "kit", "what": "take", "pid": pid, "cid": cid, "id": id, "at": sim.where(pid)})
+	if String(p.get(Gear.KLASS, "")) == "" and p.has(Gear.KLASS):      # a seat without a class: what the kit now makes them is stored, once
+		p[Gear.KLASS] = String(Gear.playing(p.kit).id)
+	var now := Gear.standing(p)           # "rank" is set when this item brought a new rank of the player's class
+	var e := {"kind": "kit", "what": "take", "pid": pid, "cid": cid, "id": id, "at": sim.where(pid)}
+	if Gear.KIT[id].family == now.id and int(now.rank) > Gear.rank_for(int(now.n) - 1):
+		e["rank"] = int(now.rank)
+		e["text"] = "Rank %d. %s. Try it once" % [int(now.rank), Gear.rank_text(now.id, int(now.rank))]
+	sim.emit_event(e)
 	return ""
 
 
-## Puts an item back: into the camp's store when standing at the camp, into the storage otherwise.
+## Puts an item back: into the camp's store when standing at the camp, into the storage at headquarters.
+## 5.7: only where an item can be taken, so nobody is left without it in the field.
 static func kit_drop(sim: Sim, pid: int, slot: int) -> String:
 	var s := sim.state
 	if not Sim.together(s):
@@ -1198,11 +1213,14 @@ static func kit_drop(sim: Sim, pid: int, slot: int) -> String:
 	var cid := Sim.firm(s, pid)
 	if slot < 0 or slot >= p.kit.size():
 		return "That slot is empty"
+	var place := _kit_place(sim, pid, cid)
+	if place == "":
+		return KIT_FAR
 	var id := String(p.kit[slot])
 	p.kit.remove_at(slot)
 	var good := Defs.kit_good(id)
 	var to: Dictionary = s.companies[cid].stock
-	if _kit_place(sim, pid, cid) == "camp" and int(s.builds[sim._camps[cid]].store.get(good, 0)) < KIT_CAP:
+	if place == "camp" and int(s.builds[sim._camps[cid]].store.get(good, 0)) < KIT_CAP:
 		to = s.builds[sim._camps[cid]].store
 	if Defs.GOODS.has(good):
 		to[good] = int(to.get(good, 0)) + 1
@@ -1219,6 +1237,198 @@ static func _kit_place(sim: Sim, pid: int, cid: int) -> String:
 	if camp != null and at.distance_to(Sim.build_pos(camp)) <= KIT_REACH:
 		return "camp"
 	return "hq" if at.distance_to(sim.hq_pos(cid)) <= KIT_REACH else ""
+
+
+# ---------------------------------------------------------------- class (version 5.7): the pick is the class, items only raise its rank
+
+## The command klass_change {id}: another class. Only at headquarters (a practice fight has none: anywhere there), free.
+## The old class's items go into storage, the new one's starting items come once, and what storage holds of it is picked up (Gear.change).
+static func klass_change(sim: Sim, pid: int, id: String) -> String:
+	var s := sim.state
+	if not Sim.together(s):
+		return "Not in this mode"
+	if not Gear.STARTERS.has(id):
+		return "There is no such class"
+	var p: Dictionary = s.players[pid]
+	var cid := Sim.firm(s, pid)
+	var why := can_change(s, pid, sim.hid.get("practice", false))
+	if why != "":
+		return why
+	var was := Gear.klass_of(p)
+	var no := Gear.change(p, s.companies[cid], id)
+	if no != "":
+		return no
+	sim.emit_event({"kind": "klass", "what": "change", "pid": pid, "cid": cid, "id": id, "was": was, "at": sim.where(pid),
+		"text": "%s is now %s" % [sim.who(pid), Gear.a_klass(id)]})
+	return ""
+
+
+## "" when this player may change class here. Works on a guest's copy.
+static func can_change(state: Dictionary, pid: int, practice := false) -> String:
+	if practice:
+		return ""
+	var f: Variant = state.get("fighters", {}).get(pid)
+	if not f is Dictionary or f.get("down", false):
+		return KLASS_FAR
+	var cid := Sim.firm(state, pid)
+	for b: Dictionary in state.get("builds", {}).values():
+		if b.kind == "hq" and int(b.cid) == cid:
+			return "" if Vector2(f.x, f.y).distance_to(Sim.build_pos(b)) <= KIT_REACH else KLASS_FAR
+	return KLASS_FAR
+
+
+## What stands between a player and the next item of their class. Works on a guest's copy.
+## {"id": the item or "", "why": "" when a factory can be set to it now, "fix": "" | "take" | "build" | "goods" | "wait" | "class", "bid": the factory to set, "have": {good: n in storage}}
+static func make_plan(state: Dictionary, pid: int) -> Dictionary:
+	var p: Dictionary = state.get("players", {}).get(pid, {})
+	var cid := Sim.firm(state, pid)
+	var c: Dictionary = state.get("companies", {}).get(cid, {})
+	var id := Gear.next_item(p)
+	var out := {"id": id, "why": "", "fix": "", "bid": 0, "have": {}}
+	if id == "":
+		out.why = "Pick a class first" if Gear.klass_of(p) == "" else "You carry all six. Nothing left to make"
+		out.fix = "class"
+		return out
+	var good := Defs.kit_good(id)
+	var need: Dictionary = Gear.KIT[id]["in"]
+	for g: String in need:
+		out.have[g] = int(c.get("stock", {}).get(g, 0))
+	var stored := int(c.get("stock", {}).get(good, 0))
+	var best := 0
+	var busy := false
+	var road := false                     # made, and a truck is bringing it
+	for bid: int in state.get("builds", {}):
+		var b: Dictionary = state.builds[bid]
+		if int(b.cid) == cid and b.kind == "camp":
+			stored += int(b.get("store", {}).get(good, 0))
+		if int(b.cid) != cid or b.kind != "factory":
+			continue
+		busy = busy or b.make == good or b.get("next", "") == good or (b.get("kit_for") is Dictionary and String(b.kit_for.get("id", "")) == id)
+		road = road or (b.get("kit_for") is Dictionary and String(b.kit_for.get("id", "")) == id and b.kit_for.get("made", false))
+		if best == 0 or (b.get("kit_for") == null and state.builds[best].get("kit_for") != null):
+			best = bid
+	out.bid = best
+	if stored > 0:
+		out.why = "%s is ready. Take it at headquarters or the siege camp" % Gear.KIT[id].title
+		out.fix = "take"
+	elif busy:
+		out.why = "It is made. A truck is bringing it to storage" if road else "A factory is making it now"
+		out.fix = "wait"
+	elif best == 0:
+		out.why = "You have no factory yet. Build one first"
+		out.fix = "build"
+	else:
+		var fb: Dictionary = state.builds[best]
+		for g: String in need:
+			if int(out.have[g]) + (int(fb.get("feed", {}).get(g, 0)) if fb.get("far", false) else 0) >= int(need[g]):
+				continue
+			var miss := int(need[g]) - int(out.have[g])
+			var rec: Dictionary = Defs.RECIPES.get(g, {})      # what is missing can often be made in the same factory first (machine parts from steel and fuel)
+			var can: bool = not rec.is_empty() and rec.at == "factory"
+			for r: String in rec.get("in", {}):
+				can = can and int(c.get("stock", {}).get(r, 0)) >= int(rec["in"][r]) * ceili(float(miss) / float(rec.n))
+			if can:
+				out["pre"] = g
+				out["pre_n"] = miss
+			else:
+				out.why = "Storage has %d %s. It takes %d" % [int(out.have[g]), String(Defs.GOODS[g].title).to_lower(), int(need[g])]
+				out.fix = "goods"
+			break
+	return out
+
+
+## The command klass_make: one factory makes ONE of the next item of my class, then goes back to what it made before.
+static func klass_make(sim: Sim, pid: int) -> String:
+	var s := sim.state
+	if not Sim.together(s):
+		return "Not in this mode"
+	var plan := make_plan(s, pid)
+	if plan.why != "":
+		return plan.why
+	var b: Dictionary = s.builds[plan.bid]
+	var cid := Sim.firm(s, pid)
+	var good := Defs.kit_good(plan.id)
+	var back := String(b.next if b.next != "" else b.make)
+	if b.get("kit_for") is Dictionary:    # an order was running: go back to what that one came from
+		back = String(b.kit_for.get("back", back))
+	var pre := String(plan.get("pre", ""))
+	var no := sim._make(cid, plan.bid, pre if pre != "" else good)
+	if no != "":
+		return no
+	b.set_by = pid
+	b["kit_for"] = {"pid": pid, "id": plan.id, "back": back, "n": -1, "pre": pre, "piled": _kit_piled(s, cid, good)}
+	var text := "A factory is making your %s" % Gear.KIT[plan.id].title
+	if pre != "":
+		text = "A factory makes %d %s first, then your %s" % [int(plan.pre_n), String(Defs.GOODS[pre].title).to_lower(), Gear.KIT[plan.id].title]
+	sim.emit_event({"kind": "kit", "what": "order", "pid": pid, "cid": cid, "id": plan.id, "bid": plan.bid, "text": text})
+	return ""
+
+
+## How many of a kit good lie where a player can take them: storage and the camp's store
+static func _kit_piled(state: Dictionary, cid: int, good: String) -> int:
+	var n := int(state.companies[cid].get("stock", {}).get(good, 0))
+	for b: Dictionary in state.builds.values():
+		if int(b.cid) == cid and b.kind == "camp":
+			n += int(b.get("store", {}).get(good, 0))
+	return n
+
+
+## Factories with an order for one class item: when it is made they go back to their old work, and when it lies in a pile they say so.
+## A factory far from headquarters keeps its goods on its own pile until a truck comes: what it made for the item it uses itself.
+static func _kit_orders(sim: Sim) -> void:
+	var s := sim.state
+	for bid: int in s.builds:
+		var b: Dictionary = s.builds[bid]
+		if not b.get("kit_for") is Dictionary:
+			continue
+		var o: Dictionary = b.kit_for
+		var id := String(o.get("id", ""))
+		var cid := int(b.cid)
+		if not Gear.KIT.has(id) or not s.companies.has(cid):
+			b.erase("kit_for")
+			continue
+		var good := Defs.kit_good(id)
+		var pre := String(o.get("pre", ""))
+		if o.get("made", false):              # made and on its way: told when somebody can take it
+			if _kit_piled(s, cid, good) > int(o.get("piled", 0)) or s.t - float(o.get("at", s.t)) > KIT_ORDER_WAIT:
+				b.erase("kit_for")
+				sim.emit_event({"kind": "kit", "what": "ready", "pid": int(o.get("pid", 0)), "cid": cid, "id": id, "bid": bid,
+					"text": "%s ready. Take it at headquarters or the siege camp" % Gear.KIT[id].title})
+			continue
+		if pre != "":                         # first what the item is made of
+			if b.make != pre and b.get("next", "") != pre:
+				b.erase("kit_for")            # somebody set it to something else
+				continue
+			var far: bool = b.get("far", false)
+			var from: Dictionary = b.feed if far else s.companies[cid].stock
+			var need: Dictionary = Gear.KIT[id]["in"]
+			if far and b.get("load") is Dictionary:      # what it just made stays here for the item
+				for g: String in need:
+					var move := mini(int(b.load.get(g, 0)), maxi(0, int(need[g]) - int(from.get(g, 0))))
+					if move > 0:
+						b.load[g] -= move
+						from[g] = int(from.get(g, 0)) + move
+			var enough := true
+			for g: String in need:
+				enough = enough and int(from.get(g, 0)) >= int(need[g])
+			if enough:
+				o.pre = ""
+				sim._make(cid, bid, good)
+			continue
+		if b.make != good and b.get("next", "") != good:      # somebody set it to something else
+			b.erase("kit_for")
+			continue
+		if b.make != good:
+			continue
+		if int(o.get("n", -1)) < 0:
+			o.n = int(b.n)
+		if int(b.n) <= int(o.n):
+			continue
+		var back := String(o.get("back", ""))
+		if back != "" and back != good and Defs.RECIPES.has(back):
+			sim._make(cid, bid, back)
+		o["made"] = true
+		o["at"] = s.t
 
 
 # ---------------------------------------------------------------- the headquarters cannon

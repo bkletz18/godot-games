@@ -62,6 +62,31 @@ static func done(k: Dictionary, id: String) -> bool:
 	return true
 
 
+## 5.7, after the free factory: "Make your next class item", then take it. For one player, from the rules' own plan (SimSiege.make_plan).
+## {} when there is nothing to do: no class, the item beyond the two starting ones is already carried, or no factory or goods yet (the Class page says what is missing).
+## {"id": "klass", "text", "in", "nav": "gear", "tab": "kit", "fix": "" (press Make this) | "wait" | "take"}
+const KLASS_STEP_ITEMS := 3           # the step is done once you carry this many items of your class: one more than you started with
+static func klass_step(state: Dictionary, pid: int) -> Dictionary:
+	var p: Dictionary = state.get("players", {}).get(pid, {})
+	var st := Gear.standing(p)
+	if not Sim.together(state) or st.id == "" or int(st.n) >= KLASS_STEP_ITEMS:
+		return {}
+	var plan := SimSiege.make_plan(state, pid)
+	var id := String(plan.id)
+	if id == "" or not String(plan.fix) in ["", "wait", "take"]:
+		return {}
+	var name_ := String(Gear.KIT[id].title)
+	var out := {"id": "klass", "nav": "gear", "tab": "kit", "fix": String(plan.fix), "item": id, "cost": 0}
+	match String(plan.fix):
+		"wait":
+			out.merge({"text": "Your %s is being made" % name_, "in": String(plan.why) + ". Nothing to press"})
+		"take":
+			out.merge({"text": "Take your %s" % name_, "in": "It is ready. Stand at headquarters or the siege camp, open Class and press Take it"})
+		_:
+			out.merge({"text": "Make your next class item", "in": "Open Character, Class, and press Make this. A factory makes one %s" % name_})
+	return out
+
+
 ## {"id","text","nav","tab","pick","name","place","cost"}: what to do for this step right now. It may be something it needs first.
 static func todo(k: Dictionary, id: String) -> Dictionary:
 	match id:

@@ -7,6 +7,9 @@ var slot := 0              # which spell key is being filled
 var item := 0              # the picked thing with traits
 var _sure := 0             # the item you are asked about before it is scrapped
 var _swap := -1            # the trait you are asked about before it is changed
+var _changing := false     # the Class page shows the question "change class?"
+var _to := ""              # the class picked in that question
+var _drop := -1            # the slot you are asked about before its item goes back
 
 const TABS := [["melee", "Melee"], ["guns", "Guns"], ["items", "Loot"], ["armor", "Armor"], ["spells", "Spells"], ["kit", "Kit"]]
 ## Together your class is the first thing here: it comes from the six items you carry (the tab's id stays "kit")
@@ -14,6 +17,9 @@ const TABS_TOGETHER := [["kit", "Class"], ["melee", "Melee"], ["guns", "Guns"], 
 const FAM_COL := {"blade": Color("d9c0a0"), "gun": Color("ffb938"), "blast": Color("ff8a4a")}
 const KINDS := {"melee": "weapon", "guns": "gun", "armor": "armor"}
 const ASK_BTN_W := 196.0   # the buttons of the question an old save gets ("Pick Explosives expert" is the longest)
+const RANK_SAY := ["", "From the first minute", "2 more %s items", "All 6 %s items"]      # under each rank: what it takes
+const KIND_WORD := {"blade": "blade", "gun": "gun", "blast": "blast"}
+const SLOT_H := 32.0       # one of the six slots on the Class page
 
 
 func _table() -> Dictionary:
@@ -58,7 +64,9 @@ func sig() -> String:
 		for g: String in m.get("stock", {}):
 			if g.begins_with("k_"):
 				have[g] = int(m["stock"][g])
-		return "kit|%s|%s|%s|%s|%s" % [p.get("kit", []), have, ui.venture.kit_place()[0], ui.venture.store(), p.get("pick", "?")]
+		var plan: Dictionary = SimSiege.make_plan(ui.state, ui.pid) if ui.together() else {}
+		return "kit|%s|%s|%s|%s|%s|%s|%s|%s|%d|%s|%s" % [p.get("kit", []), have, ui.venture.kit_place()[0], ui.venture.store(), p.get("pick", "?"),
+			p.get(Gear.KLASS, "?"), _changing, _to, _drop, [plan.get("fix", ""), plan.get("why", ""), plan.get("pre", "")], _change_why() == ""]
 	if tab == "items":
 		return "items|%s|%d|%d|%d|%s|%s|%s" % [ui.facts.items(), item, _sure, _swap, p.get("item", 0), p.get("gun_item", 0), [p["weapon"], p.get("gun", ""), m.get("hone", {})]]
 	return "%s|%s|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [tab, pick, slot, p["weapon"], p["armor"], p.get("gun", ""), m["owned_gear"], m.get("hone", {}), _spells(), m.get("known_spells", []), armory, [p.get("item", 0), p.get("gun_item", 0), ui.facts.chapter()]]
@@ -438,15 +446,267 @@ func _ask() -> void:
 			UiSkin.para("From the start: %s." % s.start)], 4, col.darkened(0.6)))
 	var keep := UiW.Btn.new("Keep what I have", func() -> void: ui.cmd("klass_pick", {"id": Gear.PICK_KEEP}))
 	keep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var later := UiSkin.para("Either way, swapping items changes your class later.")
+	var later := UiSkin.para("Either way, you can change class later at headquarters.")
 	later.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(UiSkin.row([keep, later], 10))
 
 
+# ---- the Class page (5.7): your class, its three ranks, ONE next item ----
+
+func opened() -> void:
+	_changing = false
+	_drop = -1
+
+
+## Why the class can't be changed from here, "" at headquarters (and anywhere in a practice fight).
+func _change_why() -> String:
+	return SimSiege.can_change(ui.state, ui.pid, ui.practice)
+
+
 func _kit() -> void:
-	if ui.together() and not ui.practice and Gear.pick_open(ui.my()):      # an old save: the question comes first
+	if not ui.together():
+		_kit_versus()
+		return
+	if not ui.practice and Gear.pick_open(ui.my()):      # an old save: the question comes first
 		_ask()
 		return
+	var me := ui.my()
+	var st := Gear.standing(me)
+	var f := String(st.id)
+	if _changing or f == "":
+		_change(f)
+		return
+	var col: Color = FAM_COL.get(f, UiSkin.TEXT)
+	var kit := _carried()
+	var word := String(KIND_WORD.get(f, f))
+	# who you are, and the way to another class
+	var line := "All three ranks are yours" if int(st.next) == 0 else "%d more item%s unlock%s %s" % [int(st.miss), "" if int(st.miss) == 1 else "s", "s" if int(st.miss) == 1 else "",
+		"your next power" if int(st.rank) > 0 else "your first power"]
+	var swap := UiW.Btn.new("Change class", func() -> void:
+		_changing = true
+		_to = ""
+		_redo_soon())
+	swap.set_meta("change", true)
+	swap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	live(func() -> void: swap.put("Change class", _change_why()))
+	pinned.add_child(UiSkin.row([UiW.Glyph.new(UiSiege.SIGNS.get(f, "people"), 24, col), words("You are %s" % Gear.a_klass(f), line + ".", UiSkin.BONE), swap], 10))
+	_drop_ask(st, kit)
+	# the three ranks, on one card
+	var rows: Array = []
+	for r in [1, 2, 3]:
+		var mine: bool = int(st.rank) >= r
+		var next: bool = int(st.next) == r
+		var tag := "yours" if mine else ("next" if next else "later")
+		var takes := String(RANK_SAY[r]) % word if r > 1 else String(RANK_SAY[r])
+		if next:
+			takes = "%d more %s item%s" % [int(st.miss), word, "" if int(st.miss) == 1 else "s"]
+		elif mine and r > 1:
+			takes = "Unlocked"
+		var head_ := UiSkin.row([UiSkin.lab("Rank %d" % r, UiSkin.BONE if mine or next else UiSkin.DIM, 15, true), UiSkin.lab(tag, UiSkin.BONE if mine else (UiSkin.AMBER if next else UiSkin.DEAD), 13, true),
+			UiSkin.grow(""), UiSkin.lab(takes, UiSkin.AMBER if next else (UiSkin.DIM if mine else UiSkin.DEAD), 13)], 8)
+		var one := UiSkin.col([head_, UiSkin.para(Gear.rank_text(f, r) + ".", UiSkin.TEXT if mine or next else UiSkin.DIM, 13)], 0)
+		one.set_meta("rank", r)
+		if r > 1:
+			rows.append(UiSkin.rule())
+		rows.append(one)
+	body.add_child(UiSkin.card(rows, 4))
+	_next_item(me, st, kit)
+	_slots6(me, st, kit)
+	_others(kit)
+
+
+## The one next item: what it gives, what it costs, and the one button.
+func _next_item(me: Dictionary, st: Dictionary, kit: Array) -> void:
+	var plan: Dictionary = SimSiege.make_plan(ui.state, ui.pid)
+	var id := String(plan.id)
+	if id == "":
+		body.add_child(note("ok", "You carry all six items of your class. There is nothing left to make.", UiSkin.BONE))
+		return
+	var d: Dictionary = Gear.KIT[id]
+	var good := "k_" + id
+	var cost: Dictionary = d.get("in", {})
+	var parts: Array[String] = []
+	for g: String in cost:
+		parts.append("%d %s. You have %d" % [int(cost[g]), UiSkin.good(g).to_lower(), int(plan.have.get(g, 0))])
+	var price := "Costs %s. Takes %d s in a factory" % [". ".join(parts), roundi(Defs.KIT_TIME)]
+	var text := UiSkin.col([UiSkin.lab("Next: make %s %s" % ["an" if String(d.title).left(1) in ["A", "E", "I", "O", "U"] else "a", d.title], UiSkin.BONE, 16, true),
+		UiSkin.para(("It gives you %s" % d.about) if String(d.about).begins_with("+") else String(d.about), UiSkin.TEXT, 13)], 0)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var pay := UiSkin.para(price, UiSkin.DIM, 13)
+	pay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var fix := String(plan.fix)
+	var go: UiW.Btn
+	if fix == "take":                     # it is made: the button takes it, or says where
+		go = UiW.Btn.new("Take it", func() -> void: ui.cmd("kit_take", {"id": id}), "go").big(132, 40, 16)
+		live(func() -> void:
+			var at: Array = ui.venture.kit_place()
+			var here := int(at[1].get(good, 0)) if at[0] != "" else 0
+			go.put("Take it", first([_kit_far(), "It is in the other pile. Trucks bring it to the camp" if at[0] == "camp" and here <= 0 else ("It is at the siege camp" if here <= 0 else ""),
+				"Your six slots are full. Put one back first" if kit.size() >= 6 else ""])))
+	else:
+		go = UiW.Btn.new("Make this", func() -> void: _make_this(), "go").big(132, 40, 16)
+		if fix == "wait":
+			go.put("Being made", String(plan.why))
+	go.set_meta("make", id)
+	var kids: Array = [UiSkin.row([UiSkin.icon("icon_" + good, 30), text], 10), UiSkin.row([pay, go], 10)]
+	var why := String(plan.why)
+	if plan.has("pre"):
+		why = "The factory makes %d %s first. That takes a little longer" % [int(plan.pre_n), UiSkin.good(String(plan.pre)).to_lower()]
+	if why != "":
+		kids.append(note("ok" if fix == "take" else "info", why + ".", UiSkin.BONE if fix == "take" else UiSkin.AMBER))
+	var card := UiSkin.card(kids, 4, UiSkin.BLOOD.darkened(0.2))
+	card.set_meta("next", id)
+	body.add_child(card)
+
+
+## "Make this": sets a factory to the item, or says what is missing and opens the place that fixes it.
+func _make_this() -> void:
+	var plan: Dictionary = SimSiege.make_plan(ui.state, ui.pid)
+	match String(plan.fix):
+		"build":
+			ui.show_reply(String(plan.why))
+			ui.open("build", "make")
+		"goods":
+			ui.show_reply(String(plan.why) + ". Buy it on the Market, or make it")
+			ui.open("market")
+		_:
+			ui.cmd("klass_make", {})
+
+
+## Six slots: what you carry, where the next item goes, and what is still empty. A click on an item asks before it goes back.
+func _slots6(me: Dictionary, st: Dictionary, kit: Array) -> void:
+	var f := String(st.id)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 4)
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var next_at := kit.size() if Gear.next_item(me) != "" else -1
+	for i in 6:
+		var id := String(kit[i]) if i < kit.size() else ""
+		var d: Dictionary = Gear.KIT.get(id, {})
+		var l: UiW.Btn
+		if d.is_empty():
+			l = UiW.Btn.new("Next item" if i == next_at else "Empty", Callable(), "on" if i == next_at else "")
+			for k: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+				l.add_theme_color_override(k, UiSkin.BONE if i == next_at else UiSkin.DEAD)
+			l.mouse_default_cursor_shape = Control.CURSOR_ARROW
+			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		else:
+			l = UiW.Btn.new(String(d["title"]), func() -> void:
+				_drop = i
+				scroll.scroll_vertical = 0      # the question is at the top
+				_redo_soon(), "on" if _drop == i else "")
+			var own: bool = d["family"] == f
+			for k: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+				l.add_theme_color_override(k, FAM_COL.get(d["family"], UiSkin.TEXT) if own else UiSkin.DIM)
+			l.tooltip_text = String(d["about"]) + ("" if own else ". Another class's item: its bonus counts, its powers do not")
+			live(func() -> void: l.put(String(d["title"]), _kit_far()))
+			l.set_meta("slot", i)
+		l.clip_text = true
+		l.custom_minimum_size = Vector2(0, SLOT_H)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(l)
+	body.add_child(grid)
+
+
+## The question before an item goes back, on top of the page where it is seen. Asked first: one click never loses an item.
+func _drop_ask(st: Dictionary, kit: Array) -> void:
+	var f := String(st.id)
+	if not (_drop >= 0 and _drop < kit.size() and Gear.KIT.has(kit[_drop]) and _kit_far() == ""):
+		_drop = -1
+		return
+	var d: Dictionary = Gear.KIT[kit[_drop]]
+	var own: bool = d["family"] == f
+	var after := Gear.rank_for(int(st.n) - 1) if own else int(st.rank)
+	var what := "Put your %s back into storage?" % d["title"]
+	var cost := "You drop from rank %d to rank %d until you take one again" % [int(st.rank), after] if after < int(st.rank) else "Your rank stays the same"
+	var slot := _drop
+	var yes := UiW.Btn.new("Put it back", func() -> void:
+		ui.cmd("kit_drop", {"slot": slot})
+		_drop = -1
+		_redo_soon(), "warn")
+	yes.set_meta("drop_yes", true)
+	var no := UiW.Btn.new("Keep it", func() -> void:
+		_drop = -1
+		_redo_soon())
+	body.add_child(UiSkin.card([UiSkin.para(what, UiSkin.AMBER, 15), UiSkin.para(cost + "."), UiSkin.row([UiSkin.grow(""), yes, no], 8)], 4, UiSkin.AMBER.darkened(0.5)))
+
+
+## Under the page: what else the pile here holds, for a second copy or another class's bonus. Plain buttons: the one that matters is above.
+func _others(kit: Array) -> void:
+	var far := _kit_far()
+	var at: Array = ui.venture.kit_place()
+	var next_ := Gear.next_item(ui.my())
+	var rows := 0
+	var mine := Gear.klass_of(ui.my())
+	for id: String in Gear.KIT:
+		var good := "k_" + id
+		var got := int(at[1].get(good, 0)) if at[0] != "" else int(ui.me().get("stock", {}).get(good, 0))
+		if got <= 0 or id == next_:
+			continue
+		var d: Dictionary = Gear.KIT[id]
+		if rows == 0:
+			body.add_child(UiSkin.head("Also in %s" % ("the camp's pile" if at[0] == "camp" else "storage")))
+		rows += 1
+		var own: bool = d["family"] == mine
+		var text := UiSkin.col([UiSkin.grow(String(d["title"]), FAM_COL.get(d["family"], UiSkin.TEXT) if own else UiSkin.TEXT, 14, true),
+			UiSkin.para(String(d["about"]) + ("" if own else ". %s item: the bonus counts, its powers do not" % Gear.FAMILIES[d["family"]].title))], 0)
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var take := UiW.Btn.new("Take", func() -> void: ui.cmd("kit_take", {"id": id}))
+		take.custom_minimum_size.x = 64
+		take.put("Take", first([far, "Your six slots are full. Put one back first" if kit.size() >= 6 else "", "Two of one item is the most you can carry" if kit.count(id) >= 2 else ""]))
+		body.add_child(UiW.Line.new([UiSkin.icon("icon_" + good, 28), text, UiSkin.num("%d" % got, 28, UiSkin.TEXT, true), take], Callable(), 8, 3))
+	if far != "":
+		body.add_child(note("info", "%s." % far))
+
+
+## The question before a class is changed (and the pick for a seat that has no class yet). One wax button: the change itself.
+func _change(now: String) -> void:
+	var why := _change_why()
+	var others: Array = Gear.STARTERS.keys().filter(func(k: String) -> bool: return k != now)
+	if _to == "" or _to == now or not Gear.STARTERS.has(_to):
+		_to = String(others[0])
+	var head_ := "Change class?" if now != "" else "Pick your class"
+	var about := "It is free. Your %s items go into storage and stay there for you. You keep your weapons, your level and your skills." % String(KIND_WORD.get(now, now)) if now != "" \
+		else "Your class is yours for good. Items you make in your factory unlock its stronger powers."
+	pinned.add_child(UiSkin.row([UiW.Glyph.new("people", 24, UiSkin.BONE), words(head_, about, UiSkin.BONE)], 10))
+	for k: String in others:
+		var s: Dictionary = Gear.STARTERS[k]
+		var col: Color = FAM_COL.get(k, UiSkin.TEXT)
+		var on: bool = k == _to
+		var had: bool = k in ui.my().get("had", [])
+		var gets := "Its starting items wait in storage for you" if had else "You get: %s" % Gear.starter_line(k)
+		var text := UiSkin.col([UiSkin.grow(String(Gear.FAMILIES[k].title), col, 16, true), UiSkin.para(String(s.play) + ". " + Gear.rank_text(k, 1) + ".", UiSkin.TEXT), UiSkin.para(gets + ".")], 1)
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var c := UiW.Line.new([UiW.Glyph.new(UiSiege.SIGNS.get(k, "gear"), 22, col), text], func() -> void:
+			_to = k
+			_redo_soon(), 10, 6)
+		c.on = on
+		c.set_meta("klass", k)
+		body.add_child(c)
+	var to := _to
+	var go := UiW.Btn.new("Become %s" % Gear.a_klass(to), func() -> void:
+		ui.cmd("klass_change", {"id": to})
+		_changing = false
+		_redo_soon(), "go").big(0, 44, 16).wide()
+	go.set_meta("change_yes", to)
+	live(func() -> void: go.put("Become %s" % Gear.a_klass(to), _change_why()))
+	var kids: Array = [go]
+	if now != "":
+		var stay := UiW.Btn.new("Stay %s" % Gear.a_klass(now), func() -> void:
+			_changing = false
+			_redo_soon())
+		stay.custom_minimum_size.y = 44
+		stay.set_meta("change_no", true)
+		kids.append(stay)
+	foot.add_child(UiSkin.row(kids, 10))
+	if why != "":
+		foot.add_child(note("warn", why + ".", UiSkin.AMBER))
+
+
+## Versus keeps the page it had: six slots and every family.
+func _kit_versus() -> void:
 	var kit := _carried()
 	var k := Gear.klass(kit)
 	var n: Dictionary = k.get("n", {})

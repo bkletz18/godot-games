@@ -59,7 +59,7 @@ const SKILLS := {
 	"pierce": {"branch": "gun", "title": "Hard points", "most": 2, "after": 6, "add": {"pierce": 1.0}, "about": "Bullets pass through 1 more enemy"},
 	"blast": {"branch": "gun", "title": "Explosive exit", "most": 1, "after": 8, "add": {"gun_blast": 1.0}, "about": "Enemies you shoot dead explode"},
 	"mana": {"branch": "magic", "title": "Deep reserves", "most": 5, "after": 0, "add": {"mana": 12.0}, "about": "+12 mana"},
-	"flow": {"branch": "magic", "title": "Flow", "most": 3, "after": 0, "add": {"mana_regen": 0.6}, "about": "+0.6 mana a second"},
+	"flow": {"branch": "magic", "title": "Flow", "most": 3, "after": 0, "add": {"mana_regen": 0.3}, "about": "+0.3 mana a second"},
 	"power": {"branch": "magic", "title": "Spell power", "most": 5, "after": 2, "add": {"spell": 0.08}, "about": "+8% spell damage"},
 	"thrift": {"branch": "magic", "title": "Thrifty casting", "most": 3, "after": 4, "add": {"spell_cost": -0.07}, "about": "Spells cost 7% less"},
 	"mend": {"branch": "magic", "title": "Field medic", "most": 3, "after": 5, "add": {"heal": 0.15}, "about": "Flasks and healing circles heal 15% more"},
@@ -102,8 +102,12 @@ static func can_learn(c: Dictionary, id: String) -> String:
 	return "" if int(c.points) > 0 else "You need a skill point"
 
 
+const XP_FIRST := 120                 # experience for level 2 (was 60: a nest and its guards gave two levels)
+const XP_MORE := 45                   # and this much more for each level after
+
+
 static func xp_for(level: int) -> int:      # experience from this level to the next
-	return 60 + 45 * (level - 1)
+	return XP_FIRST + XP_MORE * (level - 1)
 
 
 # ---- items with traits ----
@@ -143,7 +147,7 @@ const TRAITS := {
 	"insured": {"title": "Insured", "of": "the Golden Parachute", "for": "melee", "tier": 2, "color": Color("ffcf5a"), "about": "The blow that should kill you leaves you with 1 health instead. Works again after a rest at headquarters",
 		"elite": "It gets up once after you kill it", "tell": "A golden shell surrounds it until it's used up"},
 	"catered": {"title": "Catered", "of": "the Liquid Lunch", "for": "melee", "tier": 0, "color": Color("8fe0a0"), "about": "You move at full speed while you drink a flask, and the first blow after it deals 50% more"},
-	"renewable": {"title": "Renewable", "of": "Renewal", "for": "melee", "tier": 0, "color": Color("5aa9ff"), "about": "Kills give back 25 mana. So does breaking an enemy's posture"},
+	"renewable": {"title": "Renewable", "of": "Renewal", "for": "melee", "tier": 0, "color": Color("5aa9ff"), "about": "Kills give back 12 mana. So does breaking an enemy's posture"},
 	"leveraged": {"title": "Leveraged", "of": "Heavy Debt", "for": "melee", "tier": 3, "color": Color("ff3b30"), "about": "You deal 35% more damage and take 35% more",
 		"elite": "It hits harder and is hurt more easily", "tell": "It glows red"},
 	# guns
@@ -170,7 +174,7 @@ const TRAITS := {
 const TUNE := {
 	"mark_time": 6.0, "mark": 0.6, "burn": 8.0, "burn_part": 0.4, "burn_most": 60.0, "blow_up": 3.0, "vampiric": 5.0, "fast": 1.25, "fast_time": 3.0, "spell_time": 2.0, "spell_part": 0.5,
 	"frost_r": 2.0, "frost_time": 3.0, "dodge_time": 1.5, "dodge": 0.7, "behind": 0.45, "front": -0.1, "pull": 6.0, "disrupt": 2.0, "finish": 0.3,
-	"compound": 0.02, "compound_most": 0.25, "shock": 0.6, "echo": 0.5, "echo_wait": 0.5, "tired": 0.25, "over": 0.35, "theatre": 12.0, "mana": 25.0, "drink": 0.5,
+	"compound": 0.02, "compound_most": 0.25, "shock": 0.6, "echo": 0.5, "echo_wait": 0.5, "tired": 0.25, "over": 0.35, "theatre": 12.0, "mana": 12.0, "drink": 0.5,
 	"debt": 0.35, "debt_hurt": 0.35, "last_r": 2.4, "last": 0.6, "cold": 2.0, "jump": 6.0, "jump_part": 0.6, "prompt_time": 1.0, "prompt": 0.6, "close": 4.0, "close_part": 0.3, "far": 8.0,
 	"jit_from": 0.45, "jit_to": 0.62, "jit": 0.3, "jam": 0.6, "push": 1.2, "slam": 18.0, "blood": 2.0, "blood_wait": 5.0, "bend": 3.2,
 	"claw": 0.2, "claw_part": 0.15, "earned": 8.0, "claw_time": 3.0, "low": 0.3, "low_dmg": 0.3, "low_regen": 2.0, "every": 5, "bolt": 0.4, "spread_r": 4.0}
@@ -289,42 +293,70 @@ const KIT := {
 	"powder": {"title": "Black powder", "family": "blast", "about": "+10% blast damage", "in": {"fuel": 8}, "stat": {"blast": 0.10}},
 }
 ## "one": what a single item of the family already does, where it does anything. "two" and "four": with that many of the family
+## What each rank of a class gives: "two" = rank 1 (the two items you start with), "four" = rank 2, "six" = rank 3 (RANK3, the same for every class).
+## "one": what a single item of the family already does for its own class.
 const FAMILIES := {
-	"blade": {"title": "Swordsman", "two": "A parry marks the creature for 6 s. Marked: +25% from everyone's bullets and blasts", "four": "A parry strikes everything within 4 m"},
-	"gun": {"title": "Gunner", "two": "Bullets pin for 2 s. Pinned: 30% slower, +25% from everyone's blasts and heavy blows", "four": "Every parry or roll reloads your gun"},
+	"blade": {"title": "Swordsman", "two": "A parry marks an enemy for 6 s. Marked enemies take 25% more", "four": "A parry strikes everything within 4 m",
+		"six": "Your ultimate fills 25% faster and hits 25% harder"},
+	"gun": {"title": "Gunner", "two": "Bullets pin an enemy for 2 s. Pinned enemies are slower and take 25% more", "four": "Every parry or roll reloads your gun",
+		"six": "Your ultimate fills 25% faster and hits 25% harder"},
 	"blast": {"title": "Explosives expert", "one": "A roll leaves a charge that goes off after a second",
-		"two": "Heavy blows and the last bullet of a magazine burst. Your blasts crack for 5 s. Cracked: +25% from everyone's blades", "four": "What you kill explodes, and the chain keeps going"},
+		"two": "A roll leaves a charge. Heavy blows burst, and your blasts make enemies take 25% more from blades", "four": "What you kill explodes, and the chain keeps going",
+		"six": "Your ultimate fills 25% faster and hits 25% harder"},
 }
 ## The numbers behind kits. Fighter, Foes and Arsenal read these
 const KIT_TUNE := {
 	"mark_time": 6.0, "pin_time": 2.0, "crack_time": 5.0, "bonus": 0.25, "pin_slow": 0.3,
+	"pin_boss": 0.5,                                                    # share of the slow that a boss feels
 	"sweep_r": 4.0, "sweep": 1.0, "sweep_posture": 20.0,                # blade four: share of the weapon's damage
 	"charge_wait": 3.0, "charge_least": 1.0, "charge_fuse": 1.0, "charge_dmg": 32.0, "charge_r": 2.6, "charge_posture": 30.0,
 	"burst": 0.4, "burst_r": 2.2, "burst_posture": 10.0, "burst_wait": 0.35,      # blast two: share of the heavy blow's damage
 	"last": 0.6, "last_r": 2.4,                                         # the last bullet: share of a whole pull of the trigger
 	"chain_dmg": 30.0, "chain_r": 2.8, "chain_fuse": 0.3, "chain_posture": 20.0}
 ## Which marks help which kinds of damage ("how"), for anybody who deals it
-const HELPS := {"mark": ["gun", "blast"], "pin": ["blast", "heavy"], "crack": ["melee", "heavy", "ult"]}
+## 5.7: each class's own first trick must help its own blows, so mark also helps blades and pin also helps bullets
+const HELPS := {"mark": ["gun", "blast", "melee", "heavy", "ult"], "pin": ["blast", "heavy", "gun"], "crack": ["melee", "heavy", "ult"]}
 ## The family a kind of damage belongs to, for the Warden's hardening. Anything else ("bleed", "burn", "tower", "fence") belongs to none
 const FAMILY_OF := {"melee": "blade", "heavy": "blade", "ult": "blade", "gun": "gun", "blast": "blast", "spell": "spell"}
 ## What the Warden takes from the family he has hardened against
 const HARD := 0.45
 
 
-## Everything a kit gives, in one place: {"n": {family: count}, "klass": family or "",
-##  "mark","sweep" (blade two, four), "pin","quick" (gun two, four), "charge","burst","chain" (blast one, two, four): bool,
-##  and every "stat" of the items added up: melee, parry_sta, hp, gun, mag, mag_n, reload, blast_r, charge_wait, blast}
-static func kit_stats(kit: Array) -> Dictionary:
+## Everything a kit gives, in one place: {"n": {family: count}, "klass": family or "", "rank": 0..3,
+##  "mark","sweep" (blade rank 1, 2), "pin","quick" (gun rank 1, 2), "charge","burst","chain" (blast: one item, rank 1, 2): bool,
+##  and every "stat" of the items added up: melee, parry_sta, hp, gun, mag, mag_n, reload, blast_r, charge_wait, blast, and "ult" from rank 3}
+## as_: the class of whoever carries it (Gear.klass_of). Only that class's items wake powers: the others give their number and nothing else.
+## Left out (a bare kit with no player: versus, old tests) every family counts by itself, as before 5.7.
+static func kit_stats(kit: Array, as_ := ANY) -> Dictionary:
 	var k := klass(kit)
 	var n: Dictionary = k.n
-	var out := {"n": n, "klass": k.id,
-		"mark": n.get("blade", 0) >= 2, "sweep": n.get("blade", 0) >= 4,
-		"pin": n.get("gun", 0) >= 2, "quick": n.get("gun", 0) >= 4,
-		"charge": n.get("blast", 0) >= 1, "burst": n.get("blast", 0) >= 2, "chain": n.get("blast", 0) >= 4}
+	var out := {"n": n, "klass": k.id if as_ == ANY else as_, "rank": 0,
+		"mark": false, "sweep": false, "pin": false, "quick": false, "charge": false, "burst": false, "chain": false}
+	for f: String in FAMILIES:
+		if as_ != ANY and f != as_:
+			continue
+		var have := int(n.get(f, 0))
+		var r := rank_for(have)
+		match f:
+			"blade":
+				out.mark = r >= 1
+				out.sweep = r >= 2
+			"gun":
+				out.pin = r >= 1
+				out.quick = r >= 2
+			"blast":
+				out.charge = have >= 1
+				out.burst = r >= 1
+				out.chain = r >= 2
+		if f == out.klass:
+			out.rank = r
 	for id: Variant in kit:
 		if KIT.has(id):
 			for what: String in KIT[id].stat:
 				out[what] = float(out.get(what, 0.0)) + float(KIT[id].stat[what])
+	if out.rank >= 3:
+		for what: String in RANK3:
+			out[what] = float(out.get(what, 0.0)) + float(RANK3[what])
 	return out
 
 
@@ -346,7 +378,8 @@ static func marked(f: Dictionary, how: String) -> float:
 	return n
 
 
-## What six carried items make you: four of a family names you.
+## How many items of each family a kit holds: {"id": the family with four or more, "title", "n": {family: count}}.
+## Since 5.7 this is NOT a player's class (see klass_of): it only counts.
 static func klass(kit: Array) -> Dictionary:
 	var n := {}
 	for id: Variant in kit:
@@ -370,15 +403,15 @@ const PICK_KEEP := "keep"              # an old save whose player chose to keep 
 ## "play": one line for the card. "start": what works from the first minute. "art": the hero still on the card (clip, frame).
 const STARTERS := {
 	"blade": {"weapon": "sabre", "gun": "", "kit": ["edge", "guard"], "goods": {}, "art": ["f_s2", 5],
-		"play": "Up close. Parry, then cut", "start": "A parry marks an enemy. Marked enemies take 25% more from bullets and blasts", "four": "A parry hits everything within 4 m"},
+		"play": "Up close. Parry, then cut", "start": "A parry marks an enemy. Marked enemies take 25% more", "four": "A parry hits everything within 4 m"},
 	"gun": {"weapon": "", "gun": "pistol", "kit": ["sight", "spring"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
-		"play": "From a distance. Shoot, then step away", "start": "Bullets slow an enemy. Slowed enemies take 25% more from blasts and heavy blows", "four": "Every parry or roll reloads your gun"},
+		"play": "From a distance. Shoot, then step away", "start": "Bullets slow an enemy. Slowed enemies take 25% more", "four": "Every parry or roll reloads your gun"},
 	"blast": {"weapon": "pipe", "gun": "", "kit": ["fuse", "satchel"], "goods": {}, "art": ["f_sh", 4],
 		"play": "In the thick of it. Roll in, hit hard", "start": "Rolls leave a charge, and heavy blows burst", "four": "Kills explode in a chain"}}
 
 
-## The class a player is seen as, for the health plate and the team list: four of a family names you (klass),
-## and before that the family with the most items, once its first trick is awake (two). {"id","title","n": items of it, at most 4,"full": bool}
+## What a bare kit would make you, the way it was before 5.7: four of a family, and before that the family with the most items from two on.
+## Only for a seat that has no class stored (versus, tests, a save from before the pick): everything else asks klass_of.
 static func playing(kit: Array) -> Dictionary:
 	var k := klass(kit)
 	var best: String = k.id
@@ -387,6 +420,145 @@ static func playing(kit: Array) -> Dictionary:
 			if int(k.n[f]) >= 2 and int(k.n[f]) > int(k.n.get(best, 0)):
 				best = f
 	return {"id": best, "title": String(FAMILIES[best].title) if best != "" else "", "n": mini(int(k.n.get(best, 0)), 4), "full": k.id != ""}
+
+
+# ---------------------------------------------------------------- your pick is your class (version 5.7)
+
+const ANY := "?"                       # kit_stats without a class
+const RANK_ITEMS := [2, 4, 6]          # items of your own class for rank 1, 2 and 3
+const RANK3 := {"ult": 0.25}           # rank 3: the ultimate fills this much faster and hits this much harder (the same number as the Showtime skill uses)
+const KLASS := "klass"                 # the key on a player
+
+
+## Rank 0..3 from the number of your own class's items
+static func rank_for(have: int) -> int:
+	var r := 0
+	for need: int in RANK_ITEMS:
+		if have >= need:
+			r += 1
+	return r
+
+
+## THE class of a player (p: a player's dictionary, Sim.look or a fighter's gear): what is stored under "klass".
+## A seat with nothing stored (versus, a test's bare look, a seat made without a class) is still named by its kit, as before 5.7.
+static func klass_of(p: Dictionary) -> String:
+	var k := String(p.get(KLASS, ""))
+	if FAMILIES.has(k):
+		return k
+	var kit: Variant = p.get("kit", [])
+	return String(playing(kit).id) if kit is Array else ""
+
+
+## What a player's kit gives them: kit_stats read for their class
+static func perks(p: Dictionary) -> Dictionary:
+	var kit: Variant = p.get("kit", [])
+	if not kit is Array:
+		kit = []
+	return kit_stats(kit, klass_of(p)) if p.has(KLASS) else kit_stats(kit)
+
+
+## One number of what a player carries: the items' own numbers, and what the rank adds
+static func carried(p: Dictionary, what: String) -> float:
+	var kit: Variant = p.get("kit", [])
+	if not kit is Array:
+		return 0.0
+	var n := kit_stat(kit, what)
+	if RANK3.has(what) and standing(p).rank >= 3:
+		n += float(RANK3[what])
+	return n
+
+
+## Where a player stands in their class: {"id","title","n": own items carried,"rank": 0..3,"next": rank to come or 0,"need": items it takes,"miss": items still missing}
+static func standing(p: Dictionary) -> Dictionary:
+	var f := klass_of(p)
+	var kit: Variant = p.get("kit", [])
+	var n := 0
+	if kit is Array and f != "":
+		for id: Variant in kit:
+			n += 1 if KIT.has(id) and KIT[id].family == f else 0
+	var r := rank_for(n)
+	var need: int = RANK_ITEMS[r] if r < RANK_ITEMS.size() else 0
+	return {"id": f, "title": String(FAMILIES[f].title) if f != "" else "", "n": n, "rank": r, "next": r + 1 if need > 0 else 0, "need": need, "miss": maxi(0, need - n)}
+
+
+## What each rank of a class gives, in the words of FAMILIES: rank 1..3
+static func rank_text(f: String, r: int) -> String:
+	return String(FAMILIES.get(f, {}).get(["", "two", "four", "six"][clampi(r, 0, 3)], ""))
+
+
+## The ONE item to make next: of your class, the one you carry fewest of (in KIT's order). "" without a class or with all six.
+static func next_item(p: Dictionary) -> String:
+	var f := klass_of(p)
+	var kit: Variant = p.get("kit", [])
+	if f == "" or not kit is Array:
+		return ""
+	var best := ""
+	for id: String in KIT:
+		if KIT[id].family == f and kit.count(id) < KIT_SAME_MOST and (best == "" or kit.count(id) < kit.count(best)):
+			best = id
+	return best
+
+
+## "a Gunner", "an Explosives expert"
+static func a_klass(f: String) -> String:
+	var t := String(FAMILIES.get(f, {}).get("title", ""))
+	return ("an " if t.left(1) in ["A", "E", "I", "O", "U"] else "a ") + t if t != "" else "nobody yet"
+
+
+## Writes a class onto a seat that has none stored. Once: from the pick, or failing that from what the kit made them before 5.7.
+static func settle(p: Dictionary) -> void:
+	if FAMILIES.has(String(p.get(KLASS, ""))):
+		return
+	var pick := String(p.get("pick", ""))
+	p[KLASS] = pick if FAMILIES.has(pick) else (String(playing(p.kit).id) if p.get("kit") is Array else "")
+
+
+## The command klass_change {id}, after the rules have checked the place: the old class's items go into storage (to),
+## the new class's weapon comes into the hand's reach, its two starting items come once for each class, and what storage holds of it is picked up.
+static func change(p: Dictionary, c: Dictionary, f: String) -> String:
+	if not STARTERS.has(f):
+		return "There is no such class"
+	if klass_of(p) == f and String(p.get(KLASS, "")) == f:
+		return "You are %s already" % a_klass(f)
+	var stock: Dictionary = c.get("stock", {})
+	if not p.get("kit") is Array:
+		p.kit = []
+	var keep := []
+	for id: Variant in p.kit:
+		if KIT.has(id) and KIT[id].family != f:
+			stock["k_" + String(id)] = int(stock.get("k_" + String(id), 0)) + 1
+		else:
+			keep.append(id)
+	p.kit = keep
+	p[KLASS] = f
+	var s: Dictionary = STARTERS[f]
+	var owned: Array = c.get("owned_gear", [])
+	if WEAPONS.has(s.weapon) and int(WEAPONS[s.weapon].cost) > 0 and s.weapon not in owned:
+		owned.append(s.weapon)
+	if GUNS.has(s.gun) and s.gun not in owned:
+		owned.append(s.gun)
+	if GUNS.has(s.gun) and p.get("gun", "") == "" and int(p.get("gun_item", 0)) == 0:
+		p.gun = s.gun
+	if not p.get("had") is Array:
+		p["had"] = [String(p.get("pick", ""))] if STARTERS.has(String(p.get("pick", ""))) else []
+	if f not in p.had:                    # the starting set of a class is handed out once a player, so changing back and forth makes nothing
+		p.had.append(f)
+		for id: String in s.kit:
+			stock["k_" + id] = int(stock.get("k_" + id, 0)) + 1
+		for g: String in s.goods:
+			stock[g] = int(stock.get(g, 0)) + int(s.goods[g])
+	var more := true                      # pick up what storage holds of the new class, fewest first
+	while more and p.kit.size() < KIT_MOST:
+		more = false
+		var best := ""
+		for id: String in KIT:
+			if KIT[id].family == f and int(stock.get("k_" + id, 0)) > 0 and p.kit.count(id) < KIT_SAME_MOST and (best == "" or p.kit.count(id) < p.kit.count(best)):
+				best = id
+		if best != "":
+			stock["k_" + best] -= 1
+			p.kit.append(best)
+			more = true
+	return ""
 
 
 ## "Steel sabre, Whetted edge, Parrying guard"
@@ -430,15 +602,23 @@ static func start_with(p: Dictionary, c: Dictionary, f: String) -> bool:
 	for g: String in s.goods:
 		stock[g] = int(stock.get(g, 0)) + int(s.goods[g])
 	p["pick"] = f
+	p[KLASS] = f                          # 5.7: the pick IS the class, for good
+	if not p.get("had") is Array:
+		p["had"] = []
+	if f not in p.had:
+		p.had.append(f)
 	return true
 
 
 ## A player sits down. fresh: a new seat, which is never asked later. A seat from an old save without a pick takes the class picked on the join page.
 static func seat(p: Dictionary, c: Dictionary, f: String, fresh: bool) -> void:
 	if p.has("pick") and String(p.pick) != "":
+		settle(p)
 		return
 	if not start_with(p, c, f) and fresh:
 		p["pick"] = PICK_NONE
+	if not p.has(KLASS):
+		p[KLASS] = ""
 
 
 ## Does this player still have the question to answer? Only seats from saves made before the class pick.
@@ -455,8 +635,13 @@ static func pick_command(p: Dictionary, c: Dictionary, id: String, shared: bool)
 			p["pick"] = ""
 		return ""
 	if not pick_open(p):
-		return "You picked already. Swap items to change your class"
+		return "You picked already. You can change class at headquarters"
 	if id == PICK_KEEP:
 		p["pick"] = PICK_KEEP
+		p.erase(KLASS)
+		settle(p)                         # what the kit made them is now theirs for good
 		return ""
-	return "" if start_with(p, c, id) else "There is no such class"
+	if not STARTERS.has(id):
+		return "There is no such class"
+	start_with(p, c, id)
+	return ""

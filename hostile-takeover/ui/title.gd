@@ -33,6 +33,7 @@ var _hint: Label
 var _ceo := "banker"
 var _klass := KLASS_FIRST              # a Gear.STARTERS key
 var _klass_for := "solo"               # what the class page finishes: "solo", "host" or "join"
+var _pklass := KLASS_FIRST             # the class for a practice fight: a Gear.STARTERS key, or "" for none
 var _boss := "repo"
 var _rivals := 3
 var _at := "main"
@@ -578,7 +579,7 @@ func _klass_card(id: String) -> Control:
 	for g: String in s.goods:
 		kids.append(_starts_with("icon_" + g, "%d %s" % [int(s.goods[g]), String(Defs.GOODS[g].title).to_lower()], on))
 	var first := UiSkin.para("From the start: %s" % s.start, UiSkin.TEXT if on else UiSkin.DIM, 12)
-	var later := UiSkin.para("With four items: %s" % s.four, UiSkin.DIM, 12)
+	var later := UiSkin.para("Later, with four items: %s" % s.four, UiSkin.DIM, 12)
 	kids.append(first)
 	kids.append(later)
 	for l: Label in [play, first, later]:
@@ -604,7 +605,7 @@ func _klass_page() -> void:
 	for id: String in Gear.STARTERS:
 		r.add_child(_klass_card(id))
 	_box.add_child(r)
-	var free := UiSkin.para("You are not locked in. Swap items at headquarters or at the siege camp to change class, and make two more for its full power."
+	var free := UiSkin.para("Your class is yours from the first minute. Items you make in your factory unlock its stronger powers. You can change class at headquarters."
 		+ ("" if what == "solo" else " Two of the same class is fine, but a mix is stronger."), UiSkin.DIM, 13)
 	free.custom_minimum_size.x = KLASS_W * 3.0 + 16.0
 	free.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -637,6 +638,19 @@ func _practice() -> void:
 		r.add_child(p)
 	_box.add_child(r)
 	_box.add_child(gap(4))
+	# 5.7: the class you fight as, with its two starting items
+	var pick := UiSkin.row([UiSkin.lab("Fight as", UiSkin.DIM, 15, true)], 8)
+	for id: String in Gear.STARTERS.keys() + [""]:
+		var b := UiW.Btn.new(String(Gear.FAMILIES[id].title) if id != "" else "No class", func() -> void:
+			_pklass = id
+			_fill.call_deferred(), "on" if _pklass == id else "")
+		b.set_meta("pklass", id)
+		pick.add_child(b)
+	_box.add_child(pick)
+	var what_ := UiSkin.para(("%s. %s." % [Gear.STARTERS[_pklass].play, Gear.rank_text(_pklass, 1)]) if Gear.STARTERS.has(_pklass) else "No class powers. Sabre and pistol only.", UiSkin.DIM, 14)
+	what_.custom_minimum_size.x = 520
+	what_.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_box.add_child(what_)
 	var tip := UiSkin.para("Guard with %s just before a hit lands: that is a parry. Red attacks can't be parried, so roll with %s." % [UiSkin.key("guard"), UiSkin.key("roll")], UiSkin.TEXT, 15)
 	tip.custom_minimum_size.x = 520
 	tip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -708,7 +722,7 @@ func choose(what: String, open := false) -> void:
 		ui.practice = what == "practice"
 	get_viewport().gui_release_focus()
 	ui.hosting = what == "host" or open
-	var info := {"name": n if n != "" else NAMES[0], "me": _me.text.strip_edges(), "ceo": _ceo, "klass": _klass, "rivals": _rivals, "boss": _boss}
+	var info := {"name": n if n != "" else NAMES[0], "me": _me.text.strip_edges(), "ceo": _ceo, "klass": _pklass if what == "practice" else _klass, "rivals": _rivals, "boss": _boss}
 	if what in ["solo", "host", "continue"]:
 		info["slot"] = clampi(_slot, 1, Session.SLOTS)
 	if open:

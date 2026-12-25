@@ -1,7 +1,8 @@
 class_name SimHunt
 extends RefCounted
 ## Packs of wild creatures near each player's base. They leave buildings alone and pay cash, so a fight is always a way to earn.
-## state.hunt: {cid: {"x","y","left","all","pay" (what the whole pack is worth),"ends"}}. hid.hunt: {cid: {"fids","next","called"}}
+## state.hunt: {cid: {"x","y","left","all","pay" (what the whole pack is worth),"ends","xp": share of the experience it is worth}}. hid.hunt: {cid: {"fids","next","called"}}
+## hid.hunt_calls: {cid: [times packs were called]} (kept through a save, unlike hid.hunt)
 
 const FIRST := 35.0                   # seconds into the game
 const EVERY := 50.0                   # after a pack is beaten the next one turns up by itself
@@ -9,6 +10,11 @@ const CALL := 15.0                    # or this soon, when the player calls
 const STAYS := 240.0
 const PAY := [2.5, 4.5, 8.0, 13.0, 19.0]      # times the usual bounty, by chapter. Away from the Lowlands packs are one step up
 const BONUS := 0.6                    # of the pack's bounties again, for beating all of it
+const CALLS_FOR := 600.0              # seconds a called pack is remembered
+const CALL_XP := [1.0, 0.5, 0.0]      # experience from the first, second and every further pack called within CALLS_FOR. The money stays whole
+const CALL_LINES := ["", "Called again so soon, this pack teaches half", "Called packs teach nothing more for now"]
+const OFF_ARENA := 10.0               # metres outside a lair's arena (Foes.ARENA) where no pack gathers
+const ARENA := 26.0                   # the same number as Foes.ARENA, for a game without the fighting code
 const PACKS := [
 	[{"crawler": 3}, {"crawler": 2, "spitter": 1}, {"crawler": 4}],
 	[{"crawler": 3, "stalker": 1}, {"spitter": 2, "crawler": 3}, {"brute": 1, "crawler": 2}],
@@ -72,10 +78,20 @@ static func call_pack(sim: Sim, cid: int, pid := 0) -> String:
 	var from := sim.where(pid if pid != 0 else cid)
 	if from == Vector2.INF:
 		from = sim.hq_pos(cid)
-	return "" if _send(sim, cid, h, from, 11.0, 17.0) else "No room for a pack here. Try more open ground"
+	return "" if _send(sim, cid, h, from, 11.0, 17.0, pid if pid != 0 else cid) else "No room for a pack here. Try more open ground"
 
 
-static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float, far: float) -> bool:
+## What the next pack this company calls is worth in experience: 1, 0.5 or 0. Works on a guest's state only as far as the host has told it (the event).
+static func call_share(sim: Sim, cid: int) -> float:
+	var calls: Array = sim.hid.get("hunt_calls", {}).get(cid, [])
+	var n := 0
+	for at: float in calls:
+		n += 1 if sim.state.t - at < CALLS_FOR else 0
+	return CALL_XP[mini(n, CALL_XP.size() - 1)]
+
+
+## by: the player who called it, 0 for a pack that came by itself.
+static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float, far: float, by := 0) -> bool:
 	var s := sim.state
 	var tier := SimStory.chapter(s, cid) - (1 if _region(from) == Checks.HOME else 0)
 	var packs: Array = PACKS[tier]
@@ -91,6 +107,7 @@ static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float,
 		return false
 	var fids := []
 	var pay := 0.0
+	var share := call_share(sim, cid) if by != 0 and Sim.together(s) else 1.0
 	var crowd := sim.present() if Sim.together(s) else 1      # a shared company's pack is sized for everyone at the table: half as many again for each
 	for kind: String in pack:
 		for i: int in pack[kind] + (pack[kind] * (crowd - 1) + 1) / 2:
@@ -98,14 +115,28 @@ static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float,
 			if fid != 0:
 				fids.append(fid)
 				pay += SimAnger.BOUNTY.get(kind, 10) * PAY[tier]
+				if share < 1.0:
+					s.foes[fid]["xp"] = share
+				if by != 0 and Sim.together(s):
+					s.foes[fid].dealt[by] = 0.0      # a called pack comes to whoever called it
 	if fids.is_empty():
 		return false
 	h.fids = fids
 	h.pay = pay
 	h.tier = tier
 	h.sent = h.get("sent", 0) + 1
-	s.hunt[cid] = {"x": at.x, "y": at.y, "left": fids.size(), "all": fids.size(), "pay": roundi(pay * (1.0 + BONUS)), "ends": s.t + STAYS}
-	sim.emit_event({"kind": "hunt", "what": "start", "cid": cid, "n": s.hunt[cid].pay, "at": at})
+	s.hunt[cid] = {"x": at.x, "y": at.y, "left": fids.size(), "all": fids.size(), "pay": roundi(pay * (1.0 + BONUS)), "ends": s.t + STAYS, "xp": share}
+	var e := {"kind": "hunt", "what": "start", "cid": cid, "n": s.hunt[cid].pay, "at": at, "xp": share, "called": by != 0}
+	if by != 0 and Sim.together(s):
+		var calls: Array = sim.hid.get_or_add("hunt_calls", {}).get_or_add(cid, [])
+		calls.append(s.t)
+		while calls.size() > 8:
+			calls.pop_front()
+		var line: String = CALL_LINES[CALL_XP.find(share)] if CALL_XP.has(share) else ""
+		if line != "":
+			e["text"] = line
+			sim.news(line)
+	sim.emit_event(e)
 	return true
 
 
@@ -114,6 +145,8 @@ static func _fine(sim: Sim, p: Vector2) -> bool:
 	var c := Vector2i((p / Defs.CELL).floor())
 	if not Rect2i(Vector2i(3, 3), Defs.LAND - Vector2i(6, 6)).has_point(c) or p.distance_to(SimRift.gate()) < 24.0 or World.in_lair(p, 8.0):
 		return false
+	if Sim.together(sim.state) and p.distance_to(World.lair("hills")) < ARENA + OFF_ARENA:
+		return false                      # never in or beside the arena: a fight with the Warden is nobody else's
 	for y in range(-1, 2):
 		for x in range(-1, 2):
 			if sim.world.blocked(c.x + x, c.y + y):

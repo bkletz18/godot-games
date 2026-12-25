@@ -21,6 +21,7 @@ var _gear := ""
 var _painted := Vector2i(-1, -1)
 var _practice := false
 var _practice_boss := "warden"
+var _practice_klass := ""             # the class picked on the practice page, "" for none
 var _lock := 0                            # the creature you are locked on to, 0 = free aim
 var _no_guard := false                    # this right click closed a menu, so it doesn't also guard or strike
 var _gesture := Gesture.new()             # what the mouse draws round the fighter, for the shape of a blow
@@ -90,6 +91,7 @@ func _on_menu(what: String, info: Dictionary) -> void:
 	var problem := ""
 	_practice = what == "practice"
 	_practice_boss = String(info.get("boss", "warden"))
+	_practice_klass = String(info.get("klass", "")) if _practice else ""
 	match what:
 		"solo": problem = session.play(info, false)
 		"host": problem = session.play(info, true)
@@ -135,6 +137,10 @@ func _on_started(pid: int, seed_number: int) -> void:
 		if session.sim != null:
 			session.sim.boss_hp = Fighter.EASE.get(Settings.v("fights"), Fighter.EASE.normal).boss
 		session.command("wake", {"practice": true, "boss": _practice_boss})
+		if Gear.STARTERS.has(_practice_klass):      # 5.7: a class for the practice fight, with its two starting items (after "wake": that is what tells the rules it is practice)
+			session.command("klass_change", {"id": _practice_klass})
+			if _practice_klass == "gun":
+				fighter.hand = "gun"
 
 
 func _on_ended(why: String) -> void:

@@ -290,9 +290,9 @@ func _todo(id: String) -> Dictionary:
 		"refinery": return {"id": id, "line": "Build a refinery", "more": "Shells and blades start as steel. Iron ore and coal go in.", "nav": "build", "tab": "make"}
 		"factory":
 			var gift := int(ui.me().get("free", {}).get("factory", 0)) > 0
-			return {"id": id, "line": "Place your free factory" if gift else "Build a factory", "more": "It starts on shells for the mortar. Switch it to class items in Company, under Buildings, when you want a class.", "nav": "build", "tab": "make"}
+			return {"id": id, "line": "Place your free factory" if gift else "Build a factory", "more": "It starts on shells for the mortar. Character, under Class, has it make your next class item.", "nav": "build", "tab": "make"}
 		"shells": return {"id": id, "line": "Make shells", "more": "Set a factory to shells, in Company under Buildings, or on the map.%s" % (" %s." % shell.capitalize() if shell != "" else ""), "nav": "assets", "tab": "work"}
-		"kit": return {"id": id, "line": "Make a kit", "more": "Set a factory to a class item, then take it in Character, under Class. Four of a family make you a class.", "nav": "gear", "tab": "kit"}
+		"kit": return {"id": id, "line": "Make a kit", "more": "Character, under Class, has a factory make your next class item. Then take it there.", "nav": "gear", "tab": "kit"}
 		"camp": return {"id": id, "line": "Set a camp near the lair", "more": "Open ground in the hills, inside the ring round his lair. Trucks fill it with shells, rations and items.", "nav": "build", "tab": "siege"}
 		"mortar": return {"id": id, "line": "Bring a mortar", "more": "Build it inside the ring round your camp. It lobs a shell every 4 s for as long as the camp has some.", "nav": "build", "tab": "siege"}
 	return {"id": "start", "line": "Start the siege", "more": "Walk to the lair. Within %d m, start it here, or just hit him. It costs nothing, and losing only pushes you back." % int(rule("START_REACH", 20.0))}

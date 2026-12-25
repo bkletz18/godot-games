@@ -13,9 +13,9 @@ static func fresh() -> Dictionary:
 	return {"bars": {}, "dash": [], "volleys": [], "cuts": {}, "storms": {}, "carpets": {}, "caught": {}}
 
 
-## The class a player is seen as: the family with two or more items (Gear.playing)
+## The class a player is: what the rules stored for them (Gear.klass_of)
 static func klass(h: Foes, pid: int) -> String:
-	return Gear.playing(h.company(pid).get("kit", [])).id
+	return Gear.klass_of(h.company(pid))
 
 
 ## The host's own count of a player's meter, in bars. It starts full and never asks how it was filled

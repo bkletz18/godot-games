@@ -131,11 +131,72 @@ func _init() -> void:
 	takeover()
 	shapes()
 	slow_and_keys()
+	mana()
 	print("attacks: ", "all fine" if bad == 0 else "%d wrong" % bad)
 	quit(1 if bad else 0)
 
 
 # ---------------------------------------------------------------- C1 hold to attack
+
+## Three creatures in one swing's reach (or one), far too tough to die
+func pack(n: int) -> Dictionary:
+	var foes := {}
+	for i in n:
+		foes[i + 1] = foe("crawler", Vector2(51.2, 50.0 + (i - (n - 1) * 0.5) * 0.7))
+	return foes
+
+
+## Seconds of holding the attack button that fill an empty mana bar
+func fill_time(n: int, mage := false) -> float:
+	var f := fresh({"weapon": "sabre", "ceo": "mage" if mage else ""})
+	f.mana = 0.0
+	var foes := pack(n)
+	var t := 0.0
+	while f.mana < f.max_mana - 0.01 and t < 200.0:
+		f.stamina = f.max_stamina
+		f.step(DT, {"aim": Vector2(53, 50), "attack": true, "attack_hit": t == 0.0, "hold": true}, foes, Callable())
+		t += DT
+	return t
+
+
+## 5.7: mana comes once a swing, not once for each enemy in it (it filled an empty bar in about 5 s against a pack)
+func mana() -> void:
+	var got := {}
+	for n: int in [1, 3]:
+		for what: String in ["attack", "heavy"]:
+			var f := fresh({"weapon": "sabre"})
+			f.mana = 0.0
+			var foes := pack(n)
+			var hits := {}
+			var t := 0.0
+			var first := true
+			var plain := 0.0
+			while t < 1.2:
+				f.stamina = f.max_stamina
+				for e: Dictionary in f.step(DT, {"aim": Vector2(53, 50), what + "_hit": first}, foes, Callable()):
+					if e.kind == "strike":
+						hits[e.fid] = true
+				first = false
+				t += DT
+			plain = Fighter.MANA_TIME * t
+			got["%s%d" % [what, n]] = [f.mana - plain, hits.size()]
+	ok(got.attack1[1] == 1 and got.attack3[1] == 3 and got.heavy3[1] == 3, "one swing touches one creature, or all three: %s" % [got])
+	ok(absf(got.attack1[0] - Fighter.MANA_HIT) < 0.05 and absf(got.attack3[0] - got.attack1[0]) < 0.001, "a normal hit gives %.1f mana against one enemy and %.1f against three" % [got.attack1[0], got.attack3[0]])
+	ok(absf(got.heavy3[0] - got.heavy1[0]) < 0.001 and got.heavy1[0] > 0.0 and got.heavy1[0] <= Fighter.MANA_HEAVY + 0.05, "a heavy blow gives %.1f against one and %.1f against three (%.0f, or a third of it for each hit of a move with several)" % [got.heavy1[0], got.heavy3[0], Fighter.MANA_HEAVY])
+	ok(is_equal_approx(Fighter.mana_for(false, 1), 3.0) and is_equal_approx(Fighter.mana_for(true, 1), 6.0) and is_equal_approx(Fighter.mana_for(true, 4), 2.0) and is_equal_approx(Fighter.MANA_PARRY, 8.0), "3 a hit, 6 a heavy one, a third for each hit of several, 8 a parry")
+	ok(is_equal_approx(Fighter.MANA_TIME, 1.0) and is_equal_approx(Fighter.MANA_TIME_MAGE, 1.5) and is_equal_approx(Gear.SKILLS.flow.add.mana_regen, 0.3) and Gear.SKILLS.flow.about.contains("0.3") and is_equal_approx(Gear.TUNE.mana, 12.0)
+		and Gear.TRAITS.renewable.about.contains("12") and is_equal_approx(Fighter.REST_HEAL, 12.0), "1 a second, 1.5 for the Battle Mage, Flow 0.3 a rank, Renewable 12, resting 12 a second, and the texts say so")
+	var f := fresh({"weapon": "sabre"})
+	f.mana = 0.0
+	f.step(1.0 / 20.0, {"aim": Vector2(53, 50)}, {}, Callable())
+	var m := fresh({"weapon": "sabre", "ceo": "mage"})
+	m.mana = 0.0
+	m.step(1.0 / 20.0, {"aim": Vector2(53, 50)}, {}, Callable())
+	ok(is_equal_approx(f.mana, 0.05) and is_equal_approx(m.mana, 0.075), "standing still: %.3f in a twentieth of a second, the Battle Mage %.3f" % [f.mana, m.mana])
+	var one := fill_time(1)
+	var three := fill_time(3)
+	ok(absf(one - three) < 0.05 and one > 10.0, "an empty bar takes %.1f s of steady attacks against one enemy and %.1f s against three (the Battle Mage %.1f s)" % [one, three, fill_time(3, true)])
+
 
 func hold() -> void:
 	var held := play(fresh(), [[3.0, {"attack": true, "attack_hit": true}]])

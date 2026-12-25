@@ -1341,6 +1341,10 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return SimSiege.kit_drop(self, pid, num(args, "slot"))
 		"klass_pick":                        # an old save's player picks a class once: Gear.pick_command
 			return Gear.pick_command(p, c, word(args, "id"), together(state))
+		"klass_change":                      # 5.7: another class, only at headquarters (or anywhere in a practice fight)
+			return SimSiege.klass_change(self, pid, word(args, "id"))
+		"klass_make":                        # 5.7: set a factory to the next item of my class
+			return SimSiege.klass_make(self, pid)
 		"siege":
 			return SimSiege.command(self, pid, args)
 		"cannon":
@@ -1534,6 +1538,10 @@ func to_save() -> Dictionary:
 	hid.rng = _rng.state
 	hid.tick = _tick
 	var s := state
+	if together(state):                   # which hand each fighter had up, so a load gives it back (Fighter reads look.hand)
+		for pid: int in state.fighters:
+			if state.players.has(pid) and state.fighters[pid].get("hand") is String:
+				state.players[pid]["hand"] = state.fighters[pid].hand
 	if not together(state):               # there the players are the companies: no need to write them twice
 		s = state.duplicate()
 		s.erase("players")
@@ -1602,6 +1610,10 @@ func _catch_up() -> void:
 	state.merge(fresh)
 	if together(state) and state.regions.is_empty():
 		state.regions = SimSiege.regions()
+	if together(state):                   # 5.7: the class is stored. A save from before gets it once, from the pick or else from the kit
+		for pid: int in state.players:
+			if state.players[pid] is Dictionary and not state.players[pid].has(Gear.KLASS):
+				Gear.settle(state.players[pid])
 	if together(state):
 		if not state.has("guide_done"):       # a save from before the tutorial had an end: a company with a factory or a camp is past it
 			var past: bool = not state.siege.is_empty() or state.regions.get(SimSiege.REGION, {}).get("held", "boss") != "boss"

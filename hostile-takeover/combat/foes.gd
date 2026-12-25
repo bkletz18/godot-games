@@ -40,6 +40,15 @@ const TAKE_DMG := 2.6                 # what its blows do to other creatures, ti
 const TAKE_BOOM := 90.0               # the body bursts when the rider leaps out
 const TAKE_R := 3.6
 const TAKE_POSTURE := 60.0
+## Round 5, a shared company only (versus plays as before): the leash, and who may fight in a boss's arena. All first guesses
+const LEASH_FAR := 40.0               # metres from where it woke: further than that it lets go
+const LEASH_TIME := 12.0              # seconds in which neither it nor the fighter it is after traded a blow with anything (landed, guarded, parried, taken): the same
+const LEASH_REST := 4.0               # seconds at home before it wakes again. A blow wakes it sooner
+const LEASH_HEAL := 0.25              # of its health a second on the way home. Nothing bites it on that walk
+const LEASH_SPEED := 1.3              # times its usual pace on the way home
+const LEASH_HOME := 4.0               # metres from home that count as there
+const LEASH_MOST := 30.0              # seconds: by then it is home wherever it stands (something was in the way)
+const ARENA_OFF := 8.0                # metres outside a boss's arena where a creature that had its home inside settles instead
 
 var st: Dictionary
 var t := 0.0
@@ -92,6 +101,9 @@ var _blow := {}                       # cid -> [act, its time, cuts of it that n
 var _pow := {}                        # pid -> [levels of power the host believes, when the last heavy blow began, the level that blow was allowed]
 var beams := {}                       # pid -> [when the beam began, when it last bit]
 const Moves := preload("res://combat/moves.gd")
+var _leashed := false                 # this step: a shared company, where creatures let go and keep out of boss fights
+var _fought := {}                     # pid -> when that fighter last traded a blow with any creature: a fight that goes on holds all of them
+var _ring := Vector2.INF              # this step: the middle of the arena of a boss that is being fought, INF when there is none
 var mv: Dictionary = Moves.fresh()    # 5.6: drawn attacks, class ultimates and caught shots that are running (see combat/moves.gd)
 
 
@@ -317,7 +329,7 @@ func _phases(f: Dictionary) -> Array:
 
 ## What a player carries: Gear.kit_stats of their kit. Nothing for anything that isn't a player
 func kit(pid: int) -> Dictionary:
-	return Gear.kit_stats(company(pid).get("kit", []) if pid > 0 else [])
+	return Gear.perks(company(pid)) if pid > 0 else Gear.kit_stats([])      # 5.7: read for the player's stored class
 
 
 ## Sets a mark on a creature and tells the view. what: "mark", "pin" or "crack"
@@ -446,6 +458,8 @@ func step(dt: float) -> void:
 	friendly = []
 	_tokens = {}
 	_pos.clear()
+	_leashed = st.get("mode", "versus") == "together"
+	_ring = _arena_now() if _leashed else Vector2.INF
 	for fid: int in st.foes:
 		var f: Dictionary = st.foes[fid]
 		_pos.append(Vector2(f.x, f.y))
@@ -631,7 +645,8 @@ func _mind(fid: int, f: Dictionary) -> Dictionary:
 			f.dealt = {}
 		_ai[fid] = {"what": "", "id": 0, "key": "", "look": rng.randf() * 0.4, "gap": rng.randf_range(0.3, 1.2), "cd": {}, "side": 1.0 if rng.randf() < 0.5 else -1.0, "tilt": 0,
 			"push": Vector2.ZERO, "path": PackedVector2Array(), "pi": 0, "path_left": 0.0, "mark": Vector2(f.x, f.y), "mark_t": 0.0, "landed": false, "done": {}, "heat": {}, "last": "",
-			"poise": -9.0, "flinch": -9.0, "alone": 0.0, "roar_t": -99.0, "warned": -1.0, "shot": 0, "parried": {}, "met": {}, "at": Vector2.ZERO, "trad": 0.0, "swap": 0.0, "roam": Vector2(f.x, f.y), "summoned": false, "strafe": 0.0, "bleed_t": 0.0, "bleed_by": 0, "fence": 0, "wall": 0, "wall_until": 0.0, "tries": 0, "held": 0.0, "hop": 0.0, "hop_at": -9.0, "hop_way": Vector2.ZERO, "burn_t": 0.0, "burn_by": 0, "hit_by": 0, "echo": false}
+			"poise": -9.0, "flinch": -9.0, "alone": 0.0, "roar_t": -99.0, "warned": -1.0, "shot": 0, "parried": {}, "met": {}, "at": Vector2.ZERO, "trad": 0.0, "swap": 0.0, "roam": Vector2(f.x, f.y), "summoned": false, "strafe": 0.0, "bleed_t": 0.0, "bleed_by": 0, "fence": 0, "wall": 0, "wall_until": 0.0, "tries": 0, "held": 0.0, "hop": 0.0, "hop_at": -9.0, "hop_way": Vector2.ZERO, "burn_t": 0.0, "burn_by": 0, "hit_by": 0, "echo": false,
+			"woke": Vector2(f.x, f.y), "touch": t, "calm": 0.0, "back_t": 0.0, "mad": {}}
 	return _ai[fid]
 
 
@@ -723,6 +738,13 @@ func _step_foe(fid: int, f: Dictionary, dt: float) -> void:
 
 func _think(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, sd: float, dt: float) -> void:
 	var here := Vector2(f.x, f.y)
+	var tied := _tied(f, d)
+	if tied and f.has("back"):
+		_go_home(f, a, d, here, sd, dt)
+		return
+	if tied and _ring != Vector2.INF and not f.has("pack") and here.distance_squared_to(_ring) < ARENA * ARENA:
+		_give_up(f, a)                # a boss is being fought here and this one is not his: out
+		return
 	a.look -= dt
 	if a.look <= 0.0 or not _aim_at(a, here):
 		a.look = 0.4 + rng.randf() * 0.15
@@ -730,11 +752,16 @@ func _think(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, sd: float, dt
 		if a.what != "":
 			_aim_at(a, here)
 			_mind_fences(f, a, d, here)
+	if tied and a.what == "fighter" and (here.distance_squared_to(a.woke) > LEASH_FAR * LEASH_FAR or t - maxf(a.touch, _fought.get(a.id, -99.0)) > LEASH_TIME
+			or (_ring != Vector2.INF and not f.has("pack") and a.at.distance_squared_to(_ring) < ARENA * ARENA)):
+		_give_up(f, a)                # too far, too long, or its prey stepped into a boss's arena
+		if f.has("back"):
+			return
 	if (_tick + fid) % 3 == 0:
 		a.push = _crowd(here, d.rad)
 	var speed: float = d.speed * (1.2 if f.phase == 3 else 1.0) * (1.25 if has(f, "fasttracked") else 1.0)
-	if f.get("pin", 0.0) > 0.0 and not d.get("boss", false):
-		speed *= 1.0 - Gear.KIT_TUNE.pin_slow
+	if f.get("pin", 0.0) > 0.0:           # 5.7: a boss feels a share of it
+		speed *= 1.0 - Gear.KIT_TUNE.pin_slow * (Gear.KIT_TUNE.pin_boss if d.get("boss", false) else 1.0)
 	if f.get("rooted", false):
 		speed = 0.0
 		a.push = Vector2.ZERO         # nothing shoves him either
@@ -894,10 +921,14 @@ func _retarget(fid: int, f: Dictionary, a: Dictionary, here: Vector2) -> void:
 	var deep := in_rift(here)
 	var far := 99.0 if deep else AGGRO      # in the Rift there is nothing else to hunt
 	var score := far
+	var tied := _tied(f, Attacks.FOES[f.kind])
+	var pack: bool = tied and f.has("pack")
 	for cid: int in st.fighters:
 		var p: Dictionary = st.fighters[cid]
 		if p.get("down", false) or int(p.get("ride", 0)) != 0 or (f.has("from") and int(f.from) == firm(cid)) or in_rift(Vector2(p.x, p.y)) != deep:
 			continue
+		if tied and (t < a.calm or (pack and not a.mad.has(cid)) or (not pack and _ring != Vector2.INF and _ring.distance_squared_to(Vector2(p.x, p.y)) < ARENA * ARENA)):
+			continue                  # just home; a siege pack that this one never struck; or somebody in a boss fight that is not its business
 		var dist := here.distance_to(Vector2(p.x, p.y))
 		if dist > maxf(far, DROP) or (dist > far and not f.dealt.has(cid) and not (a.what == "fighter" and a.id == cid)):
 			continue
@@ -906,6 +937,9 @@ func _retarget(fid: int, f: Dictionary, a: Dictionary, here: Vector2) -> void:
 			score = dist
 			who = cid
 	if who != 0:
+		if a.what != "fighter":       # it wakes here: the leash is counted from this spot and this moment
+			a.woke = here
+			a.touch = t
 		_set_target(a, "fighter", who)
 		return
 	if deep:
@@ -1001,6 +1035,101 @@ func _fence_between(from: Vector2, to: Vector2, own: int) -> int:
 			if (own == 0 or e[1] != own) and st.builds.has(e[0]):
 				return e[0]
 	return 0
+
+
+# ---- the leash and the arena (a shared company only) ----
+
+## Has this creature a leash? Not a boss or what he called, not a guard or a tamed or ridden one, nothing in the Rift.
+## A siege's own pack ("pack") is tied in its own way: it only turns on a fighter who struck it, and goes back to the camp instead of home.
+func _tied(f: Dictionary, d: Dictionary) -> bool:
+	return _leashed and f.cid == 0 and not d.get("boss", false) and not f.get("summoned", false) and f.y <= Defs.LAND.y * Defs.CELL
+
+
+## The middle of the arena while a boss is awake or a siege is fought (his home, ARENA metres round it). INF when nothing is.
+func _arena_now() -> Vector2:
+	var fid := int(st.get("boss", 0))
+	if fid == 0:
+		fid = int(siege().get("fid", 0))
+	var b: Dictionary = st.foes.get(fid, {})
+	if b.is_empty() or b.act == "dead" or b.act == "sleep" or not b.get("home") is Vector2 or in_rift(b.home):
+		return Vector2.INF
+	return b.home
+
+
+## Is a boss being fought round this place right now? For the sim's own rules (packs, hunts).
+func in_arena(at: Vector2, more := 0.0) -> bool:
+	_fresh()
+	var mid := _arena_now() if st.get("mode", "versus") == "together" else Vector2.INF
+	return mid != Vector2.INF and at.distance_to(mid) < ARENA + more
+
+
+## A fighter struck it: the chase is a fight again, a rest ends, a siege pack turns on that fighter.
+## Struck from inside a boss's arena, where it may not follow, it walks off instead.
+func _struck(f: Dictionary, a: Dictionary, pid: int) -> void:
+	if f.cid != 0:
+		return
+	a.touch = t
+	a.calm = 0.0
+	_fought[pid] = t
+	if f.has("pack"):
+		a.mad[pid] = true
+		a.look = 0.0
+	elif _ring != Vector2.INF and f.hp > 0.0 and _tied(f, Attacks.FOES[f.kind]):
+		var p: Dictionary = st.fighters.get(pid, {})
+		if not p.is_empty() and _ring.distance_squared_to(Vector2(p.x, p.y)) < ARENA * ARENA:
+			_give_up(f, a)
+
+
+## It lets go. A siege pack goes back to what it came for; everything else walks home, healing, and nothing wakes it on the way.
+func _give_up(f: Dictionary, a: Dictionary) -> void:
+	_set_target(a, "", 0)
+	a.mad.clear()
+	a.look = 0.0
+	a.wall = 0
+	if f.has("pack"):
+		return
+	if _ring != Vector2.INF and f.home.distance_squared_to(_ring) < (ARENA + ARENA_OFF - 1.0) * (ARENA + ARENA_OFF - 1.0):
+		var way: Vector2 = _ring.direction_to(Vector2(f.x, f.y)) if _ring.distance_squared_to(Vector2(f.x, f.y)) > 0.01 else Vector2.RIGHT
+		f.home = _ring + way * (ARENA + ARENA_OFF)      # its home is in the arena: it settles outside until the fight is over
+	f["back"] = true
+	a.back_t = 0.0
+	if f.act == "attack" and not f.get("burst", false):
+		f.atk = {}                    # a blow it had begun is dropped
+		_act(f, "idle")
+	a.roam = f.home
+
+
+## On its way home: quicker than usual, healing, blind to everybody. There it rests a moment and forgets who hurt it.
+func _go_home(f: Dictionary, a: Dictionary, d: Dictionary, here: Vector2, sd: float, dt: float) -> void:
+	a.back_t += dt
+	f.hp = minf(f.max, f.hp + f.max * LEASH_HEAL * dt)
+	f.posture = 0.0
+	if f.get("bleed", 0.0) > 0.0:
+		f.bleed = 0.0
+	if f.get("burn", 0.0) > 0.0:
+		f.burn = 0.0
+	var home: Vector2 = f.home
+	if here.distance_squared_to(home) < LEASH_HOME * LEASH_HOME or a.back_t > LEASH_MOST:
+		f.erase("back")
+		f.hp = f.max
+		f.dealt = {}
+		a.heat = {}
+		a.hit_by = 0
+		a.calm = t + LEASH_REST
+		a.roam = here
+		a.mark_t = 0.0
+		if f.act != "idle":
+			_act(f, "idle")
+		return
+	var go := _way(a, here, home, dt) * float(d.speed) * LEASH_SPEED
+	if go != Vector2.ZERO:
+		f.dir = rotate_toward(f.dir, go.angle(), d.turn * sd)
+	if _tick % 3 == 0:
+		a.push = _crowd(here, d.rad)
+	var moved := _move(f, a, here, go, sd, d.rad)
+	var act := "walk" if moved > 0.4 * sd else "idle"
+	if f.act != act:
+		_act(f, act)
 
 
 # ---- bosses ----
@@ -1365,6 +1494,9 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 	if f.get("lair", false) and st.get("siege", {}).get("phase", "") == "lost":
 		emit({"kind": "foe_hit", "fid": fid, "n": 0.0, "at": Vector2(f.x, f.y), "how": how, "cid": cid, "crit": false, "blocked": true})
 		return 0.0                    # nothing bites until the siege can be tried again
+	if f.has("back") and _leashed:
+		emit({"kind": "foe_hit", "fid": fid, "n": 0.0, "at": Vector2(f.x, f.y), "how": how, "cid": cid, "crit": false, "blocked": true})
+		return 0.0                    # it has let go and walks home: no free blows on the way
 	if f.act == "sleep":
 		_wake(fid, f)
 	if how == "gun":
@@ -1395,6 +1527,8 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 		f.dealt[cid] = f.dealt.get(cid, 0.0) + n
 		a.heat[cid] = a.heat.get(cid, 0.0) + n
 		a.hit_by = cid
+		if cid > 0 and _leashed:
+			_struck(f, a, cid)
 	var e := {"kind": "foe_hit", "fid": fid, "n": n, "at": Vector2(f.x, f.y), "how": how, "cid": cid, "crit": crit}
 	if family != "":
 		e.family = family
@@ -1688,6 +1822,8 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			if a.parried.get(cid, -1) >= seq or seq > f.atk.seq:
 				return
 			a.parried[cid] = seq
+			a.touch = t
+			_fought[cid] = t
 			var d: Dictionary = Attacks.FOES[f.kind]
 			if d.has("opens"):
 				f.open = d.opens
@@ -1706,12 +1842,17 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 				_unbalance(fid, f, a, d, turned)
 		"hurt", "block":
 			var who: Dictionary = st.foes.get(int(e.get("by", 0)), {})
+			_fought[cid] = t
+			if _ai.has(int(e.get("by", 0))):
+				_ai[int(e.by)].touch = t      # it landed a blow, or had one guarded: the chase is still a fight
 			if not who.is_empty() and has(who, "clawback") and who.act != "dead" and who.hp > 0.0 and _now_and_then("claw%d" % int(e.by), 0.3):
 				who.hp = minf(who.max, who.hp + clampf(float(e.get("n", 0.0)), 0.0, 60.0) * 3.0)
 				_tell("clawback", Vector2(who.x, who.y), cid, int(e.by))
 			if e.has("shot"):
 				for i in st.shots.size():
 					if st.shots[i].id == e.shot and st.shots[i].cid == 0:
+						if _ai.has(int(st.shots[i].get("fid", 0))):
+							_ai[int(st.shots[i].fid)].touch = t
 						st.shots.remove_at(i)
 						return
 		"cast":

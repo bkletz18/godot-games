@@ -151,8 +151,9 @@ func _ready() -> void:
 		st.players[q].kit = n[2]
 		st.fighters[q] = {"x": lair.x + 3.0 * q, "y": lair.y + 12.0, "dir": 0.0, "hp": 64.0 if q == 2 else 0.0, "max": 100.0, "down": q != 2, "weapon": "pipe", "armor": "suit"}
 	p.kit = ["edge", "guard", "plate", "edge", "drum", "fuse"]
+	p["klass"] = "blade"                  # 5.7: the class is stored on the player
 	await frames(3)
-	ok(not ui.venture.alone() and ui._hud.klass_line() == "Swordsman  4 of 4 items", "three at the table, and my class by my health: %s" % ui._hud.klass_line())
+	ok(not ui.venture.alone() and ui._hud.klass_line() == "Swordsman  To rank 3: 0 of 2 items", "three at the table, and my class by my health: %s" % ui._hud.klass_line())
 	await shot("11_team")
 	# 1280 x 720, where everything is tighter
 	get_window().size = Vector2i(1280, 720)

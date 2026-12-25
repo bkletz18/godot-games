@@ -303,7 +303,7 @@ func klass() -> void:
 	var p: Dictionary = S.state.players[S.my_pid] if S.role == Session.Role.HOST else {}
 	check(p.get("gun", "") == "pistol" and p.get("kit", []) == ["sight", "spring"] and p.get("pick", "") == "gun", "the solo game starts with the pistol and the Gunner's two items: %s" % [p.get("kit", [])])
 	check(main.fighter != null and main.fighter.gun == "pistol" and main.fighter.mag > 0, "and the fighter holds a loaded pistol")
-	check(not main.ui._panels["gear"].visible and main.ui._hud.klass_line().contains("2 of 4"), "nothing is asked, and the plate by your health says 2 of 4: %s" % main.ui._hud.klass_line())
+	check(not main.ui._panels["gear"].visible and main.ui._hud.klass_line() == "Gunner  To rank 2: 0 of 2 items" and main.fighter.hand == "gun", "nothing is asked, the plate by your health names the class and the next rank, and the pistol is in the hand: %s" % main.ui._hud.klass_line())
 	await wait(0.6)
 	await shot("k3_started_gunner_%s" % size_)
 	main._on_menu("menu", {})

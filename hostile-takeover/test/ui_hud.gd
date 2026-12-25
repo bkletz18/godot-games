@@ -242,20 +242,21 @@ func run() -> void:
 	# U6: Class is the first Gear tab, and the HUD says what you are
 	ui._panels["gear"].tab = ""
 	p.kit = ["edge", "guard"]
+	p["klass"] = "blade"                  # 5.7: the class is stored, the kit only gives its rank
 	c.stock.merge({"steel": 40, "fuel": 3, "parts": 0, "shell": 12, "ration": 9, "k_edge": 2, "k_guard": 1, "k_drum": 2, "k_fuse": 1, "k_satchel": 1}, true)
 	ui.open("gear")
 	await frames(8)
 	var gear: UiPanel = ui._panels["gear"]
 	var tabs := gear.pinned.find_children("*", "Button", true, false).filter(func(b: Node) -> bool: return b.has_meta("tab"))
 	ok(gear.tab == "kit" and tabs[0].text == "Class" and tabs[0].get_meta("tab") == "kit", "Gear opens on Class, its first tab")
-	ok(hud.klass_line() == "Swordsman  2 of 4 items", "the HUD says: %s" % hud.klass_line())      # 5.3: the class is named from two items on, as the class pick starts you
+	ok(hud.klass_line() == "Swordsman  To rank 2: 0 of 2 items", "the HUD says: %s" % hud.klass_line())      # 5.7: the class you picked, and the way to the next rank
 	p.kit = ["edge"]
-	ok(hud.klass_line() == "No class  1 of 4 items", "with one item: %s" % hud.klass_line())
+	ok(hud.klass_line() == "Swordsman  To rank 1: 1 of 2 items", "with one item you keep your class: %s" % hud.klass_line())
 	p.kit = ["edge", "guard"]
 	await shot("08_gear_class")
 	p.kit = ["edge", "guard", "plate", "edge", "drum", "fuse"]
 	await frames(8)
-	ok(hud.klass_line() == "Swordsman  4 of 4 items", "with four blade items: %s" % hud.klass_line())
+	ok(hud.klass_line() == "Swordsman  To rank 3: 0 of 2 items", "with four blade items: %s" % hud.klass_line())
 	ui.right_click()
 	await shot("09_hud_class")
 

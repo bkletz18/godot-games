@@ -8,6 +8,8 @@ var _sure := false
 ## What the four columns are called on screen. The classes (Swordsman, Gunner, Explosives expert) come from your kit, so the
 ## skills must not sound like classes. Only the names shown change: the ids and the saves stay.
 const NAMES := {"fight": "Body", "gun": "Aim", "magic": "Focus", "trade": "Business"}
+## 5.7: the column that suits each class is marked as suggested. Nothing is locked.
+const SUGGEST := {"blade": "fight", "gun": "gun", "blast": "fight"}
 
 
 static func branch(id: String) -> String:
@@ -34,7 +36,7 @@ func _as_company() -> Dictionary:      # what Gear.can_learn reads, even while a
 
 
 func sig() -> String:
-	return "%s|%s|%d|%d|%s" % [pick, _skills(), ui.me().get("points", 0), ui.me().get("level", 1), _sure]
+	return "%s|%s|%d|%d|%s|%s" % [pick, _skills(), ui.me().get("points", 0), ui.me().get("level", 1), _sure, Gear.klass_of(ui.my()) if ui.together() else ""]
 
 
 func build() -> void:
@@ -48,7 +50,10 @@ func build() -> void:
 		var h := UiSkin.lab(branch(br), UiSkin.TEXT, 17)
 		h.add_theme_font_override("font", UiSkin.font("t"))
 		v.add_child(UiSkin.row([UiW.Glyph.new({"fight": "melee", "gun": "gun", "magic": "spells", "trade": "stocks"}[br], 20, UiSkin.BONE), h, UiSkin.grow(""), UiSkin.lab("%d spent" % n if n > 0 else "", UiSkin.DIM)], 8))
-		v.add_child(UiTitle.gap(6))
+		var tip := UiSkin.lab("Suggested" if ui.together() and SUGGEST.get(Gear.klass_of(ui.my()), "") == br else "", UiSkin.AMBER, 12, true)      # for your class
+		tip.set_meta("suggest", br)
+		v.add_child(tip)
+		v.add_child(UiTitle.gap(2))
 		var first_ := true
 		for id: String in Gear.SKILLS:
 			if Gear.SKILLS[id]["branch"] == br:

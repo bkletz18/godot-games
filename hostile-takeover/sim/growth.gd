@@ -27,6 +27,12 @@ static func book(sim: Sim, cid: int) -> Dictionary:
 	return sim.hid.growth[cid]
 
 
+## What a kill is worth in experience, from its "foe_dead" event: the kind's number (KILLS) times the creature's own share ("xp" on it: a regrown
+## nest's guard, a pack called too often).
+static func kill_xp(sim: Sim, e: Dictionary) -> float:
+	return float(KILLS.get(e.get("foe", ""), 8)) * clampf(float(sim.state.foes.get(e.get("fid", 0), {}).get("xp", 1.0)), 0.0, 1.0)
+
+
 static func add_xp(sim: Sim, cid: int, n: float, why: String) -> void:
 	if n <= 0.0 or not is_finite(n) or not sim.state.companies.has(cid) or sim.hid.get("practice", false):
 		return

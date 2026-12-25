@@ -340,9 +340,16 @@ func game_pages() -> void:
 
 	# the goal line opens the Venture
 	ok(hud._chap.visible, "the goal line is on screen")
+	var venture: UiPanel = ui._panels["venture"]
+	if not hud.klass_step().is_empty():   # 5.7: while the class step is the thing to do, the line opens Character on Class
+		await click(hud._chap.get_global_rect().get_center())
+		await frames(6)
+		ok(ui._panels["gear"].visible and not venture.visible, "with the class step on it, a click on the goal line opens the Class page")
+		ui.right_click()
+		ui.my()["kit"] = ["edge", "guard", "plate"] if Gear.klass_of(ui.my()) == "blade" else (["sight", "spring", "drum"] if Gear.klass_of(ui.my()) == "gun" else ["fuse", "satchel", "powder"])
+		await frames(6)
 	await click(hud._chap.get_global_rect().get_center())
 	await frames(6)
-	var venture: UiPanel = ui._panels["venture"]
 	ok(venture.visible, "a click on the goal line opens the Venture")
 	whole("Venture", venture)
 	await shot("v1_venture")

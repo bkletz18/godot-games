@@ -387,14 +387,30 @@ func _adapts() -> void:
 	# packs: one within the first minute and a half, bigger later
 	var b := _fresh()
 	var two: Sim = b[0]
+	_stand(two, b[2], lair + Vector2(6, 0))
+	var two_camp := _build(two, b[2], "camp")      # round 5: a pack comes for the camp or the trucks, never for the fighters
+	ok(two_camp != 0, "a camp for the packs to come for")
 	_begin(two, b[2])
 	seen = []
+	var on_her := 0
 	for i in 100:
 		seen.append_array(_run(two, 1.0))
 		_stand(two, b[2], lair + Vector2(6, 0))
 		two.state.foes[two.state.siege.fid].hp = two.state.foes[two.state.siege.fid].max
+		if two.state.builds.has(two_camp):
+			two.state.builds[two_camp].hp = 1.0e6      # the camp stands: this is about who the pack goes for
+		for pf: int in two.hid.siege.pack:
+			if two.state.foes.has(pf) and two.state.foes[pf].act != "dead":
+				ok(two.state.foes[pf].get("pack", false), "a pack creature is marked") if on_her == 0 else null
+				on_her += 1 if two.foes._mind(pf, two.state.foes[pf]).what == "fighter" else 0
 	var packs := _events(seen, "siege", "pack")
 	ok(packs.size() >= 1 and packs.size() <= 3, "a pack about once a minute (%d in 100 s)" % packs.size())
+	ok(packs.all(func(e: Dictionary) -> bool: return e.to in ["camp", "road"]), "they come for the camp or the trucks")
+	ok(on_her == 0, "and leave the fighter at the Warden alone (%d)" % on_her)
+	var none := _fresh()
+	_begin(none[0], none[2])
+	none[0].hid.siege.pack_at = 0.0
+	ok(_events(_run(none[0], 3.0), "siege", "pack").is_empty(), "no camp and no trucks: no pack")
 	ok(SimSiege.PACK_POWER[2] > SimSiege.PACK_POWER[0], "stronger the deeper the siege")
 
 
@@ -513,7 +529,7 @@ func _kit() -> void:
 	var p: Dictionary = sim.state.players[ann]
 	c.stock.merge({"k_edge": 3, "k_fuse": 2, "k_sight": 2, "k_drum": 1}, true)
 	_stand(sim, ann, sim.hq_pos(cid) + Vector2(40, 0))
-	ok(sim.command(ann, "kit_take", {"id": "edge"}).begins_with("Kit is handed out"), "not away from headquarters")
+	ok(sim.command(ann, "kit_take", {"id": "edge"}).find("handed out") >= 0, "not away from headquarters")
 	_stand(sim, ann, sim.hq_pos(cid) + Vector2(0, 5))
 	ok(sim.command(ann, "kit_take", {"id": "nonsense"}) != "", "only what exists")
 	ok(sim.command(ann, "kit_take", {"id": "edge"}) == "" and sim.command(ann, "kit_take", {"id": "edge"}) == "", "two of a kind")

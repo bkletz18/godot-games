@@ -180,7 +180,8 @@ func drawn() -> void:
 	run(g, 1.0)
 	var bolts := said(g, "move", "bolt")
 	ok(bolts.size() == 4 and bolts.map(func(e: Dictionary) -> int: return e.fid) == [b, a, c, b], "every mark is shot, in that order")
-	ok(is_equal_approx(lost(g, b), lost(g, a) * 2.0) and lost(g, c) > 0.0 and is_equal_approx(g.f.ult, 100.0 - Fighter.DRAW_COST), "each shot does %.0f, two marks twice that, for one bar" % lost(g, a))
+	ok(is_equal_approx(lost(g, b), lost(g, a) * (2.0 + Gear.KIT_TUNE.bonus)) and lost(g, c) > 0.0 and is_equal_approx(g.f.ult, 100.0 - Fighter.DRAW_COST),
+		"each shot does %.0f, and the second on a pinned one a quarter more (5.7: a pin helps your own bullets), for one bar" % lost(g, a))
 	g = game("gun")
 	g.f.ult = 100.0
 	draw(g, [Vector2(53, 50), Vector2(56, 50)])
@@ -279,7 +280,9 @@ func ultimates() -> void:
 	ok(lost(g, side) > 0.0 and lost(g, front) < half * 1.4 and g.f.mag == mag, "sweep the mouse and it follows: the other one lost %.0f. No bullet left the magazine" % lost(g, side))
 	ok(g.t <= 6.0 and g.hurt == 0 and g.sim.foes.mv.storms.is_empty(), "over after %.1f s" % g.t)
 	var pistol: Dictionary = Gear.GUNS.pistol
-	ok(absf(lost(g, front) + lost(g, side) - pistol.dmg / pistol.wait * Fighter.STORM_WORTH * 1.08) < 60.0, "all of it on one target is worth %.0f with the pistol and a long sight" % (lost(g, front) + lost(g, side)))
+	var storm_all: float = pistol.dmg / pistol.wait * Fighter.STORM_WORTH * 1.08
+	ok(lost(g, front) + lost(g, side) > storm_all - 60.0 and lost(g, front) + lost(g, side) < storm_all * (1.0 + Gear.KIT_TUNE.bonus) + 60.0,
+		"all of it on one target is worth %.0f with the pistol and a long sight: %.0f before the pin, a quarter more on a pinned one" % [lost(g, front) + lost(g, side), storm_all])
 	ok(said(g, "foe_hit").all(func(e: Dictionary) -> bool: return e.how == "gun" and e.get("family", "") == "gun"), "it is gun damage")
 	# Carpet Bomb
 	var got := {}

@@ -513,7 +513,7 @@ func _grown() -> void:
 	var c: Dictionary = sim.state.companies[a]
 	ok(c.level == 1 and c.points == 0 and c.spells.size() == 4 and c.gun == "" and sim.state.goal == Defs.GOAL, "new fields")
 	ok(sim.command(a, "learn", {"id": "deals"}) == "You need a skill point", "no free skills")
-	SimGrowth.add_xp(sim, a, 60.0 + 105.0 + 10.0, "test")
+	SimGrowth.add_xp(sim, a, Gear.xp_for(1) + Gear.xp_for(2) + 10.0, "test")
 	ok(c.level == 3 and c.points == 2 and is_equal_approx(c.xp, 10.0) and _seen(sim.drain_events(), "level").size() == 2, "levels")
 	ok(sim.command(a, "learn", {"id": "frugal"}) != "" and sim.command(a, "learn", {"id": "deals"}) == "" and c.skills.deals == 1 and c.points == 1, "learn in order")
 	c.points = 30

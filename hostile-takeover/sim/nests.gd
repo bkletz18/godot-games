@@ -1,7 +1,9 @@
 class_name SimNests
 extends RefCounted
 ## The wild things of the bigger world: creature nests, hidden crates, and how much of the map each player has seen.
-## state.nests {id: {"x","y","hp","max","tier" 1..3,"left": guards it can still send,"again": time it grows back, 0 while it lives}}. hp 0 = destroyed.
+## state.nests {id: {"x","y","hp","max","tier" 1..3,"left": guards it can still send,"again": time it grows back, 0 while it lives,
+##   "dead": guards that were killed and stay dead, "dead_t": when the last of them fell, "grown": times it grew back, "stale": its guards came back by the clock}}. hp 0 = destroyed.
+## A guard carries "nest": id in state.foes, and "xp": the share of its experience it is still worth.
 ## state.caches {id: {"x","y","kind" "cash"|"goods"|"item","open"}}. state.seen {cid: PackedByteArray}, one byte per claim, players only.
 ## hid.nests {id: {"fids","dealt","send","alone"}}
 
@@ -9,7 +11,9 @@ const HEALTH := [700.0, 1150.0, 1800.0]
 const GUARDS := [["crawler", "crawler", "stalker", "crawler"], ["crawler", "needler", "stalker", "crawler", "brute"], ["stalker", "brute", "needler", "stalker", "bulwark", "spitter"]]
 const AT_ONCE := [2, 3, 3]            # guards on their feet at the same time
 const PAY := [900, 1700, 3000]
-const XP := [70, 130, 230]
+const XP := [40, 75, 120]             # was 70, 130, 230
+const REGROWN := 0.25                 # of the experience: a nest that grew back, and its guards. The money and goods stay whole
+const GUARD_BACK := 600.0             # seconds a killed guard stays dead while its nest lives. Walking off and back brings none of them out again
 const GOODS := [{"crystal": 6, "coal": 15}, {"crystal": 14, "steel": 10}, {"crystal": 25, "essence": 6}]
 const FIND := [0.25, 0.5, 1.0]        # chance of a weapon in it
 const WAKES := 16.0                   # metres at which it notices a fighter
@@ -79,19 +83,24 @@ static func step(sim: Sim) -> void:
 				sim.emit_event({"kind": "nest", "what": "back", "id": id, "at": at})
 			continue
 		if near > RESTS:
-			if sim.hid.get("nests", {}).has(id):      # left alone for a while: everything as it was
+			if sim.hid.get("nests", {}).has(id):      # left alone for a while: it mends, and the guards that live go back in. The dead stay dead
 				var m := _mind(sim, id)
+				_count(sim, n, m)
 				m.alone += 1.0
 				if m.alone > 12.0:
 					for fid: int in m.fids:
 						sim.state.foes.erase(fid)
-					_heal(sim, id, n)
+					_rest(sim, id, n)
+			elif int(n.get("dead", 0)) > 0 and t >= float(n.get("dead_t", 0.0)) + GUARD_BACK:
+				n["dead"] = 0             # long enough: new guards have grown, worth as little as a regrown nest's
+				n["stale"] = true
+				n.left = GUARDS[n.tier - 1].size()
 			continue
 		if near > WAKES and n.hp >= n.max:
 			continue
 		var m := _mind(sim, id)
 		m.alone = 0.0
-		m.fids = m.fids.filter(func(fid: int) -> bool: return sim.state.foes.has(fid) and sim.state.foes[fid].act != "dead")
+		_count(sim, n, m)
 		if n.left <= 0 or t < m.send or m.fids.size() >= AT_ONCE[n.tier - 1] or near > RESTS * 0.7 or sim.state.foes.size() > 60:
 			continue
 		var list: Array = GUARDS[n.tier - 1]
@@ -101,6 +110,9 @@ static func step(sim: Sim) -> void:
 		m.send = t + 2.5
 		if fid != 0:
 			m.fids.append(fid)
+			sim.state.foes[fid]["nest"] = id
+			if int(n.get("grown", 0)) > 0 or n.get("stale", false):
+				sim.state.foes[fid]["xp"] = REGROWN
 			sim.state.foes[fid].home = at
 			sim.state.foes[fid].dealt[who] = 0.0      # so it goes after whoever woke the nest
 			sim.emit_event({"kind": "nest", "what": "send", "id": id, "at": at, "fid": fid})
@@ -116,11 +128,41 @@ static func _wild(sim: Sim, at: Vector2) -> bool:
 	return true
 
 
+## Guards of this nest that are no longer alive are counted as dead for good, and dropped from the list of those on their feet.
+static func _count(sim: Sim, n: Dictionary, m: Dictionary) -> void:
+	var live := []
+	for fid: int in m.fids:
+		if sim.state.foes.has(fid) and sim.state.foes[fid].act != "dead":
+			live.append(fid)
+		else:
+			n["dead"] = int(n.get("dead", 0)) + 1
+			n["dead_t"] = sim.state.t
+	m.fids = live
+
+
+## Left alone: the nest mends and takes back the guards that live. Killed ones stay dead until it grows back or GUARD_BACK has passed.
+static func _rest(sim: Sim, id: int, n: Dictionary) -> void:
+	n.hp = n.max
+	n.again = 0.0
+	n.left = maxi(0, GUARDS[n.tier - 1].size() - int(n.get("dead", 0)))
+	sim.hid.get("nests", {}).erase(id)
+
+
+## A destroyed nest grows back (by the clock, or when a siege is lost): whole, with all its guards, and worth REGROWN of the experience from now on.
 static func _heal(sim: Sim, id: int, n: Dictionary) -> void:
+	for fid: int in sim.hid.get("nests", {}).get(id, {}).get("fids", []):
+		sim.state.foes.erase(fid)
 	n.hp = n.max
 	n.again = 0.0
 	n.left = GUARDS[n.tier - 1].size()
+	n["dead"] = 0
+	n["grown"] = int(n.get("grown", 0)) + 1
 	sim.hid.get("nests", {}).erase(id)
+
+
+## The share of a nest's experience it is still worth.
+static func xp_share(n: Dictionary) -> float:
+	return REGROWN if int(n.get("grown", 0)) > 0 else 1.0
 
 
 ## Anything of a player's that hits a nest ends here. n is what the host worked out, never what a guest claims.
@@ -149,7 +191,7 @@ static func hurt(sim: Sim, id: int, n: float, pid: int, how: String) -> void:
 		if dealt[o] > dealt.get(most, 0.0):
 			most = o
 		sim.pay(o, PAY[tier] * dealt[o] / x.max, "Nest destroyed", true, at)
-		SimGrowth.add_xp(sim, o, XP[tier] * dealt[o] / x.max, "Nest destroyed")
+		SimGrowth.add_xp(sim, o, XP[tier] * xp_share(x) * dealt[o] / x.max, "Nest destroyed")
 	for g: String in GOODS[tier]:
 		sim.add_stock(most, g, mini(GOODS[tier][g], sim.room(most, g)) if Defs.trades(g) else GOODS[tier][g])
 	if sim.rnd() < FIND[tier]:

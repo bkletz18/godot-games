@@ -117,7 +117,10 @@ func _ready() -> void:
 		sg.connect(_chap.queue_redraw)
 	_chap.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			ui.toggle("chapter"))
+			if not klass_step().is_empty():      # the class step opens the Class page
+				ui.open("gear", "kit")
+			else:
+				ui.toggle("chapter"))
 	add_child(_chap)
 	_goal_x = UiW.Tool.new("close", func() -> void:
 		ui.goals.hidden = true
@@ -660,11 +663,21 @@ func _strip(c: Control, hot: bool, beat := 0.0, lined := false) -> void:
 		c.draw_rect(Rect2(1, 1, r.size.x - 2, r.size.y - 2), Color(UiSkin.BLOOD, 0.45 + 0.55 * beat) if lined else Color(UiSkin.PAPER_INK, 0.6), false, 2.0)
 
 
+## The guide's class step, while it is the thing to do: only once the tutorial is over and the hills line is past the factory. {} otherwise.
+func klass_step() -> Dictionary:
+	if not ui.together() or ui.practice or ui.goals.active() or not ui.venture.step()["id"] in ["camp", "mortar", "start"]:
+		return {}
+	return Guide.klass_step(ui.state, ui.pid)
+
+
 ## Together: the next step for the hills, always in sight. A click opens the Venture panel.
 func _draw_venture(c: Control, hot: bool) -> void:
 	var st := ui.venture.step()
 	if ui.goals.active() and not ui.goals.to_hills() and st["id"] in UiVenture.STEPS:      # one piece of advice at a time: the first steps come first
 		st = {"id": "later", "line": "The Warden holds them. Later"}
+	var ks := klass_step()                # 5.7: after the factory, one class item comes before the camp
+	if not ks.is_empty():
+		st = {"id": "klass", "line": String(ks["text"])}
 	var hotc := Color("6b5443") if st["id"] == "later" else UiSkin.PAPER_RED if st["id"] in ["fight", "regroup"] else UiSkin.PAPER_INK
 	var glow := clampf(1.0 - (_now() - _hills_at) / HILLS_GLOW, 0.0, 1.0)      # it just became the goal
 	var beat := glow * (0.5 + 0.5 * sin(_now() * 5.0))
@@ -672,7 +685,7 @@ func _draw_venture(c: Control, hot: bool) -> void:
 	if glow > 0.0:
 		c.queue_redraw()
 	var x := UiW.Key.paint(c, Vector2(8, 5), UiSkin.cap("chapter"), 13, UiSkin.BONE) + 16.0
-	x += _t(c, Vector2(x, 22), "Hills", Color("5c4636").lerp(UiSkin.PAPER_RED, glow), 14, "b") + 8.0
+	x += _t(c, Vector2(x, 22), "Class" if st["id"] == "klass" else "Hills", Color("5c4636").lerp(UiSkin.PAPER_RED, glow), 14, "b") + 8.0
 	_t(c, Vector2(x, 22), _fit(String(st["line"]), c.size.x - x - 10.0, 14, "b"), hotc, 14, "b")
 
 
@@ -1033,24 +1046,25 @@ const TAB_H := 24.0                  # the tabs on top of the body plate: your c
 const NAME_UP := 14.0                # a boss's name is in blackletter, 36 px: this much more room on its line
 
 
-## Your class and how far along it is: {"title": "Swordsman" or "No class", "n": items of the leading family, "family", "is": bool}. {} in versus.
+## Your class and how far along it is, from what the rules stored (Gear.standing):
+## {"title": "Swordsman" or "No class", "family", "is": bool, "rank": 0..3, "note": "To rank 2: 1 of 2 items" (the way to the next rank) or "Rank 3"}. {} in versus.
 func klass_now() -> Dictionary:
-	if not ui.together() or ui.practice:
+	if not ui.together():
 		return {}
-	var k := Gear.klass(ui.my().get("kit", []))
-	var count: Dictionary = k.get("n", {})
-	var best := String(k.get("id", ""))
-	for f: String in count:
-		if best == "" or int(count[f]) > int(count.get(best, 0)):
-			best = f
-	var title := String(Gear.playing(ui.my().get("kit", [])).title)      # named from two items on: the class picked at the start shows at once
-	return {"title": title if title != "" else "No class", "n": mini(int(count.get(best, 0)), 4), "family": best, "is": title != ""}
+	var st := Gear.standing(ui.my())
+	if ui.practice and st.id == "":
+		return {}
+	var note := "Rank 3"
+	if int(st.next) > 0:
+		var from: int = Gear.RANK_ITEMS[int(st.rank) - 1] if int(st.rank) > 0 else 0
+		note = "To rank %d: %d of %d items" % [int(st.next), int(st.n) - from, int(st.need) - from]
+	return {"title": st.title if st.id != "" else "No class", "family": st.id, "is": st.id != "", "rank": int(st.rank), "n": int(st.n), "note": note if st.id != "" else ""}
 
 
-## "Swordsman  4 of 4 items", right beside the health bar. Gear, under Class, says what the items do.
+## "Gunner  To rank 2: 1 of 2 items", right beside the health bar. Character, under Class, says what the items do.
 func klass_line() -> String:
 	var k := klass_now()
-	return "" if k.is_empty() else "%s  %d of 4 items" % [k["title"], k["n"]]
+	return "" if k.is_empty() else ("%s  %s" % [k["title"], k["note"]]).strip_edges()
 
 
 ## On top of the plate with your bars: your class and its items, and for a few seconds the level you just gained.
@@ -1058,14 +1072,14 @@ func _draw_tabs(c: Control, top: float, up: float) -> void:
 	var x := 8.0
 	var k := klass_now()
 	if not k.is_empty():
-		var col: Color = UiGear.FAM_COL.get(k["family"], UiSkin.DIM) if int(k["n"]) > 0 else UiSkin.DIM
+		var col: Color = UiGear.FAM_COL.get(k["family"], UiSkin.DIM)
 		var s := String(k["title"])
-		var num := "%d of 4 items" % int(k["n"])
+		var num := String(k["note"])
 		var w := 34.0 + _wide(s, 13, "b") + 8.0 + _wide(num, 13) + 10.0
 		UiSkin.plate(c, Rect2(x, top - TAB_H - 2.0, w, TAB_H), Color(UiSkin.BG, 0.9), UiSkin.LINE, 6)
 		_g(c, UiSiege.SIGNS.get(k["family"], "people"), Vector2(x + 8, top - TAB_H + 2.0), 16, col)
 		var tw := _t(c, Vector2(x + 30, top - 9.0), s, col if k["is"] else UiSkin.DIM, 13, "b")
-		_t(c, Vector2(x + 38 + tw, top - 9.0), num, UiSkin.TEXT if int(k["n"]) > 0 else UiSkin.DEAD, 13)
+		_t(c, Vector2(x + 38 + tw, top - 9.0), num, UiSkin.TEXT, 13)
 		x += w + 6.0
 	if up < LEVEL_NOTE:
 		var al := clampf(LEVEL_NOTE - up, 0.0, 1.0) * minf(up * 5.0 + 0.2, 1.0)

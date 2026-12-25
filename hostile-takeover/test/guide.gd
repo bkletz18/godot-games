@@ -51,7 +51,9 @@ func _init() -> void:
 		if Guide.steps(first.state).size() != 11 or Guide.steps(first.state)[-1] != "power" or Guide.STEPS[-1] != "boss": fails += 1; print("FAIL the steps: together ends with the generator, versus with the boss")
 	for s in SEEDS:
 		var sim := Sim.new(s); sim.set_mode("together"); var ceo := "banker" if s == 8 else "mage"
-		var a := sim.add_company("P", false, ceo); var me := sim.add_player(a, "P", ceo)       # a: the company, me: the player. Orders go by player
+		var klass: String = "" if old else ["blade", "gun", "blast"][SEEDS.find(s) % 3]      # 5.7: the class picked on the title page
+		var a := sim.add_company("P", false, ceo); var me := sim.add_player(a, "P", ceo, klass)       # a: the company, me: the player. Orders go by player
+		var klass_steps := []; var klass_t := -1.0
 		var c: Dictionary = sim.state.companies[a]; var pause := 10.0; var log := []; var since := 0.0; var long := 0.0; var long_on := ""; var bad := []; var at := sim.hq_pos(a); var worth := {}
 		var waits := []; var taught := -1.0; var ready := -1.0; var free_ok := false; var events := []; var done_early := false; var hills := false; var kit_set := false
 		while sim.state.t < 1800.0:
@@ -76,6 +78,24 @@ func _init() -> void:
 			if hills:
 				what = hill_step(sim, a, old)
 				if not old and what != SimSiege.step_id(sim.state, a): bad.append("the rules name another step: %s, not %s" % [SimSiege.step_id(sim.state, a), what])
+				var ks := Guide.klass_step(sim.state, me) if what != "factory" else {}      # 5.7: after the free factory, one class item is made and taken
+				if not ks.is_empty():
+					if klass_t < 0.0: klass_t = sim.state.t
+					if not ks.text in klass_steps: klass_steps.append(ks.text)
+					match String(ks.fix):
+						"wait": continue
+						"take":
+							if at.distance_to(sim.hq_pos(a)) > 8.0:
+								pause = at.distance_to(sim.hq_pos(a)) / WALK; at = sim.hq_pos(a) + Vector2(3, 3); continue
+							r = sim.command(me, "kit_take", {"id": ks.item}); what = "class item taken"
+						_:
+							r = sim.command(me, "klass_make", {}); what = "class item ordered"
+					if r != "": bad.append(r + " on " + what); continue
+					var w0: float = sim.state.t - since
+					waits.append(roundi(w0))
+					if w0 > long: long = w0; long_on = what
+					since = sim.state.t; log.append("%s %d:%02d" % [what, int(since) / 60, int(since) % 60]); pause = 5.0
+					continue
 				match what:
 					"factory":
 						var cost := Checks.build_cost(sim.state, a, "factory")
@@ -147,6 +167,10 @@ func _init() -> void:
 			var camp: Dictionary = sim.state.builds.get(Checks.camp_bid(sim.state, a), {})
 			if camp.is_empty() or int(camp.store.get("shell", 0)) < 1: fails += 1; print("FAIL seed %d: the first camp has no shells for the mortar: %s" % [s, camp.get("store", {})])
 			if not events.any(func(e): return e.kind == "spend"): fails += 1; print("FAIL seed %d: no purchase was ever announced" % s)
+			var mine := Gear.standing(sim.state.players[me])
+			if klass_steps.size() < 3 or int(mine.n) < Guide.KLASS_STEP_ITEMS or not Guide.klass_step(sim.state, me).is_empty():
+				fails += 1; print("FAIL seed %d (%s): the class step was not shown, made and taken: %s, %d items" % [s, klass, klass_steps, int(mine.n)])
+			else: print("      class step (%s): %s, carried %s" % [mine.title, klass_steps, sim.state.players[me].kit])
 		table.append("seed %2d  tutorial done %d:%02d, siege possible %d:%02d, longest wait %3d s (%s), power %d made / %d used" % [s, int(taught) / 60, int(taught) % 60, int(ready) / 60, int(ready) % 60, long, long_on, c.pow_made, c.pow_used])
 		print("seed %d  %s\n      waits between steps (s): %s\n      longest wait %d s (%s), worth %s, end %d:%02d steady income %d a minute, power %d made / %d used%s" % [s, ", ".join(log), waits, long, long_on, worth, int(sim.state.t) / 60, int(sim.state.t) % 60, c.get("steady", c.profit), c.pow_made, c.pow_used, "" if bad.is_empty() else "  REFUSED " + str(bad.slice(0, 3))])
 	print("\n".join(table))

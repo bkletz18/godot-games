@@ -2204,7 +2204,7 @@ func kits() -> void:
 	d.act = "roar"
 	d.atk = {}
 	ok(d.get("mark", 0.0) > 5.0 and g.sim.log.get("kit:mark", 0) == 1, "two blade items: a parry marks the creature for 6 s")
-	ok(is_equal_approx(took(g, fid, "gun", 1), base * 1.25) and is_equal_approx(took(g, fid, "blast", 1), base * 1.25) and is_equal_approx(took(g, fid, "melee", 1), base), "player 2's mark: +25% for player 1's bullets and blasts, nothing for blades")
+	ok(is_equal_approx(took(g, fid, "gun", 1), base * 1.25) and is_equal_approx(took(g, fid, "blast", 1), base * 1.25) and is_equal_approx(took(g, fid, "melee", 1), base * 1.25), "player 2's mark: +25% for player 1's bullets, blasts and blades (5.7: the Swordsman's own blows count too)")
 	d.hp = d.max
 	var before: float = d.hp
 	tick(g, {"shoot_hit": true, "aim": Vector2(d.x, d.y)})
@@ -2261,7 +2261,7 @@ func kits() -> void:
 	d.pin = 0.0
 	base = took(g, fid, "heavy", 2)
 	d.pin = 2.0
-	ok(is_equal_approx(took(g, fid, "heavy", 2), base * 1.25) and is_equal_approx(took(g, fid, "blast", 2), base * 1.25) and is_equal_approx(took(g, fid, "gun", 2), base), "pinned: +25% from another player's heavy blows and blasts")
+	ok(is_equal_approx(took(g, fid, "heavy", 2), base * 1.25) and is_equal_approx(took(g, fid, "blast", 2), base * 1.25) and is_equal_approx(took(g, fid, "gun", 2), base * 1.25), "pinned: +25% from another player's heavy blows, blasts and bullets (5.7: the Gunner's own shots count too)")
 	var walked := []
 	for pinned: bool in [false, true]:
 		var s := setup()

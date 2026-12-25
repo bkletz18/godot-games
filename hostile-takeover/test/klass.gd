@@ -31,6 +31,12 @@ func _go() -> void:
 		_starts()
 		_tricks()
 		_swap()
+		_stored()
+		_ranks()
+		_own_tricks()
+		_change()
+		_drop_and_make()
+		_hand()
 		_old_save()
 		_perks()
 		_versus()
@@ -158,7 +164,7 @@ func _tricks() -> void:
 	ok(Gear.kit_stats(sim.state.players[1].kit).burst, "and heavy blows burst")
 
 
-## The class is still what you carry: swap the items and it changes.
+## 5.7: the pick is the class. Swapping every item does not change it.
 func _swap() -> void:
 	var sim := _fresh("mage", "blast")
 	_fighter(sim, 1)
@@ -166,14 +172,321 @@ func _swap() -> void:
 	var p: Dictionary = sim.state.players[1]
 	for id: String in ["edge", "guard", "plate"]:
 		c.stock["k_" + id] = 2
-	ok(sim.command(1, "kit_drop", {"slot": 0}) == "" and sim.command(1, "kit_drop", {"slot": 0}) == "" and p.kit.is_empty() and int(c.stock.get("k_fuse", 0)) == 1, "the starting items can be put back in storage")
+	ok(sim.command(1, "kit_drop", {"slot": 0}) == "" and sim.command(1, "kit_drop", {"slot": 0}) == "" and p.kit.is_empty() and int(c.stock.get("k_fuse", 0)) == 1, "the starting items can be put back in storage, at headquarters")
+	ok(Gear.klass_of(p) == "blast" and Gear.standing(p).rank == 0, "with nothing carried you are still an Explosives expert, at rank 0")
 	var said := ""
 	for id: String in ["edge", "edge", "guard", "guard"]:
 		said += sim.command(1, "kit_take", {"id": id})
-	var k := Gear.klass(p.kit)
-	ok(said == "" and k.id == "blade" and k.title == "Swordsman", "four blade items make an Explosives expert a Swordsman: %s %s" % [p.kit, said])
-	ok(p.pick == "blast", "the pick only remembers how you started")
+	var k := Gear.perks(p)
+	ok(said == "" and Gear.klass_of(p) == "blast" and p.klass == "blast" and Gear.klass(p.kit).id == "blade", "four blade items do NOT make an Explosives expert a Swordsman: %s %s" % [p.kit, said])
+	ok(not k.mark and not k.sweep and k.rank == 0 and is_equal_approx(k.melee, 0.12) and is_equal_approx(k.parry_sta, 20.0), "another class's items keep their numbers and give no powers: %s" % [k])
+	ok(p.pick == "blast", "and the pick is what it was")
 	ok(sim.command(1, "equip", {"id": "pipe"}) == "" and p.weapon == "pipe", "weapons swap as before")
+
+
+## The class is stored on the player, and everything reads that one field.
+func _stored() -> void:
+	for f: String in Gear.STARTERS:
+		var sim := _fresh("mage", f)
+		var p: Dictionary = sim.state.players[1]
+		var fighter := _fighter(sim, 1)
+		_run(sim, 0.1)
+		var moves: GDScript = load("res://combat/moves.gd")
+		ok(p.klass == f and Gear.klass_of(p) == f and Gear.klass_of(Sim.look(sim.state, 1)) == f and fighter.klass == f and fighter.to_net().klass == f and moves.klass(sim.foes, 1) == f,
+			"%s: stored on the player, and the look, the fighter and the host's moves all read it" % Gear.FAMILIES[f].title)
+		p.kit = ["plate", "plate", "edge", "edge"] if f != "blade" else ["drum", "drum", "sight", "sight"]      # a kit that used to name another class
+		fighter.step(DT, {"state": sim.state}, {}, Callable())
+		ok(Gear.klass_of(p) == f and fighter.klass == f and moves.klass(sim.foes, 1) == f and sim.foes.kit(1).klass == f and sim.foes.kit(1).rank == 0, "and a kit full of another class's items changes none of them")
+		var back := _again(sim)
+		ok(back.state.players[1].klass == f, "it is in the save")
+	# a save from before 5.7: no "klass" on the player
+	var old := _fresh("mage", "gun")
+	old.state.players[1].erase("klass")
+	old.state.players[1].kit = ["edge", "edge", "guard", "guard"]
+	old = _again(old)
+	ok(old.state.players[1].klass == "gun", "a save without the field takes the class from the pick, whatever is carried")
+	old = _fresh("mage")
+	old.state.players[1].erase("klass")
+	old.state.players[1].pick = Gear.PICK_KEEP
+	old.state.players[1].kit = ["fuse", "satchel", "edge"]
+	old = _again(old)
+	ok(old.state.players[1].klass == "blast", "or, with no pick, once from what the kit made them")
+	old.state.players[1].kit = ["edge", "edge", "guard", "guard"]
+	old = _again(old)
+	ok(old.state.players[1].klass == "blast" and Gear.klass_of(old.state.players[1]) == "blast", "and then it is stored: the next load does not derive it again")
+	var none := _fresh("mage")
+	ok(none.state.players[1].klass == "" and Gear.klass_of(none.state.players[1]) == "", "a seat without a class has none")
+	_fighter(none, 1)
+	none.state.companies[1].stock["k_sight"] = 2
+	none.state.companies[1].stock["k_drum"] = 2
+	ok(none.command(1, "kit_take", {"id": "sight"}) == "" and none.state.players[1].klass == "" and none.command(1, "kit_take", {"id": "drum"}) == "" and none.state.players[1].klass == "gun",
+		"such a seat becomes the class of its first two items of one kind, once")
+	var bare := {"kit": ["edge", "edge", "guard", "guard"]}
+	ok(Gear.klass_of(bare) == "blade" and Gear.perks(bare).sweep, "a bare look without the field (versus, old tests) is still named by its kit")
+
+
+## Rank 1, 2 and 3 switch on what they should, for each class, and nothing else.
+func _ranks() -> void:
+	ok(Gear.RANK_ITEMS == [2, 4, 6] and Gear.rank_for(0) == 0 and Gear.rank_for(1) == 0 and Gear.rank_for(2) == 1 and Gear.rank_for(3) == 1 and Gear.rank_for(4) == 2 and Gear.rank_for(5) == 2 and Gear.rank_for(6) == 3,
+		"rank 1 is two items of your class, rank 2 four, rank 3 all six")
+	var all := {"blade": ["edge", "guard", "plate", "edge", "guard", "plate"], "gun": ["sight", "spring", "drum", "sight", "spring", "drum"], "blast": ["fuse", "satchel", "powder", "fuse", "satchel", "powder"]}
+	var first := {"blade": ["mark"], "gun": ["pin"], "blast": ["charge", "burst"]}
+	var second := {"blade": ["sweep"], "gun": ["quick"], "blast": ["chain"]}
+	var powers := ["mark", "sweep", "pin", "quick", "charge", "burst", "chain"]
+	for f: String in all:
+		for n: int in [0, 1, 2, 3, 4, 5, 6]:
+			var p := {"klass": f, "kit": all[f].slice(0, n)}
+			var k := Gear.perks(p)
+			var want := {}
+			for w: String in first[f]:
+				want[w] = n >= 2
+			for w: String in second[f]:
+				want[w] = n >= 4
+			if f == "blast":
+				want["charge"] = n >= 1      # one blast item already leaves the roll charge
+			var fine := int(k.rank) == Gear.rank_for(n) and int(Gear.standing(p).rank) == Gear.rank_for(n)
+			for w: String in powers:
+				fine = fine and bool(k[w]) == bool(want.get(w, false))
+			fine = fine and is_equal_approx(float(k.get("ult", 0.0)), 0.25 if n >= 6 else 0.0) and is_equal_approx(Gear.carried(p, "ult"), 0.25 if n >= 6 else 0.0)
+			ok(fine, "%s with %d item%s: rank %d, %s" % [Gear.FAMILIES[f].title, n, "" if n == 1 else "s", int(k.rank), powers.filter(func(w: String) -> bool: return k[w])])
+		# rank 3 in the fighter and on the host
+		var three := Fighter.new(1, {"klass": f, "kit": all[f], "weapon": "sabre", "gun": "pistol"})
+		var two := Fighter.new(1, {"klass": f, "kit": all[f].slice(0, 5), "weapon": "sabre", "gun": "pistol"})
+		three.ult = 0.0
+		two.ult = 0.0
+		three._fill(10.0)
+		two._fill(10.0)
+		ok(is_equal_approx(three.ult, 12.5) and is_equal_approx(two.ult, 10.0), "%s rank 3: the ultimate fills 25%% faster (%.1f against %.1f)" % [Gear.FAMILIES[f].title, three.ult, two.ult])
+		var sim := _fresh("mage", f)
+		sim.state.players[1].kit = all[f].duplicate()
+		_fighter(sim, 1)
+		_run(sim, 0.1)
+		var hard := Arsenal.stat(sim.foes, 1, "ult")
+		sim.state.players[1].kit = all[f].slice(0, 5)
+		ok(is_equal_approx(hard, 0.25) and is_equal_approx(Arsenal.stat(sim.foes, 1, "ult"), 0.0), "and the host makes it hit 25%% harder (the number every ultimate multiplies by: %.2f)" % hard)
+	# the other classes' items in a full kit
+	var mixed := Gear.perks({"klass": "gun", "kit": ["sight", "spring", "edge", "edge", "guard", "guard"]})
+	ok(mixed.pin and not mixed.quick and not mixed.mark and not mixed.sweep and mixed.rank == 1 and is_equal_approx(mixed.melee, 0.12) and is_equal_approx(mixed.gun, 0.08),
+		"a Gunner with four blade items: rank 1, the pin, the blade items' numbers, and none of the Swordsman's powers")
+	ok(Gear.next_item({"klass": "blade", "kit": ["edge", "guard"]}) == "plate" and Gear.next_item({"klass": "blade", "kit": ["edge", "guard", "plate"]}) == "edge"
+		and Gear.next_item({"klass": "gun", "kit": ["sight", "spring"]}) == "drum" and Gear.next_item({"klass": "blast", "kit": all.blast}) == "" and Gear.next_item({"klass": "", "kit": []}) == "",
+		"one next item: the one of your class you carry fewest of, none with all six")
+	var cost := {}
+	for f: String in all:
+		var p := {"klass": f, "kit": Gear.STARTERS[f].kit.duplicate()}
+		var sums := []
+		for r in 2:
+			var sum := 0
+			for i in 2:
+				var id := Gear.next_item(p)
+				for g: String in Gear.KIT[id]["in"]:
+					sum += int(Gear.KIT[id]["in"][g])
+				p.kit.append(id)
+			sums.append(sum)
+		cost[f] = sums
+	ok(cost == {"blade": [14, 14], "gun": [4, 4], "blast": [14, 14]}, "each rank costs what the plan says: 14 steel, 4 machine parts, 14 fuel: %s" % [cost])
+
+
+## Each class's first trick raises that class's OWN damage (it did nothing for a Swordsman or a Gunner alone).
+func _own_tricks() -> void:
+	var own := {"blade": ["mark", ["melee", "heavy", "ult"]], "gun": ["pin", ["gun"]], "blast": ["crack", ["melee", "heavy", "blast"]]}
+	for f: String in own:
+		var sim := _fresh("mage", f)
+		_fighter(sim, 1)
+		_run(sim, 0.3)
+		var fid: int = sim.foes.spawn("brute", sim.hq_pos(1) + Vector2(6, 3), 0)
+		var d: Dictionary = sim.state.foes[fid]
+		d.hp = 50000.0
+		d.max = 50000.0
+		var said := []
+		var fine := true
+		for how: String in own[f][1]:
+			d.erase(own[f][0])
+			var before: float = d.hp
+			sim.foes.hurt(fid, 100.0, 1, 0.0, how)
+			var plain: float = before - d.hp
+			sim.foes.brand(fid, own[f][0], 1)
+			if f == "blast" and how == "blast":      # their own blasts set the crack; the crack is for the blows that follow
+				fine = fine and float(d.get("crack", 0.0)) > 0.0
+				continue
+			before = d.hp
+			sim.foes.hurt(fid, 100.0, 1, 0.0, how)
+			fine = fine and float(d.get(own[f][0], 0.0)) > 0.0 and plain > 0.0 and is_equal_approx((before - d.hp) / plain, 1.0 + Gear.KIT_TUNE.bonus)
+			said.append("%s %.0f -> %.0f" % [how, plain, before - d.hp])
+		ok(fine, "%s: the %s raises their own damage by a quarter: %s" % [Gear.FAMILIES[f].title, own[f][0], ", ".join(said)])
+	ok("melee" in Gear.HELPS.mark and "heavy" in Gear.HELPS.mark and "ult" in Gear.HELPS.mark and "gun" in Gear.HELPS.mark and "blast" in Gear.HELPS.mark and "gun" in Gear.HELPS.pin, "the mark helps blades as well as bullets and blasts, the pin helps bullets")
+	# the pin slows a boss too, by a share
+	var sim := _fresh("mage", "gun")
+	_fighter(sim, 1)
+	ok(Gear.KIT_TUNE.pin_boss > 0.0 and Gear.KIT_TUNE.pin_boss < 1.0, "a boss feels %d%% of the pin's slow" % roundi(Gear.KIT_TUNE.pin_boss * 100.0))
+	var walked := {}
+	for kind: String in ["brute", "warden"]:
+		for pin: bool in [false, true]:
+			seed(11)
+			var g := _fresh("mage", "gun")
+			var f := _fighter(g, 1)
+			_run(g, 0.3)
+			var at: Vector2 = f.pos + Vector2(30 if kind == "brute" else 11, 0)
+			var fid: int = g.foes.spawn(kind, at, 0)
+			var d: Dictionary = g.state.foes[fid]
+			d.hp = 90000.0
+			d.max = 90000.0
+			var moved := 0.0
+			var acts := {}
+			g.foes.hurt(fid, 1.0, 1, 0.0, "gun")      # it knows who to come for
+			if kind == "warden":
+				g.state.boss = fid
+			for i in 360:
+				if pin:
+					d["pin"] = 2.0
+				var was := Vector2(d.x, d.y)
+				g.state.fighters[1] = f.to_net()
+				g.foes.step(DT)
+				acts[d.act] = true
+				if d.atk.is_empty():
+					moved = maxf(moved, was.distance_to(Vector2(d.x, d.y)))
+			if moved == 0.0:
+				print("     (", kind, " never walked: ", acts.keys(), ")")
+			walked["%s%s" % [kind, " pinned" if pin else ""]] = moved / DT
+	ok(walked.brute > 0.0 and absf(walked["brute pinned"] / walked.brute - (1.0 - Gear.KIT_TUNE.pin_slow)) < 0.03, "a pinned brute walks 30%% slower (%.2f against %.2f m a second)" % [walked["brute pinned"], walked.brute])
+	ok(walked.warden > 0.0 and absf(walked["warden pinned"] / walked.warden - (1.0 - Gear.KIT_TUNE.pin_slow * Gear.KIT_TUNE.pin_boss)) < 0.03, "a pinned boss walks 15%% slower (%.2f against %.2f m a second)" % [walked["warden pinned"], walked.warden])
+
+
+## Changing class: only at headquarters, free, the old items go into storage, the starting set of a class comes once.
+func _change() -> void:
+	var sim := _fresh("mage", "gun")
+	var f := _fighter(sim, 1)
+	var p: Dictionary = sim.state.players[1]
+	var c: Dictionary = sim.state.companies[1]
+	var cash: float = c.cash
+	f.pos = sim.hq_pos(1) + Vector2(40, 0)
+	sim.state.fighters[1] = f.to_net()
+	ok(sim.command(1, "klass_change", {"id": "blade"}) == SimSiege.KLASS_FAR and p.klass == "gun" and SimSiege.can_change(sim.state, 1) != "", "away from headquarters: %s" % SimSiege.KLASS_FAR)
+	f.pos = sim.hq_pos(1) + Vector2(3, 3)
+	sim.state.fighters[1] = f.to_net()
+	ok(sim.command(1, "klass_change", {"id": "wizard"}) != "" and sim.command(1, "klass_change", {"id": "gun"}) != "" and p.klass == "gun", "no such class, and not the one you are")
+	sim.drain_events()
+	ok(SimSiege.can_change(sim.state, 1) == "" and sim.command(1, "klass_change", {"id": "blade"}) == "" and p.klass == "blade" and p.kit == ["edge", "guard"] and int(c.stock.get("k_sight", 0)) == 1 and int(c.stock.get("k_spring", 0)) == 1,
+		"at headquarters a Gunner becomes a Swordsman: the gun items go into storage, the two blade items come: %s" % [p.kit])
+	ok(c.cash == cash and "sabre" in c.owned_gear and p.gun == "pistol" and p.pick == "gun", "it is free, the sabre can be held, the pistol stays")
+	ok(sim.drain_events().any(func(e: Dictionary) -> bool: return e.kind == "klass" and e.what == "change" and e.id == "blade" and e.was == "gun" and int(e.pid) == 1), "and everybody is told")
+	ok(sim.command(1, "klass_change", {"id": "gun"}) == "" and p.klass == "gun" and p.kit == ["sight", "spring"] and int(c.stock.get("k_edge", 0)) == 1 and int(c.stock.get("k_guard", 0)) == 1,
+		"changing back picks the old items up from storage: %s" % [p.kit])
+	var made := 0
+	for i in 3:
+		sim.command(1, "klass_change", {"id": "blade"})
+		sim.command(1, "klass_change", {"id": "gun"})
+	for id: String in Gear.KIT:
+		made += int(c.stock.get("k_" + id, 0)) + p.kit.count(id)
+	ok(made == 4, "back and forth makes nothing new: %d items in all" % made)
+	ok(_again(sim).state.players[1].had.size() == 2, "what was handed out is in the save")
+	var vs := Sim.new(3)
+	var a := vs.add_company("A", false, "mage")
+	ok(vs.command(a, "klass_change", {"id": "blade"}) == "Not in this mode" and vs.command(a, "klass_make", {}) == "Not in this mode", "versus: no class to change or to make for")
+	# practice: no headquarters to walk to
+	var pr := _fresh("mage")
+	pr.hid["practice"] = true
+	ok(pr.command(1, "klass_change", {"id": "blast"}) == "" and pr.state.players[1].klass == "blast" and pr.state.players[1].kit == ["fuse", "satchel"], "a practice fight gives the class picked on its page, with the two starting items")
+
+
+## An item goes back only where one can be taken, and "Make this" sets a factory to ONE of the next item.
+func _drop_and_make() -> void:
+	var sim := _fresh("mage", "blade")
+	var f := _fighter(sim, 1)
+	var p: Dictionary = sim.state.players[1]
+	var c: Dictionary = sim.state.companies[1]
+	f.pos = sim.hq_pos(1) + Vector2(40, 0)
+	sim.state.fighters[1] = f.to_net()
+	ok(sim.command(1, "kit_drop", {"slot": 0}) == SimSiege.KIT_FAR and p.kit.size() == 2, "in the field an item cannot be put down: %s" % SimSiege.KIT_FAR)
+	f.pos = sim.hq_pos(1) + Vector2(3, 3)
+	sim.state.fighters[1] = f.to_net()
+	var plan := SimSiege.make_plan(sim.state, 1)
+	ok(plan.id == "plate" and plan.fix == "build" and sim.command(1, "klass_make", {}) == plan.why and plan.why.contains("factory"), "no factory: %s" % plan.why)
+	var at: Dictionary = {}
+	for h: Dictionary in Checks.help_cells(sim.state, sim.world, 1, "factory"):
+		if not h.has("land"):
+			at = h
+			break
+	c.cash = 99999.0
+	c["free"] = {"factory": 1}
+	ok(not at.is_empty() and sim.command(1, "build", {"kind": "factory", "x": at.x, "y": at.y}) == "", "(a factory is built)")
+	var bid: int = sim.build_at(at.x, at.y)
+	var b: Dictionary = sim.state.builds[bid]
+	var was := String(b.make)
+	c.stock.steel = 0
+	plan = SimSiege.make_plan(sim.state, 1)
+	ok(plan.fix == "goods" and plan.why == "Storage has 0 steel. It takes 8" and sim.command(1, "klass_make", {}) == plan.why, "short of goods: %s" % plan.why)
+	c.stock.steel = 20
+	sim.drain_events()
+	ok(SimSiege.make_plan(sim.state, 1).why == "" and sim.command(1, "klass_make", {}) == "" and (b.make == "k_plate" or b.next == "k_plate"), "Make this sets the factory to the Braced plate")
+	ok(SimSiege.make_plan(sim.state, 1).fix == "wait" and sim.command(1, "klass_make", {}) != "", "and a second press says it is being made")
+	c.pow_made = 99
+	var ready := []
+	var t := 0.0
+	while ready.is_empty() and t < 60.0:
+		sim.state.fighters[1] = f.to_net()
+		sim.step(DT)
+		t += DT
+		ready = sim.drain_events().filter(func(e: Dictionary) -> bool: return e.kind == "kit" and e.what == "ready")
+	ok(ready.size() == 1 and int(ready[0].pid) == 1 and ready[0].text == "Braced plate ready. Take it at headquarters or the siege camp" and int(c.stock.get("k_plate", 0)) == 1,
+		"after %.0f s: %s" % [t, ready[0].text if not ready.is_empty() else "nothing"])
+	_run(sim, 1.0)
+	ok(String(b.next if b.next != "" else b.make) == was and not b.has("kit_for"), "the factory made one and went back to %s" % was)
+	plan = SimSiege.make_plan(sim.state, 1)
+	ok(plan.fix == "take" and Guide.klass_step(sim.state, 1).get("fix", "") == "take", "the page and the guide now say: take it")
+	sim.drain_events()
+	ok(sim.command(1, "kit_take", {"id": "plate"}) == "" and Guide.klass_step(sim.state, 1).is_empty() and Gear.standing(p).n == 3, "taken: the guide's class step is done")
+	sim.state.fighters[1] = f.to_net()
+	c.stock["k_edge"] = 1
+	sim.drain_events()
+	ok(sim.command(1, "kit_take", {"id": "edge"}) == "" and Gear.standing(p).rank == 2, "(a fourth item)")
+	var took: Array = sim.drain_events().filter(func(e: Dictionary) -> bool: return e.kind == "kit" and e.what == "take")
+	ok(took.size() == 1 and int(took[0].get("rank", 0)) == 2 and String(took[0].get("text", "")) == "Rank 2. A parry strikes everything within 4 m. Try it once", "the fourth item says: %s" % took[0].get("text", ""))
+	# a Gunner without machine parts: the factory makes them first
+	sim = _fresh("mage", "gun")
+	f = _fighter(sim, 1)
+	c = sim.state.companies[1]
+	c.cash = 99999.0
+	c["free"] = {"factory": 1}
+	for h: Dictionary in Checks.help_cells(sim.state, sim.world, 1, "factory"):
+		if not h.has("land"):
+			at = h
+			break
+	sim.command(1, "build", {"kind": "factory", "x": at.x, "y": at.y})
+	c.pow_made = 99
+	plan = SimSiege.make_plan(sim.state, 1)
+	ok(plan.id == "drum" and plan.why == "" and plan.get("pre", "") == "parts" and int(plan.get("pre_n", 0)) == 2, "a Gunner has no machine parts, but steel and fuel: the factory can make 2 first")
+	ok(sim.command(1, "klass_make", {}) == "", "Make this is accepted")
+	ready = []
+	t = 0.0
+	while ready.is_empty() and t < 120.0:
+		sim.state.fighters[1] = f.to_net()
+		sim.step(DT)
+		t += DT
+		ready = sim.drain_events().filter(func(e: Dictionary) -> bool: return e.kind == "kit" and e.what == "ready")
+	ok(ready.size() == 1 and int(c.stock.get("k_drum", 0)) == 1 and t < 60.0, "and the Drum magazine is ready %.0f s later" % t)
+
+
+## A Gunner starts with the gun in the hand, and a saved game gives the hand back.
+func _hand() -> void:
+	var sim := _fresh("mage", "gun")
+	var f := _fighter(sim, 1)
+	ok(f.hand == "gun" and f.to_net().hand == "gun", "a new Gunner has the pistol up, not the pipe")
+	for k: String in ["blade", "blast"]:
+		ok(_fighter(_fresh("mage", k), 1).hand == "blade", "%s: the blade" % Gear.FAMILIES[k].title)
+	f.hand = "blade"
+	sim.state.fighters[1] = f.to_net()
+	var back := _again(sim)
+	ok(back.state.players[1].get("hand", "") == "blade" and _fighter(back, 1).hand == "blade", "a Gunner who saved with the pipe up loads with the pipe up")
+	var sw := _fresh("mage", "blade")
+	sw.state.players[1].gun = "pistol"
+	var g := _fighter(sw, 1)
+	g.hand = "gun"
+	sw.state.fighters[1] = g.to_net()
+	back = _again(sw)
+	ok(_fighter(back, 1).hand == "gun", "and a Swordsman who saved with a gun up loads with the gun up")
+	back.state.players[1].gun = ""
+	ok(_fighter(back, 1).hand == "blade", "no gun, no gun hand")
 
 
 ## A game saved before the class pick: the player has no "pick" at all.
