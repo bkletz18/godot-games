@@ -292,7 +292,8 @@ func _camp() -> void:
 	var near := Vector2i((lair / Defs.CELL).floor()) + Vector2i(8, 0)
 	ok(sim.spot_ok(cid, "camp", near.x, near.y).begins_with("Too close"), "not closer than 22 m: " + sim.spot_ok(cid, "camp", near.x, near.y))
 	ok(sim.spot_ok(cid, "camp", 20, 30) != "", "not in the Lowlands: " + sim.spot_ok(cid, "camp", 20, 30))
-	ok(sim.spot_ok(cid, "mortar", cells[0].x, cells[0].y) == "", "5.12: a mortar stands on the depot's ground before there is a camp")
+	var gun_at := Checks.help_cells(sim.state, sim.world, cid, "mortar").filter(func(e: Dictionary) -> bool: return not e.get("land", false))
+	ok(not gun_at.is_empty() and sim.spot_ok(cid, "mortar", gun_at[0].x, gun_at[0].y) == "", "5.12: a mortar stands on the depot's ground before there is a camp")
 	var off_it := Vector2i((lair / Defs.CELL).floor())
 	var said := {}
 	for x in range(off_it.x - 28, off_it.x + 28):

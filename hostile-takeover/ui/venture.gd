@@ -11,7 +11,7 @@ const FAM := {
 	"spell": {"word": "spells", "does": "spells do", "icon": "spells", "col": "9aa3ff"}}
 ## The road to the first siege. Shells and a first class item are part of the factory step now: a new factory starts on shells
 ## and a new camp arrives with a few, so neither is a step of its own (the texts for "refinery", "shells", "kit" stay for old rules).
-## 5.12: the camp stands on the ground of the ore depot, so that is raided first ("depot"). Games from before keep the old road: see steps()
+## 5.12: the camp has to wait for the ore depot, so that is raided first ("depot"). Games from before keep the old road: see steps()
 const STEPS := ["factory", "depot", "camp", "mortar", "start"]
 
 var ui: UiRoot
@@ -342,7 +342,7 @@ func step() -> Dictionary:
 		if not w.is_empty():
 			return {"id": "fight", "line": "He's hardening against %s" % word(w["family"]), "more": instead(w["family"]) + "."}
 		if not anchors().is_empty() and stage() >= 2:
-			return {"id": "fight", "line": "Break the anchors: %d left" % anchors().size(), "more": "He regrows while one stands. Mortars reach them too."}
+			return {"id": "fight", "line": "Break the anchors: %d left" % anchors().size(), "more": "Split up: all three within %d seconds, or they come back." % int(SimSiege.ANCHOR_WITHIN) if ui.state.get("fighters", {}).size() >= SimSiege.BIG_TEAM else "He regrows while one stands. Mortars reach them too."}
 		if hard() != "":
 			return {"id": "fight", "line": "He shrugs off %s" % word(hard()), "more": instead(hard()) + "."}
 		return {"id": "fight", "line": "The siege is on", "more": "He hardens against whatever hurts him most. Keep a second way to hurt him ready."}
@@ -364,11 +364,9 @@ func _todo(id: String) -> Dictionary:
 		"depot":
 			var armed := have("mortar") > 0
 			var begun: bool = float(depot().get("t0", 0.0)) > 0.0
-			return {"id": id, "line": ("Ore depot: " + depot_line()) if begun else "Raid the ore depot", "more": ("Ping its guns, walls and spawners and the mortar fires at them. " if armed else "Tip: a mortar in range opens its walls. Build one, then ping what it should hit. ")
-				+ "Shells can't hurt the core: go in and break it by hand. Then the ground is yours, for good.", "nav": "build", "tab": "siege"}
+			return {"id": id, "line": ("Ore depot: " + depot_line()) if begun else "Raid the ore depot", "more": ("Tap %s on its guns, walls and spawners and the mortar fires at them. " % UiSkin.key("ping") if armed else "")
+				+ "Hold %s on a target and the cannon at headquarters fires at it: %d shells a shot. " % [UiSkin.key("ping"), SimSiege.CANNON_SHELLS] + "Shells can't hurt the core: go in and break it by hand. Then the way to the lair is open.", "nav": "build", "tab": "siege"}
 		"camp":
-			if depot().get("held", "") == "ours" and not depot().get("free", false):
-				return {"id": id, "line": "Set a camp at the ore depot", "more": "It goes on the depot's ground, now that it is yours. Trucks fill it with shells, rations and items.", "nav": "build", "tab": "siege"}
 			return {"id": id, "line": "Set a camp near the lair", "more": "Open ground in the hills, inside the ring round his lair. Trucks fill it with shells, rations and items.", "nav": "build", "tab": "siege"}
 		"mortar": return {"id": id, "line": "Bring a mortar", "more": "Build it inside the ring round your camp. It lobs a shell every 4 s for as long as the camp has some.", "nav": "build", "tab": "siege"}
 	return {"id": "start", "line": "Start the siege", "more": "Walk to the lair. Within %d m, start it here, or just hit him. It costs nothing, and losing only pushes you back." % int(rule("START_REACH", 20.0))}

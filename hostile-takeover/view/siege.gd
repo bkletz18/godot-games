@@ -332,6 +332,10 @@ func _step_anchors(s: Dictionary, delta: float) -> void:
 			if v.alive and hp <= 0.0:
 				_break(at)
 				_snapped.append({"to": at, "t": 0.0})
+			if hp > 0.0 and not v.alive:            # it came back: somebody was too slow
+				v.age = 0.0
+				fx.dust(at, 14, 2.4)
+				fx.ring(at, 5.0, 0.6, HIS)
 			v.alive = hp > 0.0
 			v.hp = hp
 			v.at = at
@@ -481,6 +485,12 @@ func _step_shells(delta: float) -> void:
 		i += 1
 
 
+## Where a called shot is drawn, INF when it can't be seen from here. The state's own spot of a creature comes seldom, so it follows the creature itself.
+func _call_spot(state: Dictionary, x: Dictionary) -> Vector2:
+	var at := SimSiege.call_at(state, x)
+	return at if at != Vector2.INF and _view.here_too(at) else Vector2.INF
+
+
 ## The headquarters cannon: a warning circle on the ground from the shot to the landing, read from state.cannon so everybody sees the same,
 ## and the shell itself coming down out of the sky in the last second.
 func _step_cannon(state: Dictionary) -> void:
@@ -489,6 +499,12 @@ func _step_cannon(state: Dictionary) -> void:
 		return
 	var fx: ViewFx = _view.fx
 	var now := float(state.get("t", 0.0))
+	for x: Variant in gun.get("calls", []):      # 5.14: a shot was called and waits: a cross in the caller's colour
+		if x is Dictionary and _call_spot(state, x) != Vector2.INF:
+			var u := fmod(fx.now * 0.9, 1.0)
+			var c: Color = _view._pcolor(int(x.get("pid", 0)))
+			fx.mark(_call_spot(state, x), 3.4, 0.0, 0.09, {"shape": 17, "r": 2.8, "width": 0.24, "p": 1.0, "col": c})
+			fx.mark(_call_spot(state, x), 7.0, 0.0, 0.08, {"shape": 17, "r": 6.5 - 3.6 * u, "width": 0.14, "p": 1.0, "col": Color(1.0, 0.4, 0.2), "fade": u})
 	for x: Variant in gun.get("shells", []):
 		if not (x is Dictionary and x.get("at") is Vector2):
 			continue
@@ -735,6 +751,13 @@ func paint(o: Control) -> void:
 			_downed(o, v)
 	var gun: Variant = state.get("cannon", {})
 	if gun is Dictionary and not _view.inside:      # the seconds over each warning circle
+		var told := {}                    # 5.14: a shot that was called, once for each target
+		for x: Variant in gun.get("calls", []):
+			if x is Dictionary and _call_spot(state, x) != Vector2.INF:
+				var key := "%s%d" % [x.get("of", ""), int(x.get("tid", 0))]
+				told[key] = [_call_spot(state, x), int(told[key][1]) + 1 if told.has(key) else 1, int(x.get("pid", 0))]
+		for l: Array in told.values():
+			o._text(_view.world_to_screen(l[0], 0.0) + Vector2(0, 42), "SHOT CALLED" + ("" if l[1] == 1 else " x%d" % l[1]), 14, _view._pcolor(l[2]).lightened(0.35))
 		for x: Variant in gun.get("shells", []):
 			if x is Dictionary and x.get("at") is Vector2 and _view.here_too(x.at):
 				var left := float(x.get("t", 0.0)) - float(state.get("t", 0.0))

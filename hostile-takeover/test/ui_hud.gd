@@ -473,6 +473,20 @@ func run() -> void:
 	ui.right_click()
 	uncut("friends")
 
+	# six players: the whole team in the list, and the anchors' shared clock
+	UiHud.cuts.clear()
+	for n: Array in [["Maximilian", "engineer"], ["Priya", "mage"], ["Tom", "banker"]]:
+		var q: int = sim.add_player(cid, n[0], n[1])
+		st.fighters[q] = {"x": lair.x - 3.0 * q, "y": lair.y + 9.0, "dir": 0.0, "hp": 80.0, "max": 100.0, "down": false, "weapon": "pipe", "armor": "suit"}
+	siege({"stage": 2, "hard": "blast", "anchors": ring, "hp_part": 0.29, "within": float(st.t) + 9.0})
+	await frames(6)
+	ok(ui.facts.team().size() == 6 and hud._team_end > 0.0 and hud._team_end < ui.size.y * 0.7, "six in the team list, which ends at %d of %d" % [roundi(hud._team_end), roundi(ui.size.y)])
+	await shot("23b_six_anchors")
+	uncut("six")
+	for q in [4, 5, 6]:
+		st.players.erase(q)
+		st.fighters.erase(q)
+
 	# B2: an edge marker with a side menu open stays off your character
 	st.siege = {}
 	st.boss = 0

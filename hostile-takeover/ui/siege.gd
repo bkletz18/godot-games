@@ -191,10 +191,11 @@ func _anchors(c: Control, all: Array, x: float, y: float, w: float, free: float)
 	for a: Dictionary in all:
 		if float(a.get("hp", 0.0)) > 0.0:
 			up += 1
-	var s := "He regrows while one stands" if up > 0 else "He regrows no more"
+	var within := maxf(0.0, float(ui.state.get("siege", {}).get("within", 0.0)) - float(ui.state.get("t", 0.0)))      # five or six players: all three before this runs out
+	var s := "All down within %d s" % ceili(within) if up > 0 and within > 0.0 else "He regrows while one stands" if up > 0 else "He regrows no more"
 	var bars := all.size() * 34.0 + 26.0
 	if UiHud._wide(s) + bars + 14.0 > free:
-		s = "%d standing" % up if up > 0 else "All down"
+		s = "%d s" % ceili(within) if up > 0 and within > 0.0 else "%d standing" % up if up > 0 else "All down"
 	if UiHud._wide(s) + bars + 14.0 > free:
 		s = ""
 	var ax := x + w - (UiHud._wide(s) + 10.0 if s != "" else 0.0) - bars

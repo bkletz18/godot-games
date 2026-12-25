@@ -69,7 +69,7 @@ func close() -> bool:
 func event(e: Dictionary) -> void:
 	if e.get("kind", "") == "siege" and e.get("what", "") in ["won", "lost"]:      # everybody's, whoever struck the last blow
 		var stats: Variant = e.get("stats", ui.venture.siege().get("stats", {}))
-		push({"kind": "siege", "won": e["what"] == "won", "help": String(e.get("help", "")), "stats": (stats as Dictionary).duplicate(true) if stats is Dictionary else {}})
+		push({"kind": "siege", "won": e["what"] == "won", "help": String(e.get("help", "")), "run": e.get("run", {}), "stats": (stats as Dictionary).duplicate(true) if stats is Dictionary else {}})
 		return
 	if e.get("kind", "") == "base" and e.get("what", "") == "won" and int(e.get("cid", 0)) == ui.cid:      # 5.12: the ore depot
 		push({"kind": "depot", "took": float(e.get("took", 0.0)), "by": e.get("by", {}).duplicate(), "shells": int(e.get("shells", 0)), "n": int(e.get("n", 0)), "goods": e.get("goods", {}).duplicate()})
@@ -377,13 +377,18 @@ func _siege() -> void:
 		var text := UiSkin.para(". ".join(lines) + ".", UiSkin.TEXT, 15)
 		kids.append(UiSkin.row([name_, text], 12))
 		name_.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_end(kids, "Carry on", [])
+	var run: Variant = now.get("run", {})
+	if won and run is Dictionary and not run.is_empty():
+		kids.append(UiSkin.head("Your run"))
+		kids.append(UiSkin.para(". ".join(run["steps"].map(func(x: Array) -> String: return "%s at %s" % [x[0], Sim.Diary.clock(x[1])])) + ".", UiSkin.TEXT, 15))
+		kids.append(UiSkin.para(". ".join(run["who"].map(func(x: Array) -> String: return "%s fell %s, longest quiet spell %s" % [x[0], "once" if x[1] == 1 else "%d times" % x[1], Sim.Diary.clock(x[2])])) + ".", UiSkin.DIM, 15))
+	_end(kids, "Carry on", [["Open the run's file", func() -> void: OS.shell_open(ProjectSettings.globalize_path(Session.folder + Session.RUNS))]] if won and ui.pid == 1 and DirAccess.dir_exists_absolute(Session.folder + Session.RUNS) else [])
 
 
 # ---- the ore depot ----
 
 func _depot() -> void:
-	var kids: Array = [big("THE ORE DEPOT IS YOURS", UiSkin.BONE, 32), mid("It stays yours, whatever the Warden does. Your siege camp and your mortar go on its ground.", UiSkin.TEXT)]
+	var kids: Array = [big("THE ORE DEPOT IS YOURS", UiSkin.BONE, 32), mid("It stays yours, whatever the Warden does. Next comes a siege camp near his lair. Your mortar follows it there.", UiSkin.TEXT)]
 	kids.append(mid("The raid took %s%s" % [UiSkin.clock(now["took"]), ". %d shell%s hit it" % [now["shells"], "" if now["shells"] == 1 else "s"] if now["shells"] > 0 else ", without a single shell"], UiSkin.AMBER, 17))
 	kids.append(mid("%s for the company, and in storage:" % Defs.fmt(now["n"]), UiSkin.DIM, 15))
 	kids.append(goods(now["goods"], 44))

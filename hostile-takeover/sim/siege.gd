@@ -34,6 +34,12 @@ const PACK_FIRST := 25.0              # seconds into the siege
 const PACK_EVERY := [90.0, 90.0, 70.0]      # by stage (60, 60, 45 before the siege got three times longer)
 const PACK_POWER := [2.5, 3.5, 5.0]   # by stage, in SimAnger.POWER; half as much again for each more fighter
 const PACK_MOST := 10                 # of theirs on their feet at once
+## More hands, more to do at once (six players). One or two players: none of this.
+const TWO_WAYS := 3                   # from this many players a pack is split: half for the camp, half for the road
+const BIG_TEAM := 5                   # from this many: PACK_MOST_BIG, and the anchors must fall together
+const PACK_MOST_BIG := 16
+const ANCHOR_WITHIN := 15.0           # seconds from the first anchor down to the last, or what fell comes back
+const ANCHOR_BACK := 0.5              # with this much of its health
 const PACK_FROM := 16.0               # metres from the camp or the truck where a pack gathers
 const PACK_CLEAR := 31.0              # and never this near the lair: the arena (Foes.ARENA, 26 m) and a little
 const PACK_POOL := [{"crawler": 1.0, "spitter": 0.5}, {"crawler": 1.0, "spitter": 0.6, "stalker": 0.5}, {"crawler": 1.0, "spitter": 0.6, "stalker": 0.6, "brute": 0.4}]
@@ -65,6 +71,15 @@ const CANNON_DMG := 240.0             # four mortar shells in one
 const CANNON_R := 7.0                 # metres of blast: twice a mortar's
 const CANNON_REACH := 12.0            # from headquarters, to man it
 const CANNON_HOLDS := 30.0            # the siege isn't given up for this long after a shot
+## 5.14: calls. A fighter points at a target and the cannon at home hits it
+const CANNON_AUTO := 16.0             # seconds from any shot until the cannon answers a call by itself, with nobody at it
+const CANNON_FAR := 240.0             # metres it reaches from headquarters
+const CANNON_CAMP := 70.0             # and round the siege camp or a captured base
+const CANNON_EYES := 45.0             # a standing fighter or a building of the company has to be this near the spot
+const CALL_TIME := 120.0              # seconds a call waits for its shot
+const CALL_EACH := 4                  # calls of one player that wait at once: a wall takes four. One more takes the place of the oldest
+const CALL_SNAP := 3.5                # metres from an enemy that still mean it
+const NEST_FLOOR := 0.25              # of a nest's health: shells do no more after that, a fighter finishes it
 const RIDE_REACH := 10.0              # from the camp, to ride home (headquarters: CANNON_REACH)
 const RIDE_TIME := 3.0                # seconds of standing still
 const RIDE_SLACK := 0.8               # metres: more than this is walking off
@@ -232,6 +247,8 @@ static func can_start(state: Dictionary, pid: int) -> String:
 ## again and the siege waits (regions.hills.resume) from the start of the stage it had reached. Nothing is lost and no failure is counted.
 static func loaded(sim: Sim) -> void:
 	var s := sim.state
+	if s.get("cannon") is Dictionary:
+		s.cannon.erase("calls")            # nobody is out there any more to see where they go
 	if s.regions.has(REGION) and not s.companies.is_empty():
 		one_mortar(sim)
 		var w = _warden(sim)                  # a sleeper saved before the siege got longer gets the health he has now
@@ -313,10 +330,8 @@ static func next_step(state: Dictionary, cid: int) -> String:
 		"depot":
 			if Sim.Raid.base(state).get("t0", 0.0) > 0.0:
 				return "Take the ore depot: %s" % Sim.Raid.line(state).to_lower()
-			return "Raid the ore depot. A mortar in range opens its walls"
+			return "Raid the ore depot. Mortar and cannon open its walls"
 		"camp":
-			if Sim.Raid.ours(state) and not Sim.Raid.base(state).get("free", false):
-				return "Set a siege camp on the ground of the ore depot"
 			return "Set a siege camp in the hills, %d to %d m from the lair" % [int(Checks.CAMP_NEAR), int(Checks.CAMP_FAR)]
 		"mortar": return "Put a mortar by the camp"
 	if not waiting(state).is_empty():
@@ -432,6 +447,8 @@ static func built(sim: Sim, pid: int, kind: String, bid: int) -> void:
 	if kind == "camp":
 		if not s.siege.is_empty():
 			s.siege.camp = bid
+		if b != null:
+			Sim.Raid.mortar_to(sim, cid, Sim.build_pos(b))      # 5.14: the one that stood at the depot comes along
 		count(sim, pid, "built", 1.0)
 		var r: Dictionary = s.regions[REGION]
 		if b != null and int(r.get("camps", 0)) == 0:      # the first one comes with a few shells
@@ -603,7 +620,12 @@ static func _raise(sim: Sim) -> void:
 			at = SimAnger._free(sim, at)
 		g.anchors.append({"id": i + 1, "x": at.x, "y": at.y, "hp": ANCHOR_HP, "max": ANCHOR_HP})
 		sim.emit_event({"kind": "siege", "what": "anchor", "id": i + 1, "up": true, "left": i + 1, "stage": 2, "family": g.hard, "at": at,
-			"text": "Break 3 anchors or he regrows" if i == 0 else ""})
+			"text": ("Split up: break 3 anchors within %d s" % int(ANCHOR_WITHIN) if big_team(sim) else "Break 3 anchors or he regrows") if i == 0 else ""})
+
+
+## Five or six at the table: they can be in several places at once
+static func big_team(sim: Sim) -> bool:
+	return sim.present() >= BIG_TEAM
 
 
 ## Anything that would hurt a nest, and every mortar shell, ends here for an anchor (Sim.hurt_anchor). pid: who gets the credit, 0 or less for nobody.
@@ -623,7 +645,9 @@ static func hurt_anchor(sim: Sim, id: int, n: float, pid: int, how: String) -> v
 			var left := 0
 			for o: Dictionary in s.siege.anchors:
 				left += 1 if o.hp > 0.0 else 0
-			sim.emit_event({"kind": "siege", "what": "anchor", "id": id, "up": false, "left": left, "stage": 2, "family": s.siege.hard, "at": at, "pid": maxi(pid, 0),
+			if left > 0 and float(s.siege.get("within", 0.0)) <= 0.0 and big_team(sim):
+				s.siege["within"] = s.t + ANCHOR_WITHIN      # the clock starts with the first one
+			sim.emit_event({"kind": "siege", "what": "anchor", "id": id, "up": false, "left": left, "stage": 2, "family": s.siege.hard, "at": at, "pid": maxi(pid, 0), "within": maxf(0.0, float(s.siege.get("within", 0.0)) - s.t),
 				"text": "An anchor is down. %d left" % left if left > 0 else "Last anchor down. He regrows no more"})
 		return
 
@@ -631,12 +655,25 @@ static func hurt_anchor(sim: Sim, id: int, n: float, pid: int, how: String) -> v
 static func _anchors(sim: Sim, f: Dictionary, dt: float) -> void:
 	var s := sim.state
 	var g: Dictionary = s.siege
-	var stands := false
-	for a: Dictionary in g.anchors.duplicate():
-		if a.hp <= 0.0:
-			g.anchors.erase(a)
-		else:
-			stands = true
+	var stands: bool = g.anchors.any(func(a: Dictionary) -> bool: return a.hp > 0.0)
+	var within := float(g.get("within", 0.0))
+	if within > 0.0 and (not stands or not big_team(sim)):      # all down in time, or too few are left to ask it of them
+		g.erase("within")
+		within = 0.0
+	if within > 0.0 and s.t >= within:    # too slow: what fell comes back
+		g.erase("within")
+		within = 0.0
+		var back := 0
+		for a: Dictionary in g.anchors:
+			if a.hp <= 0.0:
+				a.hp = a.max * ANCHOR_BACK
+				back += 1
+		sim.emit_event({"kind": "siege", "what": "anchors_back", "n": back, "stage": 2, "family": g.hard, "at": Vector2(f.x, f.y),
+			"text": "Too slow. %s back. Split up and break all 3 within %d s" % ["One anchor is" if back == 1 else "%d anchors are" % back, int(ANCHOR_WITHIN)]})
+	if within <= 0.0:                     # a fallen one stays on the list only while it could still come back
+		for a: Dictionary in g.anchors.duplicate():
+			if a.hp <= 0.0:
+				g.anchors.erase(a)
 	if stands and f.hp < f.max * REGROW_TOP:
 		f.hp = minf(f.max * REGROW_TOP, f.hp + f.max * REGROW * dt)
 
@@ -654,13 +691,13 @@ static func _packs(sim: Sim, cid: int) -> void:
 		return
 	h.pack_at = s.t + PACK_EVERY[g.stage] * sim.rnd(0.85, 1.15)
 	h.pack = h.pack.filter(func(fid: int) -> bool: return s.foes.has(fid) and s.foes[fid].act != "dead")
-	if h.pack.size() >= PACK_MOST or s.foes.size() > 60:
+	if h.pack.size() >= _pack_most(sim) or s.foes.size() > 60:
 		return
-	var lair := World.lair(REGION)
 	var aim := Vector2.INF
 	var what := "camp"
 	var camp := Checks.camp_at(s, cid)
-	if g.stage < 2:
+	var many := sim.present() >= TWO_WAYS
+	if g.stage < 2 or many:
 		for id: int in s.trucks:              # a truck on the hill road
 			var tr: Dictionary = s.trucks[id]
 			if tr.cid == cid and tr.state != "idle" and Defs.region_at(Vector2i((Vector2(tr.x, tr.y) / Defs.CELL).floor())).get("id", "") == REGION:
@@ -668,18 +705,39 @@ static func _packs(sim: Sim, cid: int) -> void:
 				what = "road"
 				break
 	if what == "road" and "quiet" in s.companies[cid].research and sim.rnd() < QUIET_SKIPS:
-		return                            # Quiet machines: they did not hear the trucks this time
+		if not many:
+			return                        # Quiet machines: they did not hear the trucks this time
+		aim = Vector2.INF
+		what = "camp"
 	if aim == Vector2.INF and camp != Vector2.INF:
 		aim = camp
 	if aim == Vector2.INF:                    # no camp, no trucks: nothing of the company's to come for
 		return
+	var power: float = PACK_POWER[g.stage] * (1.0 + 0.5 * (sim.present() - 1))
+	if many and what == "road" and camp != Vector2.INF:      # three or more: both at once, half each
+		var room: int = _pack_most(sim) - h.pack.size()
+		_send(sim, cid, aim, "road", power * 0.5, h.pack.size() + ceili(room * 0.5))
+		_send(sim, cid, camp, "camp", power * 0.5, _pack_most(sim))
+		return
+	_send(sim, cid, aim, what, power, _pack_most(sim))
+
+
+static func _pack_most(sim: Sim) -> int:
+	return PACK_MOST_BIG if big_team(sim) else PACK_MOST
+
+
+## One pack gathers near aim. most: stop when this many of theirs are on their feet.
+static func _send(sim: Sim, cid: int, aim: Vector2, what: String, power: float, most: int) -> void:
+	var s := sim.state
+	var g: Dictionary = s.siege
+	var h := _h(sim)
+	var lair := World.lair(REGION)
 	var from := aim + aim.direction_to(lair).rotated(sim.rnd(-0.9, 0.9)) * PACK_FROM
 	if from.distance_to(lair) < PACK_CLEAR:   # never out of the arena itself: they come from the far side instead
 		from = aim - aim.direction_to(lair) * (PACK_FROM - 2.0)
-	var power: float = PACK_POWER[g.stage] * (1.0 + 0.5 * (sim.present() - 1))
 	var pool: Dictionary = PACK_POOL[g.stage]
 	var n := 0
-	while power >= 1.0 and h.pack.size() < PACK_MOST:
+	while power >= 1.0 and h.pack.size() < most:
 		var kind := "crawler"
 		var sum := 0.0
 		for k: String in pool:
@@ -1348,6 +1406,7 @@ static func klass_change(sim: Sim, pid: int, id: String) -> String:
 	var no := Gear.change(p, s.companies[cid], id)
 	if no != "":
 		return no
+	sim.change_character(pid, id)
 	sim.emit_event({"kind": "klass", "what": "change", "pid": pid, "cid": cid, "id": id, "was": was, "at": sim.where(pid),
 		"text": "%s is now %s" % [sim.who(pid), Gear.a_klass(id)]})
 	return ""
@@ -1564,7 +1623,35 @@ static func hq_at(state: Dictionary, cid: int) -> Variant:
 	return null
 
 
-## cannon{at}: four shells from storage go up from headquarters and come down there five seconds later.
+## Does the cannon reach this spot: near enough to headquarters, or to the siege camp or a captured base? Works on a guest's state.
+static func in_reach(state: Dictionary, cid: int, at: Vector2) -> bool:
+	var home: Variant = hq_at(state, cid)
+	var camp := Checks.camp_at(state, cid)
+	return home != null and at.distance_to(home) <= CANNON_FAR or camp != Vector2.INF and at.distance_to(camp) <= CANNON_CAMP \
+		or Sim.Raid.ours(state) and at.distance_to(Sim.Raid.middle(state)) <= CANNON_CAMP
+
+
+## Can the company see this spot: somebody on their feet or a building of theirs near it? Works on a guest's state.
+static func seen(state: Dictionary, cid: int, at: Vector2) -> bool:
+	for pid: int in state.get("fighters", {}):
+		var f = state.fighters[pid]
+		if f is Dictionary and not f.get("down", false) and f.get("x") is float and f.get("y") is float and Vector2(f.x, f.y).distance_to(at) <= CANNON_EYES \
+				and Sim.firm(state, pid) == cid and not SimRift.inside(state, pid):
+			return true
+	for b: Dictionary in state.get("builds", {}).values():
+		if int(b.cid) == cid and Sim.build_pos(b).distance_to(at) <= CANNON_EYES:
+			return true
+	return false
+
+
+## "" = the cannon may fire at this spot. Works on a guest's state.
+static func can_hit(state: Dictionary, cid: int, at: Vector2) -> String:
+	if not in_reach(state, cid, at):
+		return "Too far for the cannon. It reaches %d m from headquarters and %d m round your camp" % [int(CANNON_FAR), int(CANNON_CAMP)]
+	return "" if seen(state, cid, at) else "Nobody sees that spot. Somebody has to stand within %d m of it" % int(CANNON_EYES)
+
+
+## cannon{at} or cannon{call: the id of a call}: four shells from storage go up from headquarters and come down there five seconds later.
 static func fire(sim: Sim, pid: int, args: Dictionary) -> String:
 	var s := sim.state
 	var no := can_fire(s, pid)
@@ -1572,22 +1659,161 @@ static func fire(sim: Sim, pid: int, args: Dictionary) -> String:
 		return no
 	var cid := Sim.firm(s, pid)
 	var at := _spot(args.get("at"))
+	var wanted := {}
+	if args.has("call"):
+		var id := Sim.num(args, "call")
+		for c: Dictionary in calls(s):
+			if int(c.id) == id:
+				wanted = c
+		if wanted.is_empty():
+			return "That call is gone"
+		at = call_at(s, wanted)
 	if at == Vector2.INF:
 		return "Pick a spot on the map"
+	no = can_hit(s, cid, at)
+	if no != "":
+		return no
+	if not wanted.is_empty():
+		s.cannon.calls.erase(wanted)
+	_shoot(sim, cid, pid, at)
+	s.cannon.held = s.t + CANNON_HOLDS
+	return ""
+
+
+static func _gun(s: Dictionary) -> Dictionary:
+	return s.get_or_add("cannon", {"ready": 0.0, "held": 0.0, "shells": [], "n": 0})
+
+
+static func _shoot(sim: Sim, cid: int, pid: int, at: Vector2) -> void:
+	var s := sim.state
 	var from: Vector2 = hq_at(s, cid)
-	var k: Dictionary = s.get_or_add("cannon", {"ready": 0.0, "held": 0.0, "shells": [], "n": 0})
+	var k := _gun(s)
 	s.companies[cid].stock.shell -= CANNON_SHELLS
 	k.ready = s.t + CANNON_RELOAD
-	k.held = s.t + CANNON_HOLDS
+	k["auto"] = s.t + CANNON_AUTO
 	k.n = int(k.get("n", 0)) + 1
 	k.shells.append({"id": k.n, "at": at, "from": from, "t": s.t + CANNON_FLIGHT, "r": CANNON_R, "pid": pid, "cid": cid})
 	sim.emit_event({"kind": "cannon", "what": "fire", "id": k.n, "from": from, "to": at, "t": CANNON_FLIGHT, "r": CANNON_R, "pid": pid, "cid": cid})
+
+
+# ---- calls (5.14). state.cannon.calls [{"id","of": "part"|"foe"|"nest"|"anchor","tid","at": Vector2,"pid","cid","name","until"}], oldest first
+
+## The calls that wait for a shot. Works on a guest's state.
+static func calls(state: Dictionary) -> Array:
+	var k: Variant = state.get("cannon", {})
+	return k.get("calls", []) if k is Dictionary else []
+
+
+## Where a call's target is now, INF once it is gone or the cannon can do no more to it.
+static func call_at(state: Dictionary, c: Dictionary) -> Vector2:
+	var id := int(c.get("tid", 0))
+	match c.get("of", ""):
+		"part":
+			var b := Sim.Raid.base(state)
+			return Sim.Raid.at_of(b, id) if id != Sim.Raid.CORE and Sim.Raid.alive(b, id) else Vector2.INF
+		"foe":
+			var f = state.get("foes", {}).get(id)
+			return Vector2(f.x, f.y) if f is Dictionary and int(f.get("cid", 0)) == 0 and not f.get("act", "") in ["dead", "sleep"] else Vector2.INF
+		"nest":
+			var n = state.get("nests", {}).get(id)
+			return Vector2(n.x, n.y) if n is Dictionary and n.hp > n.max * NEST_FLOOR + 0.01 else Vector2.INF
+		"anchor":
+			for a: Dictionary in state.get("siege", {}).get("anchors", []):
+				if int(a.id) == id and a.hp > 0.0:
+					return Vector2(a.x, a.y)
+	return Vector2.INF
+
+
+## What somebody means who points here: {} or {"of","tid","at","name"}. The creature that was pointed at comes first.
+static func call_target(state: Dictionary, at: Vector2, fid := 0) -> Dictionary:
+	var out := {}
+	if fid != 0 and call_at(state, {"of": "foe", "tid": fid}) != Vector2.INF:
+		out = {"of": "foe", "tid": fid, "name": "Warden" if state.foes[fid].kind == "warden" else String(state.foes[fid].kind).capitalize()}
+	elif at != Vector2.INF:
+		for a: Dictionary in state.get("siege", {}).get("anchors", []):
+			if a.hp > 0.0 and Vector2(a.x, a.y).distance_to(at) <= CALL_SNAP:
+				out = {"of": "anchor", "tid": int(a.id), "name": "Anchor"}
+		var b := Sim.Raid.base(state)
+		var i := Sim.Raid.part_at(b, at) if out.is_empty() and Sim.Raid.stands(state) else -1
+		if i >= 0:
+			out = {"of": "part", "tid": i, "name": Sim.Raid.NAMES[Sim.Raid.kind(i)]}
+		elif out.is_empty():
+			for id: int in state.get("nests", {}):
+				var n: Dictionary = state.nests[id]
+				if n.hp > 0.0 and Vector2(n.x, n.y).distance_to(at) <= CALL_SNAP:
+					out = {"of": "nest", "tid": id, "name": "Nest"}
+	if not out.is_empty():
+		out["at"] = call_at(state, out)
+	return out
+
+
+## Somebody else of the crew who stands at the cannon, 0 = nobody. Works on a guest's state.
+static func gunner(state: Dictionary, cid: int, pid: int) -> int:
+	var home: Variant = hq_at(state, cid)
+	for q: int in state.get("fighters", {}):
+		var f = state.fighters[q]
+		if q != pid and home != null and f is Dictionary and not f.get("down", false) and f.get("x") is float and f.get("y") is float and Sim.firm(state, q) == cid \
+				and not SimRift.inside(state, q) and Vector2(f.x, f.y).distance_to(home) <= CANNON_REACH:
+			return q
+	return 0
+
+
+## A player calls a shot on what call_target found (Sim.Crew._call). "" = it waits for the cannon.
+static func add_call(sim: Sim, pid: int, x: Dictionary) -> String:
+	var s := sim.state
+	var cid := Sim.firm(s, pid)
+	if hq_at(s, cid) == null:
+		return "There is no headquarters to fire from"
+	if x.at == Vector2.INF:
+		return "Shells can do no more to this nest. Finish it by hand" if x.of == "nest" else "The cannon can't hit that"
+	var no := can_hit(s, cid, x.at)
+	if no != "":
+		return no
+	var k := _gun(s)
+	var list: Array = k.get_or_add("calls", [])
+	var mine := list.filter(func(c: Dictionary) -> bool: return int(c.pid) == pid)
+	if mine.size() >= CALL_EACH:
+		list.erase(mine[0])
+	k["called"] = int(k.get("called", 0)) + 1
+	list.append({"id": k.called, "of": x.of, "tid": x.tid, "at": x.at, "pid": pid, "cid": cid, "name": x.name, "until": s.t + CALL_TIME})
+	var mate := gunner(s, cid, pid)
+	var what := String(x.name).to_lower()
+	var text := "Shot called on the %s. The cannon fires by itself" % what
+	if int(s.companies[cid].stock.get("shell", 0)) < CANNON_SHELLS:
+		text = "Shot called, but the cannon needs %d shells" % CANNON_SHELLS
+	elif mate != 0:
+		text = "Shot called on the %s. %s is at the cannon" % [what, sim.who(mate)]
+	sim.emit_event({"kind": "cannon", "what": "call", "id": k.called, "at": x.at, "of": x.of, "pid": pid, "cid": cid, "gunner": mate, "name": x.name, "text": text})
 	return ""
+
+
+## Calls whose target is gone are dropped. With nobody at the cannon, or somebody there who lets a call wait for CANNON_AUTO, it answers the oldest one it can, at half speed.
+static func _calls(sim: Sim) -> void:
+	var s := sim.state
+	var list := calls(s)
+	if list.is_empty():
+		return
+	for c: Dictionary in list.duplicate():
+		var at := call_at(s, c)
+		if at == Vector2.INF or s.t >= float(c.until) or not s.companies.has(int(c.cid)):
+			list.erase(c)
+		else:
+			c.at = at
+	var k: Dictionary = s.cannon
+	if s.t < float(k.ready) or s.t < float(k.get("auto", 0.0)):
+		return
+	for c: Dictionary in list:
+		var cid := int(c.cid)
+		if int(s.companies[cid].stock.get("shell", 0)) >= CANNON_SHELLS and hq_at(s, cid) != null and (gunner(s, cid, int(c.pid)) == 0 or s.t > float(c.until) - CALL_TIME + CANNON_AUTO) and can_hit(s, cid, c.at) == "":
+			list.erase(c)
+			_shoot(sim, cid, int(c.pid), c.at)      # it doesn't hold a siege that everybody has left
+			return
 
 
 ## Cannon shells come down: a big blast on creatures, nests, the Warden and his anchors. Never on players or buildings.
 static func _cannon(sim: Sim) -> void:
 	var s := sim.state
+	_calls(sim)
 	var k: Dictionary = s.get("cannon", {})
 	if k.get("shells", []).is_empty():
 		return
@@ -1608,8 +1834,12 @@ static func _cannon(sim: Sim) -> void:
 		for id: int in s.nests.keys():
 			var n: Dictionary = s.nests[id]
 			if n.hp > 0.0 and Vector2(n.x, n.y).distance_to(at) <= r + 1.3:
-				sim.hurt_nest(id, CANNON_DMG, pid, "blast")
 				hit = true
+				var bite := minf(CANNON_DMG, n.hp - n.max * NEST_FLOOR)      # shells alone never finish a nest
+				if bite > 0.01:
+					sim.hurt_nest(id, bite, pid, "blast")
+				else:
+					sim.emit_event({"kind": "cannon", "what": "shrug", "at": Vector2(n.x, n.y), "pid": pid, "cid": cid, "text": "Shells can do no more to this nest. Finish it by hand"})
 		if sim.foes != null:
 			for fid: int in s.foes.keys():
 				var o = s.foes.get(fid)

@@ -155,7 +155,7 @@ func _on_started(pid: int, seed_number: int) -> void:
 				fighter.hand = "gun"
 	elif not _lesson.is_empty():
 		ui.show_state(session.state)
-		ui.school.begin(self, String(_lesson.lesson), String(_lesson.get("klass", UiSchool.SKILL)))
+		ui.school.begin(self, String(_lesson.lesson), String(_lesson.get("klass", UiSchool.SKILL)), String(_lesson.get("pick", "")))
 
 
 func _on_ended(why: String) -> void:
@@ -333,7 +333,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _ride_to() != "" and not _riding():
 			session.command("ride", {"to": _ride_to()})
 	elif event.is_action_pressed(&"ping"):
-		_ping()
+		_ping_down()
+	elif event.is_action_released(&"ping"):
+		_ping_up()
 	elif event.is_action_pressed(&"lock"):
 		_lock = 0 if _lock != 0 else _pick_lock()
 	elif _lock != 0 and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -348,11 +350,46 @@ func _unhandled_input(event: InputEvent) -> void:
 
 const PING_GRAB := 2.5                    # metres round the mouse within which a creature is what you mean
 
-## Shows everybody what is under the mouse: the nearest creature, else the building there, else the spot on the ground.
-func _ping() -> void:
+const PING_HOLD := 0.35                   # seconds the key is held before the ping becomes a call for the cannon (5.14)
+var _ping_held := -1.0                    # how long it has been down, -1 = it is not, or the call went out already
+var _ping_said := {}                      # what was under the mouse when it went down: a tap means that
+
+## Where the player points, in metres on the ground. Everything that aims asks this one function, whatever is used to point.
+func aim_point() -> Vector2:
+	return view.mouse_ground(get_viewport().get_mouse_position())
+
+
+## A tap marks what is under the mouse for everybody, a hold calls a shot of the headquarters cannon on it.
+func _ping_down() -> void:
 	if _practice or not Sim.together(session.state) or get_viewport().gui_get_focus_owner() is LineEdit:
 		return
-	var at := view.mouse_ground(get_viewport().get_mouse_position())
+	_ping_said = _pointed()
+	_ping_held = 0.0
+
+
+func _ping_up() -> void:
+	if _ping_held >= 0.0:
+		_ping_held = -1.0
+		session.command("ping", _ping_said)
+
+
+func _ping_hold(delta: float) -> void:
+	if _ping_held < 0.0:
+		return
+	if get_viewport().gui_get_focus_owner() is LineEdit:      # typing swallowed the release
+		_ping_held = -1.0
+		return
+	_ping_held += delta / maxf(Engine.time_scale, 0.01)      # real seconds, also while the world is slow
+	if not Input.is_action_pressed(&"ping"):      # let go where nobody told us, over a menu
+		_ping_up()
+	elif _ping_held >= PING_HOLD:
+		_ping_held = -1.0
+		session.command("call", _pointed())
+
+
+## What the player points at: the nearest creature, else the building there, else the spot on the ground.
+func _pointed() -> Dictionary:
+	var at := aim_point()
 	var what := "ground"
 	var id := 0
 	var near := PING_GRAB
@@ -364,10 +401,14 @@ func _ping() -> void:
 			near = d
 			what = "foe"
 			id = fid
+	var depot := Sim.Raid.base(session.state)      # right on a part of the depot: that is meant, whoever stands beside it
+	if id != 0 and Sim.Raid.stands(session.state) and Sim.Raid.part_at(depot, at, 0.0) >= 0:
+		id = 0
+		what = "ground"
 	if id == 0 and not _build_at(Vector2i((at / Defs.CELL).floor())).is_empty():
 		what = "build"
 		id = int(_cells.get(Vector2i((at / Defs.CELL).floor()), 0))
-	session.command("ping", {"at": [at.x, at.y], "what": what, "id": id})
+	return {"at": [at.x, at.y], "what": what, "id": id}
 
 
 # ---------------------------------------------------------------- target lock
@@ -379,7 +420,7 @@ func _can_lock(fid: int, far: float) -> bool:
 
 ## The creature nearest the mouse, or else the one nearest you.
 func _pick_lock() -> int:
-	var mouse := view.mouse_ground(get_viewport().get_mouse_position())
+	var mouse := aim_point()
 	var best := 0
 	var score := INF
 	for fid: int in session.state.foes:
@@ -475,7 +516,8 @@ func _show_prompt() -> void:
 				text = "%s   %s" % [UiSkin.key("use"), Defs.BUILDS[session.state.builds[bid].kind].title]
 			# E is taken by the building's own menu, so the cannon and the ride have keys of their own
 			if _at_cannon():
-				text += ("\n" if text != "" else "") + "%s   Man the cannon" % UiSkin.key("cannon")
+				var wanted := SimSiege.calls(session.state).size()      # 5.14: shots your friends have called
+				text += ("\n" if text != "" else "") + "%s   Man the cannon%s" % [UiSkin.key("cannon"), "" if wanted == 0 else "   %d shot%s called" % [wanted, "" if wanted == 1 else "s"]]
 			elif _at_mortar():
 				text += ("\n" if text != "" else "") + "%s   Aim the mortar" % UiSkin.key("cannon")
 			var to := _ride_to()
@@ -537,13 +579,14 @@ func _physics_process(delta: float) -> void:
 	if not state.get("players", {}).has(session.my_pid) or not state.companies.has(session.my_cid):
 		_pressed.clear()
 		return
+	_ping_hold(delta)
 	var c: Dictionary = state.companies[session.my_cid]
 	var look := Sim.look(state, session.my_pid)
 	_sync_rift()
 	if _gear != _gear_key(look):
 		_gear = _gear_key(look)
 		fighter.set_gear(look)
-	fighter.set_ease("easy" if ui.school.on() else Settings.v("fights"))      # a lesson forgives, whatever the setting
+	fighter.set_ease("easy" if ui.school.on() and not ui.school.trying() else Settings.v("fights"))      # a lesson forgives, whatever the setting. What is new is tried as it is
 	if session.sim != null:
 		session.sim.boss_hp = Fighter.EASE.get(Settings.v("fights"), Fighter.EASE.normal).boss
 	var on_stage: bool = not fighter.stage.is_empty()
@@ -566,17 +609,17 @@ func _physics_process(delta: float) -> void:
 	for i in 4:
 		if _pressed.has(StringName("spell_%d" % (i + 1))):
 			spell = i + 1
-	var aim := view.mouse_ground(get_viewport().get_mouse_position())
+	var aim := aim_point()
 	if _lock != 0:
 		aim = Vector2(state.foes[_lock].x, state.foes[_lock].y)
 	var tap: Variant = null
 	if on_stage and _pressed.has(&"attack"):
 		var spot := _stage_spot()
 		tap = (get_viewport().get_mouse_position() - spot[0]) / float(spot[1])
-	var shape := _gesture.feed(view.mouse_ground(get_viewport().get_mouse_position()) - fighter.pos, delta) if Settings.v("blade_moves") else ""
+	var shape := _gesture.feed(aim_point() - fighter.pos, delta) if Settings.v("blade_moves") else ""
 	var no_guard := _no_guard and _on_right(&"guard")
 	var no_heavy := busy or (_no_guard and _on_right(&"heavy"))
-	var mouse := view.mouse_ground(get_viewport().get_mouse_position())
+	var mouse := aim_point()
 	var input := {"state": state, "move": move, "aim": aim, "mouse": mouse, "solo": session.can_pause(), "lock": _lock, "tap": tap,
 		"draw": Input.is_action_pressed(&"draw") and not typing, "draw_hit": _pressed.has(&"draw") and not typing, "ammo": SimSiege.ammo_for(state, fighter.pid), "hold": Settings.v("hold_attack"), "shape": shape,
 		"heavy": Input.is_action_pressed(&"heavy") and not no_heavy and not typing, "heavy_hit": _pressed.has(&"heavy") and not no_heavy and not typing,
@@ -608,7 +651,7 @@ func _physics_process(delta: float) -> void:
 		Engine.time_scale = 1.0
 	if fighter.down:
 		_down_for += delta
-		if ui.school.on() and _down_for > UiSchool.RESPAWN:
+		if ui.school.on() and _down_for > ui.school.rest():
 			_down_for = 0.0
 			ui.school.up_again()
 		if _down_for > RESPAWN:

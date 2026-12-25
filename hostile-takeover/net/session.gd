@@ -11,13 +11,15 @@ signal code_ready(code: String, note: String)
 enum Role { NONE, HOST, GUEST }
 
 const PORT := 24650
-const MOST_PLAYERS := 4
+const MOST_PLAYERS := Sim.MOST_PLAYERS
+const SPARE_DOORS := 2                    # connections beyond the seats, so that somebody too many is told "That game is full"
 const STEP := 1.0 / 30.0
 const FAST := ["t", "anger", "foes", "shots", "zones", "fighters", "boss", "trucks", "rift"]
 const RARE := ["seen", "caches"]          # sent only when they have changed
 const SAVE := "user://hostile-takeover-5.json"      # slot 1: the one save older versions wrote
 const SLOTS := 3
 const SLOT_FILES := ["hostile-takeover-5.json", "hostile-takeover-5-slot2.json", "hostile-takeover-5-slot3.json"]
+const RUNS := "runs"                     # folder of the run summaries
 const SAVE_EVERY := 30.0                 # seconds between autosaves, into the slot in use only
 
 static var folder := "user://"           # tests keep their saves somewhere else
@@ -69,7 +71,7 @@ func play(info: Dictionary, open_to_friends: bool) -> String:
 	## Starts a new game on this machine.
 	if open_to_friends:
 		var peer := ENetMultiplayerPeer.new()
-		if peer.create_server(port, MOST_PLAYERS - 1) != OK:
+		if peer.create_server(port, MOST_PLAYERS - 1 + SPARE_DOORS) != OK:
 			return "Couldn't open the game. Is another one running?"
 		multiplayer.multiplayer_peer = peer
 		_open_door()
@@ -78,8 +80,9 @@ func play(info: Dictionary, open_to_friends: bool) -> String:
 	slot = clampi(int(info.get("slot", 1)), 1, SLOTS)
 	sim = Sim.new(int(info.get("seed", randi() % 1000000)))
 	sim.set_mode("together")              # one company for everybody at the table; info.rivals is no longer read
-	my_cid = sim.add_company(info.get("name", "Acme"), false, info.get("ceo", "engineer"))
-	my_pid = sim.add_player(my_cid, String(info.get("me", "")) if String(info.get("me", "")).strip_edges() != "" else "Boss", info.get("ceo", "engineer"),
+	var ceo := Gear.character("" if info.get("practice", false) else String(info.get("klass", "")), String(info.get("ceo", "engineer")))      # one pick: the class brings its character
+	my_cid = sim.add_company(info.get("name", "Acme"), false, ceo)
+	my_pid = sim.add_player(my_cid, String(info.get("me", "")) if String(info.get("me", "")).strip_edges() != "" else "Boss", ceo,
 		"" if info.get("practice", false) else String(info.get("klass", "")))      # the class picked on the title page: its weapon and two of its items
 	_begin()
 	return ""
@@ -107,7 +110,7 @@ func resume(open_to_friends := false, from_slot := 1) -> String:
 	slot = from_slot
 	if open_to_friends:
 		var peer := ENetMultiplayerPeer.new()
-		if peer.create_server(port, MOST_PLAYERS - 1) != OK:
+		if peer.create_server(port, MOST_PLAYERS - 1 + SPARE_DOORS) != OK:
 			return "Couldn't open the game. Is another one running?"
 		multiplayer.multiplayer_peer = peer
 		_open_door()
@@ -245,6 +248,17 @@ func save() -> void:
 		f.store_string(JSON.stringify({"seed": state.seed, "pid": my_pid, "head": head(state, my_pid), "sim": sim.to_save()}))
 		f.close()
 		DirAccess.rename_absolute(file + ".tmp", file)
+	_write_run()
+
+
+## The run so far as a text file on the host's machine, also for a run nobody finishes
+func _write_run() -> void:
+	if not Sim.together(state):
+		return
+	DirAccess.make_dir_recursive_absolute(folder + RUNS)
+	var f := FileAccess.open("%s%s/run %s.txt" % [folder, RUNS, Sim.Diary.of(sim).stamp], FileAccess.WRITE)
+	if f:
+		f.store_string(Sim.Diary.text(sim))
 
 
 # ---------------------------------------------------------------- save slots
@@ -357,6 +371,9 @@ func _physics_process(delta: float) -> void:
 		_left -= STEP
 		sim.step(STEP)
 	var news := sim.drain_events()
+	for e: Dictionary in news:
+		if e.get("kind", "") == "siege" and e.get("what", "") == "won" and not _practice:
+			_write_run()
 	if not news.is_empty():
 		events.emit(news)
 		if not _seats.is_empty():

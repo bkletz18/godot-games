@@ -11,6 +11,10 @@ const DROP := 18.0
 const TOKENS := 2                     # creatures allowed to swing at one fighter at the same time
 const TOKENS_BOSS := 1                # fewer while a boss is on them
 const ARENA := 34.0
+## The siege with four or more players: he lobs a charge at somebody he is NOT fighting. It lies there, then bursts (Attacks.STUCK): walk or roll away
+const THROW_FROM := 4                 # players
+const THROW_EVERY := 7.0              # seconds with four, THROW_LESS fewer for each more
+const THROW_LESS := 1.0
 const ROAR := 1.7
 const TILT := [0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9]
 const HEAL_LEFT := 6.0
@@ -754,6 +758,7 @@ func _step_foe(fid: int, f: Dictionary, dt: float) -> void:
 				return
 	if d.get("boss", false):
 		_boss_sense(fid, f, a, dt)
+		_boss_throw(fid, f, a, dt)
 	if f.act != "stagger" and f.posture > 0.0 and t - a.poise > 1.5:
 		f.posture = maxf(0.0, f.posture - d.calm * dt)
 	if f.has("fly"):
@@ -1246,6 +1251,34 @@ func _boss_sense(fid: int, f: Dictionary, a: Dictionary, dt: float) -> void:
 		a.cd = {"quake": t + 4.0, "whirl": t + 4.0, "clause": t + 4.0, "chain": t + 3.0}
 		_roar(f, a, true)
 		emit({"kind": "boss", "what": "phase", "fid": fid, "phase": f.phase, "boss": f.kind})
+
+
+## See THROW_FROM. Not while he roars, sleeps, staggers or is held, and never at whoever he is fighting: they have enough to do.
+func _boss_throw(fid: int, f: Dictionary, a: Dictionary, dt: float) -> void:
+	if f.kind != "warden" or String(siege().get("phase", "")) != "fight" or st.fighters.size() < THROW_FROM:
+		return
+	if a.what != "fighter" or f.act in ["roar", "stagger", "held", "dead", "sleep", "spawn"]:
+		return
+	a["throw"] = float(a.get("throw", THROW_EVERY)) - dt
+	if a.throw > 0.0:
+		return
+	var here := Vector2(f.x, f.y)
+	var others := []
+	for pid: int in st.fighters:
+		var p: Dictionary = st.fighters[pid]
+		var at := Vector2(p.x, p.y)
+		if pid != a.id and not p.get("down", false) and int(p.get("ride", 0)) == 0 and at.distance_to(f.home) < ARENA and at.distance_to(here) > 1.0:
+			others.append(pid)
+	if others.is_empty():
+		a.throw = 1.0
+		return
+	a.throw = maxf(3.0, THROW_EVERY - THROW_LESS * (st.fighters.size() - THROW_FROM)) * rng.randf_range(0.8, 1.2)
+	var who: int = others[rng.randi() % others.size()]
+	var to := Vector2(st.fighters[who].x, st.fighters[who].y)
+	var out := minf(1.7, here.distance_to(to) * 0.5)      # from his fist, not from inside him
+	Arsenal.add_shot(self, "stick", here + here.direction_to(to) * out, (to - here).angle(), 0, fid)
+	st.shots[-1].left = maxf(0.1, (here.distance_to(to) - out) / float(Attacks.SHOTS.stick.spd))
+	emit({"kind": "siege", "what": "throw", "fid": fid, "at": here, "to": to, "pid": who})
 
 
 func _boss_target(f: Dictionary, a: Dictionary, here: Vector2) -> void:

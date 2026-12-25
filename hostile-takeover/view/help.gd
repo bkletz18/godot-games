@@ -58,10 +58,6 @@ func rings(kind_now: String, spot: Vector2) -> void:
 		ring_at = _view.siege.lair
 		ring_in = camp_near
 		ring_out = camp_far
-		if not Sim.Raid.base(_view._state).get("free", true):      # 5.12: on the ground of the ore depot
-			ring_at = Sim.Raid.middle(_view._state)
-			ring_in = 0.0
-			ring_out = Sim.Raid.GROUND
 	elif kind_now == "mortar" and _checks:
 		ring_at = _checks.camp_at(_view._state, _view.firm)
 		ring_in = 0.0

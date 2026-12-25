@@ -1,0 +1,228 @@
+extends RefCounted
+## "What's new" on the title page: the new things of each version, each one a small game of its own to try it in. ui/school.gd runs them, nothing is saved.
+## No class_name on purpose: a new global name needs the project to be imported again.
+##
+## The next version: put its block FIRST in LIST, with a line for each new thing, and write one function for each with the same name as its id.
+## The page, the card, "Next new thing" and test/fresh.gd read everything from here.
+##
+## Such a function gives one dictionary, like a step in ui/lessons.gd, with no end to it:
+##   {"lines": [two to four short lines, words with {action} where a key belongs] or a function that gives them,
+##   "start": where you stand (a function, else open ground near headquarters). It runs first, so it may also build what is needed,
+##   "enter": once, and again after another pick, "tick": about 60 times a second,
+##   "klass": true puts the switch for the class on the card,
+##   "picks": [[id, what the button says]], "pick_name": the word before them. The pick is s.pick, the first one to begin with,
+##   "foes": as in a lesson, or a function that gives them ("apart": metres between them), "point", "hint": as in a lesson}
+
+const LIST := [
+	{"version": "5.14", "things": [
+		{"id": "depot", "title": "Raid the ore depot", "icon": "defend", "about": "Mortar in place, 40 shells"},
+		{"id": "storm", "title": "Hold the depot", "icon": "people", "about": "Pick a prize, then they come back"},
+		{"id": "flash", "title": "Flash strikes", "icon": "melee", "about": "New moves, one for each class"},
+		{"id": "special", "title": "Special moves", "icon": "wave", "about": "All three are yours, power fills up"},
+		{"id": "leaders", "title": "Pack leaders", "icon": "boss", "about": "Three of them, one after the other"},
+		{"id": "both", "title": "Blade and gun together", "icon": "gun", "about": "The sabre loads the gun"},
+		{"id": "people", "title": "Guard, Thug, Enforcer", "icon": "warn", "about": "New looks. Pick who fights you"},
+		{"id": "outfits", "title": "Class outfits", "icon": "people", "about": "Change class and look at yourself"},
+		{"id": "map", "title": "The new map", "icon": "map", "about": "The big map and the Iron Hills"},
+		{"id": "warden", "title": "Siege of the Warden", "icon": "camp", "about": "Camp, mortar and shells in place"}]}]
+const MARK := "new_"                   # before the id where a lesson has its own, so the two never mix
+const NOTE := "Six players: host a game and share the code. A controller works in all of these"      # what one player can't try alone, said on the page
+
+const REFILL := 0.9                    # seconds until spent power is back
+const NEXT_LEADER := 1.8               # seconds after one leader falls until the next comes
+const SHELLS := 40
+const COMES := 25                      # seconds until the counterattack here
+
+var s                                  # the runner, ui/school.gd
+var _spent := 0.0
+var _opened := false                   # the map has been up
+var _read := false                     # and was closed again
+
+
+## The id without its mark, "" for a lesson.
+static func bare(id: String) -> String:
+	return id.trim_prefix(MARK) if id.begins_with(MARK) else ""
+
+
+static func info(id: String) -> Dictionary:
+	for v: Dictionary in LIST:
+		for x: Dictionary in v.things:
+			if x.id == id:
+				return x
+	return {}
+
+
+## The new thing after this one in its version, and round again.
+static func after(id: String) -> String:
+	for v: Dictionary in LIST:
+		for i in v.things.size():
+			if v.things[i].id == id:
+				return v.things[(i + 1) % v.things.size()].id
+	return ""
+
+
+func step(id: String) -> Dictionary:
+	var out: Dictionary = call("_" + id)
+	out["id"] = id
+	out["title"] = info(id).title
+	return out
+
+
+# ---------------------------------------------------------------- 5.14
+
+func _depot() -> Dictionary:
+	return {"klass": true,
+		"start": func() -> Vector2:
+			s.have({"shell": SHELLS, "bread": 40})
+			return s.Rules.raid(s.sim(), s.ui.pid),
+		"lines": func() -> Array:
+			if Sim.Raid.ours(s.ui.state):
+				return ["The ore depot is yours, and the mortar has moved in. In a real game the siege camp goes here now.", "Start over puts it all back up."]
+			return ["Point at a wall, a gun or a spawner and press {ping}. The mortar fires 4 shells at it.",
+				"Hold {ping} on it instead and the big cannon at home fires. You have %d shells for both." % SHELLS,
+				"The core only falls to you. Go in and break it.",
+				"Guns draw a red line before they shoot. Two workers rebuild what you broke, so stop them."],
+		"point": func() -> Array:
+			var b: Dictionary = Sim.Raid.base(s.ui.state)
+			if b.get("held", "") != "them" or Sim.Raid.off(b, s.pos()) < 14.0:
+				return []
+			return s.marker(Sim.Raid.at_of(b, 14), "defend", "The gate of the depot")}
+
+
+func _storm() -> Dictionary:
+	return {"klass": true,
+		"start": func() -> Vector2:
+			var b: Dictionary = Sim.Raid.base(s.ui.state)
+			s.have({"shell": SHELLS, "bread": 40})
+			Sim.Raid.take(s.sim())
+			Sim.Spoils.taken(s.sim(), b)
+			b.storm.at = s.ui.state.t + COMES
+			return s.Rules.open(s.sim(), Sim.Raid.middle(s.ui.state), 0.0, 10.0, 5.0),
+		"tick": func() -> void: s.have({"ammo": 60}),
+		"lines": func() -> Array:
+			if Sim.Spoils.shut(s.ui.state):
+				return ["They shut the depot down, so the mortar here is silent.", "Drive them off, then repair it, or start over."]
+			if s.n("ev:base:held") > 0:
+				return ["You held it. In a real game that pays $1,500 and 6 shells.", "Start over brings them back."]
+			return ["You have just taken the depot. Pick one of three prizes: smoke shells, tar shells or a special move.",
+				"%d seconds later they want it back, once. In a real game you have 90." % COMES,
+				"Stay on the yard. If they stand on it without you for 45 seconds, the depot shuts down until you repair it."]}
+
+
+func _flash() -> Dictionary:
+	var how := {"blade": "The Swordsman lunges right through and cuts.", "gun": "The Gunner hops back and shoots. Keep the gun in your hand.", "blast": "The Explosives expert leaps in and leaves a charge behind."}
+	return {"klass": true,
+		"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"foes": [["crawler", {"hp": 0.3, "still": true, "apart": 5.0}, 5, 7.0], ["crawler", {"hp": 8.0, "only": ["late_bite"], "eager": true}, 1, 6.0]],
+		"tick": func() -> void: s.have({"ammo": 60}),
+		"lines": func() -> Array: return ["Kill one. The next one glows for a second: click {attack} on it and you are there. Go on like that.",
+			"It also opens when you parry the one that bites ({guard} as the ring touches you), or roll through its bite.", String(how[s.klass])]}
+
+
+func _special() -> Dictionary:
+	var what := {"slash": "Flying slash: a cutting wave, 8 m far, or 12 m with three marks.", "ricochet": "Ricochet: one shot jumps between up to 4 of them.", "sticky": "Sticky charge: throw it where you point. It sticks, then bursts."}
+	return {"picks": [["slash", "Flying slash"], ["ricochet", "Ricochet"], ["sticky", "Sticky charge"]], "pick_name": "Move",
+		"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"foes": [["crawler", {"hp": 5.0, "still": true, "apart": 2.6}, 4, 7.5]],
+		"enter": func() -> void:
+			for m: String in ["slash", "ricochet", "sticky"]:
+				s.win_move(m)
+			s.arm("pistol")
+			s.put_move(String(s.me().weapon), "sticky" if s.pick == "sticky" else "slash")
+			s.put_move(String(s.me().gun), "ricochet")
+			s.arm("pistol", "gun" if s.pick == "ricochet" else "blade")
+			s.power_up(),
+		"tick": func() -> void:
+			s.have({"ammo": 60})
+			_power(),
+		"lines": func() -> Array: return [String(what[s.pick]), "Point at them and press {heavy}. It needs two power marks or more. Here your power comes back by itself.",
+			"The slash and the shot have new animations. {swap} changes between sabre and gun."]}
+
+
+## Spent power is back a moment later.
+func _power() -> void:
+	var f: Fighter = s.fighter()
+	_spent = _spent + s.get_physics_process_delta_time() if f._free() and f.built < Fighter.POWER_MAX else 0.0
+	if _spent > REFILL or f.built > Fighter.POWER_MAX - 0.5 and _spent > 0.0:      # full power that only fades is topped up at once
+		_spent = 0.0
+		s.power_up()
+
+
+func _leaders() -> Dictionary:
+	var all: Dictionary = Fighter.Specials.LEADERS
+	var about := {"slash": "Cost Cutter throws a cutting wave. Parry it or roll.", "ricochet": "Middleman's shot turns round and comes back at you. Parry it both times.", "sticky": "Deal Breaker throws a charge that bursts on the ground. Get away from it."}
+	return {"klass": true, "picks": all.keys().map(func(m: String) -> Array: return [m, all[m].name]), "pick_name": "Leader",
+		"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"foes": func() -> Array: return [[all[s.pick].foe, {"lead": s.pick}, 1, 9.0, true]],
+		"tick": func() -> void:
+			s.have({"ammo": 60})
+			if s.n("ev:foe_dead") > 0 and s.ago("ev:foe_dead") > NEXT_LEADER and not s.fighter().down:
+				var ids: Array = all.keys()
+				s.set_pick(ids[(ids.find(s.pick) + 1) % ids.size()]),
+		"lines": func() -> Array: return [String(about[s.pick]), "Beat it and its move is yours: %s." % Fighter.Specials.title(s.pick), "Then the next one comes."]}
+
+
+func _both() -> Dictionary:
+	return {"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"foes": [["crawler", {"hp": 5.0, "still": true}, 2, 4.0], ["crawler", {"hp": 2.0}, 1, 9.0]],
+		"enter": func() -> void:
+			s.arm("pistol", "blade")
+			s.company().stock["ammo"] = 0
+			s.last_bullet(),
+		"lines": ["Your gun has one bullet, and here there are none in storage. Every sabre hit that lands puts one in.", "Hit a few times, press {swap}, shoot them, swap back.",
+			"Swap right after a hit and you get 30 stamina back, once every 6 seconds. The green bar lights up."]}
+
+
+func _people() -> Dictionary:
+	var about := {"guard": "The Guard has a baton and shoves you. In a real game Guards work for you. This one doesn't.", "thug": "The Thug is quick, circles you and rushes in with a club.", "enforcer": "The Enforcer shoots buckshot from a distance and kicks when you come close."}
+	return {"klass": true, "picks": [["guard", "Guard"], ["thug", "Thug"], ["enforcer", "Enforcer"]], "pick_name": "Enemy",
+		"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"foes": func() -> Array: return [[s.pick, {}, 1, 8.0]],
+		"tick": func() -> void: s.have({"ammo": 60}),
+		"lines": func() -> Array: return [String(about[s.pick]), "Look at the new body and how it moves. Can you tell each blow before it lands?", "Beat it and another one comes."]}
+
+
+func _outfits() -> Dictionary:
+	var who := {"blade": "The Swordsman is the Lawyer.", "gun": "The Gunner is the Banker.", "blast": "The Explosives expert is the Liquidator."}
+	return {"klass": true, "start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"tick": func() -> void: s.have({"ammo": 60}),
+		"lines": func() -> Array: return ["Each class has an outfit of its own. " + String(who[s.klass]), "Pick another class here and watch it change.", "Turn the mouse wheel to come closer. Walk, roll with {roll} and strike with {attack} to see it move."]}
+
+
+func _map() -> Dictionary:
+	var up := {}
+	return {"start": func() -> Vector2:
+			s.Rules.see_all(s.sim(), s.ui.cid)
+			var foot: Vector2 = s.Rules.ramp(s.sim())
+			up["at"] = s.Rules.ramp_at(s.sim(), foot)
+			return foot,
+		"point": func() -> Array: return s.marker(up.at, "up", "The ramp") if up.at != Vector2.INF and s.pos().distance_to(up.at) > 3.0 else [],
+		"tick": func() -> void:
+			if s.ui.map_open():
+				_opened = true
+			elif not _opened and s.t() > 0.5:
+				s.ui.open_map()
+			elif _opened:
+				_read = true,
+		"lines": func() -> Array:
+			if not _read:
+				return ["The map is a survey sheet now. Squares are people, diamonds are the land and its creatures.", "The Iron Hills have three levels. The pale strips with bars are the ramps up.", "Drag it, turn the wheel, then close it with {map}."]
+			return ["You stand at the foot of a ramp in the Iron Hills. Walk up and see if the way is clear.", "The valley leads straight to the Warden. The shelf runs round it, and the heights stand on the shelf.", "Is the small map easy to read? {map} opens the big one again."]}
+
+
+func _warden() -> Dictionary:
+	return {"klass": true,
+		"start": func() -> Vector2:
+			s.siege_ready()
+			return s.Rules.open(s.sim(), World.lair("hills"), 30.0, 48.0, 9.0),
+		"tick": func() -> void:
+			s.have({"ammo": 60})
+			s.Rules.cash(s.sim(), s.ui.cid, 5000.0),
+		"point": func() -> Array: return s.marker(World.lair("hills"), "boss", "The Warden") if not s.ui.venture.fighting() and s.ui.venture.held("hills") != "ours" and s.pos().distance_to(World.lair("hills")) > 12.0 else [],
+		"lines": func() -> Array:
+			if s.ui.venture.held("hills") == "ours":
+				return ["The Warden has fallen and the hills are yours.", "Start over wakes him up again."]
+			if s.lost_siege():
+				return ["The siege is lost and the camp is gone.", "Start over sets everything up again."]
+			return ["Walk up to him and press {use}. He has his full health.", "The ore depot is taken. Your camp and mortar stand near his lair, with shells, rations and bullets.",
+				"He hardens against what hurts him most, so change how you hit. In the last third, break the anchors.", "Once he has hardened, hold {orders} and order a breaker shell. The mortar cracks him open with it."]}

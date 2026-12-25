@@ -64,7 +64,7 @@ static func claim_free(state: Dictionary, cid: int, cx: int, cy: int) -> String:
 	if Vector2i(cx, cy) == World.lair_claim("hills"):
 		return "Nobody can own the Warden's lair"
 	if Sim.Raid.keeps(state, cx, cy):
-		return "The ground of the ore depot is kept for your siege camp"
+		return "The ground of the ore depot is kept for your mortar"
 	var region := Defs.region_of(Vector2i(cx, cy))
 	if not region.open:
 		return "Nobody can get into %s yet" % region.title.replace("The ", "the ")

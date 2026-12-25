@@ -537,6 +537,7 @@ Your class is what you picked, stored on the player; what you carry only sets yo
 - **Plate.** `UiHud.klass_line()`: "Gunner  To rank 2: 1 of 2 items", "Gunner  Rank 3" at the top.
 - **Mana (K4).** In `Fighter`: `MANA_HIT` 3 and `MANA_HEAVY` 6 once a swing that hit something, however many it hit (`Fighter.mana_for(heavy, hits)` splits it for moves with several hits), `MANA_PARRY` 8, `MANA_TIME` 1.0 a second, `MANA_TIME_MAGE` 1.5 for the Battle Mage, Flow 0.3 a rank, `Gear.TUNE.mana` 12; rest at headquarters stays 12 a second. An empty bar takes 13.5 s of steady sabre attacks against one enemy and the same against three (test/attacks.gd prints it).
 - **Tests.** test/klass.gd (stored class, ranks, own tricks, change, drop and make, hand), test/attacks.gd (mana), test/ui_klass.tscn (pictures of the page; arguments: folder and "big,small").
+
 ## The Iron Hills on three levels: map notes
 Ben found the hills cluttered and hard to find a way through, and the third stage near impossible because of the walk to the anchors. Measured on 24 seeds before: two anchors of three needed a detour, the worst a walk of 448 m to a place 31 m away.
 - **The plan (sim/hills.gd).** The same for every seed, so it can be learned: the valley (level 0) runs from the Lowlands straight to the arena, the shelf (1) lies round it like a horseshoe, four heights (2) stand on the shelf at the map's edge. `STEP` 3 m a level. The seed bends the edges, moves the heights and the ramps to them and lays the ore. Ramps are `RAMP_W` 6 cells wide; `MOUTH` 3 cells before and behind each stay clear, as does the road (`ROAD`) up the valley. No ore or soil on the plots round the arena. Rocks and the one tarn lean on cliffs.
@@ -608,68 +609,6 @@ Making range work (step C of the combat design, section 4). Shared game only: ve
 - **The last bullet's burst** (`kit().burst`, the Final trait) needs a whole magazine fired since the one before (`mags[pid].since` per gun, missing = ready), so a gun fed one bullet at a time does not burst with every shot.
 - Measured, `sim_wins.gd` fifth word "weave_rail" (normal blows, the gun fired whenever a hit has loaded it), Swordsman, full set, one mortar, 12 sieges each, all won: pistol 181 s, cannon 176 s, rail 177 s. So the slow guns are not ahead and keep one hit a bullet.
 
-## Learn to play: the lessons
-
-- **What it is.** Title page, "Learn to play" (`UiTitle` pages `learn` and `learn_klass`): nine lessons, listed in `ui/lessons.gd` `LIST`. Picking one emits `menu_choice("lesson", {"lesson": id, "klass"})`; main.gd starts a solo game with `Session.play({"seed": 57 (`SEED` in sim/school.gd), "lesson": id, ...})`. `Session._practice` is true for a lesson, so it is never saved. A lesson is always solo, on this machine: its code may write to the rules' state.
-- **Files.** `ui/lessons.gd`: what is taught, one function for each lesson that returns its steps (the fields are described at the top). `ui/school.gd` (`ui.school`): runs the steps, counts what the player does, draws the card and the last page. `sim/school.gd`: what the rules need for it (goods, a ready base, open ground, creatures). None has a class_name.
-- **Adding a step.** Put a dictionary in the lesson's list: `{"id", "title", "text" with {action} for a key, "count" or "done", ...}`. A step for something the start guide knows needs only `"guide": id`. If a later step depends on it, give it `"skip"`, a function that does it for the player. Then add how to play it to `drive()` in test/school.gd.
-- **What the runner counts.** `s.n(key)` since the step began, `s.recent(key)` in the last 1.8 s: `fx:<what>` and `me:<kind>[:<what>]` from the fighter, `act:<act>` when an act begins, `ev:<kind>[:<what>]` from the rules, `cmd:<command>` for a command the rules accepted, `hit:<how>` and `boost` for your hits, and `dodged`, `power`, `power_shot`, `breath`, `crack_roll`, `roll_load`, `locked`, `ping`.
-- **Hooks.** `UiGoals.now()` gives the lesson's goal, so the menus light up as for the start guide. `UiHud.card_on()` replaces the checks on `_goal_x.visible`. `main.gd`: easy fights in a lesson whatever the setting, up again after 2 s. `Foes`: `f.still` (stands there) and `f.only` [moves], set only by a lesson. `state.school` is the lesson's id.
-- **Kept for the player.** `user://lessons.cfg` (in `Session.folder`): which lessons are done.
-- **Test.** `test/school.tscn` plays every step with keys, mouse and buttons; without a screen a lesson takes about half a minute. With `skip` it presses Skip on every step. With a window it saves a picture of every step.
-- **No depot in a lesson.** `sim/school.gd` `begin` takes the ore depot out of the game, so the siege lesson can place its camp.
-- **Not taught yet:** the ore depot, the breaker shell, repair crews, work orders, cannon calls and the new ranged weapons. They get their steps when they are playable.
-
-## Class outfits notes
-The owner approved a look for each class (black, bone and blood, worn steel), which replaces "do not change how the hero looks" for the 3D hero. His body, skeleton, moves, hits and timing are the same.
-- **Who wears what.** `Body.hero(net.klass)` gives the body to draw: "hero-blade" the Lawyer, "hero-gun" the Banker, "hero-blast" the Liquidator. "hero-engineer" the Engineer, "hero-mage" the Consultant and "hero-medic" the Intern are ready for when those classes exist: a fighter whose `klass` is that word wears it. No class, or no file: the plain hero.
-- **How.** view/body.gd `_dressed` joins `hero.res` and `hero-<class>.res` when the view is set up (about 30 ms each). Moves, `hand` and `touch` always come from `hero.res`. `Body.size(kind)` makes some a little broader or taller, with what they hold.
-- **Colours.** Teal parts (the tie, the crystals) turn into the player's colour like before. The slits of the masks glow bone (`shine`).
-- **Cards.** `UiTitle.class_art(id)` shows assets/art/class_<id>.png on the class cards.
-- **Making them.** tools/anim/README.md, "Outfits".
-- **Not done.** The flat hero (without `hero.res`), the title picture and the character cards still show the plain hero. Held weapons are the game's own, not the ones in the drawings.
-
-## Guard, Thug and Enforcer notes
-The owner approved new looks for these three (worn paper, wax, rusted steel). Attack timing, reach, health and all other rules are unchanged.
-- **Drawing.** They are true bodies now (`Body.has`), so `_foe` draws them like the brute. `Beast.has` is true for them as well: beast_<kind>.json tells which picture a blow lands in, but has no picture sheet. The old stills `foe_thug_*`, `foe_enforcer_*` and `foe_guard_*` stay for their height (`Art.info`) and as a fallback.
-- **Which move for which blow** is in `Beast.BLOWS`. A new blow for one of them needs an entry there, or a move called "heavy".
-- **Colours.** No teal on them, since teal is the player: the ring and outline carry the company's colour. A rival's people keep their tint.
-- **Making them.** tools/anim/README.md, "Guard, Thug and Enforcer".
-
-## Map look (redesign)
-
-- **The big map is the company's survey**: ink on a torn sheet of paper on black, in the same frame as the menus. A strip above (`UiMap.HEAD`) has the name and the buttons, one below (`FOOT`) says what the mouse points at and what the inks mean. `UiMap.window()` is the part between them: clicks, tags and the cannon's cross only count there. `pixel()` and `cell()` still use the whole control.
-- **The small map is the same drawing on ink**, with the place and the key on a strip of its own (`UiMapMini.STRIP`). `view()` is its land without the strip; use it, not `size`, to place things on it.
-- `ui/map.gdshader` works in big pixels of 2 screen pixels that belong to the land. Its colours come from `UiSkin.SHEET["paper"|"ink"]` and `UiSkin.ORE`; `UiMapLand.material(sheet)` picks one. When a cell is about a pixel or smaller (`small`) strokes and dots turn into plain tints.
-- **Signs**: `UiMap._badge` draws a square for what belongs to people and a diamond for the Land and its creatures. A new sign of the Land goes in `UiMap.OF_THE_LAND`; anything else is a square by itself. Names on a map are `UiSkin.tag`, lines round something are `UiMap._ring` (ink under the colour, or it is lost on the paper), your marker is `UiMap.seal`.
-- `UiMapLand.fields` lists every field of ore, [middle in cells, good, cells]; the map puts the good's icon on it from 11 pixels a cell.
-
-## Breaker shell notes
-- **What it is.** Once the Warden has hardened, any player orders one breaker shell: `orders {"key": "breaker"}` (the wheel) or `breaker {}`. $500 (`BREAKER_COST`), 15 s to the camp, then the mortar fires it by itself. It takes the hardening away, does one shell's damage and staggers him 4 s (`Foes.stagger(fid, seconds)`, new). It works on every family, blasts too. The same truck leaves 60 rounds at the camp (`BREAKER_AMMO`): without them the Gunner ran dry and won no more often with it than without.
-- **Rules.** `SimSiege.can_breaker(state, pid)` says why not. Only while `siege.hard` is set, so it can't be stockpiled, and one at a time. It needs a camp and a mortar, no shells, and does not use up the emergency delivery. While `siege.warn` runs it waits for the new hide. No mortar when it arrives: it lies at the camp. Siege over, camp gone or game loaded before it flew: paid back.
-- **State.** `siege.breaker` {} or `{"at": "road"|"camp"|"air", "t", "pid"}`. Events: `siege`/`breaker` with `do` "tip" (once a company, `breaker_told`), "sent", "broke", "back"; the `shell` event carries `breaker: true`.
-- **Numbers that made room for it.** `SimSiege.SHELL_DMG` 54 -> 30, `Gear.HARD` and `SimSiege.HARD` 0.45 -> 0.25. Older notes above still say 45%.
-- **Shown.** One more line on the Warden's plate (`UiVenture.breaker_line`). On the order wheel it takes the place of "Auto shells" while there is something to break, so the wheel keeps six places. The defeat card says what would have helped: `siege`/`lost` and `siege_last` carry `help` "camp"|"mortar"|"shells"|"breaker"|"" (`SimSiege._help`, `UiVenture.help_line`).
-- **Measured.** `sim_wins.gd` rows "breaker", starting set, one mortar, ordered 10 s after each hardening. Without: 14, 10, 9 of 24 (seeds 1 to 24: Swordsman, Gunner, Explosives). With: 16, 18, 17 on seeds 1 to 24 and 22, 17, 17 on seeds 25 to 48.
-- **Not taught yet** in Learn to play.
-
-## Work order notes
-- **What it is.** When the first steps are over (`guide_done`), a shared company is offered two of four harder ways to go at the hills (`sim/work.gd`, no class_name: `Sim.Work`) and takes one or neither. The host picks: `work {"id": id | "none"}`, `Sim.Work.can_pick(state, pid)` says why not. Not in lessons or versus. It lapses once a camp stands.
-- **State.** `state.work` {} or `{"offer": [id, id], "pick": "" | id | "none", "family", "paid"}`. The offer has its own dice from the land's seed, so nothing else rolls differently. Ask `Sim.Work.has(state, id)`.
-- **The four.** "short": the first camp has half its shells, `RUSH_COOL` halves. "night": one more spitter in every pack, a leader in every row of 2 instead of 4 (`SimHunt._row`). "thick": the siege starts with `siege.hard` = `work.family`, shown on the map; a breaker shell cracks it. "roads": trucks at 0.75 speed, one more free factory.
-- **Reward.** `Sim.Work.pay(sim, cid)` when the Warden falls: every player gets a special move they lack (`SimHunt.lacks`, `SimHunt.teach`), or $5,000 if they have them all.
-- **Shown.** A card by itself once (`UiCards._work`), afterwards the button "Work orders" in the Venture menu, where the one in force is written too. Events `work` with `what` "offer", "pick", "paid".
-- **Tests.** `test/work.gd` (headless), two pictures in `test/ui_hud.tscn`. How much harder each one makes the siege has not been measured.
-
-## Controller notes
-- **How.** `ui/pad.gd` (no class_name; `main.pad`, `ui.pad`) turns the controller into the actions and the mouse that everything already reads: buttons become `InputEventAction`, the right stick moves the real pointer (`Input.warp_mouse`) to the ground where you aim. So code that asks for `mouse_ground(get_mouse_position())` or `is_action_pressed` works with a controller as it is. Nothing is bound in project.godot.
-- **Ways of working** (`pad.mode()`): FIGHT, STAGE (the ultimate's circles), BUILD (something in hand to place), MENU (any page, card, the map, the title). In a menu the left stick is a pointer, the right one scrolls, A clicks, B goes back. There is no moving from button to button yet.
-- **Buttons.** In `PLAIN` and `SHIFTED` (left trigger held) at the top; `UiSkin.PAD` holds their names. A new action needs a line in both. RT attack, RB heavy, LB guard, A roll, B flask, X use, Y swap, LT+RT draw, LT+RB ultimate, LT+ABXY spells, L3 reload, R3 lock (a flick of the right stick picks the next), D-pad up ping, left orders, right map, down ride, LT+up cannon, LT+down hunt, Start menu, Back build. A button ends what it began, whatever the left trigger does meanwhile.
-- **Aim.** Turns at `TURN`, slower over an enemy (setting `pad_slow`). With the stick at rest it follows your steps after `KEEPS`. `ui.mouse_over_ui()` is false while aiming.
-- **Switching.** Any stick past `SWITCH` or button takes over, any key, click or move of the mouse gives it back. `UiSkin.key` and `cap` give the names for what is in hand.
-- **Not done.** Buttons can't be changed, no rumble, typing a name or code needs a keyboard, the buttons on the lesson card and the host's yes/no card need the mouse or keys.
-- **Test.** `test/pad.tscn` plays with made-up controller events (needs xvfb-run). No real controller has been tried.
-
 ## Version 5.11 anim notes
 The Flying slash, the three flashes, the shots and Ricochet have moves of their own. Only view/, assets/bodies/hero.res and tools/anim changed: no rule, time, reach or damage.
 - **Moves made by hand.** Eight new clips in hero.res, from tools/anim/hero_keys.json by tools/anim/keyed.py (README there). The hero's model was not needed. They come after the old 370 pictures, which are the same as before.
@@ -697,8 +636,123 @@ One enemy base, the ore depot in the Iron Hills. It has to be taken before the s
 - **Old saves.** No depot in it and the hills still his: one is placed. A company that has or ever had a camp, a mortar or a siege gets it with `free`: its camp stays, new camps go by the old rule, the depot is only there for its pay. Hills won: nothing changes. Hills made anew (`World.LAND`): the depot moves and stays with whoever has it.
 - **Tests.** `test/raid.gd` (headless), `test/raid_wins.gd -- [raids, 12] [row filter] [first seed]` (prints how long and how many won), `test/raid_shots.tscn` (pictures). A test that needs a camp calls `Sim.Raid.take(sim)` after `set_mode("together")`.
 
+## Learn to play: the lessons
+
+- **What it is.** Title page, "Learn to play" (`UiTitle` pages `learn` and `learn_klass`): nine lessons, listed in `ui/lessons.gd` `LIST`. Picking one emits `menu_choice("lesson", {"lesson": id, "klass"})`; main.gd starts a solo game with `Session.play({"seed": 57 (`SEED` in sim/school.gd), "lesson": id, ...})`. `Session._practice` is true for a lesson, so it is never saved. A lesson is always solo, on this machine: its code may write to the rules' state.
+- **Files.** `ui/lessons.gd`: what is taught, one function for each lesson that returns its steps (the fields are described at the top). `ui/school.gd` (`ui.school`): runs the steps, counts what the player does, draws the card and the last page. `sim/school.gd`: what the rules need for it (goods, a ready base, open ground, creatures). None has a class_name.
+- **Adding a step.** Put a dictionary in the lesson's list: `{"id", "title", "text" with {action} for a key, "count" or "done", ...}`. A step for something the start guide knows needs only `"guide": id`. If a later step depends on it, give it `"skip"`, a function that does it for the player. Then add how to play it to `drive()` in test/school.gd.
+- **What the runner counts.** `s.n(key)` since the step began, `s.recent(key)` in the last 1.8 s: `fx:<what>` and `me:<kind>[:<what>]` from the fighter, `act:<act>` when an act begins, `ev:<kind>[:<what>]` from the rules, `cmd:<command>` for a command the rules accepted, `hit:<how>` and `boost` for your hits, and `dodged`, `power`, `power_shot`, `breath`, `crack_roll`, `roll_load`, `locked`, `ping`.
+- **Hooks.** `UiGoals.now()` gives the lesson's goal, so the menus light up as for the start guide. `UiHud.card_on()` replaces the checks on `_goal_x.visible`. `main.gd`: easy fights in a lesson whatever the setting, up again after 2 s. `Foes`: `f.still` (stands there) and `f.only` [moves], set only by a lesson. `state.school` is the lesson's id.
+- **Kept for the player.** `user://lessons.cfg` (in `Session.folder`): which lessons are done.
+- **Test.** `test/school.tscn` plays every step with keys, mouse and buttons; without a screen a lesson takes about half a minute. With `skip` it presses Skip on every step. With a window it saves a picture of every step.
+- **Not taught yet:** the ore depot (the lesson "The siege" gives you the depot already taken, `Sim.Raid.take`), the breaker shell, repair crews, work orders, cannon calls and the new ranged weapons. They get their steps when they are playable.
+
+## Class outfits notes
+The owner approved a look for each class (black, bone and blood, worn steel), which replaces "do not change how the hero looks" for the 3D hero. His body, skeleton, moves, hits and timing are the same.
+- **Who wears what.** `Body.hero(net.klass)` gives the body to draw: "hero-blade" the Lawyer, "hero-gun" the Banker, "hero-blast" the Liquidator. "hero-engineer" the Engineer, "hero-mage" the Consultant and "hero-medic" the Intern are ready for when those classes exist: a fighter whose `klass` is that word wears it. No class, or no file: the plain hero.
+- **How.** view/body.gd `_dressed` joins `hero.res` and `hero-<class>.res` when the view is set up (about 30 ms each). Moves, `hand` and `touch` always come from `hero.res`. `Body.size(kind)` makes some a little broader or taller, with what they hold.
+- **Colours.** Teal parts (the tie, the crystals) turn into the player's colour like before. The slits of the masks glow bone (`shine`).
+- **Cards.** `UiTitle.class_art(id)` shows assets/art/class_<id>.png on the class cards.
+- **Making them.** tools/anim/README.md, "Outfits".
+- **Not done.** The flat hero (without `hero.res`), the title picture and the character cards still show the plain hero. Held weapons are the game's own, not the ones in the drawings.
+
+## Guard, Thug and Enforcer notes
+The owner approved new looks for these three (worn paper, wax, rusted steel). Attack timing, reach, health and all other rules are unchanged.
+- **Drawing.** They are true bodies now (`Body.has`), so `_foe` draws them like the brute. `Beast.has` is true for them as well: beast_<kind>.json tells which picture a blow lands in, but has no picture sheet. The old stills `foe_thug_*`, `foe_enforcer_*` and `foe_guard_*` stay for their height (`Art.info`) and as a fallback.
+- **Which move for which blow** is in `Beast.BLOWS`. A new blow for one of them needs an entry there, or a move called "heavy".
+- **Colours.** No teal on them, since teal is the player: the ring and outline carry the company's colour. A rival's people keep their tint.
+- **Making them.** tools/anim/README.md, "Guard, Thug and Enforcer".
+
+## Map look (redesign)
+
+- **The big map is the company's survey**: ink on a torn sheet of paper on black, in the same frame as the menus. A strip above (`UiMap.HEAD`) has the name and the buttons, one below (`FOOT`) says what the mouse points at and what the inks mean. `UiMap.window()` is the part between them: clicks, tags and the cannon's cross only count there. `pixel()` and `cell()` still use the whole control.
+- **The small map is the same drawing on ink**, with the place and the key on a strip of its own (`UiMapMini.STRIP`). `view()` is its land without the strip; use it, not `size`, to place things on it.
+- `ui/map.gdshader` works in big pixels of 2 screen pixels that belong to the land. Its colours come from `UiSkin.SHEET["paper"|"ink"]` and `UiSkin.ORE`; `UiMapLand.material(sheet)` picks one. When a cell is about a pixel or smaller (`small`) strokes and dots turn into plain tints.
+- **Signs**: `UiMap._badge` draws a square for what belongs to people and a diamond for the Land and its creatures. A new sign of the Land goes in `UiMap.OF_THE_LAND`; anything else is a square by itself. Names on a map are `UiSkin.tag`, lines round something are `UiMap._ring` (ink under the colour, or it is lost on the paper), your marker is `UiMap.seal`.
+- `UiMapLand.fields` lists every field of ore, [middle in cells, good, cells]; the map puts the good's icon on it from 11 pixels a cell.
+
+## Six players notes
+Up to six at the table, and a siege with enough to do for all of them. With one or two players every rule is as before.
+- **Seats.** `Sim.MOST_PLAYERS` 6 is the only number; `Session.MOST_PLAYERS` reads it. The server opens `Session.SPARE_DOORS` 2 more connections, so a seventh player is let in long enough to hear "That game is full".
+- **Packs, from `SimSiege.TWO_WAYS` 3 players.** A pack goes half to the road and half to the camp at once, also in the third stage. From `BIG_TEAM` 5 players up to `PACK_MOST_BIG` 16 of them are alive (else `PACK_MOST`).
+- **Thrown charges, from `Foes.THROW_FROM` 4 players.** Every `THROW_EVERY` 7 s (`THROW_LESS` 1 s fewer for each player above four) the Warden lobs a `stick` at somebody he is not fighting. It lies there and bursts (`Attacks.STUCK`): walk or roll away. Event `siege` / `throw` {fid, at, to, pid}.
+- **Anchors, from `BIG_TEAM` 5 players.** All three must fall within `ANCHOR_WITHIN` 15 s of the first. `state.siege.within` is the game time when it runs out (absent = no clock); fallen anchors stay in `anchors` with hp 0 meanwhile. Too slow: they return with `ANCHOR_BACK` half their health, event `siege` / `anchors_back` {n}. The `anchor` event has `within`, the seconds left. When fewer than five are present the clock is dropped.
+- **Shown.** "All down within N s" beside the anchors on the Warden's plate. The team list holds six.
+- **Saves.** Nothing new is saved except `siege.within`, and only while that clock runs; an old save has none and loads as before.
+- **Measured** with scripted players (`test/sim_party.gd`, Normal, starting gear, 3 to 6 sieges each, so only a rough guide): six players with a mortar win in about 3 minutes and lose the camp when all stand on the Warden, and keep it when they split up. They win every time, also without a mortar. Scripts do not dodge the charges on purpose.
+- **Tests.** `test/six.gd` (seats, packs, anchors, charges, six over the network; `-- rules` leaves out the network), `test/sim_party.gd -- players mortar(-1 none, 0 one) fights first_seed [all|split]` (prints, checks nothing), one stage in `test/ui_hud.gd`.
+
+## One pick notes
+- **One card is both.** `Gear.STARTERS[id].ceo` names the character who plays a class: blade the Lawyer, gun the Banker, blast the Liquidator (`Gear.character(id, other)`). The title page has no class page any more: `solo`, `host` and `who` hold the cards, and "Start" is on the same page. Two steps for friends, one for a game alone.
+- **The host decides.** `Sim.add_player` and `Session.play` take the character from the class; the `ceo` a guest sends only counts for a seat without a class. A returning player keeps the class and the character of their old seat.
+- **What the characters give** (while they are at the table, `Sim.perk`): Lawyer, insurance costs half (`SimFinance.premium`); Liquidator, knocking down a building pays back `Sim.SCRAP_MORE` 80% of its price instead of `Sim.SCRAP` 40%; Banker as before. The Engineer's 15% and the Battle Mage's spells can't be picked until those classes exist.
+- **Changing class** at headquarters changes the character too (`Sim.change_character`). For the host that is also the company's (`companies[cid].ceo`). The Banker's $500 is for starting, never for changing.
+- **Old saves** keep their character and its bonus until the class is changed.
+- **Players 5 and 6** have their own colour on the outfit now (world_view.gd made four before, and dyed the rest).
+- **Tests.** `test/klass.gd` `_one_pick`, `test/safety.gd`, `test/ui_look.gd`; `test/six_shots.tscn` takes a picture of six players.
+
+## Version 5.13 what's new notes
+"What's new" on the title page: every new thing of a version as a small game of its own, with everything in hand, no steps to pass, never saved. It is there so the owner can judge a build in minutes.
+- **Adding the next version.** Only `ui/fresh.gd`: put a block FIRST in `LIST` (`{"version": "5.14", "things": [{"id", "title", "icon", "about"}]}`) and write one function `_<id>()` for each thing. The function returns one dictionary: `lines` (two to four short ones, or a function that gives them), `start` (where you stand; it may build things first), `enter`, `tick`, `foes`, `point`, `hint`, `klass: true` for the class switch, `picks` and `pick_name` for a second switch (the pick is `s.pick`). The fields are described at the top of the file. `icon` is a `UiGlyph` id. Older versions stay on the page behind buttons with their numbers. Ids must differ between versions, since the id is the name of the function. A line in `NOTE` says what cannot be tried alone.
+- **Then its test:** a function `_<id>()` in `test/fresh.gd` that checks what the card promises. A new thing of the newest version without one fails.
+- **How it runs.** The same runner as the lessons: `menu_choice("lesson", {"lesson": "new_" + id, "klass", "pick"})`, seed 57, `Session._practice`. `ui.school.free` is true, and `ui.school.trying()` is what others ask. `state.school` is "new_<id>". The card has "Next new thing" (round again after the last), "Start over" (keeps class and pick) and "Back to What's new".
+- **Different from a lesson.** Fights are as hard as Settings says (a lesson is always easy). Up again after `RESPAWN_FREE` 3 s. `orders.sell` is off, so what is handed out stays. Nothing is kept: not lessons.cfg, and no "beaten" mark or "ultimate explained" mark either (one check each in ui_root.gd and hud.gd).
+- **Helpers.** ui/school.gd: `set_klass(id)` (another class on the spot), `set_pick(id)`, `power_up()` and `last_bullet()` (also in the host's own count), `siege_ready()` (depot taken, full camp, mortar), `lost_siege()`, `ago(key)`. A creature line with `"apart": metres` spreads its creatures out. sim/school.gd: `wide` (open ground without ore), `raid` (outside the depot's sight on the side of the gate, with a mortar in range), `see_all` (the whole map), `ramp`, `ramp_at`.
+- **The siege lesson** starts with the ore depot taken, because the camp stands on its ground since 5.12.
+- **Tests.** `test/fresh.tscn` (headless: plays every thing; with a window: a picture of the pages and every card), `test/school.tscn`.
+
+## Version 5.14 calls notes
+A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", next to the cannon) and `sim/crew.gd` `_call`; the key in main.gd; test `test/calls.gd`. Shared games only.
+- **The key.** `ping` (Z): let go within `PING_HOLD` 0.35 s = a mark as before, sent when the key comes up. Held longer = command `call`, sent while it is still down. Never both. `main.aim_point()` is the one place that says where the player points; the fighter's aim, the lock and the pings all ask it (for controllers later).
+- **Command** `call {at, what, id}`, the same arguments as `ping`. `SimSiege.call_target` finds what is meant: the creature that was pointed at, one of the Warden's anchors, a part of the depot, a nest. Nothing there, or the core: it is an ordinary ping (on the core with "Shells can't hurt the core"). It counts as a ping for the limit of 3 in 5 s and shows as one. One call is one shot.
+- **State.** `state.cannon.calls` [{id, of "part"|"foe"|"nest"|"anchor", tid, at, pid, cid, name, until}], oldest first; read it with `SimSiege.calls(state)` and `call_at(state, call)`. `CALL_EACH` 4 for each player (one more takes the place of that player's oldest), `CALL_TIME` 120 s, dropped when the target is gone and after loading. `state.cannon.auto`: when the cannon may next fire by itself.
+- **Who fires.** Somebody else of the crew standing at the cannon (`SimSiege.gunner`): it waits for them. Command `cannon {call: id}` answers a call, on the big map one click on its sign. `CANNON_RELOAD` 8 s. Nobody there: it fires by itself at the oldest call it can hit, `CANNON_AUTO` 16 s after the last shot. Only a shot by hand holds a siege that everybody has left (`CANNON_HOLDS`).
+- **Where it may fire** (`SimSiege.can_hit(state, cid, at)`, "" or why not; by hand and for calls): within `CANNON_FAR` 240 m of headquarters or `CANNON_CAMP` 70 m of the camp or a captured base (`in_reach`), and with a standing player or any building of the company within `CANNON_EYES` 45 m (`seen`). A call waits while nobody sees its target.
+- **Nests.** A cannon shell stops at `NEST_FLOOR` 25% of a nest's health (event `cannon` / `shrug`).
+- **Events** `{"kind": "cannon", "what": "call", id, at, of, name, pid, cid, gunner, text}` and `"shrug"` {at, pid, cid, text}.
+- **A tap is as in 5.12:** a mark, and the mortar sends `JOB` 4 shells if nobody runs the guns. A hold leaves the mortar out of it.
+- **The depot has moved.** It stood 258 to 278 m from headquarters. `Raid.find` now takes only places where every part is within 240 m (`Raid.reached`), as near the lair as that allows: 192 to 228 m from headquarters, 81 to 117 m from the lair on seeds 1 to 30; a place was found on all of 100 seeds. A save whose depot nobody has touched and that has no mortar gets it moved on loading; a raid that has begun stays where it is, out of the cannon's reach.
+- **So the camp no longer goes on the depot's ground**, which is too far from the lair now (the camp's limit is 60 m, and mortars reach 70 m). Once the depot is taken a camp goes anywhere 22 to 60 m from the lair, as before 5.12, and from there the cannon always reaches the lair. The mortar still moves to the depot when it falls, and then to the camp when that is set (`Raid.mortar_to`). A camp that already stands on the depot's ground in a 5.12 save stays.
+- **Health:** wall 900 (fighters do `WALL_BY_HAND` 0.4), gun 480, spawner 720, gate 900 as before, core 4800 -> 7500. `SORTIE` and `JOB` unchanged.
+- **Measured** (`test/raid_wins.gd`, one scripted player on Normal, from the first step at the depot to the core's fall; the walk there is not in it). Swordsman, 12 raids each: no artillery 10.8 min, mortar 9.2, mortar and cannon 8.8, cannon with a friend at it 7.4 (11 of 12; on seed 11 the script got stuck behind a rock for 20 minutes). 6 raids each: cannon by itself 8.1, Gunner without artillery 12.1, Explosives without 9.0.
+- **Texts to change elsewhere:** the lesson "The big cannon" (ui/lessons.gd) still says it reaches the whole land and to fire at the hills. It now needs a spot near the camp.
+- **Tests.** `test/calls.gd` (headless, set XDG_DATA_HOME), `test/calls_map.gd` (the gunner's map, needs a window, quick), picture 8 of `test/raid_shots.tscn`.
+
+## Breaker shell notes
+- **What it is.** Once the Warden has hardened, any player orders one breaker shell: `orders {"key": "breaker"}` (the wheel) or `breaker {}`. $500 (`BREAKER_COST`), 15 s to the camp, then the mortar fires it by itself. It takes the hardening away, does one shell's damage and staggers him 4 s (`Foes.stagger(fid, seconds)`, new). It works on every family, blasts too. The same truck leaves 60 rounds at the camp (`BREAKER_AMMO`): without them the Gunner ran dry and won no more often with it than without.
+- **Rules.** `SimSiege.can_breaker(state, pid)` says why not. Only while `siege.hard` is set, so it can't be stockpiled, and one at a time. It needs a camp and a mortar, no shells, and does not use up the emergency delivery. While `siege.warn` runs it waits for the new hide. No mortar when it arrives: it lies at the camp. Siege over, camp gone or game loaded before it flew: paid back.
+- **State.** `siege.breaker` {} or `{"at": "road"|"camp"|"air", "t", "pid"}`. Events: `siege`/`breaker` with `do` "tip" (once a company, `breaker_told`), "sent", "broke", "back"; the `shell` event carries `breaker: true`.
+- **Numbers that made room for it.** `SimSiege.SHELL_DMG` 54 -> 30, `Gear.HARD` and `SimSiege.HARD` 0.45 -> 0.25. Older notes above still say 45%.
+- **Shown.** One more line on the Warden's plate (`UiVenture.breaker_line`). On the order wheel it takes the place of "Auto shells" while there is something to break, so the wheel keeps six places. The defeat card says what would have helped: `siege`/`lost` and `siege_last` carry `help` "camp"|"mortar"|"shells"|"breaker"|"" (`SimSiege._help`, `UiVenture.help_line`).
+- **Measured.** `sim_wins.gd` rows "breaker", starting set, one mortar, ordered 10 s after each hardening. Without: 14, 10, 9 of 24 (seeds 1 to 24: Swordsman, Gunner, Explosives). With: 16, 18, 17 on seeds 1 to 24 and 22, 17, 17 on seeds 25 to 48.
+- **Not taught yet** in Learn to play.
+
+## Work order notes
+- **What it is.** When the first steps are over (`guide_done`), a shared company is offered two of four harder ways to go at the hills (`sim/work.gd`, no class_name: `Sim.Work`) and takes one or neither. The host picks: `work {"id": id | "none"}`, `Sim.Work.can_pick(state, pid)` says why not. Not in lessons or versus. It lapses once a camp stands.
+- **State.** `state.work` {} or `{"offer": [id, id], "pick": "" | id | "none", "family", "paid"}`. The offer has its own dice from the land's seed, so nothing else rolls differently. Ask `Sim.Work.has(state, id)`.
+- **The four.** "short": the first camp has half its shells, `RUSH_COOL` halves. "night": one more spitter in every pack, a leader in every row of 2 instead of 4 (`SimHunt._row`). "thick": the siege starts with `siege.hard` = `work.family`, shown on the map; a breaker shell cracks it. "roads": trucks at 0.75 speed, one more free factory.
+- **Reward.** `Sim.Work.pay(sim, cid)` when the Warden falls: every player gets a special move they lack (`SimHunt.lacks`, `SimHunt.teach`), or $5,000 if they have them all.
+- **Shown.** A card by itself once (`UiCards._work`), afterwards the button "Work orders" in the Venture menu, where the one in force is written too. Events `work` with `what` "offer", "pick", "paid".
+- **Tests.** `test/work.gd` (headless), two pictures in `test/ui_hud.tscn`. How much harder each one makes the siege has not been measured.
+
+## Controller notes
+- **How.** `ui/pad.gd` (no class_name; `main.pad`, `ui.pad`) turns the controller into the actions and the mouse that everything already reads: buttons become `InputEventAction`, the right stick moves the real pointer (`Input.warp_mouse`) to the ground where you aim. So code that asks for `mouse_ground(get_mouse_position())` or `is_action_pressed` works with a controller as it is. Nothing is bound in project.godot.
+- **Ways of working** (`pad.mode()`): FIGHT, STAGE (the ultimate's circles), BUILD (something in hand to place), MENU (any page, card, the map, the title). In a menu the left stick is a pointer, the right one scrolls, A clicks, B goes back. There is no moving from button to button yet.
+- **Buttons.** In `PLAIN` and `SHIFTED` (left trigger held) at the top; `UiSkin.PAD` holds their names. A new action needs a line in both. RT attack, RB heavy, LB guard, A roll, B flask, X use, Y swap, LT+RT draw, LT+RB ultimate, LT+ABXY spells, L3 reload, R3 lock (a flick of the right stick picks the next), D-pad up ping, left orders, right map, down ride, LT+up cannon, LT+down hunt, Start menu, Back build. A button ends what it began, whatever the left trigger does meanwhile.
+- **Aim.** Turns at `TURN`, slower over an enemy (setting `pad_slow`). With the stick at rest it follows your steps after `KEEPS`. `ui.mouse_over_ui()` is false while aiming.
+- **Switching.** Any stick past `SWITCH` or button takes over, any key, click or move of the mouse gives it back. `UiSkin.key` and `cap` give the names for what is in hand.
+- **Not done.** Buttons can't be changed, no rumble, typing a name or code needs a keyboard, the buttons on the lesson card and the host's yes/no card need the mouse or keys.
+- **Test.** `test/pad.tscn` plays with made-up controller events (needs xvfb-run). No real controller has been tried.
+
 ## Depot follow-up notes: repair crews, the prize, the counterattack
 - **Repair crews** (`sim/mend.gd`, `Sim.Mend`; host only, `hid.raid.fell/fix/fix_at`). While a spawner stands and somebody is within 60 m, a wall or gun that has been down 75 s gets two workers (foes with `job`: `Sim.Mend.works(f)`). They ignore everybody until hit; `Foes._retarget` and the walk home ask `works`. 10 worker-seconds rebuild the part with 60% health, `b.v` goes up. Hit both and it is over. Never the gate, a spawner or the core. Events `base`: mend, mend_on, mended, mend_off.
 - **The prize** (`sim/spoils.gd`, `Sim.Spoils`). Breaking the core puts `prize {offer, votes [[pid, id]], until, pick}` into `state.bases.depot`. Command `prize {"id": "smoke"|"tar"|"move"}`: alone at once, together a vote that counts when everybody at work has voted or 30 s after the first vote; the host breaks a tie. Smoke and tar are `zones` kinds "smoke" and "tar" (8 s) laid by each cannon shell and every 4th mortar shell (`Spoils.landed`). In smoke (`f.smoke`) a creature starts no move from further than 3 m, a boss no ranged or area move. In tar (`f.tar`) it walks at half speed, a boss at three quarters. "move" gives everybody `SimHunt.lacks` or $5,000.
 - **The counterattack**. `storm {at, on, n, hold, from}`: 90 s after the capture, once, `POWER` 15 (+50% for each further player), from the lair's side; it waits while a siege is on and comes again 30 s after a load. The creatures (`f.storm`) walk to the yard. `hold` falls over 45 s while they stand on it and nobody of the crew or its guards does. All dead: $1,500 and 6 shells (`held`). `hold` 0: `shut`, the mortar within 16 m of the middle is silent until the yard is clear and `depot_fix` pays $1,000. The depot is never lost.
 - **Tests.** `test/spoils.gd`; `test/raid_wins.gd -- 12 "Storm blade"` (also gun, blast) for the counterattack, a fourth argument `nocrews` for raids without repair crews.
+
+## Run diary notes
+- `sim/diary.gd` (`Sim.Diary`, host only, `hid.diary`): when the first factory ran, the depot raid began, the depot was taken, the siege began and the Warden fell, in seconds played (`state.t`), and for each player how often they fell and the longest time without a hit, shot, order, ping or building. `did(sim, pid, what)` ends a quiet spell; moving and rolling do not. Players who left are not counted while away.
+- The `siege`/`won` event carries `run` (`report`), shown on the victory card. The host writes `runs/run <when it began>.txt` in the save folder with every save, so an unfinished run leaves one too. Nothing is sent anywhere.
+- `application/config/version` in project.godot is the version in that file. Change it with each build, together with `ui/fresh.gd`.
+- A cannon call that somebody at the cannon leaves for `CANNON_AUTO` 16 s is fired by itself.
+- A ping right on a standing part of the depot means that part, whoever stands beside it.

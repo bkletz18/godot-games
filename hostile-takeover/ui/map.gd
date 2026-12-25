@@ -41,6 +41,7 @@ var _over := ""
 var _hp := 0.0
 var _hurt := -9.0
 var _box: PanelContainer              # what a plant of yours should make, after a click on it
+const CALL_R := 15.0                  # pixels: the sign of a called shot (5.14)
 var aim := false                      # aiming the headquarters cannon: a click fires
 var piece := "cannon"                   # or the mortar at the ore depot (5.12)
 
@@ -154,7 +155,11 @@ func aim_on(gun_ := "cannon") -> void:
 	_fill_legend()
 	k = clampf(maxf(k, 7.0), _least(), MOST)
 	var w := ui.venture.warden()
-	if ui.venture.fighting() and w.has("x"):
+	var wanted := SimSiege.calls(ui.state) if piece == "cannon" else []
+	if not wanted.is_empty():             # 5.14: the shot that was called first
+		mid = (wanted[0]["at"] as Vector2) / Defs.CELL
+		k = clampf(maxf(k, 15.0), _least(), MOST)
+	elif ui.venture.fighting() and w.has("x"):
 		mid = UiFacts.spot(w) / Defs.CELL
 	elif Sim.Raid.stands(ui.state) and (piece == "mortar" or not ui.venture.marks().is_empty()):
 		mid = Sim.Raid.middle(ui.state) / Defs.CELL
@@ -281,7 +286,10 @@ func _pick(p: Vector2) -> void:
 		return
 	if aim:                               # the cannon: wherever the mouse is
 		var to := cell(p)
-		if to.x >= 0.0 and to.y >= 0.0 and to.x < Defs.LAND.x and to.y < Defs.LAND.y:
+		var wanted := _call_near(p)
+		if not wanted.is_empty():         # 5.14: one press answers a call
+			ui.cmd("cannon", {"call": int(wanted["id"])})
+		elif to.x >= 0.0 and to.y >= 0.0 and to.x < Defs.LAND.x and to.y < Defs.LAND.y:
 			for m: Dictionary in ui.venture.marks():      # a click near a mark means the mark
 				if pixel(m["at"] / Defs.CELL).distance_to(p) < 16.0:
 					to = m["at"] / Defs.CELL
@@ -308,6 +316,19 @@ func _pick(p: Vector2) -> void:
 	else:
 		ui.set_mark(at * Defs.CELL)
 	_live.queue_redraw()
+
+
+## 5.14: the called shot under this point while the cannon is aimed, or {}.
+func _call_near(p: Vector2) -> Dictionary:
+	var out := {}
+	var near := CALL_R + 8.0
+	if aim and piece == "cannon":
+		for c: Dictionary in SimSiege.calls(ui.state):
+			var d := pixel((c["at"] as Vector2) / Defs.CELL).distance_to(p)
+			if d < near:
+				near = d
+				out = c
+	return out
 
 
 ## A refinery, food plant or factory of yours under this point, or 0.
@@ -651,11 +672,7 @@ func _draw_live() -> void:
 		_sign(c, Sim.Raid.middle(st), "defend", UiSkin.RED if want["red"] else UiSkin.AMBER, "The ore depot. %s" % want["line"], 13.0)
 	var lair: Variant = ui.venture.lair() if ui.together() and ui.venture.held("hills") != "ours" else null
 	if lair is Vector2:
-		if ui.venture.step()["id"] == "camp" and Sim.Raid.ours(st) and not ui.venture.depot().get("free", false):      # 5.12: on the ground of the depot
-			var at := Sim.Raid.middle(st) / Defs.CELL
-			_ring(c, pixel(at), Sim.Raid.GROUND / Defs.CELL * k, UiSkin.AMBER)
-			UiSkin.tag(c, pixel(at) + Vector2(0, -Sim.Raid.GROUND / Defs.CELL * k - 6.0), "Your camp goes here", UiSkin.AMBER, 14)
-		elif ui.venture.step()["id"] == "camp":      # where a camp may stand: between the two rings
+		if ui.venture.step()["id"] == "camp":      # where a camp may stand: between the two rings
 			for rad: float in [22.0, 60.0]:
 				_ring(c, pixel(lair / Defs.CELL), rad / Defs.CELL * k, UiSkin.AMBER)
 			UiSkin.tag(c, pixel(lair / Defs.CELL) + Vector2(0, -41.0 / Defs.CELL * k), "A camp fits between the rings", UiSkin.AMBER, 14)
@@ -765,6 +782,21 @@ func _draw_cannon(c: Control, now: float) -> void:
 		_ring(c, p, rad, UiSkin.RED.lerp(Color.WHITE, beat * 0.4))
 		UiSkin.on_map(c, p + Vector2(0, 5), str(ceili(left)), Color.WHITE, 15)
 		UiSkin.tag(c, p + Vector2(0, -rad - 6.0), "%s's shell" % UiSkin.pl_name(st, int(x.get("pid", 0))), UiSkin.RED, 14)
+	var over := _call_near(get_local_mouse_position())
+	var told := {}                        # several calls on one thing are one sign with a number
+	for x: Dictionary in SimSiege.calls(st):
+		var key := "%s%d" % [x["of"], int(x["tid"])]
+		told[key] = [x, int(told[key][1]) + 1 if told.has(key) else 1]
+	var under := false                    # names go above and below in turn: targets often stand close together
+	for e: Array in told.values():
+		under = not under
+		var x: Dictionary = e[0]
+		var p := pixel((x["at"] as Vector2) / Defs.CELL)
+		var hit: bool = not over.is_empty() and over["of"] == x["of"] and int(over["tid"]) == int(x["tid"])
+		call_mark(c, p, CALL_R if aim else CALL_R * 0.75, UiSkin.pl_color(st, int(x["pid"])), hit)
+		var name_ := "%s: %s%s" % [UiSkin.pl_name(st, int(x["pid"])), String(x["name"]).to_lower(), "" if int(e[1]) == 1 else " x%d" % int(e[1])]
+		if window().has_point(p):
+			UiSkin.tag(c, p + Vector2(0, CALL_R + 22.0 if under else -CALL_R - 7.0), name_ if not hit else "Click: fire at the %s" % String(x["name"]).to_lower(), UiSkin.AMBER if hit else UiSkin.pl_color(st, int(x["pid"])), 14, window().grow(-4.0))
 	if ui.venture.fighting():
 		for a: Dictionary in ui.venture.anchors():
 			_badge(c, pixel(UiFacts.spot(a) / Defs.CELL), "anchor", UiSkin.VIOLET, 10.0)
@@ -805,7 +837,14 @@ func _draw_cannon(c: Control, now: float) -> void:
 	var why := String(ui.facts.ask("siege", "can_fire", [st, ui.pid], ""))
 	var can := why == ""
 	var col := UiSkin.AMBER if can else UiSkin.DEAD
-	if window().has_point(m):
+	for far: Array in _reach():           # 5.14: how far it reaches
+		c.draw_arc(pixel(far[0] / Defs.CELL), float(far[1]) / Defs.CELL * k, 0, TAU, 128, Color(UiSkin.AMBER, 0.55), 2.0, true)
+	var no_hit := ""
+	if window().has_point(m) and over.is_empty():
+		no_hit = SimSiege.can_hit(st, ui.cid, cell(m) * Defs.CELL)
+		if no_hit != "":
+			col = UiSkin.DEAD
+	if window().has_point(m) and over.is_empty():
 		var rad := float(UiVenture.rule("CANNON_R", 7.0)) / Defs.CELL * k
 		c.draw_circle(m, rad, Color(col, 0.18), true, -1.0, true)
 		_ring(c, m, rad, col)
@@ -813,7 +852,7 @@ func _draw_cannon(c: Control, now: float) -> void:
 			c.draw_line(m + u * 4.0, m + u * (rad + 10.0), UiSkin.BG, 5.0)
 			c.draw_line(m + u * 5.0, m + u * (rad + 9.0), col, 2.0)
 		var far := roundi((cell(m) * Defs.CELL).distance_to(me()))
-		UiSkin.tag(c, m + Vector2(0, rad + 38.0), "%d m" % far, col)
+		UiSkin.tag(c, m + Vector2(0, rad + 38.0), "%d m" % far if no_hit == "" else ("Out of reach" if no_hit.begins_with("Too far") else "Nobody sees this spot"), col if no_hit == "" else UiSkin.RED)
 	# the plate: shells, reload, what a click does
 	var w := minf(size.x - 40.0, 600.0)
 	var r := Rect2((size.x - w) * 0.5, HEAD + (54.0 if now - _hurt < 3.0 else 10.0), w, 62.0)
@@ -835,7 +874,7 @@ func _draw_cannon(c: Control, now: float) -> void:
 	if ready > 0.0 and has >= need:           # the reload as a bar along the bottom
 		var full := float(UiVenture.rule("CANNON_RELOAD", 8.0))
 		c.draw_rect(Rect2(r.position.x + 10.0, r.end.y - 5.0, (w - 20.0) * clampf(1.0 - ready / full, 0.0, 1.0), 3.0), UiSkin.AMBER)
-	var low := "%d shell%s in storage, %d a shot.   Click: fire there.   Right click or %s: back" % [has, "" if has == 1 else "s", need, UiSkin.key("close")]
+	var low := "%d shell%s in storage, %d a shot.   Click a called shot or any spot: fire.   Right click or %s: back" % [has, "" if has == 1 else "s", need, UiSkin.key("close")]
 	c.draw_string(UiSkin.font(), r.position + Vector2(14, 50), low, HORIZONTAL_ALIGNMENT_LEFT, w - 28.0, 14, UiSkin.RED.lightened(0.3) if has < need else UiSkin.DIM)
 
 
@@ -905,6 +944,30 @@ func _sign(c: Control, at: Vector2, icon: String, col: Color, name_: String, rad
 	var p := pixel(at / Defs.CELL)
 	if Rect2(Vector2.ZERO, size).grow(20.0).has_point(p):
 		_badge(c, p, icon, col, rad)
+
+
+## 5.14: the cannon's reach as circles: [middle, metres]
+func _reach() -> Array:
+	var out := []
+	var home: Variant = SimSiege.hq_at(ui.state, ui.cid)
+	if home != null:
+		out.append([home, SimSiege.CANNON_FAR])
+	var camp := Checks.camp_at(ui.state, ui.cid)
+	if camp != Vector2.INF:
+		out.append([camp, SimSiege.CANNON_CAMP])
+	if Sim.Raid.ours(ui.state):
+		out.append([Sim.Raid.middle(ui.state), SimSiege.CANNON_CAMP])
+	return out
+
+
+## 5.14: a called shot on a map: a cross in a ring, in the colour of whoever called it.
+static func call_mark(c: Control, p: Vector2, r: float, col: Color, hit := false) -> void:
+	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 150.0)
+	c.draw_circle(p, r, Color(UiSkin.AMBER if hit else UiSkin.BLOOD, 0.45 + 0.2 * beat), true, -1.0, true)
+	for e: Array in [[UiSkin.BG, 5.0], [UiSkin.AMBER if hit else col, 2.5]]:
+		c.draw_arc(p, r, 0, TAU, 32, e[0], e[1], true)
+		for u: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:
+			c.draw_line(p + u * r * 0.35, p + u * (r + 5.0), e[0], e[1], true)
 
 
 ## A ping on a map: a dot in the player's colour inside a ring that pulses outward, an X in it for a creature and a square for a building.

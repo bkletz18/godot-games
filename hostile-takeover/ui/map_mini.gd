@@ -106,6 +106,9 @@ func _draw_top() -> void:
 					c.draw_arc(p, rad, 0, TAU, 24, UiSkin.RED.lerp(Color.WHITE, beat * 0.5), 1.5, true)
 				else:
 					_dot(c, x["at"], "warn", UiSkin.RED, false)
+	for x: Dictionary in SimSiege.calls(st):      # 5.14: called shots
+		if Rect2(Vector2.ZERO, view()).grow(-10.0).has_point(_spot(x["at"])):
+			UiMap.call_mark(c, _spot(x["at"]), 7.0, UiSkin.pl_color(st, int(x["pid"])))
 	for d: Dictionary in ui._hud.pings():       # a ping waits at the edge while it is further off, with the name of whoever sent it
 		var room := Rect2(Vector2.ZERO, view()).grow(-12.0)
 		var p := _spot(d["at"]).clamp(room.position, room.end)

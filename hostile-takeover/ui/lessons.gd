@@ -338,9 +338,9 @@ func _land() -> Array:
 
 func _siege() -> Array:
 	return [
-		{"id": "camp", "skip": func() -> void: s.put("camp"), "title": "A camp near the lair", "text": "The Iron Hills belong to the Warden. He sleeps, so take your time. First you need a siege camp: a place to heal, and where the trucks bring shells and rations.",
-			"goal": func() -> Dictionary: return s.build_goal("camp", "siege", "Click a green spot in the ring round the lair"), "done": func() -> bool: return s.has("camp")},
-		{"id": "mortar", "skip": func() -> void: s.put("mortar"), "title": "A mortar", "text": "It fires the camp's shells at him by itself, every few seconds. Shells hurt him whatever he has hardened against. Build it on the camp's ground.",
+		{"id": "camp", "skip": func() -> void: s.put("camp"), "title": "A camp near the lair", "text": "The Iron Hills belong to the Warden. In a real game you take his ore depot first. Here it is yours already, so a siege camp may stand near his lair: a place to heal, where the trucks bring shells and rations.",
+			"goal": func() -> Dictionary: return s.build_goal("camp", "siege", "Click a green spot near the lair"), "done": func() -> bool: return s.has("camp")},
+		{"id": "mortar", "skip": func() -> void: s.put("mortar"), "title": "A mortar", "text": "It fires the camp's shells at him by itself, every few seconds. Shells hurt him whatever he has hardened against. Build it beside the camp.",
 			"goal": func() -> Dictionary: return s.build_goal("mortar", "siege", "Click a green spot beside the camp"), "done": func() -> bool: return s.has("mortar")},
 		{"id": "supply", "title": "Shells and rations", "text": "Your factory makes shells, your food plant rations, and trucks drive both to the camp. Rations heal you there and get you back on your feet. Stand by the camp, press {use} and look what it holds, then close the page.",
 			"point": func() -> Array: return s.build_sign("camp", "Siege camp", "Press %s here" % UiSkin.key("use")) if s.ui.target == 0 else [], "hint": func() -> String: return s.wrong_build("camp"), "look": ["target", "camp"]},
@@ -348,7 +348,7 @@ func _siege() -> Array:
 			"count": func() -> Array: return [mini(s.n("cmd:orders") + s.n("cmd:rush"), 1), 1]},
 		{"id": "ride", "skip": func() -> void: s.go(s.home() + Vector2(0, 7)), "title": "A quick ride home", "text": "Headquarters has a cannon. Stand by the camp, press {ride} and stand still for 3 seconds. You are home at once.",
 			"point": func() -> Array: return s.build_sign("camp", "Siege camp", "Press %s here" % UiSkin.key("ride")) if s.far_from("camp", 9.0) else [], "done": func() -> bool: return not s.far_from_home(12.0)},
-		{"id": "cannon", "title": "The big cannon", "text": "Beside headquarters press {cannon}, then click a spot on the map. It reaches the whole land. One shot takes 4 shells from storage and lands 5 seconds later. Fire one at the hills.",
+		{"id": "cannon", "title": "The big cannon", "text": "Beside headquarters press {cannon}, then click a spot on the map. It reaches what lies near home or near your camp, and somebody has to see the spot: you, a friend or a building. One shot takes 4 shells from storage and lands 5 seconds later. Fire one beside your camp.",
 			"tick": func() -> void: s.have({"shell": 24}), "point": func() -> Array: return s.home_sign() if s.far_from_home(11.0) else [],
 			"count": func() -> Array: return [s.n("ev:cannon:fire"), 1]},
 		{"id": "return", "skip": func() -> void: s.go(s.camp_at() + Vector2(0, 6)), "title": "Back to the front", "text": "The ride goes both ways. Close the map, press {ride} beside headquarters and stand still.",

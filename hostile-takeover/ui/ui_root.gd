@@ -311,7 +311,7 @@ func show_event(e: Dictionary) -> void:
 			if what == "phase" and venture.fighting():      # in a siege the thin line under his health says what changed
 				what = ""
 			var who := UiRules.foe(String(e.get("boss", state.get("boss_kind", "warden")))).to_upper()
-			if what == "dead":
+			if what == "dead" and not school.trying():
 				UiFacts.remember(String(e.get("boss", state.get("boss_kind", "warden"))))
 			if what == "wake":             # his own moment: the black band with his shape and his name
 				_hud.intro(String(e.get("boss", state.get("boss_kind", "warden"))))
@@ -382,6 +382,14 @@ func show_event(e: Dictionary) -> void:
 			_siege(e)
 		"base":
 			_base(e)
+		"cannon":                        # 5.14: a shot was called, or a shell did nothing
+			if ours and e.get("what", "") == "call":
+				if int(e.get("pid", 0)) == pid:
+					show_reply(String(e.get("text", "")), true)
+				elif int(e.get("gunner", 0)) == pid:
+					show_reply("%s calls a shot on the %s%s" % [UiSkin.pl_name(state, int(e.get("pid", 0))), String(e.get("name", "target")).to_lower(), "" if _map.visible else ". %s: man the cannon" % UiSkin.key("cannon")], true)
+			elif e.get("what", "") == "shrug" and int(e.get("pid", 0)) == pid:
+				show_reply(String(e.get("text", "")))
 		"ride":
 			if int(e.get("pid", 0)) == pid and e.get("what", "") == "cancel":
 				show_reply({"moved": "The ride is off: you moved", "hurt": "The ride is off: you were hit", "gone": "The ride is off: the camp is gone"}.get(String(e.get("why", "")), "The ride is off"))
@@ -422,6 +430,10 @@ func hold_orders(down: bool) -> void:
 		_wheel.release()
 
 
+func _state_fighters() -> int:
+	return state.get("fighters", {}).size()
+
+
 ## The turns of a siege, across the screen. Won and lost get a card of their own (UiCards).
 func _siege(e: Dictionary) -> void:
 	var fam := String(e.get("family", ""))
@@ -432,11 +444,12 @@ func _siege(e: Dictionary) -> void:
 				_hud.warn_hard(fam, float(e.get("in", e.get("left", UiVenture.rule("WARN", 4.0)))))
 		"stage":
 			if int(e.get("stage", 0)) >= 2:       # a note, not a banner: the middle of the fight stays free
-				show_reply("He takes root. Break the three anchors: he regrows while one stands")
+				show_reply("He takes root. Split up and break all three anchors within %d s" % int(SimSiege.ANCHOR_WITHIN) if _state_fighters() >= SimSiege.BIG_TEAM else "He takes root. Break the three anchors: he regrows while one stands")
 		"anchor":
 			if not e.get("up", false):          # one fell. Rising ones come with the stage
 				var left := int(e.get("left", venture.anchors().size()))
-				show_reply("Anchor down. %d left" % left if left > 0 else "The last anchor is down. He regrows no more", true)
+				var within := ceili(float(e.get("within", 0.0)))
+				show_reply("Anchor down. %d left, %d seconds" % [left, within] if left > 0 and within > 0 else "Anchor down. %d left" % left if left > 0 else "The last anchor is down. He regrows no more", true)
 		"breaker":
 			if e.get("do", "") == "tip":        # once a company, the first time there is something to break
 				show_reply("Pam: he has hardened. Hold %s and order a breaker shell, it cracks him open" % UiSkin.cap("orders"), true)
@@ -444,7 +457,7 @@ func _siege(e: Dictionary) -> void:
 				show_reply(String(e.get("text", "")), true)
 		"retreat": show_reply(String(e.get("text", "Retreat. Everybody out")))
 		"ready", "auto_shells": show_reply(String(e.get("text", "")), true)
-		"pack": show_reply(String(e.get("text", "")))
+		"pack", "anchors_back": show_reply(String(e.get("text", "")))
 
 
 ## 5.12: the raid on the ore depot. Taking it gets a card of its own (UiCards).

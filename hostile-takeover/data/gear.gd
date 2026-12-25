@@ -405,13 +405,14 @@ const PICK_NONE := "none"              # a seat made without a class (practice, 
 const PICK_KEEP := "keep"              # an old save whose player chose to keep what they had
 ## What a player starts with for each class (the keys are the FAMILIES): a weapon or a gun, two kit items of the family, goods for storage.
 ## 5.8: every class starts with the Steel sabre in the other hand. With a lead pipe the Explosives expert won 7 of 24 scripted sieges and with a sabre 18.
+## "ceo": the character who plays it (a Defs.CEOS key). One pick gives both.
 ## "play": one line for the card. "start": what works from the first minute. "art": the hero still on the card (clip, frame).
 const STARTERS := {
-	"blade": {"weapon": "sabre", "gun": "", "kit": ["edge", "guard"], "goods": {}, "art": ["f_s2", 5],
+	"blade": {"ceo": "lawyer", "weapon": "sabre", "gun": "", "kit": ["edge", "guard"], "goods": {}, "art": ["f_s2", 5],
 		"play": "Up close. Parry, then cut", "start": "A parry marks an enemy. Marked enemies take 25% more", "four": "A parry hits everything within 4 m"},
-	"gun": {"weapon": "sabre", "gun": "pistol", "kit": ["sight", "spring"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
+	"gun": {"ceo": "banker", "weapon": "sabre", "gun": "pistol", "kit": ["sight", "spring"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
 		"play": "From a distance. Shoot, then step away", "start": "Bullets slow an enemy. Slowed enemies take 25% more", "four": "Every parry or roll reloads your gun"},
-	"blast": {"weapon": "sabre", "gun": "", "kit": ["fuse", "satchel"], "goods": {}, "art": ["f_sh", 4],
+	"blast": {"ceo": "liquidator", "weapon": "sabre", "gun": "", "kit": ["fuse", "satchel"], "goods": {}, "art": ["f_sh", 4],
 		"play": "In the thick of it. Roll in, hit hard", "start": "Rolls leave a charge, and heavy blows burst", "four": "Charges burst twice, and kills explode"}}
 
 
@@ -502,6 +503,11 @@ static func next_item(p: Dictionary) -> String:
 		if KIT[id].family == f and kit.count(id) < KIT_SAME_MOST and (best == "" or kit.count(id) < kit.count(best)):
 			best = id
 	return best
+
+
+## The character who plays a class, or `other` for a seat without one.
+static func character(f: String, other := "") -> String:
+	return String(STARTERS.get(f, {}).get("ceo", other))
 
 
 ## "a Gunner", "an Explosives expert"

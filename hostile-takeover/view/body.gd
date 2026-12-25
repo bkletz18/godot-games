@@ -32,6 +32,26 @@ static func has(kind: String) -> bool:
 	return not _all[kind].is_empty()
 
 
+## OpenGL (a computer without Vulkan, and most screen tests) hands the shader only the first of the four bones and weights when they are packed as bytes,
+## and every body looks crushed. As plain numbers they arrive whole.
+static func _for_opengl(m: ArrayMesh) -> ArrayMesh:
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return m
+	var a := m.surface_get_arrays(0)
+	for i: int in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1]:
+		var from: PackedByteArray = a[i]
+		var to := PackedFloat32Array()
+		to.resize(from.size())
+		for k in from.size():
+			to[k] = from[k] / 255.0
+		a[i] = to
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
+	for k: StringName in m.get_meta_list():
+		out.set_meta(k, m.get_meta(k))
+	return out
+
+
 ## The hero with an outfit on: one mesh, and his skin with the strip of metals and cloths under it
 static func _dressed(outfit: ArrayMesh) -> Dictionary:
 	var out: Dictionary = _all.hero.duplicate()
@@ -65,6 +85,7 @@ static func _dressed(outfit: ArrayMesh) -> Dictionary:
 	all[Mesh.ARRAY_INDEX] = ix
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all, [], {}, PULL)
+	out.raw = m
 	out.mesh = _for_opengl(m)
 	out.size = outfit.get_meta("size")
 	return out
@@ -87,24 +108,6 @@ static func hero(klass: String) -> String:
 ## How much wider and taller than the plain body this one is drawn
 static func size(kind: String) -> Vector3:
 	return _all[kind].get("size", Vector3.ONE) if has(kind) else Vector3.ONE
-
-
-## OpenGL (a computer without Vulkan, and most screen tests) hands the shader only the first of the four bones and weights when they are packed as bytes,
-## and every body looks crushed. As plain numbers they arrive whole.
-static func _for_opengl(m: ArrayMesh) -> ArrayMesh:
-	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
-		return m
-	var a := m.surface_get_arrays(0)
-	for i: int in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1]:
-		var from: PackedByteArray = a[i]
-		var to := PackedFloat32Array()
-		to.resize(from.size())
-		for k in from.size():
-			to[k] = from[k] / 255.0
-		a[i] = to
-	var out := ArrayMesh.new()
-	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
-	return out
 
 
 static func material(kind: String) -> ShaderMaterial:

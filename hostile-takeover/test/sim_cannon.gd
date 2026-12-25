@@ -86,6 +86,16 @@ func _begin(sim: Sim, ann: int) -> Dictionary:
 	return sim.state.foes.get(int(sim.state.siege.get("fid", 0)), {})
 
 
+## 5.14: a nest in the cannon's reach, with this player standing where they see it. Its id.
+func _nest(sim: Sim, cid: int, pid: int) -> int:
+	for id: int in sim.state.nests:
+		var n: Dictionary = sim.state.nests[id]
+		if n.hp * (1.0 - SimSiege.NEST_FLOOR) > SimSiege.CANNON_DMG and Vector2(n.x, n.y).distance_to(sim.hq_pos(cid)) < SimSiege.CANNON_FAR - 4.0:
+			_stand(sim, pid, Vector2(n.x, n.y) + Vector2(-SimSiege.CANNON_EYES + 5.0, 0))
+			return id
+	return 0
+
+
 ## An open spot in the Lowlands, well away from everything.
 func _field(sim: Sim, cid: int) -> Vector2:
 	return sim.hq_pos(cid) + Vector2(40, 0)
@@ -194,7 +204,12 @@ func _siege() -> void:
 	var bo: int = a[3]
 	var lair := World.lair("hills")
 	_stand(sim, bo, _home(sim, cid))
-	ok(sim.command(bo, "cannon", {"at": lair}) == "", "a shot at the sleeping Warden")
+	_stand(sim, ann, lair + Vector2(-30, 0))
+	ok(sim.command(bo, "cannon", {"at": lair}).begins_with("Too far for the cannon"), "the lair is out of reach without a camp")
+	sim.state.companies[cid].orders.supply = false      # or the trucks take the shells there
+	ok(_build(sim, ann, "camp") != 0, "a camp")
+	var no := sim.command(bo, "cannon", {"at": lair})
+	ok(no == "", "a shot at the sleeping Warden: " + no)
 	var seen := _run(sim, SimSiege.CANNON_FLIGHT + 0.5)
 	var w: Dictionary = sim.state.foes[int(sim.state.regions.hills.fid)]
 	ok(sim.state.siege.is_empty() and w.act == "sleep" and is_equal_approx(w.hp, w.max), "does not wake him: the siege is started at the lair")
@@ -242,10 +257,7 @@ func _stones() -> void:
 	var bo: int = a[3]
 	_stand(sim, bo, _home(sim, cid))
 	# a nest, anywhere
-	var nid := 0
-	for id: int in sim.state.nests:
-		if sim.state.nests[id].hp > SimSiege.CANNON_DMG and nid == 0:
-			nid = id
+	var nid := _nest(sim, cid, ann)
 	ok(nid != 0, "there is a nest to shoot at")
 	var n: Dictionary = sim.state.nests[nid]
 	var was: float = n.hp
@@ -253,6 +265,8 @@ func _stones() -> void:
 	var seen := _run(sim, SimSiege.CANNON_FLIGHT + 0.3)
 	ok(is_equal_approx(was - n.hp, SimSiege.CANNON_DMG) and _events(seen, "nest", "hit").size() == 1, "the nest loses %.0f" % (was - n.hp))
 	# his anchors
+	sim.state.companies[cid].orders.supply = false
+	var camp := _build(sim, ann, "camp")
 	var f := _begin(sim, ann)
 	var g: Dictionary = sim.state.siege
 	g.stage = 1
@@ -260,7 +274,10 @@ func _stones() -> void:
 	f.hp = f.max * 0.3
 	_run(sim, 0.5)
 	ok(g.stage == 2 and g.anchors.size() == 3, "anchors are up")
-	var x: Dictionary = g.anchors[0]
+	var x: Dictionary = {}
+	for o: Dictionary in g.anchors:
+		if x.is_empty() or Vector2(o.x, o.y).distance_to(Sim.build_pos(sim.state.builds[camp])) < Vector2(x.x, x.y).distance_to(Sim.build_pos(sim.state.builds[camp])):
+			x = o
 	_run(sim, SimSiege.CANNON_RELOAD)
 	ok(sim.command(bo, "cannon", {"at": Vector2(x.x, x.y) + Vector2(0, 4)}) == "", "a shot at an anchor")
 	seen = _run(sim, SimSiege.CANNON_FLIGHT + 0.3)
@@ -276,10 +293,7 @@ func _save() -> void:
 	var cid: int = a[1]
 	var bo: int = a[3]
 	_stand(sim, bo, _home(sim, cid))
-	var nid := 0
-	for id: int in sim.state.nests:
-		if sim.state.nests[id].hp > SimSiege.CANNON_DMG and nid == 0:
-			nid = id
+	var nid := _nest(sim, cid, a[2])
 	var n: Dictionary = sim.state.nests[nid]
 	var at := Vector2(n.x, n.y)
 	ok(sim.command(bo, "cannon", {"at": at}) == "", "a shot")

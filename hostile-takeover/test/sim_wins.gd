@@ -64,6 +64,11 @@ const ROWS := [
 
 
 func _init() -> void:
+	_main()
+
+
+## test/sim_party.gd, the same for several players, starts something else here
+func _main() -> void:
 	var args := OS.get_cmdline_user_args()
 	var n := int(args[0]) if args.size() > 0 and int(args[0]) > 0 else 24
 	var only: String = args[1] if args.size() > 1 and args[1] != "-" else ""

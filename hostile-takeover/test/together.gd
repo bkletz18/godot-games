@@ -150,11 +150,12 @@ func _rules() -> void:
 	_run(sim, 0.1)
 	ok(not s.fighters.has(bob), "a fighter of somebody who left is not let in")
 	ok(sim.add_player(cid, "Cy", "banker") == 3 and sim.add_player(cid, "Bob", "mage") == bob and s.players[bob].on, "the same name returns to the same seat")
-	ok(sim.add_player(cid, "Di", "banker") == 4 and sim.add_player(cid, "Eve", "banker") == 0 and sim.add_player(cid, "Ann", "banker") == 0, "four at the table at most")
+	ok(sim.add_player(cid, "Di", "banker") == 4 and sim.add_player(cid, "Eve", "banker") == 5 and sim.add_player(cid, "Flo", "banker") == 6, "six fit at the table")
+	ok(sim.add_player(cid, "Gus", "banker") == 0 and sim.add_player(cid, "Ann", "banker") == 0, "and no more than six")
 	var colors := {}
 	for p: Dictionary in s.players.values():
 		colors[int(p.color)] = true
-	ok(colors.size() == 4 and colors.keys().max() <= 3, "four colours for four players")
+	ok(colors.size() == 6 and colors.keys().max() <= 5, "six colours for six players")
 	ok(Sim.save_ok({"version": 4}).contains("Start a new one") and not Sim.new(1).from_save({"version": 4, "state": {}, "hid": {}}), "an older save is refused with a sentence")
 
 
