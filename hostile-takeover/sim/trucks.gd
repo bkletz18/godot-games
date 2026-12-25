@@ -123,7 +123,7 @@ static func step(sim: Sim, dt: float) -> void:
 		if p.wait > 0.0:
 			p.wait -= dt
 			continue
-		var go: float = SPEED[sim.state.companies[tr.cid].truck_level] * dt
+		var go: float = SPEED[sim.state.companies[tr.cid].truck_level] * dt * (Sim.Work.SLOW if Sim.Work.has(sim.state, "roads") else 1.0)
 		var at := Vector2(tr.x, tr.y)
 		while go > 0.0 and p.i < p.path.size():
 			var to: Vector2 = p.path[p.i]

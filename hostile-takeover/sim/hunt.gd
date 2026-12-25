@@ -119,6 +119,9 @@ static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float,
 	var brute: bool = Sim.together(s) and s.get("guide_done", false) and not s.companies[cid].get("brute_met", false)
 	if brute:
 		pack = BRUTE_PACK
+	elif Sim.Work.has(s, "night"):       # the work order: somebody more who shoots
+		pack = pack.duplicate()
+		pack["spitter"] = int(pack.get("spitter", 0)) + 1
 	var lead := "" if brute else _leader(sim, cid)
 	if lead != "":                        # it takes the place of the toughest one
 		pack = pack.duplicate()
@@ -292,8 +295,13 @@ static func _leader(sim: Sim, cid: int) -> String:
 	var s := sim.state
 	if not Sim.together(s) or not s.get("guide_done", false):
 		return ""
-	var card: Array = sim.hid.get_or_add("hunt_lead", {}).get_or_add(cid, [0, int(sim.rnd(0, LEAD_OF)) % LEAD_OF])      # [packs of this row so far, which of them has the leader]
+	var card: Array = sim.hid.get_or_add("hunt_lead", {}).get_or_add(cid, [0, int(sim.rnd(0, _row(sim))) % _row(sim)])      # [packs of this row so far, which of them has the leader]
 	return _pick_move(sim, cid) if int(card[0]) == int(card[1]) else ""
+
+
+## How many packs a row has, with one leader in it: half as many on the night shift
+static func _row(sim: Sim) -> int:
+	return LEAD_OF / 2 if Sim.Work.has(sim.state, "night") else LEAD_OF
 
 
 ## This pack has come: on to the next one of the row, or a new row
@@ -301,8 +309,8 @@ static func _dealt_card(sim: Sim, cid: int) -> void:
 	var all: Dictionary = sim.hid.get_or_add("hunt_lead", {})
 	var card: Array = all.get(cid, [0, 0])
 	card[0] = int(card[0]) + 1
-	if int(card[0]) >= LEAD_OF:
-		card = [0, int(sim.rnd(0, LEAD_OF)) % LEAD_OF]
+	if int(card[0]) >= _row(sim):
+		card = [0, int(sim.rnd(0, _row(sim))) % _row(sim)]
 	all[cid] = card
 
 
@@ -328,6 +336,24 @@ static func _pick_move(sim: Sim, cid: int) -> String:
 	return from[int(sim.rnd(0, from.size())) % from.size()]
 
 
+## A special move this player does not own yet, one of their own class's first. "" = they have them all
+static func lacks(p: Dictionary) -> String:
+	var out := ""
+	for move: String in Specials.LEADERS:
+		if not Specials.owns(p, move) and (out == "" or Specials.MOVES[move].klass == Gear.klass_of(p) and Specials.MOVES[out].klass != Gear.klass_of(p)):
+			out = move
+	return out
+
+
+static func teach(sim: Sim, pid: int, move: String, at: Vector2) -> void:
+	var p: Dictionary = sim.state.players[pid]
+	if not p.get("moves") is Array:
+		Specials.settle(p)
+	p.moves.append(move)
+	sim.emit_event({"kind": "special", "what": "won", "pid": pid, "cid": Sim.firm(sim.state, pid), "id": move, "at": at,
+		"text": "%s is yours. Put it on at headquarters" % Specials.title(move)})
+
+
 ## Every event passes here (Sim.emit_event). A leader is dead: its move goes to whoever fought it and does not own it yet
 static func saw(sim: Sim, e: Dictionary) -> void:
 	if e.get("kind") != "foe_dead" or sim.hid.get("practice", false):
@@ -348,11 +374,7 @@ static func saw(sim: Sim, e: Dictionary) -> void:
 		var p: Dictionary = sim.state.players[id]
 		if Specials.owns(p, move):
 			continue
-		if not p.get("moves") is Array:
-			Specials.settle(p)
-		p.moves.append(move)
-		sim.emit_event({"kind": "special", "what": "won", "pid": id, "cid": Sim.firm(sim.state, id), "id": move, "at": e.get("at", Vector2.INF),
-			"text": "%s is yours. Put it on at headquarters" % Specials.title(move)})
+		teach(sim, id, move, e.get("at", Vector2.INF))
 		sim.news("%s won %s from the %s" % [sim.who(id), Specials.title(move), Specials.carrier(move)])
 
 

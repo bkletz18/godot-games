@@ -644,3 +644,11 @@ The owner approved a look for each class (black, bone and blood, worn steel), wh
 - **Shown.** One more line on the Warden's plate (`UiVenture.breaker_line`). On the order wheel it takes the place of "Auto shells" while there is something to break, so the wheel keeps six places. The defeat card says what would have helped: `siege`/`lost` and `siege_last` carry `help` "camp"|"mortar"|"shells"|"breaker"|"" (`SimSiege._help`, `UiVenture.help_line`).
 - **Measured.** `sim_wins.gd` rows "breaker", starting set, one mortar, ordered 10 s after each hardening. Without: 14, 10, 9 of 24 (seeds 1 to 24: Swordsman, Gunner, Explosives). With: 16, 18, 17 on seeds 1 to 24 and 22, 17, 17 on seeds 25 to 48.
 - **Not taught yet** in Learn to play.
+
+## Work order notes
+- **What it is.** When the first steps are over (`guide_done`), a shared company is offered two of four harder ways to go at the hills (`sim/work.gd`, no class_name: `Sim.Work`) and takes one or neither. The host picks: `work {"id": id | "none"}`, `Sim.Work.can_pick(state, pid)` says why not. Not in lessons or versus. It lapses once a camp stands.
+- **State.** `state.work` {} or `{"offer": [id, id], "pick": "" | id | "none", "family", "paid"}`. The offer has its own dice from the land's seed, so nothing else rolls differently. Ask `Sim.Work.has(state, id)`.
+- **The four.** "short": the first camp has half its shells, `RUSH_COOL` halves. "night": one more spitter in every pack, a leader in every row of 2 instead of 4 (`SimHunt._row`). "thick": the siege starts with `siege.hard` = `work.family`, shown on the map; a breaker shell cracks it. "roads": trucks at 0.75 speed, one more free factory.
+- **Reward.** `Sim.Work.pay(sim, cid)` when the Warden falls: every player gets a special move they lack (`SimHunt.lacks`, `SimHunt.teach`), or $5,000 if they have them all.
+- **Shown.** A card by itself once (`UiCards._work`), afterwards the button "Work orders" in the Venture menu, where the one in force is written too. Events `work` with `what` "offer", "pick", "paid".
+- **Tests.** `test/work.gd` (headless), two pictures in `test/ui_hud.tscn`. How much harder each one makes the siege has not been measured.

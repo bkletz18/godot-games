@@ -3,6 +3,7 @@ extends UiW.Shade
 ## The few moments that deserve the middle of the screen: deeper or home, what a trip brought, the end of a chapter,
 ## and the code friends join with. They wait until nothing hostile is near, and step aside when something comes.
 
+var _offered := false             # the work orders were shown by themselves
 var ui: UiRoot
 var now := {}                # {"kind": "choose" | "result" | "chapter" | "invite", ...}
 var _queue: Array[Dictionary] = []
@@ -29,6 +30,7 @@ func _ready() -> void:
 
 
 func fresh() -> void:
+	_offered = false
 	_queue.clear()
 	_trip = {}
 	_told = {}
@@ -80,6 +82,14 @@ func event(e: Dictionary) -> void:
 ## About five times a second.
 func tick() -> void:
 	_watch()
+	var open: bool = Sim.Work.can_pick(ui.state, ui.pid) == ""
+	if open and not _offered:           # the work orders, once: afterwards they lie in the Venture menu
+		_offered = true
+		push({"kind": "work"})
+	elif not open:                      # somebody answered, or it is too late
+		_queue = _queue.filter(func(card: Dictionary) -> bool: return card["kind"] != "work")
+		if now.get("kind", "") == "work":
+			_hide()
 	if ui.panel_open():                 # a menu you opened yourself comes first
 		visible = false
 		return
@@ -152,6 +162,7 @@ func _lay() -> void:
 		"chapter": _chapter()
 		"invite": _invite()
 		"siege": _siege()
+		"work": _work()
 	_panel.reset_size()
 
 
@@ -291,6 +302,31 @@ func _chapter() -> void:
 		list.add_child(UiSkin.row([UiW.Glyph.new("ok", 20, UiSkin.BONE), UiSkin.para(u, UiSkin.TEXT, 16)], 10))
 	kids.append(list)
 	_end(kids, "On with it", [["See the goals", func() -> void: ui.open("chapter", "goals")]])
+
+
+# ---- the work orders ----
+
+## Two harder ways to go at the hills, take one or neither. Also opened from the Venture menu.
+func _work() -> void:
+	var sides: Array = []
+	for id: String in Sim.Work.offers(ui.state):
+		var w: Dictionary = Sim.Work.ALL[id]
+		var side := _side(w.icon, w.title, UiSkin.AMBER, [["warn", Sim.Work.says(ui.state, id, "bad"), UiSkin.RED], ["ok", Sim.Work.says(ui.state, id, "good"), UiSkin.BONE]],
+			UiW.Btn.new("Take it on", func() -> void: _work_pick(id), "go"))
+		sides.append(side)
+	var why := mid("Beat the Warden with one in force and everybody gets a special move they don't have, or %s." % Defs.fmt(float(Sim.Work.CASH)), UiSkin.TEXT, 16)
+	var both := UiSkin.row(sides, 16)
+	for side: Control in sides:
+		side.size_flags_vertical = Control.SIZE_FILL
+	both.alignment = BoxContainer.ALIGNMENT_CENTER
+	var no := UiSkin.row([UiW.Btn.new("Neither", func() -> void: _work_pick("none")).big(170, 46), UiW.Btn.new("Decide later", func() -> void: _hide()).big(170, 46)], 12)
+	no.alignment = BoxContainer.ALIGNMENT_CENTER
+	_panel.add_child(UiSkin.col([big("Two work orders", UiSkin.BONE, 30), why, both, no], 14 if ui.size.y >= 600.0 else 6))
+
+
+func _work_pick(id: String) -> void:
+	_hide()
+	ui.cmd("work", {"id": id})
 
 
 # ---- the end of a siege ----

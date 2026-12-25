@@ -495,4 +495,23 @@ func run() -> void:
 	uncut("lost")
 	st.regions.hills.fails = 0
 	st.siege = {}
+	# the work orders, and the card of a lost siege that says what would have helped
+	while ui.right_click():
+		pass
+	st.foes.clear()
+	ui._cards._offered = false
+	st["work"] = {"offer": ["thick", "roads"], "pick": "", "family": "gun", "paid": false}
+	ui._cards.tick()
+	await frames(4)
+	ok(ui._cards.now.get("kind", "") == "work" and ui._cards.visible, "the work orders are laid out %s" % [[ui._cards.now, ui._cards._queue, ui.panel_open(), ui.facts.calm(), Sim.Work.can_pick(ui.state, ui.pid)]])
+	await shot("26_work_orders")
+	st.work.pick = "thick"
+	ui._cards.tick()
+	ok(ui._cards.now.get("kind", "") != "work", "answered: the card is gone")
+	ui._cards.event({"kind": "siege", "what": "lost", "help": "breaker", "stats": {}})
+	ui._cards.tick()
+	await frames(4)
+	await shot("27_lost_card")
+	ui._cards.close()
+	st.erase("work")
 

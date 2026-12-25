@@ -5,6 +5,7 @@ extends RefCounted
 ## `state` is what everybody sees. `hid` is the host's private bookkeeping (saved, never sent).
 
 const Crew := preload("res://sim/crew.gd")      # SimCrew: shared money, pings, the end of the tutorial
+const Work := preload("res://sim/work.gd")      # the work order: a harder siege for a better reward
 const VERSION := 5                    # of saved games. Older ones had no players apart from their companies
 const MOST_PLAYERS := 4               # at the table of one shared company
 ## What belongs to a player. In "versus" a company and its one player are the same Dictionary, so these sit beside the company's own fields
@@ -111,7 +112,7 @@ func set_mode(mode: String) -> void:
 	state.mode = "together" if mode == "together" else "versus"
 	state.players = {} if state.mode == "together" else state.companies
 	state.regions = SimSiege.regions() if state.mode == "together" else {}
-	for k: String in ["rules", "asks", "guide_done", "guide_gift"]:
+	for k: String in ["rules", "asks", "guide_done", "guide_gift", "work"]:
 		state.erase(k)
 	if state.mode == "together":
 		state.merge({"rules": Crew.rules(), "asks": [], "guide_done": false, "guide_gift": false})
@@ -1389,6 +1390,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return SimSiege.rush(self, pid, args)
 		"breaker":
 			return SimSiege.breaker(self, pid)
+		"work":
+			return Work.command(self, pid, args)
 		"build":
 			if word(args, "kind") == "fence" and args.get("cells") is Array:
 				var done := _fence(cid, args.cells)

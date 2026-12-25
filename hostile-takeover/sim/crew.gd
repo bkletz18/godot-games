@@ -249,6 +249,7 @@ static func step(sim: Sim) -> void:
 			_close(sim, a, "gone")
 		elif s.t >= float(a.until):
 			_close(sim, a, "late")
+	Sim.Work.step(sim)
 	if s.t >= float(sim.hid.get("guide_at", 0.0)) and not s.get("guide_gift", false):
 		sim.hid.guide_at = s.t + GUIDE_EVERY
 		_guide(sim, SimSiege._cid(sim))

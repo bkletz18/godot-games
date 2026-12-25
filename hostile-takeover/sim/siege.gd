@@ -367,6 +367,8 @@ static func start(sim: Sim, pid: int) -> void:
 			g.hp = f.hp
 			if again == 2:
 				_raise(sim)
+	if back.is_empty() and Sim.Work.has(s, "thick"):      # the work order: his hide is hard from the start
+		s.siege.hard = String(s.work.family)
 	if not _theirs(sim):                  # otherwise he wakes by himself in the fighting's next step
 		f.atk = {}
 		f.act = "roar"
@@ -422,7 +424,7 @@ static func built(sim: Sim, pid: int, kind: String, bid: int) -> void:
 		count(sim, pid, "built", 1.0)
 		var r: Dictionary = s.regions[REGION]
 		if b != null and int(r.get("camps", 0)) == 0:      # the first one comes with a few shells
-			b.store["shell"] = mini(CAMP_SHELLS, cap("shell"))
+			b.store["shell"] = mini(CAMP_SHELLS / 2 if Sim.Work.has(s, "short") else CAMP_SHELLS, cap("shell"))
 			b.store["ration"] = mini(CAMP_RATIONS, cap("ration"))
 			for q: int in Sim.crew(s, cid):       # and rounds, when somebody carries a gun
 				if String(Gear.held(Sim.look(s, q)).gun) != "":
@@ -876,6 +878,7 @@ static func _won(sim: Sim, e: Dictionary) -> void:
 	s.siege_last = {"what": "won", "t": s.t, "stats": stats}
 	s.siege = {}
 	sim.news("The Iron Hills are %s's" % s.companies[cid].name)
+	Sim.Work.pay(sim, cid)
 	sim.emit_event({"kind": "siege", "what": "won", "stage": int(g.stage), "family": "", "at": e.get("at", World.lair(REGION)), "stats": stats, "time": s.t - float(g.t0),
 		"text": "The Warden fell. The hills are yours"})
 
@@ -1663,7 +1666,7 @@ static func rush(sim: Sim, pid: int, args: Dictionary) -> String:
 	var from: Vector2 = sim.hq_pos(cid)
 	sim.pay(cid, -float(RUSH_COST), "Emergency delivery", false, from)
 	var r: Dictionary = s.get_or_add("rush", {"ready": 0.0, "loads": [], "n": 0})
-	r.ready = s.t + RUSH_COOL
+	r.ready = s.t + (RUSH_COOL * 0.5 if Sim.Work.has(s, "short") else RUSH_COOL)
 	r.n = int(r.get("n", 0)) + 1
 	r.loads.append({"id": r.n, "t": s.t + RUSH_TIME, "goods": goods, "cid": cid, "pid": pid, "from": from, "to": to})
 	sim.emit_event({"kind": "rush", "what": "sent", "id": r.n, "pid": pid, "cid": cid, "from": from, "to": to, "t": RUSH_TIME, "goods": goods.duplicate(), "cost": RUSH_COST, "ready": r.ready,

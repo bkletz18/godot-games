@@ -339,6 +339,9 @@ func show_event(e: Dictionary) -> void:
 		"kit":                           # 5.7: my class item is being made, is ready, or brought a new rank
 			if mine and String(e.get("text", "")) != "" and e.get("what", "") in ["order", "ready", "take"]:
 				show_reply(String(e["text"]), true)
+		"work":
+			if mine and String(e.get("text", "")) != "":
+				show_reply(String(e["text"]), true)
 		"klass":
 			if mine and e.get("what", "") == "change":
 				show_reply("You are now %s" % Gear.a_klass(String(e.get("id", ""))), true)
