@@ -467,7 +467,9 @@ func _bosses() -> void:
 		ok(awake().size() == 1 and awake()[0].kind == k and main.view.BOSS_AIR.has(k), "the %s is awake, with an air of its own" % k)
 		var hurt := await until(func() -> bool: return f.hp < f.max_hp, 30.0)
 		ok(hurt, "and comes for you")
-		f.hp = f.max_hp
+		f.hp = f.max_hp * 0.3
+		await wait(0.3)
+		ok(f.hp > f.max_hp * 0.6 and not f.down, "and your health fills up again")
 		if k == "repo":
 			for fid: int in ui.state.foes.keys():
 				main.session.sim.foes.damage(fid, 999999.0, ui.pid, 0.0, "melee")

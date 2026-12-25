@@ -83,10 +83,13 @@ func _bosses() -> Dictionary:
 		"enter": func() -> void: _wake(),
 		"tick": func() -> void:
 			s.have({"ammo": 60})
+			var f: Fighter = s.fighter()
+			if not f.down and f.hp < f.max_hp * 0.6:      # there to look at: nobody should die of it
+				f.hp = f.max_hp
 			_wake_again(),
 		"lines": func() -> Array: return [String(about[s.pick]) + " Do the body, the air and the ground fit together?",
 			"The Repo Man, the Chairman and the Foreman have new bodies. Can you read each blow before it lands?",
-			"Beat one and it wakes again. Fall and you get up beside it."]}
+			"Your health fills up by itself here, so take your time. Beat one and it wakes again."]}
 
 
 func _wake() -> void:
