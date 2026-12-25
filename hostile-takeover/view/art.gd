@@ -17,7 +17,7 @@ const HEIGHT := {
 	"deposit": 1.5, "crop_wheat": 1.3, "crop_tomato": 1.3, "crop_emberroot": 1.2, "tree_0": 4.6, "tree_1": 3.8, "tree_2": 5.4,
 	"rock_0": 0.9, "rock_1": 1.3, "rock_2": 1.8, "portal": 8.0,
 	"foe_repo": 4.7, "foe_board": 7.4, "foe_thug": 1.9, "foe_enforcer": 2.5, "truck_side": 2.3, "truck_front": 2.4, "truck_back": 2.4, "rift_rock_0": 4.0, "rift_rock_1": 4.0, "rift_rock_2": 3.6, "rift_stone_0": 1.7, "rift_stone_1": 3.4, "rift_stone_2": 2.1, "rift_crystal": 2.6,
-	"lair_stone_0": 6.8, "lair_stone_1": 5.6, "lair_stone_2": 2.3, "anchor": 3.3, "anchor_dead": 1.25,
+	"lair_stone_0": 6.8, "lair_stone_1": 5.6, "lair_stone_2": 2.3, "anchor": 3.3, "anchor_1": 3.3, "anchor_2": 3.3, "anchor_dead": 1.25,
 	"gate_door": 4.6, "gate_home": 5.0, "gate_deeper": 5.0, "chest_0": 1.35, "chest_1": 1.35, "vehicle_tractor": 1.9, "vehicle_combine": 2.5, "vehicle_drone": 1.2}
 ## A copy of assets/art/sizes.json (height in metres of the whole canvas), in case an exported game leaves the json out.
 const SIZES := {
@@ -263,7 +263,7 @@ static func _draw(id: String) -> Image:
 		"face": return _face(id.substr(5))
 		"title": return _title()
 		"lair": return _lair_stone(int(parts[2]))
-		"anchor": return _anchor(parts.size() == 1)
+		"anchor": return _anchor(parts.size() == 1 or parts[1] != "dead", int(parts[1]) if parts.size() > 1 and parts[1] != "dead" else 0)
 	var p := Px.new(32, 32)
 	p.box(4, 4, 24, 24, VIOLET)
 	return p.done()
@@ -661,7 +661,8 @@ static func _lair_stone(i: int) -> Image:
 
 
 ## What holds the Warden to the land in his last stage: a split stone with his light in it, rooted deep. Broken: what is left of it
-static func _anchor(alive: bool) -> Image:
+## worn: 0 whole, 1 cracked, 2 about to go
+static func _anchor(alive: bool, worn := 0) -> Image:
 	var p := Px.new(132, 150 if alive else 86, 74)
 	var c := Color("2b2836")
 	var base := (150.0 if alive else 86.0) - 14.0
@@ -701,6 +702,16 @@ static func _anchor(alive: bool) -> Image:
 		var x := p.rng.randf_range(14, 118)
 		var r := p.rng.randf_range(4, 9)
 		p.poly([Vector2(x - r, base + 6), Vector2(x - r * 0.5, base + 5 - r), Vector2(x + r * 0.6, base + 6 - r * 0.8), Vector2(x + r, base + 6)], c.darkened(p.rng.randf_range(0.0, 0.3)))
+	var cracks := [[Vector2(35, 58), Vector2(43, 68), Vector2(38, 79), Vector2(49, 90), Vector2(45, 104)], [Vector2(100, 58), Vector2(91, 70), Vector2(98, 82), Vector2(87, 95)]]
+	if worn > 1:
+		cracks.append_array([[Vector2(43, 68), Vector2(55, 62)], [Vector2(49, 90), Vector2(58, 98), Vector2(54, 118)], [Vector2(91, 70), Vector2(80, 62)], [Vector2(98, 82), Vector2(103, 98), Vector2(95, 116)], [Vector2(40, 46), Vector2(48, 52), Vector2(44, 60)]])
+		p.im.fill_rect(Rect2i(70, 0, 40, 27), Color(0, 0, 0, 0))      # a top has come off
+		p.poly([Vector2(72, 34), Vector2(76, 27), Vector2(83, 33), Vector2(89, 26), Vector2(97, 33), Vector2(98, 38), Vector2(72, 38)], c.darkened(0.2))
+	if worn > 0:
+		for q: Array in cracks:
+			for k in q.size() - 1:
+				p.line(q[k], q[k + 1], 3, Color("0c0716"))
+				p.line(q[k], q[k + 1], 1, Color("f2d6ff"))
 	_roots(p, 66.0, base, 38.0, 70.0, [-1.0, 1.0, -0.5, 0.62])
 	return p.done()
 

@@ -228,7 +228,7 @@ func _initialize() -> void:
 	for i in 20: view.show_state(state, 0.1)
 	_ok("players two and three are white and light green, lamps hold no teal or violet", Defs.COLORS[0] == Color("35d0ba") and Defs.COLORS[1] == Color("f2f2f2") and Defs.COLORS[2] == Color("9be564")
 		and WorldView.LAMP.values().all(func(c: Color) -> bool: return not (c.g > c.r * 1.3 and c.b > c.r * 1.3 and c.g > c.b * 0.85) and not (c.b > c.g * 1.2 and c.r > c.g * 1.05)))
-	state.foes[70] = {"kind": "needler", "x": 30.0, "y": 28.0, "dir": 0.0, "hp": 0.0, "max": 40.0, "posture": 0.0, "cid": 0, "act": "dead", "act_t": 0.0, "atk": {}, "stag": 0.0, "slow": 0.0, "phase": 1}
+	state.foes[70] = {"kind": "thug", "x": 30.0, "y": 28.0, "dir": 0.0, "hp": 0.0, "max": 40.0, "posture": 0.0, "cid": 0, "act": "dead", "act_t": 0.0, "atk": {}, "stag": 0.0, "slow": 0.0, "phase": 1}      # one that still has stills
 	for i in 12:                                      # it lies dead in the rules for more than a second and dissolves there
 		state.foes[70].act_t = i * 0.1
 		view.show_state(state, 0.1)

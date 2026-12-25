@@ -613,6 +613,12 @@ func _mat(id: String) -> ShaderMaterial:
 		m.shader = _sprite
 		m.set_shader_parameter("tex", Art.tex(id))
 		m.set_shader_parameter("stretch", _stretch)
+		if Freight.WHEELS.has(id):
+			m.shader = preload("truck.gdshader")
+			var size: Vector2 = Art.tex(id).get_size()
+			for i in 2:
+				var w: Vector4 = Freight.WHEELS[id][i]
+				m.set_shader_parameter("wheel_" + "ab"[i], Vector4(w.x * size.x, w.y * size.y, w.z * size.x, w.w * size.y))
 		if id.begins_with("ceo_"):
 			m.set_shader_parameter("lift", 0.75)
 		elif id.begins_with("foe_"):

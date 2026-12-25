@@ -51,6 +51,26 @@ void vertex() {
 		VERTEX.y = p.y + up * (0.86 + 0.14 * sin(TIME * 13.0) + 0.08 * sin(TIME * 31.0)) * mix(0.35, 1.0, clamp(i_fx.y, 0.0, 1.0));
 	} else if (kind == 7.0) {
 		VERTEX.y += sin(t * TAU) * 0.12;
+	} else if (kind == 8.0) {
+		float out_x = length(VERTEX.xz - p.xz);            // metres from the pole
+		float wind = TIME * 5.2 + MODEL_MATRIX[3].x;
+		float much = smoothstep(0.1, 1.0, out_x) * (0.75 + 0.25 * sin(TIME * 0.7));
+		VERTEX.z += sin(wind - out_x * 5.5) * 0.17 * much;
+		VERTEX.y += (sin(wind * 0.8 - out_x * 4.5) * 0.09 - 0.05) * much;
+		NORMAL = normalize(NORMAL + vec3(cos(wind - out_x * 5.5) * 0.7 * much, 0.0, 0.0));
+		VERTEX.xy = p.xy + turned(VERTEX.xy - p.xy, -(0.10 * smoothstep(0.2, 0.4, i_fx.z) + 0.42 * smoothstep(0.55, 0.85, i_fx.z)));
+	} else if (kind == 9.0) {
+		float a = 0.16 * sin(TIME * 1.9 + MODEL_MATRIX[3].x) + 0.07 * sin(TIME * 3.1);
+		VERTEX.xy = p.xy + turned(VERTEX.xy - p.xy, a);
+	} else if (kind == 10.0) {
+		float from = fract(CUSTOM1.w);
+		float k = smoothstep(from, from + 0.22, i_fx.z);
+		float up = VERTEX.y - p.y;
+		float slack = 0.02 * sin(TIME * 2.3 + VERTEX.x * 2.0) * step(0.6, up) * up;      // the cloth breathes in the wind
+		VERTEX.y = p.y + up * (1.0 - 0.52 * k) + slack;
+		VERTEX.x += up * 0.42 * k;
+	} else if (kind == 11.0) {
+		VERTEX += p * i_aim;
 	}
 	if (i_fx.z > 0.45) flick = step(0.62, fract(sin(floor(TIME * 11.0) * 12.9898 + MODEL_MATRIX[3].x) * 43758.5453)) * smoothstep(0.45, 0.9, i_fx.z);
 	VERTEX.y += land_h(MODEL_MATRIX[3].xz);

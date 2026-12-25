@@ -173,7 +173,7 @@ def copy_move(model, turns, hips, names, rest, spread=None, nod=None, extra=None
                 if _under(above, i, mine[joint]):
                     q[t, i] = out @ q[t, i]
         bows = [(joint, q[t, mine[joint]] @ turn([1, 0, 0], degrees) @ q[t, mine[joint]].T) for joint, degrees in (nod or {}).items()]
-        bows += [(joint, turn([0, 1, 0], y) @ turn([0, 0, 1], z) @ turn([1, 0, 0], x)) for joint, (x, y, z) in (extra[t] if extra else {}).items()]
+        bows += [(joint, turn([0, 1, 0], y) @ turn([0, 0, 1], z) @ turn([1, 0, 0], x)) for joint, (x, y, z) in sorted((extra[t] if extra else {}).items(), key=lambda e: order.index(mine[e[0]]))]      # always the shoulder before the elbow
         for joint, bow in bows:
             for i in order:
                 if _under(above, i, mine[joint]):
