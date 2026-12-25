@@ -341,7 +341,7 @@ func event(e: Dictionary, at: Vector2, c: Color, own: bool, near: float) -> void
 			fx.cut(12, Vector3(at.x, 1.3, at.y + 0.1), Vector3(to.x, 1.0, to.y + 0.1), 0.12, 0.1, Color.WHITE)
 			fx.burst(to, 1.0, 8, 5.0, 0.3, 0.1, COL.gun, 2)
 			fx.ring(to, 1.2, 0.18, COL.gun)
-			Audio.cue("gun_" + String(e.get("gun", "pistol")), at)
+			Audio.cue("gun_" + Gear.twin(String(e.get("gun", "pistol"))), at)
 			if own:
 				_view.shake(0.18)
 		"trail":
@@ -384,7 +384,7 @@ func event(e: Dictionary, at: Vector2, c: Color, own: bool, near: float) -> void
 			if own:
 				_view.overlay.word("BULLET STORM", COL.gun, 1.0)
 		"spray":
-			Audio.cue("gun_" + String(e.get("gun", "pistol")), at, _rng.randf_range(-0.1, 0.1))
+			Audio.cue("gun_" + Gear.twin(String(e.get("gun", "pistol"))), at, _rng.randf_range(-0.1, 0.1))
 			if own:
 				_view.shake(0.1)
 		"bomber":

@@ -88,6 +88,8 @@ The Repo Man, the Chairman and the Foreman (`repo`, `board`, `foreman`) go the s
 
 ## Weapons
 What the players hold is drawn in `outfits/arms.js`, in metres from the palm, and laid out like the card it replaced, so the grips in `assets/art/held.json` still count.
+A new weapon is one more drawing in `outfits/arms.js`. Without a `held_<id>.png`, `arms.py` measures it, writes its line in `held.json` and draws that picture; copy the line to `HELD` in view/held.gd. Its icon is `assets/art/gear_<id>.png`, 64 by 64.
+
 1. Step 1 of "Outfits" (`kits.json` holds the weapons too).
 2. `python3 tools/anim/arms.py <kits.json> <raw folder>`. It writes `outfits.png` again: new materials go at the end of `MATS` in `kit.js`, and there is room for 32 in all, which are used up.
 3. Step 4 of "Outfits" with that raw folder makes `assets/bodies/arm-<weapon>.res`.
