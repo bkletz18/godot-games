@@ -627,3 +627,11 @@ The owner approved a look for each class (black, bone and blood, worn steel), wh
 - **Cards.** `UiTitle.class_art(id)` shows assets/art/class_<id>.png on the class cards.
 - **Making them.** tools/anim/README.md, "Outfits".
 - **Not done.** The flat hero (without `hero.res`), the title picture and the character cards still show the plain hero. Held weapons are the game's own, not the ones in the drawings.
+
+## Map look (redesign)
+
+- **The big map is the company's survey**: ink on a torn sheet of paper on black, in the same frame as the menus. A strip above (`UiMap.HEAD`) has the name and the buttons, one below (`FOOT`) says what the mouse points at and what the inks mean. `UiMap.window()` is the part between them: clicks, tags and the cannon's cross only count there. `pixel()` and `cell()` still use the whole control.
+- **The small map is the same drawing on ink**, with the place and the key on a strip of its own (`UiMapMini.STRIP`). `view()` is its land without the strip; use it, not `size`, to place things on it.
+- `ui/map.gdshader` works in big pixels of 2 screen pixels that belong to the land. Its colours come from `UiSkin.SHEET["paper"|"ink"]` and `UiSkin.ORE`; `UiMapLand.material(sheet)` picks one. When a cell is about a pixel or smaller (`small`) strokes and dots turn into plain tints.
+- **Signs**: `UiMap._badge` draws a square for what belongs to people and a diamond for the Land and its creatures. A new sign of the Land goes in `UiMap.OF_THE_LAND`; anything else is a square by itself. Names on a map are `UiSkin.tag`, lines round something are `UiMap._ring` (ink under the colour, or it is lost on the paper), your marker is `UiMap.seal`.
+- `UiMapLand.fields` lists every field of ore, [middle in cells, good, cells]; the map puts the good's icon on it from 11 pixels a cell.

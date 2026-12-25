@@ -28,9 +28,15 @@ const PAPER_RED := Color("7a1420")     # the one red line on paper
 const HEALTH := Color("a5222f")
 const STAMINA := Color("7d8450")
 const MANA := Color("51659a")
-## The map: ground and signs. What each ore looks like on it, close to the ore itself but bright enough to find.
-const MAP := {"void": Color("070506"), "land": Color("34322b"), "soil": Color("472f1c"), "rock": Color("5a5856"), "water": Color("1d4a63"), "fog": Color("141011"), "mist": Color("241d20")}
-const ORE := {"iron_ore": Color("bd6237"), "coal": Color("0c0e13"), "crystal": Color("9fd0dc"), "oil": Color("7a4fb0")}
+## The map is the company's survey, and its colours are inks: each ore close to the ore itself but quiet enough to share one sheet.
+## Violet is left to the Land, so oil is a dull plum.
+const ORE := {"iron_ore": Color("b0522c"), "coal": Color("17120f"), "crystal": Color("8db4bb"), "oil": Color("5b4a5f")}
+## What it is drawn on: the big map on paper, the small one in the corner on ink. tones run from ink to the lightest.
+const SHEET := {
+	"paper": {"tones": [Color("2a1a14"), Color("5c4030"), Color("93734f"), Color("a68a63"), Color("b99e77"), Color("cbb48d")],
+		"c_soil": Color("8e5238"), "c_water": Color("2f4f66"), "c_ramp": Color("e3cfa6"), "c_burn": Color("6b4a35"), "flat_land": 0.8, "own_dark": 0.25},
+	"ink": {"tones": [Color("0b0809"), Color("1a1415"), Color("2a2221"), Color("3a302d"), Color("4b3f3a"), Color("64544b")],
+		"c_soil": Color("50301f"), "c_water": Color("2b434f"), "c_ramp": Color("d3bb98"), "c_burn": Color("54403a"), "flat_land": 0.6, "own_dark": 0.0}}
 const FACE_CELLS := 40.0               # a portrait is this many big pixels across
 const FACE_LO := 0.17
 const FACE_HI := 0.42
@@ -181,14 +187,34 @@ static func plate(c: CanvasItem, r: Rect2, bg: Color, line := Color.TRANSPARENT,
 		c.draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), line, false, maxf(w, 1.0))
 
 
-## Round corners, for the small map only.
-static func rounded(c: CanvasItem, r: Rect2, bg: Color, line: Color, _n := 12, w := 2) -> void:
-	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.draw_center = bg.a > 0.0
-	s.border_color = line
-	s.set_border_width_all(w)
-	c.draw_style_box(s, r)
+## Only the edge of a drawn box, over whatever is there already: its corners, and between them the outer px of its sides.
+static func draw_frame(c: CanvasItem, r: Rect2, kind := "frame", px := 2.0) -> void:
+	var t := part(kind)
+	if t == null:
+		c.draw_rect(r, LINE, false, 2.0)
+		return
+	var n := float(PARTS[kind][0])
+	var z := t.get_size()
+	var mid := z - Vector2(n, n) * 2.0
+	for x: float in [0.0, 1.0]:
+		for y: float in [0.0, 1.0]:
+			c.draw_texture_rect_region(t, Rect2(r.position + (r.size - Vector2(n, n)) * Vector2(x, y), Vector2(n, n)), Rect2((z - Vector2(n, n)) * Vector2(x, y), Vector2(n, n)))
+		c.draw_texture_rect_region(t, Rect2(r.position.x + n, r.position.y + (r.size.y - px) * x, r.size.x - n * 2.0, px), Rect2(n, (z.y - px) * x, mid.x, px))
+		c.draw_texture_rect_region(t, Rect2(r.position.x + (r.size.x - px) * x, r.position.y + n, px, r.size.y - n * 2.0), Rect2((z.x - px) * x, n, px, mid.y))
+
+
+## A name on a map: a small ink tag with a line in the colour of whatever it names, at is the middle of its lower edge.
+## within keeps it whole inside a rectangle.
+static func tag(c: CanvasItem, at: Vector2, s: String, col := BONE, px := 14, within := Rect2()) -> Rect2:
+	var fo := font("b")
+	var z := Vector2(ceilf(fo.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x) + 12.0, px + 8.0)
+	var r := Rect2((at - Vector2(z.x * 0.5, z.y)).round(), z)
+	if within.has_area():
+		r.position = r.position.clamp(within.position, (within.end - z).max(within.position))
+	c.draw_rect(r, Color(BG, 0.92))
+	c.draw_rect(Rect2(r.position.x, r.end.y - 2.0, r.size.x, 2.0), col)
+	c.draw_string(fo, r.position + Vector2(6.0, px + 1.0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, TEXT)
+	return r
 
 
 ## Words that have to be read on top of a picture.
