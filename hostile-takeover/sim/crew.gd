@@ -27,6 +27,7 @@ static func command(sim: Sim, pid: int, what: String, args: Dictionary, asked :=
 		"rule": return _rule(sim, pid, args)
 		"spend_answer": return _answer(sim, pid, Sim.num(args, "id"), args.get("ok") is bool and args.ok)
 		"ping": return _ping(sim, pid, args)
+		"call": return _call(sim, pid, args)
 		"guide":
 			if args.get("skip") is bool and args.skip and not s.get("guide_done", false):
 				_done(sim, Sim.firm(s, pid), "skip")
@@ -225,16 +226,46 @@ static func _ping(sim: Sim, pid: int, args: Dictionary) -> String:
 		id = 0
 	if at == Vector2.INF:
 		return "Point at a spot on the land"
-	var sent: Array = sim.hid.get_or_add("pings", {}).get_or_add(pid, [])
-	while not sent.is_empty() and float(sent[0]) <= s.t - PING_SPAN:
-		sent.pop_front()
-	if sent.size() >= PING_MOST:
+	if _too_many(sim, pid):
 		return "Too many pings. Wait a moment"
-	sent.append(s.t)
+	sim.hid.pings[pid].append(s.t)
 	if what == "ground":                  # 5.12: a part of the ore depot is named, marked and shelled
 		label = Sim.Raid.pinged(sim, pid, at)
+	_tell(sim, pid, at, what, id, label)
+	return ""
+
+
+static func _too_many(sim: Sim, pid: int) -> bool:
+	var sent: Array = sim.hid.get_or_add("pings", {}).get_or_add(pid, [])
+	while not sent.is_empty() and float(sent[0]) <= sim.state.t - PING_SPAN:
+		sent.pop_front()
+	return sent.size() >= PING_MOST
+
+
+static func _tell(sim: Sim, pid: int, at: Vector2, what: String, id: int, label: String) -> void:
+	var s := sim.state
 	var p: Dictionary = s.players[pid]
 	sim.emit_event({"kind": "ping", "pid": pid, "cid": Sim.firm(s, pid), "at": at, "what": what, "id": id, "name": String(p.name), "color": int(p.get("color", 0)), "label": label, "until": s.t + Sim.PING_TIME})
+
+
+## call{at, what, id}: a held ping. Calls a shot of the headquarters cannon on the enemy there (SimSiege.add_call). Everybody sees it like a ping.
+## With no enemy there, or on the core of a base, it is a ping like any other.
+static func _call(sim: Sim, pid: int, args: Dictionary) -> String:
+	var s := sim.state
+	var at := SimSiege._spot(args.get("at"))
+	if at == Vector2.INF:
+		return "Point at a spot on the land"
+	var x := SimSiege.call_target(s, at, maxi(0, Sim.num(args, "id")) if Sim.word(args, "what") == "foe" else 0)
+	if x.is_empty() or x.of == "part" and int(x.tid) == Sim.Raid.CORE:
+		var no := _ping(sim, pid, args)
+		return no if no != "" or not x.is_empty() else "Hold it on an enemy to call the cannon"
+	if _too_many(sim, pid):
+		return "Too many pings. Wait a moment"
+	var said := SimSiege.add_call(sim, pid, x)
+	if said != "":
+		return said
+	sim.hid.pings[pid].append(s.t)
+	_tell(sim, pid, x.at, "foe" if x.of == "foe" else "ground", int(x.tid) if x.of == "foe" else 0, x.name)
 	return ""
 
 

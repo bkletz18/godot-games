@@ -378,6 +378,14 @@ func show_event(e: Dictionary) -> void:
 			_siege(e)
 		"base":
 			_base(e)
+		"cannon":                        # 5.14: a shot was called, or a shell did nothing
+			if ours and e.get("what", "") == "call":
+				if int(e.get("pid", 0)) == pid:
+					show_reply(String(e.get("text", "")), true)
+				elif int(e.get("gunner", 0)) == pid:
+					show_reply("%s calls a shot on the %s%s" % [UiSkin.pl_name(state, int(e.get("pid", 0))), String(e.get("name", "target")).to_lower(), "" if _map.visible else ". %s: man the cannon" % UiSkin.key("cannon")], true)
+			elif e.get("what", "") == "shrug" and int(e.get("pid", 0)) == pid:
+				show_reply(String(e.get("text", "")))
 		"ride":
 			if int(e.get("pid", 0)) == pid and e.get("what", "") == "cancel":
 				show_reply({"moved": "The ride is off: you moved", "hurt": "The ride is off: you were hit", "gone": "The ride is off: the camp is gone"}.get(String(e.get("why", "")), "The ride is off"))

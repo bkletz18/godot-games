@@ -73,7 +73,8 @@ The classes help each other, so a mix is stronger than three of the same.
 A game saved before version 5.3 asks you once, in Character under Class, and gives you the same starting set.
 
 ### The cannon
-Headquarters has a cannon on its roof. Stand beside it, press **5** and click a spot on the map: any spot in the land.
+Headquarters has a cannon on its roof. Stand beside it, press **5** and click a spot on the map. It reaches 240 m from headquarters and 70 m round your camp or a captured base, and one of you or one of your buildings has to be within 45 m of the spot.
+Out in the field, hold **Z** on an enemy to call a shot on it. A friend at the cannon answers with one click; with nobody there it fires by itself, at half speed.
 One shot takes four shells and lands five seconds later. **G** is a quick ride between the camp and headquarters, so going home for a shot is worth it.
 
 ## Keys
@@ -113,7 +114,7 @@ Settings has Easy, Normal and Hard fights. **Fight a boss** on the title page is
 | J, P | Venture (or click the goal line under the top bar), mail |
 | X | Map |
 | 5, G | Cannon at headquarters, ride between camp and headquarters |
-| Z | Ping a spot, an enemy or a building for your team |
+| Z | Tap: ping a spot, an enemy or a building for your team. Hold on an enemy: call the cannon |
 | T (hold) | Siege orders: supply, where the guards stand, automatic shells |
 | H | Call a pack of creatures to fight for cash |
 | Right click or Esc | Close a menu. Esc with nothing open: the menu |

@@ -2,6 +2,8 @@ extends SceneTree
 ## How long is the raid on the ore depot, and how often does one scripted player win it alone? The real rules (Sim, Sim.Raid, Foes) and a real Fighter,
 ## driven by the parrying player of test/combat_test.gd, on Normal, with what a class starts with. Without a mortar the player breaks the gate by hand.
 ## With one, it stands by the mortar first and pings the guns, the wall beside the gate and the spawners as long as there are shells, then goes in.
+## With the cannon (5.14) it stands where it sees the front of the depot without waking it and calls shots on the same things, then goes in. "gunner": a friend
+## stands at headquarters and answers every call as soon as the cannon is loaded.
 ## Falling costs 6 seconds and the walk from headquarters, as in main.gd. What is broken stays broken.
 ## godot --headless --path . -s test/raid_wins.gd -- [raids each, 12] [only rows whose name holds this, - for all] [first seed, 1]
 ## It checks nothing: the numbers are for whoever tunes the raid.
@@ -17,10 +19,14 @@ const RESPAWN := 6.0                  # main.gd
 const GUN_NEAR := 4.0                 # as the Gunner of test/sim_wins.gd
 const GUN_FAR := 7.0
 const SHELLS := 40                    # in storage when the raid starts
-const ROWS := [["Swordsman, no mortar", "blade", false], ["Swordsman, mortar", "blade", true], ["Gunner, no mortar", "gun", false], ["Explosives, no mortar", "blast", false]]
+const EYES := 34.0                    # metres from the walls: from here it calls, just out of the depot's own sight
+## name, class, which guns help, shells in storage
+const ROWS := [["Swordsman, no mortar", "blade", "", 0], ["Swordsman, mortar", "blade", "mortar", SHELLS], ["Swordsman, cannon calls", "blade", "cannon", SHELLS], ["Swordsman, cannon gunner", "blade", "gunner", SHELLS],
+	["Swordsman, mortar and cannon", "blade", "mortar cannon", 80], ["Gunner, no mortar", "gun", "", 0], ["Explosives, no mortar", "blast", "", 0]]
 
 var _way := AStarGrid2D.new()
 var _way_v := -1
+var eyes := Vector2.ZERO               # where the player stands to call the cannon
 var by := Vector2.ZERO                 # where the player stands to run the mortar
 
 
@@ -37,17 +43,19 @@ func _init() -> void:
 		var time := 0.0
 		var downs := 0
 		var fired := 0
+		var shots := 0
 		var lost := 0
 		var each := []
 		for i in n:
-			var r := raid(first + i, row[1], row[2])
+			var r := raid(first + i, row[1], row[2], row[3])
 			wins += 1 if r.win else 0
 			time += r.time
 			downs += r.downs
 			fired += r.shells
+			shots += r.shots
 			lost += 1 if r.mortar_lost else 0
 			each.append("%d:%s%d/%d" % [first + i, "" if r.win else "lost ", roundi(r.time), r.downs])
-		print("%-24s won %2d/%d  %4.1f min  down %.1f times  shells %d  mortars lost %d  seed:seconds/downs %s" % [row[0], wins, n, time / n / 60.0, float(downs) / n, fired / n, lost, " ".join(each)])
+		print("%-24s won %2d/%d  %4.1f min  down %.1f times  mortar shells %d  cannon shots %.1f  mortars lost %d  seed:seconds/downs %s" % [row[0], wins, n, time / n / 60.0, float(downs) / n, fired / n, float(shots) / n, lost, " ".join(each)])
 	quit(0)
 
 
@@ -82,11 +90,13 @@ func _toward(from: Vector2, to: Vector2, far: float) -> Vector2:
 	return from.move_toward((Vector2(path[1]) + Vector2.ONE * 0.5) * Defs.CELL, far)
 
 
-func raid(world_seed: int, klass: String, mortar: bool) -> Dictionary:
+func raid(world_seed: int, klass: String, guns: String, shells: int) -> Dictionary:
+	var mortar := guns.contains("mortar")
+	var cannon := guns.contains("cannon") or guns == "gunner"
 	_way_v = -1
 	var sim := Sim.new(world_seed)
 	sim.set_mode("together")
-	var out := {"win": false, "time": 0.0, "downs": 0, "shells": 0, "mortar_lost": false}
+	var out := {"win": false, "time": 0.0, "downs": 0, "shells": 0, "shots": 0, "mortar_lost": false}
 	var cid := sim.add_company("Acme", false, "")
 	var pid := sim.add_player(cid, "Ann", "", klass)
 	var c: Dictionary = sim.state.companies[cid]
@@ -96,6 +106,7 @@ func raid(world_seed: int, klass: String, mortar: bool) -> Dictionary:
 	var gun := 0
 	var mid := Raid.middle(sim.state)
 	var home := sim.hq_pos(cid) + Vector2(0, 5)
+	var mate := sim.add_player(cid, "Bo", "", klass) if guns == "gunner" else 0
 	if mortar:
 		var best := Vector2i(-1, -1)
 		var near := INF
@@ -108,7 +119,7 @@ func raid(world_seed: int, klass: String, mortar: bool) -> Dictionary:
 			print("no mortar on seed %d" % world_seed)
 			return out
 		gun = sim.build_at(best.x, best.y)
-	c.stock["shell"] = SHELLS if mortar else 0
+	c.stock["shell"] = shells
 	c.stock["ammo"] = int(c.stock.get("ammo", 0)) + (600 if klass == "gun" else 0)
 	var f := Fighter.new(pid, Sim.look(sim.state, pid))
 	f.set_ease(EASE)
@@ -129,6 +140,10 @@ func raid(world_seed: int, klass: String, mortar: bool) -> Dictionary:
 		f.pos = by
 	else:
 		f.pos = _outside(sim)
+	if cannon:
+		_roads(sim)
+		_eyes(sim)
+		f.pos = eyes
 	var t := 0.0
 	var down_for := 0.0
 	var beat := 0.0
@@ -148,6 +163,8 @@ func raid(world_seed: int, klass: String, mortar: bool) -> Dictionary:
 				out.win = true
 			if e.kind == "shell":
 				out.shells += 1
+			if e.kind == "cannon" and e.what == "fire":
+				out.shots += 1
 			if e.kind == "move" and e.get("what", "") == "load" and int(e.get("pid", 0)) == pid:
 				f.loaded(String(e.gun))
 		out.mortar_lost = out.mortar_lost or (gun != 0 and not Raid.ours(sim.state) and not sim.state.builds.has(gun))
@@ -161,13 +178,18 @@ func raid(world_seed: int, klass: String, mortar: bool) -> Dictionary:
 		if shelling and t >= ping_at and not f.down:
 			ping_at = t + 6.0
 			sim.command(pid, "ping", {"at": Raid.at_of(b, _next_shell(b))})
+		var calling: bool = cannon and not Raid.ours(sim.state) and not f.down and _calling(sim, cid, pid, f.pos.distance_to(eyes) < 4.0)
+		if mate != 0:
+			sim.state.fighters[mate] = sim.state.fighters[pid].merged({"x": home.x, "y": home.y, "hp": 100.0, "down": false, "act": "idle"}, true)
+			if not SimSiege.calls(sim.state).is_empty() and SimSiege.can_fire(sim.state, mate) == "":
+				sim.command(mate, "cannon", {"call": SimSiege.calls(sim.state)[0].id})
 		for sub in 2:
 			var h := DT * 0.5
 			beat -= h
 			var inp := _idle(f, f.pos)
 			var was := f.pos
 			if not f.down and not Raid.ours(sim.state):
-				inp = _drive(sim, f, bot, b, shelling, gun, h)
+				inp = _drive(sim, f, bot, b, shelling, gun, h, calling)
 			if inp.has("walk"):
 				f.pos = _toward(f.pos, inp.walk, WALK * h)
 			elif inp.has("strike") and beat <= 0.0 and f.stamina > 30.0:
@@ -204,6 +226,42 @@ func _by_gun(sim: Sim, gun: int) -> Vector2:
 func _outside(sim: Sim) -> Vector2:
 	var b := Raid.base(sim.state)
 	return Raid.spot(b, Vector2(6, 9)) + Raid.out_way(b) * 6.0
+
+
+## The open ground EYES metres before the gate, as near to straight ahead as the land allows.
+func _eyes(sim: Sim) -> void:
+	var b := Raid.base(sim.state)
+	var from := Raid.spot(b, Vector2(6, 9))
+	var best := INF
+	for deg in range(-85, 86, 5):
+		for far in range(int(EYES), int(EYES) + 8):
+			var at := from + Raid.out_way(b).rotated(deg_to_rad(deg)) * far
+			var q := Vector2i((at / Defs.CELL).floor())
+			if not _way.is_in_boundsv(q) or _way.is_point_solid(q) or Raid.off(b, at) <= Raid.WAKES + 1.0:
+				continue
+			var worst := absf(deg) * 0.1 + at.distance_to(Raid.at_of(b, 20))
+			if worst < best:
+				best = worst
+				eyes = at
+
+
+## Calls the next shot when one is needed. Is there still something to wait for?
+func _calling(sim: Sim, cid: int, pid: int, there: bool) -> bool:
+	var b := Raid.base(sim.state)
+	var calls := SimSiege.calls(sim.state)
+	var flying: Array = sim.state.get("cannon", {}).get("shells", [])
+	var left := int(sim.state.companies[cid].stock.get("shell", 0)) / SimSiege.CANNON_SHELLS - calls.size()
+	if left > 0 and calls.size() < 2:
+		for i: int in [15, 16, 1, 17, 20, 18, 19]:
+			if not Raid.alive(b, i) or Raid.at_of(b, i).distance_to(eyes) > SimSiege.CANNON_EYES:
+				continue
+			var coming := calls.filter(func(c: Dictionary) -> bool: return int(c.tid) == i).size() + flying.filter(func(x: Dictionary) -> bool: return x.at.distance_to(Raid.at_of(b, i)) < 1.0).size()
+			if coming * SimSiege.CANNON_DMG >= b.hp[i]:
+				continue
+			if there:
+				sim.command(pid, "call", {"at": Raid.at_of(b, i)})
+			return true
+	return not calls.is_empty() or not flying.is_empty()
 
 
 ## What the shells are for: the guns in front, a wall beside the gate, then the spawners. -1 = that is done.
@@ -244,7 +302,7 @@ func _walled(sim: Sim, from: Vector2, to: Vector2) -> bool:
 
 
 ## Fights whoever is near, else breaks the next thing: a way in, the guns, the spawners, the core.
-func _drive(sim: Sim, f: Fighter, bot: RefCounted, b: Dictionary, shelling: bool, gun: int, dt: float) -> Dictionary:
+func _drive(sim: Sim, f: Fighter, bot: RefCounted, b: Dictionary, shelling: bool, gun: int, dt: float, calling := false) -> Dictionary:
 	var near := INF
 	for fid: int in sim.state.foes:
 		var o: Dictionary = sim.state.foes[fid]
@@ -267,6 +325,11 @@ func _drive(sim: Sim, f: Fighter, bot: RefCounted, b: Dictionary, shelling: bool
 		if f.pos.distance_to(by) > 2.0:
 			wait.walk = by
 		return wait
+	if calling:
+		var stay := _idle(f, f.pos)
+		if f.pos.distance_to(eyes) > 2.0:
+			stay.walk = eyes
+		return stay
 	var goal := -1
 	var open: bool = not Raid.alive(b, 14) or not Raid.alive(b, 1)
 	for i: int in ([15, 16, 17, 20, 19, 18, 21] if open else [14]):

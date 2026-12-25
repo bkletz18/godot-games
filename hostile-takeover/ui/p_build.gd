@@ -33,7 +33,7 @@ const WHERE := {
 
 ## One line in place of the rules' own text, where that gives distances: the rings on the ground show them while you place it.
 const ABOUT := {
-	"camp": "Your base at the front. It goes on the ground of the ore depot",
+	"camp": "Your base at the front, near the lair. Take the ore depot first",
 	"mortar": "Before the camp it fires where you ping, with shells from storage. Beside the camp it fires by itself"}
 
 var look := "drill"      # the building the bottom part explains
