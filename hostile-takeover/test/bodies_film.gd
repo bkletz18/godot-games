@@ -25,23 +25,25 @@ func _initialize() -> void:
 		step.call(0.05)
 	for move in moves:
 		var sheet := Image.create_empty(240 * 8, 220 * 3, false, Image.FORMAT_RGB8)
-		var long: float = {"idle": 1.7, "walk": 0.9, "run": 0.6, "shoot": 0.3, "roll": Fighter.ROLL, "guard": 0.6, "hurt": Fighter.HURT_TIME, "down": 1.6}.get(move, 0.0)
+		var long: float = {"idle": 1.7, "walk": 0.9, "run": 0.6, "shoot": 0.3, "roll": Fighter.ROLL, "guard": 0.6, "hurt": Fighter.HURT_TIME, "down": 1.6, "beam": 0.9, "gun": 0.9}.get(move, 0.0)
 		if long == 0.0:
 			long = view._swing(move, weapon).end
 		for row in 3:
 			net.dir = [0.0, PI * 0.45, -PI * 0.45][row]
 			net.act = "idle"
+			net.hand = "blade"
 			net.act_t = 0.0
 			net.x = 27.0
 			net.y = 27.0
 			for i in 20:
 				step.call(0.05)
-			net.act = "walk" if move == "run" else move
+			net.act = "walk" if move in ["run", "gun"] else move
+			net.hand = "gun" if move in ["gun", "beam"] else "blade"
 			var was := -1
 			var n := int(long * 60.0)
 			for i in n:
 				net.act_t = i / 60.0
-				var go: Vector2 = Vector2.from_angle(net.dir) * {"walk": 4.0, "run": 9.0, "roll": 6.0}.get(move, 0.0) / 60.0
+				var go: Vector2 = Vector2.from_angle(net.dir) * {"walk": 4.0, "gun": 3.0, "run": 9.0, "roll": 6.0}.get(move, 0.0) / 60.0
 				net.x += go.x
 				net.y += go.y
 				step.call(1.0 / 60.0)

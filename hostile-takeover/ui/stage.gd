@@ -3,7 +3,7 @@ extends Control
 ## The ultimate, drawn as a rhythm game: numbered circles in order, a ring closing on each, and a grade at the end.
 ## Judging happens in Fighter. This only shows what it says.
 
-const HUES: Array[Color] = [Color("35d0ba"), Color("ffb938"), Color("bd86ff")]
+const HUES: Array[Color] = [Color("e3cba6"), Color("ffb938"), Color("bd86ff")]
 const GRADES := [["UNDERPERFORMED", "98a2b6"], ["MEETS EXPECTATIONS", "35d0ba"], ["RECORD PROFITS", "ffb938"], ["FLAWLESS QUARTER", "ffe9a8"]]
 
 var _s := {}
@@ -98,7 +98,7 @@ func _draw() -> void:
 	if _show > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.012, 0.025, 0.22 * _show))
 		draw_circle(_c, _r * 1.36, Color(0.02, 0.025, 0.045, 0.3 * _show), true, -1.0, true)
-		draw_arc(_c, _r * 1.36, 0, TAU, 96, Color(UiSkin.TEAL, 0.35 * _show), 2.0, true)
+		draw_arc(_c, _r * 1.36, 0, TAU, 96, Color(UiSkin.BONE, 0.35 * _show), 2.0, true)
 	if not _s.is_empty():
 		_notes()
 	for h: Array in _hits:
@@ -168,7 +168,7 @@ func _burst(at: Vector2, age: float, what: int, order: int) -> void:
 	var k := age / 0.8
 	var fade := clampf((1.0 - k) * 1.8, 0.0, 1.0)
 	var rad := clampf(_r * 0.175, 24.0, 56.0)
-	var c: Color = [UiSkin.RED, UiSkin.TEAL, UiSkin.AMBER][clampi(what, 0, 2)]
+	var c: Color = [UiSkin.RED, UiSkin.BONE, UiSkin.AMBER][clampi(what, 0, 2)]
 	if what > 0:
 		var out := 1.0 - pow(1.0 - minf(k * 1.6, 1.0), 3.0)
 		draw_circle(at, rad * (1.0 + 0.5 * out), Color(c, 0.35 * fade * (1.0 - out)), true, -1.0, true)
@@ -198,7 +198,7 @@ func _counters() -> void:
 	var x := _c.x - (notes.size() - 1) * w * 0.5
 	for i in notes.size():
 		var g := int(notes[i].get("got", -1))
-		var c: Color = {-1: Color("4a5468"), 0: UiSkin.RED, 1: UiSkin.TEAL, 2: UiSkin.AMBER}[g]
+		var c: Color = {-1: Color("60514a"), 0: UiSkin.RED, 1: UiSkin.BONE, 2: UiSkin.AMBER}[g]
 		var at := Vector2(x + i * w, y + 30.0)
 		draw_circle(at, 7.0, Color(0.01, 0.01, 0.03, 0.85), true, -1.0, true)
 		draw_circle(at, 5.0, c, true, -1.0, true)

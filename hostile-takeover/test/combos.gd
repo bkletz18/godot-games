@@ -24,7 +24,7 @@ func play(plan: Array, parried := false) -> Array:
 			f.stamina = 100.0
 			var i: Dictionary = {"aim": f.pos + Vector2.RIGHT}
 			i.merge(step[1])
-			for k: String in ["attack_hit", "roll_hit"]:
+			for k: String in ["attack_hit", "roll_hit", "heavy_hit"]:
 				if not first:
 					i.erase(k)
 			f.step(1.0 / 60.0, i, foes, func(_p: Vector2) -> bool: return false)
@@ -38,14 +38,17 @@ func play(plan: Array, parried := false) -> Array:
 
 func _init() -> void:
 	var tap := [0.1, {"attack": true, "attack_hit": true}]
-	var hold := [0.9, {"attack": true, "attack_hit": true}]
+	var hold := [0.9, {"heavy": true, "heavy_hit": true}]      # 5.4: the heavy attack has its own key
+	var keep := [1.5, {"attack": true, "attack_hit": true}]
 	var gap := [0.36, {}]
 	ok(play([tap, gap, tap, gap, tap, gap]).slice(0, 3) == ["swing1", "swing2", "swing3"], "three clicks")
-	ok("heavy" in play([hold]), "hold: the weapon's heavy")
+	ok("heavy" in play([hold]), "heavy key: the weapon's heavy")
 	var r := play([tap, gap, hold])
-	ok("rise" in r and not "heavy" in r, "click, hold: uppercut %s" % [r.slice(0, -1)])
+	ok("rise" in r and not "heavy" in r, "click, heavy: uppercut %s" % [r.slice(0, -1)])
 	r = play([tap, gap, tap, gap, hold])
-	ok("crush" in r, "click, click, hold: finisher %s" % [r.slice(0, -1)])
+	ok("crush" in r, "click, click, heavy: finisher %s" % [r.slice(0, -1)])
+	r = play([keep])
+	ok(r.slice(0, 3) == ["swing1", "swing2", "swing3"] and not "heavy" in r, "hold the click: the combo goes on by itself %s" % [r.slice(0, -1)])
 	r = play([[0.6, {"roll_hit": true, "move": Vector2.RIGHT}], tap, gap, tap, gap])
 	ok(r.slice(0, 2) == ["rush", "swing2"], "roll, click, click: rush and on into the combo %s" % [r.slice(0, -1)])
 	r = play([tap, gap, tap, gap, tap, gap], true)

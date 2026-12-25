@@ -92,7 +92,7 @@ func _kept() -> void:
 static func mood(p: float, base: float) -> Array:
 	var d := p / maxf(base, 0.01) - 1.0
 	if d > 0.1:
-		return ["up", "High", UiSkin.TEAL]
+		return ["up", "High", UiSkin.BONE]
 	return ["down", "Low", UiSkin.RED] if d < -0.1 else ["same", "Normal", UiSkin.DIM]
 
 
@@ -227,7 +227,7 @@ func _contracts() -> void:
 		var worth := float(c["pay"]) / maxf(_price(g) * float(c["n"]), 1.0)
 		body.add_child(UiSkin.card([
 			UiSkin.row([UiSkin.icon("icon_" + g, 34), words("%d %s" % [c["n"], UiSkin.good(g).to_lower()], "%.1f times the market price" % worth, UiSkin.TEXT), UiW.Glyph.new("time", 16, UiSkin.AMBER), left], 8),
-			bar, info, UiSkin.row([UiSkin.grow(Defs.fmt(c["pay"]), UiSkin.TEAL, 20, true), b])], 8))
+			bar, info, UiSkin.row([UiSkin.grow(Defs.fmt(c["pay"]), UiSkin.BONE, 20, true), b])], 8))
 
 
 func _news() -> void:
@@ -255,18 +255,18 @@ func _trucks() -> void:
 	var wait := ui.facts.waiting()
 	body.add_child(UiSkin.head("Waiting for a truck"))
 	if wait.is_empty():
-		body.add_child(note("ok", "Nothing is waiting", UiSkin.TEAL))
+		body.add_child(note("ok", "Nothing is waiting", UiSkin.BONE))
 	var ids: Array = wait.keys()
 	ids.sort_custom(func(a: int, b: int) -> bool: return wait[a] > wait[b])
 	for bid: int in ids:
 		var b: Dictionary = ui.state["builds"][bid]
 		var goods := UiSkin.row([], 10)
 		live(func() -> void: _fill_load(goods, ui.state["builds"].get(bid, {}).get("load", {})))
-		var on := UiSkin.lab("", UiSkin.TEAL)
+		var on := UiSkin.lab("", UiSkin.BONE)
 		live(func() -> void:
 			var yes := ui.facts.truck_to(bid)
 			on.text = "Truck coming" if yes else "Waiting"
-			on.add_theme_color_override("font_color", UiSkin.TEAL if yes else UiSkin.DIM))
+			on.add_theme_color_override("font_color", UiSkin.BONE if yes else UiSkin.DIM))
 		body.add_child(UiW.Line.new([UiSkin.icon(UiBuild.pic(b["kind"]), 38), UiSkin.lab(Defs.BUILDS[b["kind"]]["title"], UiSkin.TEXT, 15, true), goods, UiSkin.grow(""), on], func() -> void: ui.set_target(bid), 10, 3))
 	var n := UiSkin.lab("", UiSkin.TEXT, 17, true)
 	var road := UiSkin.lab("", UiSkin.DIM)
@@ -280,7 +280,7 @@ func _trucks() -> void:
 		act("Buy a truck", func() -> void: ui.cmd("trucks", {"buy": true}), func() -> float: return float(ui.facts.truck_cost()), func() -> String: return first([ui.facts.truck_why(), short_of(ui.facts.truck_cost())]))], 9))
 	var up := ui.facts.truck_upgrade()
 	if not up.is_empty() and up["why"] == "":
-		foot.add_child(UiSkin.card([note("up", up["text"], UiSkin.TEAL), act("Improve them all", func() -> void: ui.cmd("trucks", {"upgrade": true}), func() -> float: return float(up["cost"]), func() -> String: return first([up["why"], short_of(up["cost"])]))], 6))
+		foot.add_child(UiSkin.card([note("up", up["text"], UiSkin.BONE), act("Improve them all", func() -> void: ui.cmd("trucks", {"upgrade": true}), func() -> float: return float(up["cost"]), func() -> String: return first([up["why"], short_of(up["cost"])]))], 6))
 
 
 static func _fill_load(r: HBoxContainer, goods: Dictionary) -> void:

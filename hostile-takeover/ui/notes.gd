@@ -94,7 +94,7 @@ func _slip(n: Dictionary, pic: String, title: String, text: String, cb: Callable
 	var t := UiSkin.para(text, UiSkin.TEXT)
 	t.max_lines_visible = 3
 	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var v := UiSkin.col([UiSkin.lab(title, line if line != UiSkin.LINE else UiSkin.TEAL, 14, true), t], 1)
+	var v := UiSkin.col([UiSkin.lab(title, line if line != UiSkin.LINE else UiSkin.BONE, 14, true), t], 1)
 	if ask != "":
 		v.add_child(UiSkin.lab(ask, UiSkin.AMBER, 13))
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -31,7 +31,7 @@ func build() -> void:
 	body.add_child(UiTitle.gap(4))
 	body.add_child(UiSkin.head("What you risk"))
 	body.add_child(note("grave", "Fall in there and you lose two thirds of your bag. What you have at home is safe.", UiSkin.RED))
-	body.add_child(note("defend", "Nothing attacks your base while you are inside.", UiSkin.TEAL))
+	body.add_child(note("defend", "Nothing attacks your base while you are inside.", UiSkin.BONE))
 	_enter()
 
 

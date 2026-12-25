@@ -103,7 +103,7 @@ func _ready() -> void:
 
 static func _plate() -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiSkin.box(UiSkin.PANEL, Color("39435a"), 10, 8))
+	p.add_theme_stylebox_override("panel", UiSkin.box(UiSkin.PANEL, Color("54403a"), 10, 8))
 	return p
 
 
@@ -371,13 +371,13 @@ func _under() -> void:
 			if who == 0:
 				var o := ui.rules.land_offer(c)
 				b = o["text"]
-				bc = UiSkin.TEAL if o["ok"] else UiSkin.DIM
+				bc = UiSkin.BONE if o["ok"] else UiSkin.DIM
 		if far > 8:
 			b += ("\n" if b != "" else "") + "%d m away, about %s on foot" % [far, UiFacts.walk(far)]
 		if plant != 0:
 			var made := String(ui.state["builds"][plant].get("make", ""))
 			b = "Makes %s. Click to change it" % (UiSkin.good(made).to_lower() if made != "" else "nothing")
-			bc = UiSkin.TEAL
+			bc = UiSkin.BONE
 	_info_t.text = t
 	_info_a.text = a
 	_info_b.text = b
@@ -423,7 +423,7 @@ class Swatch extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		UiSkin.plate(self, Rect2(Vector2.ZERO, size), col, Color("8a93a6"), 3)
+		UiSkin.plate(self, Rect2(Vector2.ZERO, size), col, Color("a38a76"), 3)
 
 
 # ---- drawing: what stands still ----
@@ -595,8 +595,8 @@ func _draw_live() -> void:
 		var p := pixel(ui.mark / Defs.CELL)
 		c.draw_circle(p, 3.0, UiSkin.BG, true, -1.0, true)
 		UiGlyph.draw(c, "mark", Rect2(p - Vector2(15, 28), Vector2(30, 30)), UiSkin.BG)
-		UiGlyph.draw(c, "mark", Rect2(p - Vector2(13, 25), Vector2(26, 26)), UiSkin.TEAL.lightened(0.3))
-		c.draw_dashed_line(pixel(me() / Defs.CELL), p, Color(UiSkin.TEAL, 0.55), 2.0, 8.0, true, true)
+		UiGlyph.draw(c, "mark", Rect2(p - Vector2(13, 25), Vector2(26, 26)), UiSkin.BONE.lightened(0.3))
+		c.draw_dashed_line(pixel(me() / Defs.CELL), p, Color(UiSkin.BONE, 0.55), 2.0, 8.0, true, true)
 	if not ui.facts.inside():
 		var p := pixel(me() / Defs.CELL)
 		c.draw_circle(p, 17.0 + 3.0 * sin(now * 3.0), Color(UiSkin.co_color(st, ui.cid), 0.22), true, -1.0, true)
@@ -685,7 +685,7 @@ func _draw_cannon(c: Control, now: float) -> void:
 	UiGlyph.draw(c, "blast", Rect2(r.position + Vector2(12, 10), Vector2(22, 22)), col)
 	c.draw_string(UiSkin.font("t"), r.position + Vector2(44, 28), "HEADQUARTERS CANNON", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UiSkin.TEXT)
 	var say := "Ready"
-	var say_col := UiSkin.TEAL
+	var say_col := UiSkin.BONE
 	if has < need:
 		say = "Needs %d shells" % need
 		say_col = UiSkin.RED

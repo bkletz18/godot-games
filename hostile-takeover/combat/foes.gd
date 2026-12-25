@@ -24,6 +24,22 @@ const SIEGE_PHASES := [1.0, 0.66, 0.33]      # his phases begin where the siege'
 const ROAR_REST := 6.0                # a second reason to roar within this long passes without one
 const ROOT_MORE := 3.0                # rooted: how much more often he picks a ring or a rain of rocks
 const ROOT_SOON := 0.5                # and how much sooner those are ready again
+## Launch: a creature thrown by the last blow of a combo, a heavy blow with power, or a pull
+const LAUNCH_TIME := 0.3              # seconds in the air
+const LAUNCH_MOST := 8.0              # metres at the very most
+const LAUNCH_HEAVY := 0.4             # share of the way for the big ones that never flinch, and only power moves them
+const LAUNCH_WALL := 22.0             # damage when the flight ends at a rock or a building
+const LAUNCH_HIT := 16.0              # damage to both when it flies into another creature
+const LAUNCH_POSTURE := 80.0          # and what that does to the other one's balance
+const NUDGE := 0.14                   # metres every blow moves a small creature, so each hit shows
+const POWER_TRUST := 0.75             # levels of power the host believes a basic blow can build
+## The Takeover
+const TAKE_SPEED := 1.6               # the body walks this much faster with a rider
+const TAKE_QUICK := 0.55              # and winds its blows up in this share of the time
+const TAKE_DMG := 2.6                 # what its blows do to other creatures, times their own number
+const TAKE_BOOM := 90.0               # the body bursts when the rider leaps out
+const TAKE_R := 3.6
+const TAKE_POSTURE := 60.0
 
 var st: Dictionary
 var t := 0.0
@@ -73,6 +89,8 @@ var friendly := []
 var _strikes := {}
 var casts := {}
 var _blow := {}                       # cid -> [act, its time, cuts of it that nests have felt]
+var _pow := {}                        # pid -> [levels of power the host believes, when the last heavy blow began, the level that blow was allowed]
+var beams := {}                       # pid -> [when the beam began, when it last bit]
 
 
 func _init(sim: Object) -> void:
@@ -130,7 +148,7 @@ func _fresh() -> void:
 
 
 ## Events about what a fighter did carry "pid" (who) and "cid" (their company).
-const BY_FIGHTER := ["foe_hit", "shot", "cast", "ult", "trait", "build_hit", "kit"]
+const BY_FIGHTER := ["foe_hit", "shot", "cast", "ult", "trait", "build_hit", "kit", "ride", "launch", "beam"]
 
 
 func emit(e: Dictionary) -> void:
@@ -666,6 +684,12 @@ func _step_foe(fid: int, f: Dictionary, dt: float) -> void:
 		_boss_sense(fid, f, a, dt)
 	if f.act != "stagger" and f.posture > 0.0 and t - a.poise > 1.5:
 		f.posture = maxf(0.0, f.posture - d.calm * dt)
+	if f.has("fly"):
+		_fly(fid, f, d, dt)
+		return
+	if int(f.get("rider", 0)) != 0:
+		_ridden(fid, f, a, d, sd)
+		return
 	match f.act:
 		"spawn":
 			if f.act_t > 0.6:
@@ -795,7 +819,7 @@ func _aim_at(a: Dictionary, here: Vector2) -> bool:
 	match a.what:
 		"fighter":
 			var p: Dictionary = st.fighters.get(a.id, {})
-			if p.is_empty() or p.get("down", false) or in_rift(Vector2(p.x, p.y)) != in_rift(here):
+			if p.is_empty() or p.get("down", false) or int(p.get("ride", 0)) != 0 or in_rift(Vector2(p.x, p.y)) != in_rift(here):
 				return false
 			a.at = Vector2(p.x, p.y)
 			a.trad = Fighter.RADIUS
@@ -869,7 +893,7 @@ func _retarget(fid: int, f: Dictionary, a: Dictionary, here: Vector2) -> void:
 	var score := far
 	for cid: int in st.fighters:
 		var p: Dictionary = st.fighters[cid]
-		if p.get("down", false) or (f.has("from") and int(f.from) == firm(cid)) or in_rift(Vector2(p.x, p.y)) != deep:
+		if p.get("down", false) or int(p.get("ride", 0)) != 0 or (f.has("from") and int(f.from) == firm(cid)) or in_rift(Vector2(p.x, p.y)) != deep:
 			continue
 		var dist := here.distance_to(Vector2(p.x, p.y))
 		if dist > maxf(far, DROP) or (dist > far and not f.dealt.has(cid) and not (a.what == "fighter" and a.id == cid)):
@@ -1271,7 +1295,8 @@ func _hit_others(fid: int, f: Dictionary, a: Dictionary, atk: Dictionary) -> voi
 		var e: Dictionary = st.foes[o]
 		if e.act != "dead" and e.cid != int(f.get("from", -1)) and int(e.get("from", -1)) != f.cid and Attacks.hits(atk, f, Vector2(e.x, e.y), Attacks.radius_of(e)):
 			a.done[o] = true
-			damage(o, atk.dmg, 0, atk.posture * 0.6, "melee")
+			var rider := int(f.get("rider", 0))
+			damage(o, atk.dmg * (TAKE_DMG if rider != 0 else 1.0), rider, atk.posture * (1.5 if rider != 0 else 0.6), "melee")
 	if Attacks.FOES[f.kind].get("boss", false):
 		# fences don't slow a boss for long: whatever its blows cover breaks
 		for e: Array in _fence.values():
@@ -1490,6 +1515,10 @@ func _infect(f: Dictionary, cid: int) -> void:
 
 
 func _die(fid: int, f: Dictionary) -> void:
+	if f.has("rider"):                # nobody sits in a dead body
+		f.erase("rider")
+		f.cid = 0
+	f.erase("fly")
 	if has(f, "insured"):
 		# once only: up again
 		f.traits = f.traits.filter(func(id: String) -> bool: return id != "insured")
@@ -1550,17 +1579,36 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			var weapon := owned(cid, "weapon", me.get("weapon", "pipe"))
 			var heavy: bool = e.get("heavy", false)
 			var act := String(e.get("act", ""))
-			var blow := Fighter.swing_of(Fighter.HEAVY_ACT[w.heavy] if heavy else "swing3", weapon)
+			var shape := String(e.get("shape", ""))
+			var blow := Fighter.swing_of(Fighter.HEAVY_ACT[w.heavy] if heavy else "swing3", weapon, shape if not heavy and Fighter.SHAPES.has(shape) else "")
 			if act in Fighter.MOVES and Fighter.is_heavy(act) == heavy:
 				blow = Fighter.swing_of(act, weapon)
+			# power: the host keeps its own count of what the blows before this one can have built
+			var pw: Array = _pow.get(cid, [0.0, -9.0, 0])
+			_pow[cid] = pw
+			var lvl := 0
+			if heavy:
+				if t - pw[1] > 1.2:           # a new heavy blow: it takes what is there. Its other cuts ride on the same level
+					pw[2] = mini(int(pw[0] + 0.001), Fighter.POWER_MAX)
+					pw[0] = 0.0
+				pw[1] = t
+				lvl = clampi(int(e.get("lvl", 0)), 0, int(pw[2]))
+				if lvl >= Fighter.POWER_MAX and act == "light":
+					blow = Fighter.swing_of("light", weapon)
+				elif lvl > 0:
+					blow = Fighter.swing_of(act if act in Fighter.MOVES else Fighter.HEAVY_ACT[w.heavy], weapon, "p%d" % mini(lvl, 2))
+			else:
+				pw[0] = minf(Fighter.POWER_MAX, pw[0] + POWER_TRUST)
 			if at.distance_to(Vector2(f.x, f.y)) > maxf(w.reach, blow.reach) + Attacks.radius_of(f) + LATE:
 				return
 			# what they claim is cut down to what this weapon could do in that time
 			var mult := (1.0 + Arsenal.stat(self, cid, "melee")) * Arsenal.hone(self, cid, weapon) * (1.0 + Arsenal.stat(self, cid, "riposte")) * Fighter.power_most(perks)
-			var part := clampf(float(e.get("dmg", 0)) / (w.dmg * mult), 0.0, maxf(blow.dmg, 1.05) * 1.02)
+			var part := clampf(float(e.get("dmg", 0)) / (w.dmg * mult), 0.0, maxf(blow.dmg, 1.05) * 1.02 * Fighter.POWER_DMG[lvl])
 			var key := Vector2i(cid, fid)
 			var due: Array = _strikes.get(key, [t, 4.2])
 			due = [t, minf(4.2, due[1] + (t - due[0]) * w.speed * 4.5)]
+			if lvl > 0:
+				due[1] = maxf(due[1], part)   # power that was really built is believed
 			_strikes[key] = due
 			part = minf(part, due[1])
 			if part <= 0.02:
@@ -1569,8 +1617,10 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			manas[cid] = [manas.get(cid, [150.0, t])[0] + 10.0 * part, manas.get(cid, [150.0, t])[1]]
 			var n: float = part * w.dmg * mult
 			var posture := clampf(float(e.get("posture", 0)), 0.0, w.posture * maxf(blow.posture, 1.0) * 1.02)
-			var from_front := absf(angle_difference(f.dir, (at - Vector2(f.x, f.y)).angle())) < 1.2
 			var more := {}
+			if lvl > 0:
+				more = {"lvl": lvl}
+			var from_front := absf(angle_difference(f.dir, (at - Vector2(f.x, f.y)).angle())) < 1.2
 			if perks.has("backdated"):
 				var side := absf(angle_difference(f.dir, (at - Vector2(f.x, f.y)).angle()))
 				n *= 1.0 + (Gear.TUNE.behind if side > 1.9 else Gear.TUNE.front if side < 1.2 else 0.0)
@@ -1584,17 +1634,23 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			if heavy and shielded(f, at) and Attacks.FOES[f.kind].has("opens"):
 				n *= 0.35             # it knocks the riot shield aside, but the shield takes most of it
 				f.open = maxf(f.get("open", 0.0), 1.0)
-				more = {"blocked": true}
+				more = _with(more, "blocked", true)
 			elif not heavy and shielded(f, at):
 				n *= Arsenal.LIGHT
 				posture *= Arsenal.LIGHT
-				more = {"blocked": true}
+				more = _with(more, "blocked", true)
 			elif not heavy and f.kind == "brute" and f.act != "stagger" and from_front:
 				n *= 0.6              # a brute's hide turns light blows from the front. Heavies break through it
-			if w.bleed > 0 and more.is_empty():
+			if w.bleed > 0 and not more.has("blocked"):
 				f.bleed = minf(w.bleed * 14.0, f.get("bleed", 0.0) + w.bleed * part)
 				_mind(fid, f).bleed_by = cid
 			damage(fid, n, cid, posture, "heavy" if heavy else "melee", more)
+			if st.foes.has(fid) and f.act != "dead" and not more.has("blocked"):
+				var push: Variant = e.get("push")
+				if push is Vector2 and push.is_finite() and (heavy and lvl > 0 or act in Fighter.LAUNCHERS or Fighter.SHAPES.get(shape, {}).has("pull")):
+					launch(fid, push, cid, at, lvl > 0)
+				elif not f.has("fly"):
+					_nudge(f, at)
 			if heavy and kit(cid).burst and _now_and_then("burst%d" % cid, Gear.KIT_TUNE.burst_wait):
 				Arsenal.boom(self, Vector2(f.x, f.y), Gear.KIT_TUNE.burst_r, n * Gear.KIT_TUNE.burst, Gear.KIT_TUNE.burst_posture, cid, "blast")
 			if not perks.is_empty() and st.foes.has(fid):
@@ -1605,6 +1661,10 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 				mags[cid].n = mini(mags[cid].n + 1, Fighter.mag_of(mags[cid].gun, company(cid).get("skills", {}), company(cid).get("kit", [])))
 			var again: bool = t - parried.get(cid, -9.0) > 0.12
 			parried[cid] = t
+			if again and e.get("perfect", false):
+				var pw: Array = _pow.get(cid, [0.0, -9.0, 0])
+				pw[0] = minf(Fighter.POWER_MAX, pw[0] + Fighter.POWER_PARRY)
+				_pow[cid] = pw
 			if e.has("shot"):
 				for s: Dictionary in st.shots:
 					if s.id == e.shot and s.cid == 0 and at.distance_to(Vector2(s.x, s.y)) < 5.0:
@@ -1657,6 +1717,18 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 				_nest_spell(cid, e.get("spell", ""), near_me(at, e, 3.0), e.get("dir", me.get("dir", 0.0)))
 		"shoot":
 			Arsenal.shoot(self, cid, me, at, e)
+		"beam":
+			Arsenal.beam(self, cid, me, at, e)
+		"ride":
+			var fid: int = e.get("fid", 0)
+			match e.get("what", ""):
+				"start":
+					take(fid, cid)
+				"attack":
+					_ride_attack(fid, cid, String(e.get("move", "")), float(e.get("dir", 0.0)))
+				"end":
+					if st.foes.has(fid) and int(st.foes[fid].get("rider", 0)) == cid:
+						eject(fid)
 		"reload":
 			Arsenal.take_ammo(self, cid, me, e)
 		"ult":
@@ -1664,6 +1736,174 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 		"down":
 			for a: Dictionary in _ai.values():
 				a.heat.erase(cid)
+
+
+# ---- launch ----
+
+## What the host believes a fighter has built, in whole levels. Bullets that land add to it too (Arsenal)
+func power_of(pid: int) -> int:
+	return mini(int(float(_pow.get(pid, [0.0])[0]) + 0.001), Fighter.POWER_MAX)
+
+
+func add_power(pid: int, n: float) -> void:
+	var pw: Array = _pow.get(pid, [0.0, -9.0, 0])
+	pw[0] = clampf(pw[0] + n, 0.0, Fighter.POWER_MAX)
+	_pow[pid] = pw
+
+
+## Throws a creature: push is the way and the metres (towards the fighter for a pull). Bosses and mini-bosses stay where they are,
+## the big ones that never flinch only move for a blow with power (strong). What it flies into is hurt, and so is it
+func launch(fid: int, push: Vector2, pid: int, from: Vector2, strong := false) -> void:
+	var f: Dictionary = st.foes.get(fid, {})
+	if f.is_empty():
+		return
+	var d: Dictionary = Attacks.FOES[f.kind]
+	if d.get("boss", false) or f.act in ["held", "dead", "sleep"] or f.get("elite", 0) == 2 or f.get("rooted", false) or int(f.get("rider", 0)) != 0 or f.cid != 0:
+		return
+	if not d.flinch and not strong:
+		return
+	var here := Vector2(f.x, f.y)
+	var most: float = LAUNCH_MOST * (1.0 if d.flinch else LAUNCH_HEAVY)
+	if push.dot(here - from) < 0.0:       # a pull stops in front of whoever pulled
+		most = minf(most, maxf(0.0, here.distance_to(from) - d.rad - Fighter.RADIUS - 0.6))
+	push = push.limit_length(most)
+	if push.length() < 0.3:
+		return
+	f.fly = [push.x / LAUNCH_TIME, push.y / LAUNCH_TIME, LAUNCH_TIME, pid]
+	if d.flinch and f.act != "stagger":
+		f.atk = {}
+		_act(f, "flinch")
+	emit({"kind": "launch", "what": "go", "fid": fid, "at": here, "to": here + push, "cid": pid})
+
+
+func _fly(fid: int, f: Dictionary, d: Dictionary, dt: float) -> void:
+	var fly: Array = f.fly
+	var here := Vector2(f.x, f.y)
+	var v := Vector2(fly[0], fly[1])
+	var step := minf(dt, float(fly[2]))
+	var to := here + v * step
+	var p := _slide(here, to, d.rad, f.cid)
+	f.x = p.x
+	f.y = p.y
+	fly[2] = float(fly[2]) - dt
+	var pid := int(fly[3])
+	if p.distance_to(to) > v.length() * step * 0.5:
+		f.erase("fly")                # a rock or a building ends it
+		emit({"kind": "launch", "what": "wall", "fid": fid, "at": p, "cid": pid})
+		damage(fid, LAUNCH_WALL, pid, 40.0, "melee")
+		return
+	for o: int in hostile:
+		if o == fid or not st.foes.has(o):
+			continue
+		var e: Dictionary = st.foes[o]
+		if e.act == "dead" or e.cid != 0 or e.has("fly") or p.distance_to(Vector2(e.x, e.y)) > d.rad + Attacks.radius_of(e):
+			continue
+		f.erase("fly")                # into another one: both feel it, the one that stood there more
+		emit({"kind": "launch", "what": "crash", "fid": fid, "into": o, "at": p, "cid": pid})
+		damage(o, LAUNCH_HIT, pid, LAUNCH_POSTURE, "melee")
+		damage(fid, LAUNCH_HIT, pid, 20.0, "melee")
+		return
+	if fly[2] <= 0.0:
+		f.erase("fly")
+
+
+## Every blow moves a small creature a little, away from whoever struck
+func _nudge(f: Dictionary, from: Vector2) -> void:
+	var d: Dictionary = Attacks.FOES[f.kind]
+	if not d.flinch or f.act in ["held", "dead"] or f.cid != 0:
+		return
+	var here := Vector2(f.x, f.y)
+	var p := _slide(here, here + (here - from).normalized() * NUDGE, d.rad, f.cid)
+	f.x = p.x
+	f.y = p.y
+
+
+# ---- the Takeover ----
+
+## A fighter jumps into a creature that has lost its balance. Only Fighter.TAKE_KINDS, never an elite of rank 2. False = refused
+func take(fid: int, pid: int) -> bool:
+	_fresh()
+	var f: Dictionary = st.foes.get(fid, {})
+	var me: Dictionary = st.fighters.get(pid, {})
+	if f.is_empty() or me.is_empty() or me.get("down", false) or not f.kind in Fighter.TAKE_KINDS or f.act != "stagger" or f.cid != 0 or int(f.get("elite", 0)) >= 2 or f.hp <= 0.0:
+		return false
+	if Attacks.on_side(f, firm(pid)) or Vector2(me.x, me.y).distance_to(Vector2(f.x, f.y)) > Fighter.TAKE_REACH + Attacks.radius_of(f) + LATE:
+		return false
+	for o: Dictionary in st.foes.values():
+		if int(o.get("rider", 0)) == pid:
+			return false              # one body at a time
+	f.rider = pid
+	f.ride_until = t + Fighter.TAKE_TIME + 1.0
+	f.cid = firm(pid)
+	f.target = 0
+	f.atk = {}
+	f.stag = 0.0
+	f.posture = 0.0
+	f.erase("fly")
+	_act(f, "idle")
+	_ai.erase(fid)
+	emit({"kind": "ride", "what": "start", "fid": fid, "at": Vector2(f.x, f.y), "cid": pid})
+	return true
+
+
+## The rider's order: one of the body's own blows, the way the rider looks
+func _ride_attack(fid: int, pid: int, m: String, dir: float) -> void:
+	var f: Dictionary = st.foes.get(fid, {})
+	if f.is_empty() or int(f.get("rider", 0)) != pid or f.act == "attack" or f.act == "dead" or not m in Fighter.TAKE_MOVES.values() or not is_finite(dir):
+		return
+	var a := _mind(fid, f)
+	var here := Vector2(f.x, f.y)
+	f.dir = dir
+	_set_target(a, "", 0)
+	a.at = here + Vector2.from_angle(dir) * 3.0
+	a.trad = 0.0
+	_start(f, a, m, here)
+	f.atk.windup *= TAKE_QUICK
+	f.atk.recover *= TAKE_QUICK
+
+
+## A body with a rider does what the rider's feet and hands say (the fighter's "rmx", "rmy", "dir")
+func _ridden(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, sd: float) -> void:
+	var pid := int(f.rider)
+	var p: Dictionary = st.fighters.get(pid, {})
+	if p.is_empty() or p.get("down", false) or t > float(f.get("ride_until", 0.0)) or (int(p.get("ride", 0)) != fid and t > float(f.ride_until) - Fighter.TAKE_TIME + 1.0):
+		eject(fid)
+		return
+	var here := Vector2(f.x, f.y)
+	var look: float = p.get("dir", f.dir)
+	if f.act == "attack":
+		a.at = here + Vector2.from_angle(f.dir) * 3.0
+		_swing(fid, f, a, d, sd)
+		return
+	if f.act == "stagger" or f.act == "flinch":
+		_act(f, "idle")
+	f.dir = look if is_finite(look) else f.dir
+	var go := Vector2(float(p.get("rmx", 0.0)), float(p.get("rmy", 0.0)))
+	if not go.is_finite():
+		go = Vector2.ZERO
+	a.push = Vector2.ZERO
+	var moved := _move(f, a, here, go.limit_length(1.0) * d.speed * TAKE_SPEED, sd, d.rad)
+	var act := "walk" if moved > 0.4 * sd else "idle"
+	if f.act != act:
+		_act(f, act)
+
+
+## The rider leaps out and the body bursts
+func eject(fid: int) -> void:
+	var f: Dictionary = st.foes.get(fid, {})
+	if f.is_empty() or not f.has("rider"):
+		return
+	var pid := int(f.rider)
+	var at := Vector2(f.x, f.y)
+	emit({"kind": "ride", "what": "end", "fid": fid, "at": at, "cid": pid})
+	Arsenal.boom(self, at, TAKE_R, TAKE_BOOM, TAKE_POSTURE, pid, "blast")
+	f.erase("rider")
+	f.cid = 0
+	f.dealt[pid] = f.dealt.get(pid, 0.0) + f.hp
+	_mind(fid, f).hit_by = pid
+	if f.act != "dead":
+		f.hp = 0.0
+		_die(fid, f)
 
 
 ## Four blade items: a parry strikes everything around the one who parried

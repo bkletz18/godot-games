@@ -78,7 +78,7 @@ static func todo(k: Dictionary, id: String) -> Dictionary:
 			return _build(k, id, "Plant %d field%s. Wheat sells by itself" % [left, "" if left == 1 else "s"], "farm", "field", "Pick the wheat seed, then click or drag over brown soil near your farm")
 		"hunt":
 			var on: bool = k.state.get("hunt", {}).has(k.cid)
-			return {"id": id, "text": "Quick cash: beat a pack of creatures", "nav": "", "in": "Follow the gold marker. Left click hits, right click guards" if on else "Press %s to call one near you" % UiSkin.cap("hunt"), "cost": 0}
+			return {"id": id, "text": "Quick cash: beat a pack of creatures", "nav": "", "in": "Follow the gold marker. %s hits, %s guards" % [UiSkin.key("attack"), UiSkin.key("guard")] if on else "Press %s to call one near you" % UiSkin.cap("hunt"), "cost": 0}
 		"drill": return _dig(k, id, "", "Dig up something to sell")
 		"kitchen": return _build(k, id, "Turn wheat into bread. It sells for three times as much", "make", "kitchen", "Click any green spot")
 		"tower": return _build(k, id, "Creatures will come. Protect your buildings", "defend", "tower", "Click a spot close to your farm and drill")
@@ -130,7 +130,7 @@ static func _goal(k: Dictionary, id: String, g: Dictionary) -> Dictionary:
 
 ## How to reach a goal of any chapter. Only things you can do in that chapter.
 static func hint(goal: String) -> String:
-	return {"refinery": "Build menu, Make. It takes iron ore and coal", "weapon": "Gear menu, Melee. The steel sabre takes 10 steel from your refinery",
+	return {"refinery": "Build menu, Make. It takes iron ore and coal", "weapon": "Character menu, Gear. The steel sabre takes 10 steel from your refinery",
 		"worth": "Buildings, goods and cash all count. Add drills and plants, and sell what they make", "factory": "Build menu, Make. It turns steel into things worth far more",
 		"jobs": "Deliver a contract in the Market, or clear a depth of the Rift at the portal", "armory": "Build menu, Defend", "exchange": "Build menu, Power"}.get(goal, "")
 

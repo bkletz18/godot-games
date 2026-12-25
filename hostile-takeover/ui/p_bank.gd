@@ -88,7 +88,7 @@ func _borrow() -> void:
 
 func _insure() -> void:
 	var on: bool = ui.me()["insured"]
-	body.add_child(UiSkin.row([UiW.Glyph.new("defend", 40, UiSkin.TEAL if on else UiSkin.DEAD), words("Your buildings are covered" if on else "Your buildings are not covered", "Creatures wreck a building, you get 70% of its price back.", UiSkin.TEAL if on else UiSkin.TEXT)], 12))
+	body.add_child(UiSkin.row([UiW.Glyph.new("defend", 40, UiSkin.BONE if on else UiSkin.DEAD), words("Your buildings are covered" if on else "Your buildings are not covered", "Creatures wreck a building, you get 70% of its price back.", UiSkin.BONE if on else UiSkin.TEXT)], 12))
 	body.add_child(UiSkin.rule())
 	body.add_child(fact("Costs you now", func() -> String: return "%s a minute" % Defs.fmt(ui.rules.premium())))
 	body.add_child(note("info", Defs.insure_note(ui.together())))
@@ -129,7 +129,7 @@ func _lend() -> void:
 		chips([500, 1000, 2500, 5000, 10000], give, func(v: int) -> void: give = v, func(v: int) -> String: return Defs.fmt(v)),
 		UiSkin.lab("Interest a minute. Ask too much and they say no.", UiSkin.DIM),
 		chips([0.02, 0.04, 0.08, 0.12, 0.2], rate, func(v: float) -> void: rate = v, func(v: float) -> String: return "%d%%" % roundi(v * 100.0)),
-		UiSkin.lab("You would earn %s a minute" % Defs.fmt(give * rate), UiSkin.TEAL, 15, true),
+		UiSkin.lab("You would earn %s a minute" % Defs.fmt(give * rate), UiSkin.BONE, 15, true),
 		act("Offer the loan", func() -> void: ui.cmd("lend", {"to": to, "amount": give, "rate": rate}), func() -> float: return float(give), func() -> String: return short_of(give))], 8))
 
 
@@ -160,8 +160,8 @@ func _auctions() -> void:
 			var by := int(k["by"])
 			left.text = UiSkin.clock(float(k["ends"]) - float(ui.state["t"]))
 			who.text = "No bids yet" if by == 0 else ("You lead with %s" % Defs.fmt(k["bid"]) if by == ui.cid else "%s leads with %s" % [UiSkin.co_name(ui.state, by), Defs.fmt(k["bid"])])
-			who.add_theme_color_override("font_color", UiSkin.TEAL if by == ui.cid else UiSkin.TEXT))
+			who.add_theme_color_override("font_color", UiSkin.BONE if by == ui.cid else UiSkin.TEXT))
 		body.add_child(UiSkin.card([
-			UiSkin.row([UiW.Glyph.new("land", 34, UiSkin.TEAL), words("Land of %s" % UiSkin.co_name(ui.state, land["owner"]), "Has %s. Usually worth %s" % [land["has"], Defs.fmt(land["value"])]), UiW.Glyph.new("time", 16, UiSkin.AMBER), left], 8), who,
+			UiSkin.row([UiW.Glyph.new("land", 34, UiSkin.BONE), words("Land of %s" % UiSkin.co_name(ui.state, land["owner"]), "Has %s. Usually worth %s" % [land["has"], Defs.fmt(land["value"])]), UiW.Glyph.new("time", 16, UiSkin.AMBER), left], 8), who,
 			act("Bid", func() -> void: ui.cmd("bid", {"id": id, "amount": ui.rules.next_bid(find.call())}), func() -> float: return float(ui.rules.next_bid(find.call())),
 				func() -> String: return "You already lead" if int(find.call()["by"]) == ui.cid else short_of(ui.rules.next_bid(find.call())))], 8))

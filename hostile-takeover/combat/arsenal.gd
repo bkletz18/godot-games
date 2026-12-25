@@ -46,8 +46,19 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 		return
 	m.t += g.wait * 0.9
 	var kit := h.kit(cid)
-	var last: bool = (perks.has("final") or kit.burst) and m.n == 1 and not free
-	m.n = maxi(0, m.n - (0 if free else 1))
+	# the heavy shot: as hard as the power the host has seen built allows. Level 3 is the beam, which bites by itself (see beam)
+	var heavy := -1
+	if e.has("heavy"):
+		heavy = clampi(int(e.heavy), 0, h.power_of(cid))
+		h.add_power(cid, -9.0)
+		if heavy >= Fighter.POWER_MAX:
+			m.n = 0
+			h.beams[cid] = [h.t, -9.0]
+			h.emit({"kind": "beam", "what": "start", "cid": cid, "gun": id, "at": at, "dir": dir})
+			return
+		m.t += g.wait * (Fighter.GUN_HEAVY_WAIT - 1.0) * 0.9
+	var last: bool = (perks.has("final") or kit.burst) and m.n <= (1 if heavy < 0 else int(Fighter.GUN_HEAVY[heavy].cost)) and not free
+	m.n = maxi(0, m.n - (0 if free else (1 if heavy < 0 else int(Fighter.GUN_HEAVY[heavy].cost))))
 	at = h.near_me(at, e, 3.0)
 	var info := {"perks": perks, "of": g.shots}
 	var extra := 1.0
@@ -68,6 +79,10 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 		info.after = int(e.get("lock", 0))
 	var power := (1.0 + stat(h, cid, "gun")) * hone(h, cid, id) * extra
 	var pierce: int = g.pierce + int(stat(h, cid, "pierce"))
+	if heavy >= 0:
+		power *= float(Fighter.GUN_HEAVY[heavy].dmg)
+		pierce += int(Fighter.GUN_HEAVY[heavy].pierce)
+		info.heavy = heavy
 	for i: int in g.shots:
 		var way: float = dir + (h.rng.randf_range(-0.5, 0.5) + (i - (g.shots - 1) * 0.5)) * g.spread / maxf(1.0, g.shots - 1) if g.shots > 1 else dir + h.rng.randf_range(-1.0, 1.0) * g.spread
 		var mine := info.duplicate()
@@ -80,7 +95,35 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 		mine.merge({"spd": g.speed, "left": g.range / g.speed, "dmg": g.dmg * power, "posture": g.posture,
 			"pierce": 0 if g.has("blast") else pierce, "blast": g.get("blast", 0.0), "how": "gun"})
 		add_shot(h, Attacks.GUN_SHOT[id], at + Vector2.from_angle(dir) * 0.5, way, cid, 0, mine)
-	h.emit({"kind": "shot", "cid": cid, "gun": id, "at": at, "dir": dir})
+	var said := {"kind": "shot", "cid": cid, "gun": id, "at": at, "dir": dir}
+	if heavy >= 0:
+		said.heavy = heavy
+	h.emit(said)
+
+
+## One bite of the beam (power level 3 of a gun): everything hostile on the line. Only inside the second after the heavy shot that began it
+static func beam(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) -> void:
+	var b: Array = h.beams.get(cid, [])
+	var id: String = h.owned(cid, "gun", me.get("gun", ""))
+	if b.is_empty() or not Gear.GUNS.has(id) or me.get("down", false) or h.t - b[0] > Fighter.BEAM_TIME + 0.5 or h.t - b[1] < Fighter.BEAM_TICK * 0.5:
+		return
+	b[1] = h.t
+	var g: Dictionary = Gear.GUNS[id]
+	var dir: float = e.get("dir", me.get("dir", 0.0))
+	at = h.near_me(at, e, 3.0)
+	var n: float = g.dmg * g.shots / g.wait * Fighter.BEAM_DPS * Fighter.BEAM_TICK * (1.0 + stat(h, cid, "gun")) * hone(h, cid, id)
+	var pin: bool = h.kit(cid).pin
+	for fid: int in h.near(at, Fighter.BEAM_LEN):
+		var f: Dictionary = h.st.foes[fid]
+		var rel := (Vector2(f.x, f.y) - at).rotated(-dir)
+		var rad := Attacks.radius_of(f)
+		if rel.x < -rad or rel.x > Fighter.BEAM_LEN + rad or absf(rel.y) > Fighter.BEAM_WIDE + rad or f.has("from") and int(f.from) == h.firm(cid):
+			continue
+		var part := gun_part(h, cid, f, rel.x) * (LIGHT if h.shielded(f, at) else 1.0)
+		h.damage(fid, n * part, cid, g.posture * 0.5, "gun", {"beam": true})
+		if pin:
+			h.brand(fid, "pin", cid)
+	h.emit({"kind": "beam", "what": "bite", "cid": cid, "gun": id, "at": at, "dir": dir})
 
 
 static func _reeling_ahead(h: Foes, cid: int, at: Vector2, dir: float, far: float) -> bool:
@@ -390,7 +433,9 @@ static func _touch(h: Foes, s: Dictionary, info: Dictionary, from: Vector2, to: 
 			n /= info.get("extra", 1.0)
 		if how == "gun":
 			n *= gun_part(h, s.cid, f, info.flown)
-		h.damage(fid, n, s.cid if s.fid == 0 else 0, posture, how if s.cid != 0 and s.fid == 0 else "melee", {"blocked": true} if blocked else {})
+		h.damage(fid, n, s.cid if s.fid == 0 else 0, posture, how if s.cid != 0 and s.fid == 0 else "melee", {"blocked": true} if blocked else ({"lvl": int(info.heavy)} if info.has("heavy") else {}))
+		if how == "gun" and s.fid == 0 and s.cid > 0 and not blocked and not info.has("heavy"):
+			h.add_power(s.cid, Fighter.POWER_GUN * 2.0 / maxf(1.0, float(info.get("of", 1))))
 		if k.has("slow") and h.st.foes.has(fid):
 			f.slow = maxf(f.slow, k.slow)
 		if how == "gun" and not blocked:

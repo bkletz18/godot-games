@@ -11,7 +11,7 @@ var _swap := -1            # the trait you are asked about before it is changed
 const TABS := [["melee", "Melee"], ["guns", "Guns"], ["items", "Loot"], ["armor", "Armor"], ["spells", "Spells"], ["kit", "Kit"]]
 ## Together your class is the first thing here: it comes from the six items you carry (the tab's id stays "kit")
 const TABS_TOGETHER := [["kit", "Class"], ["melee", "Melee"], ["guns", "Guns"], ["items", "Loot"], ["armor", "Armor"], ["spells", "Spells"]]
-const FAM_COL := {"blade": Color("e8ecf4"), "gun": Color("ffb938"), "blast": Color("ff8a4a")}
+const FAM_COL := {"blade": Color("d9c0a0"), "gun": Color("ffb938"), "blast": Color("ff8a4a")}
 const KINDS := {"melee": "weapon", "guns": "gun", "armor": "armor"}
 const ASK_BTN_W := 196.0   # the buttons of the question an old save gets ("Pick Explosives expert" is the longest)
 
@@ -66,7 +66,10 @@ func sig() -> String:
 
 func build() -> void:
 	head("gear", "Gear")
-	tabs(TABS_TOGETHER if ui.together() else TABS)
+	if tab == "":
+		tab = "kit" if ui.together() else "melee"
+	if tab != "kit":                      # Class is a page of its own beside this one: the rest are this page's tabs
+		tabs(TABS.filter(func(t: Array) -> bool: return t[0] != "kit"))
 	if tab == "items":
 		_items()
 		return
@@ -74,7 +77,7 @@ func build() -> void:
 		_kit()
 		return
 	if tab == "guns":
-		body.add_child(UiSkin.para("Shoot with %s while you hold any weapon. Reload with %s." % [UiSkin.key("shoot"), UiSkin.key("reload")]))
+		body.add_child(UiSkin.para("Swap to your gun with %s, then shoot with %s. Reload with %s." % [UiSkin.key("swap"), UiSkin.key("attack"), UiSkin.key("reload")]))
 	if tab == "spells":
 		_slots()
 	if not _table().has(pick.get(tab, "")):
@@ -92,11 +95,14 @@ func build() -> void:
 ## How to press every combo, in the words of your own keys.
 func _combos() -> void:
 	var hit := UiSkin.key("attack")
+	var big := UiSkin.key("heavy")
 	body.add_child(UiSkin.head("Combos, with any weapon"))
-	for m: Array in [["Combo", "%s, three times" % hit, "The third blow is the hard one"], ["Heavy", "Hold %s" % hit, "Your weapon's own big attack"],
-			["Uppercut", "Click, then hold", "Shakes them hard, good for a stagger"], ["Finisher", "Click, click, then hold", "Hits everything in front of you"],
+	for m: Array in [["Combo", "%s, three times" % hit, "The third blow is the hard one"], ["Heavy", big, "Your weapon's own big attack"],
+			["Uppercut", "Click, then %s" % big, "Shakes them hard, good for a stagger"], ["Finisher", "Click, click, then %s" % big, "Hits everything in front of you"],
 			["Rush", "%s right after a roll, or while running" % hit, "Closes the distance"], ["Counter", "%s right after a parry" % hit, "Fast, and costs almost no stamina"]]:
-		body.add_child(UiW.Line.new([UiSkin.num(m[0], 74, UiSkin.TEAL, true), UiTarget._pair(m[1], m[2])], Callable(), 12, 3))
+		body.add_child(UiW.Line.new([UiSkin.num(m[0], 74, UiSkin.BONE, true), UiTarget._pair(m[1], m[2])], Callable(), 12, 3))
+	body.add_child(UiSkin.para("Hits build power, up to three levels. A heavy attack spends it all, and each level is a bigger blow."))
+	body.add_child(UiSkin.para("The last blow of a combo sends a creature flying the way you aim."))
 	body.add_child(UiSkin.para("Landing hits without being hurt builds a chain. A long chain fills your ultimate faster."))
 
 
@@ -108,14 +114,14 @@ func _line(id: String) -> void:
 		var at := _spells().find(id)
 		if at >= 0:
 			state_.text = "On key %s" % UiSkin.key("spell_%d" % (at + 1))
-			state_.add_theme_color_override("font_color", UiSkin.TEAL)
+			state_.add_theme_color_override("font_color", UiSkin.BONE)
 		elif _known(id):
 			state_.text = "Known"
 		else:
 			price = true
 	elif _plain(id):
 		state_.text = "In use"
-		state_.add_theme_color_override("font_color", UiSkin.TEAL)
+		state_.add_theme_color_override("font_color", UiSkin.BONE)
 	elif _own(id):
 		state_.text = "Yours"
 	else:
@@ -166,7 +172,7 @@ func _compare(id: String, kind := tab) -> Control:
 		var s: Array = mine[i]
 		var diff := 0.0 if old.is_empty() else float(s[1]) - float(old[i][1])
 		var same := absf(diff) < 0.001
-		var c := Color("aab4c8") if same else UiSkin.updown(diff)
+		var c := Color("b89f84") if same else UiSkin.updown(diff)
 		var m := UiW.Meter.new(7, c)
 		m.put(float(s[1]) / float(s[2]), c)
 		m.mark = clampf(float(old[i][1]) / float(s[2]), 0, 1) if not old.is_empty() else -1.0
@@ -304,7 +310,7 @@ func _item_line(i: Dictionary) -> void:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var kids: Array = [UiSkin.icon("gear_" + String(i["base"]), 34), v]
 	if ui.facts.in_hand(i):
-		kids.append(UiSkin.lab("In use", UiSkin.TEAL, 14, true))
+		kids.append(UiSkin.lab("In use", UiSkin.BONE, 14, true))
 	else:
 		kids.append(UiSkin.lab(UiFacts.TIERS[UiFacts.tier(i)], col))
 	var l := UiW.Line.new(kids, func() -> void:
@@ -420,7 +426,7 @@ static func ask_once(ui_: UiRoot) -> bool:
 
 ## The question itself: three classes with what each gives, or keep what you have. Short enough to fit without scrolling.
 func _ask() -> void:
-	pinned.add_child(UiSkin.row([UiW.Glyph.new("people", 22, UiSkin.TEAL), words("Pick your class", "New since your last game. Each class gives a weapon and two of its items for free, and you keep what you hold. You are asked once.", UiSkin.TEAL)], 10))
+	pinned.add_child(UiSkin.row([UiW.Glyph.new("people", 22, UiSkin.BONE), words("Pick your class", "New since your last game. Each class gives a weapon and two of its items for free, and you keep what you hold. You are asked once.", UiSkin.BONE)], 10))
 	for f: String in Gear.STARTERS:
 		var s: Dictionary = Gear.STARTERS[f]
 		var col: Color = FAM_COL.get(f, UiSkin.TEXT)
@@ -447,8 +453,8 @@ func _kit() -> void:
 	var far := _kit_far()
 	var is_ := String(k.get("title", ""))
 	var part := Gear.playing(kit)        # on the way to a class: named from two items on
-	pinned.add_child(UiSkin.row([UiW.Glyph.new("people", 22, UiSkin.TEAL if is_ != "" else UiSkin.DIM),
-		words("You are %s %s" % ["an" if is_.left(1) in ["A", "E", "I", "O", "U"] else "a", is_] if is_ != "" else ("%s, %d of 4 items" % [part.title, part.n] if part.id != "" else "No class yet"), _kit_next(n), UiSkin.TEAL if is_ != "" else UiSkin.TEXT)], 10))
+	pinned.add_child(UiSkin.row([UiW.Glyph.new("people", 22, UiSkin.BONE if is_ != "" else UiSkin.DIM),
+		words("You are %s %s" % ["an" if is_.left(1) in ["A", "E", "I", "O", "U"] else "a", is_] if is_ != "" else ("%s, %d of 4 items" % [part.title, part.n] if part.id != "" else "No class yet"), _kit_next(n), UiSkin.BONE if is_ != "" else UiSkin.TEXT)], 10))
 	# six slots
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -478,7 +484,7 @@ func _kit() -> void:
 	if far != "":
 		pinned.add_child(note("warn", "%s. Walk there to take more. Putting one back works anywhere." % far, UiSkin.AMBER))
 	else:
-		pinned.add_child(note("ok", "You are at %s: take what its pile holds." % ("the camp" if place == "camp" else "headquarters"), UiSkin.TEAL))
+		pinned.add_child(note("ok", "You are at %s: take what its pile holds." % ("the camp" if place == "camp" else "headquarters"), UiSkin.BONE))
 	for f: String in Gear.FAMILIES:
 		_family(f, int(n.get(f, 0)), kit, far)
 	body.add_child(UiTitle.gap(2))
@@ -491,12 +497,12 @@ func _kit() -> void:
 func _family(f: String, have: int, kit: Array, far: String) -> void:
 	var fam: Dictionary = Gear.FAMILIES[f]
 	var col: Color = FAM_COL.get(f, UiSkin.TEXT)
-	var kids: Array = [UiSkin.row([UiW.Glyph.new(UiSiege.SIGNS.get(f, "gear"), 18, col), UiSkin.grow(String(fam["title"]), col, 16, true), UiSkin.lab("%d of 4 carried" % mini(have, 4), UiSkin.TEAL if have >= 4 else UiSkin.DIM, 14, true)], 8)]
+	var kids: Array = [UiSkin.row([UiW.Glyph.new(UiSiege.SIGNS.get(f, "gear"), 18, col), UiSkin.grow(String(fam["title"]), col, 16, true), UiSkin.lab("%d of 4 carried" % mini(have, 4), UiSkin.BONE if have >= 4 else UiSkin.DIM, 14, true)], 8)]
 	for t: Array in [[1, "one"], [2, "two"], [4, "four"]]:
 		var text := String(fam.get(t[1], ""))
 		if text != "":
 			var on: bool = have >= int(t[0])
-			var mark := UiSkin.num("%d item%s" % [t[0], "" if t[0] == 1 else "s"], 58, UiSkin.TEAL if on else UiSkin.DEAD, true)
+			var mark := UiSkin.num("%d item%s" % [t[0], "" if t[0] == 1 else "s"], 58, UiSkin.BONE if on else UiSkin.DEAD, true)
 			mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 			kids.append(UiSkin.row([mark, UiSkin.para(text + ".", UiSkin.TEXT if on else UiSkin.DIM)], 8))
 	for id: String in Gear.KIT:

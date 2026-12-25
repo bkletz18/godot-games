@@ -4,7 +4,7 @@ extends RefCounted
 ## so an old save, a guest's half-filled copy or a renamed number never breaks a menu.
 
 const TIERS := ["Common", "Fine", "Rare", "Legendary"]
-const TIER_COL: Array[Color] = [Color("c3ccdc"), Color("35d0ba"), Color("bd86ff"), Color("ffb938")]
+const TIER_COL: Array[Color] = [Color("d9c0a0"), Color("e3cba6"), Color("bd86ff"), Color("ffb938")]
 ## Used only while the rules have no chapters of their own.
 const STORY := [
 	{"title": "Startup", "text": "Get something growing, something digging, and something to hit people with.", "goals": [], "boss": "repo", "unlock": ["Farms, drills, plants and towers", "The Rift, down to depth 3"]},

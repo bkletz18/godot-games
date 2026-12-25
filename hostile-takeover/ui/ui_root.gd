@@ -44,6 +44,8 @@ var _nav: GridContainer           # one row; two when a row with the names on do
 var _wheel: Control               # ui/wheel.gd: the order wheel on the orders key
 var _orders_held := false
 var _nav_btns := {}
+var _last := {"company": "company", "character": "kit"}      # the page each of the two big menus was left on
+var _gear_tab := "melee"          # the tab the Gear page was left on
 var _title: UiTitle
 var _menu: UiPause               # ui/pause_menu.gd
 var _settings: UiSettings
@@ -62,11 +64,15 @@ var _tip_ok := true
 
 const TOP := 56.0          # panels start here
 const LOW := 72.0          # and end this far above the bottom
-const NAV_W := 61.0         # one menu button with its gap
 const BODY_W := 404.0      # the plate with your health, bottom left: the menu buttons stay right of it
 const Wheel := preload("res://ui/wheel.gd")
 const MORE := [["chapter", KEY_J], ["mail", KEY_P]]      # menus without a button in the row, and the key each has unless the project gives it one
-const NAV := [["build", "Build"], ["market", "Market"], ["bank", "Bank"], ["stocks", "Stocks"], ["assets", "Assets"], ["company", "Company"], ["gear", "Gear"], ["skills", "Skills"]]
+## The five menu buttons: [id, name, the action whose key it shows]. Stocks is a sixth, only in a game against other companies.
+const NAV := [["build", "Build", "build"], ["company", "Company", "company"], ["market", "Market", "market"], ["character", "Character", "gear"], ["map", "Map", "map"], ["stocks", "Stocks", "stocks"]]
+## The two buttons that hold several pages: [page id, name, the panel it shows, that panel's tab or ""]
+const PAGES := {"company": [["company", "Overview", "company", ""], ["assets", "Buildings", "assets", ""], ["bank", "Bank", "bank", ""]],
+	"character": [["kit", "Class", "gear", "kit"], ["gear", "Gear", "gear", ""], ["skills", "Skills", "skills", ""]]}
+const OLD_KEYS := ["gear", "skills", "bank", "assets"]      # keys from before the five buttons: each still opens its page
 
 
 func _ready() -> void:
@@ -107,7 +113,7 @@ func _ready() -> void:
 	_place(_nav, 1, 1, 1, 1, -8, -8, -8, -8)
 	for n: Array in NAV:
 		var id: String = n[0]
-		var b := UiW.Nav.new(id, n[1], func() -> void: toggle(id))
+		var b := UiW.Nav.new(id, n[1], func() -> void: toggle(id), n[2])
 		_nav_btns[id] = b
 		_nav.add_child(b)
 	_map = UiMap.new(self)
@@ -151,11 +157,8 @@ func _layout() -> void:
 
 ## The menu buttons keep their names at every size. When one row of them does not fit beside your health, they stand in two.
 func _nav_rows() -> void:
-	var n := 0
-	for b: UiW.Nav in _nav_btns.values():
-		n += 1 if b.visible else 0
-	n = maxi(n, 1)
-	var cols := n if n * NAV_W <= size.x - BODY_W - 16.0 else ceili(n / 2.0)
+	var n := maxi(_shown_nav(), 1)
+	var cols := n if nav_wide() <= size.x - BODY_W - 16.0 else ceili(n / 2.0)
 	if _nav.columns != cols:
 		_nav.columns = cols
 		_place(_nav, 1, 1, 1, 1, -8, -8, -8, -8)      # back into its corner: it grows up and left from there
@@ -165,6 +168,14 @@ func _nav_rows() -> void:
 ## How far above the bottom the panels end: above the menu buttons, however many rows they take.
 func low() -> float:
 	return LOW if _nav == null or _nav.columns >= _shown_nav() else LOW + 59.0
+
+
+## How wide the menu buttons are when they stand in one row.
+func nav_wide() -> float:
+	var w := 0.0
+	for b: UiW.Nav in _nav_btns.values():
+		w += b.custom_minimum_size.x + 3.0 if b.visible else 0.0
+	return w
 
 
 func _shown_nav() -> int:
@@ -288,7 +299,7 @@ func show_event(e: Dictionary) -> void:
 					bill = absf(float(e.get("n", 0)))
 					bill_at = Time.get_ticks_msec() / 1000.0
 		"won":
-			_hud.banner("MARKET DOMINATED" if mine else "%s WINS" % UiSkin.co_name(state, int(e.get("cid", 0))).to_upper(), UiSkin.TEAL if mine else UiSkin.RED)
+			_hud.banner("MARKET DOMINATED" if mine else "%s WINS" % UiSkin.co_name(state, int(e.get("cid", 0))).to_upper(), UiSkin.BONE if mine else UiSkin.RED)
 		"boss":
 			var what := String(e.get("what", ""))
 			if what == "phase" and venture.fighting():      # in a siege the thin line under his health says what changed
@@ -296,12 +307,14 @@ func show_event(e: Dictionary) -> void:
 			var who := UiRules.foe(String(e.get("boss", state.get("boss_kind", "warden")))).to_upper()
 			if what == "dead":
 				UiFacts.remember(String(e.get("boss", state.get("boss_kind", "warden"))))
-			_hud.banner({"wake": who + " WAKES", "phase": who + " IS FURIOUS", "dead": who.trim_prefix("THE ") + " LIQUIDATED"}.get(what, ""), UiSkin.AMBER if what == "dead" else UiSkin.VIOLET)
+			if what == "wake":             # his own moment: the black band with his shape and his name
+				_hud.intro(String(e.get("boss", state.get("boss_kind", "warden"))))
+			_hud.banner({"phase": who + " IS FURIOUS", "dead": who.trim_prefix("THE ") + " LIQUIDATED"}.get(what, ""), UiSkin.BONE if what == "dead" else UiSkin.BLOOD.lightened(0.25))
 		"takeover":
 			if int(e.get("of", 0)) == cid:
 				_hud.banner("YOU HAVE BEEN ACQUIRED", UiSkin.RED)
 			elif int(e.get("by", 0)) == cid:
-				_hud.banner("HOSTILE TAKEOVER COMPLETE", UiSkin.TEAL)
+				_hud.banner("TAKEOVER COMPLETE", UiSkin.BONE)
 		"level":
 			if mine:                     # no banner: the glow on you, and a small note by the level number
 				_hud.level_up(int(e.get("level", 1)))
@@ -352,7 +365,7 @@ func show_event(e: Dictionary) -> void:
 		"rift":
 			if mine or facts.inside():
 				match String(e.get("what", "")):
-					"open", "deeper": _hud.banner("DEPTH %d" % facts.depth(), UiSkin.VIOLET, "An elite is waiting at the bottom" if facts.depth() % 3 == 0 else "")
+					"open", "deeper": _hud.banner("DEPTH %d" % facts.depth(), UiSkin.BONE, "An elite is waiting at the bottom" if facts.depth() % 3 == 0 else "")
 	_hud.event(e)
 	goals.event(e)
 	_cards.event(e)
@@ -389,7 +402,7 @@ func hold_orders(down: bool) -> void:
 func _siege(e: Dictionary) -> void:
 	var fam := String(e.get("family", ""))
 	match String(e.get("what", "")):
-		"start": _hud.banner("THE SIEGE BEGINS", UiSkin.VIOLET, "He hardens against whatever hurts him most")
+		"start": _hud.intro("warden", "The siege begins. He hardens against whatever hurts him most.")
 		"harden":
 			if UiVenture.FAM.has(fam):
 				_hud.warn_hard(fam, float(e.get("in", e.get("left", UiVenture.rule("WARN", 4.0)))))
@@ -440,7 +453,7 @@ func on_stage() -> bool:
 func show_reply(text: String, good := false) -> void:
 	if text == "":
 		return
-	var line := UiSkin.TEAL if good else UiSkin.AMBER
+	var line := UiSkin.BONE if good else UiSkin.AMBER
 	for k in _toast.get_children():
 		if k.get_meta("t", "") == text:
 			_toast.remove_child(k)
@@ -650,6 +663,13 @@ func toggle(id: String) -> void:
 		else:
 			open_map()
 		return
+	if PAGES.has(id):      # a button with pages: shut whichever is open, else back to the page it was left on
+		var shown := page_open(id)
+		if shown != "":
+			close_panel(_panels[_page(id, shown)[2]])
+		else:
+			show_page(id, String(_last[id]))
+		return
 	var p: UiPanel = _panels[_panel_id(id)]
 	if id == "build" and holding() and p in _stack:
 		stop_building()
@@ -657,6 +677,53 @@ func toggle(id: String) -> void:
 		close_panel(p)
 	else:
 		open_panel(p)
+
+
+## The menu button a panel belongs to: "company" or "character" for the pages, "" for a panel without pages.
+func group_of(panel: String) -> String:
+	for g: String in PAGES:
+		for pg: Array in PAGES[g]:
+			if pg[2] == panel:
+				return g
+	return ""
+
+
+func _page(group: String, id: String) -> Array:
+	for pg: Array in PAGES[group]:
+		if pg[0] == id:
+			return pg
+	return PAGES[group][0]
+
+
+## The page of a big menu that is on screen now, "" when the menu is shut.
+func page_open(group: String) -> String:
+	for pg: Array in PAGES[group]:
+		var p: UiPanel = _panels[pg[2]]
+		if p.visible and (pg[2] != "gear" or (pg[0] == "kit") == (p.tab == "kit")):
+			return pg[0]
+	return ""
+
+
+## Opens one page of Company or Character.
+func show_page(group: String, id: String) -> void:
+	var pg := _page(group, id)
+	var tab := String(pg[3])
+	if pg[0] == "gear":
+		tab = _gear_tab
+	open(pg[2], tab)
+
+
+## The page row for a panel: [[page id, name, lit, the tab id tests look for]] or [] for a panel that stands alone.
+func pages_of(p: UiPanel) -> Array:
+	var name_ := String(_panels.find_key(p))
+	var g := group_of(name_)
+	if g == "":
+		return []
+	var out := []
+	var now := page_open(g)
+	for pg: Array in PAGES[g]:
+		out.append([pg[0], pg[1], pg[0] == now, pg[3], g])
+	return out
 
 
 ## Together has no chapters and no stock market: the chapter key opens the venture, and Stocks is not there.
@@ -710,9 +777,23 @@ func open_panel(p: UiPanel) -> void:
 	_stack.erase(p)
 	_stack.append(p)
 	p.visible = true
+	_keep_page.call_deferred(p)
 	p.opened()
 	p.redo()
 	_changed()
+
+
+## Remembers where Company and Character were left, so their buttons come back to it.
+func _keep_page(p: UiPanel) -> void:
+	var name_ := String(_panels.find_key(p))
+	var g := group_of(name_)
+	if g == "" or not p.visible:
+		return
+	if name_ == "gear" and p.tab != "kit" and p.tab != "":
+		_gear_tab = p.tab
+	var now := page_open(g)
+	if now != "":
+		_last[g] = now
 
 
 func close_panel(p: UiPanel) -> void:
@@ -732,10 +813,22 @@ func _drop(p: UiPanel) -> void:
 
 func _changed() -> void:
 	for id: String in _nav_btns:
-		_nav_btns[id].on = _panels[id].visible
+		_nav_btns[id].on = nav_on(id)
 		_nav_btns[id].queue_redraw()
 	_dirty = true
 	panel_changed.emit(not _stack.is_empty() or _map.visible)
+
+
+func nav_on(id: String) -> bool:
+	if id == "map":
+		return _map.visible
+	return page_open(id) != "" if PAGES.has(id) else _panels[id].visible
+
+
+## The menu button behind which a step of the guide waits: old panel names are folded into the five buttons.
+func nav_for(id: String) -> String:
+	var g := group_of(id)
+	return g if g != "" else id
 
 
 ## Right edge of the space no panel covers.
@@ -824,12 +917,12 @@ func _walk() -> void:
 func _badges() -> void:
 	var m := me()
 	var vote: Dictionary = state.get("vote", {})
-	var n := {"skills": int(m.get("points", 0)), "bank": rules.offers().size(), "company": 1 if not together() and not vote.is_empty() and not vote.get("yes", {}).has(cid) else 0}
+	var n := {"character": int(m.get("points", 0)), "company": rules.offers().size() + (1 if not together() and not vote.is_empty() and not vote.get("yes", {}).has(cid) else 0)}
 	var want := goals.want()
 	for id: String in _nav_btns:
 		var b: UiW.Nav = _nav_btns[id]
-		var hint: bool = want.get("nav", "") == id and not _panels[id].visible
-		b.visible = (not practice or id in ["gear", "skills"]) and not (id == "build" and facts.inside()) and not (id == "stocks" and together())
+		var hint: bool = nav_for(String(want.get("nav", ""))) == id and not nav_on(id)
+		b.visible = (not practice or id == "character") and not (id == "build" and facts.inside()) and not (id == "stocks" and together())
 		if b.badge != int(n.get(id, 0)) or b.hint != hint:
 			b.badge = int(n.get(id, 0))
 			b.hint = hint
@@ -864,17 +957,22 @@ func _unhandled_input(e: InputEvent) -> void:
 		toggle("portal")
 		accept_event()
 		return
-	if e.is_action("map"):
+	if e.is_action("map") and not practice:
 		toggle("map")
 		accept_event()
 		return
+	for id: String in OLD_KEYS:           # I, O, N and U from before the five buttons: each opens its own page, or shuts it
+		if InputMap.has_action(id) and e.is_action(id) and _nav_btns[group_of(id)].visible:
+			toggle(id)
+			accept_event()
+			return
 	for m: Array in MORE:
 		if not practice and InputMap.has_action(m[0]) and e.is_action(m[0]):
 			toggle(m[0])
 			accept_event()
 			return
 	for id: String in _nav_btns:
-		if e.is_action(id) and _nav_btns[id].visible:
+		if InputMap.has_action(id) and e.is_action(id) and _nav_btns[id].visible:
 			toggle(id)
 			accept_event()
 			return

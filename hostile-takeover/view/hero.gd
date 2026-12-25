@@ -15,7 +15,7 @@ const TRAIL := 0.17                    # seconds the trail of a blade stays
 const WALK_LONG := 3.0                 # metres covered by both steps
 const RUN_LONG := 4.0
 const BLOW := {"swing1": 1, "swing2": 2, "swing3": 3, "rush": 1, "counter": 2, "saw": 2, "thrust": 2}
-const OVERHEAD: Array[String] = ["heavy", "slam", "crush"]
+const OVERHEAD: Array[String] = ["heavy", "slam", "crush", "light"]
 const INK := ["549b97", "3a6461", "5a5454", "4a4545", "114544", "3c3838", "323133", "2d2d2f", "103332", "2a2728", "212324", "1e1d1f", "192021", "181617", "131415", "101314", "0d0d0f", "0b0709", "070809", "040405",
 	"e0dcd4", "b8b2ac", "8a8480", "5e5a58", "d0a080", "a87860", "74503f", "46302a", "1f7f7a", "2aa59c", "145a58", "eef6ff", "b8cce0", "8098b4", "506078", "c8a050", "7a5c28", "040507", "16968e"]
 const TEALS := [1, 2, 5, 9, 29, 30, 31, 39]      # places in INK, from 1, that take the company's colour
@@ -141,7 +141,7 @@ static func move(act: String, t: float, steps: float, pace: float, now: float) -
 			return ["guard", fposmod(now / 1.8, 1.0) * 16.0]
 		"roll":
 			return ["roll", _at(t / Fighter.ROLL, 24)]
-		"shoot":
+		"shoot", "beam":
 			return ["s2", 5.0]
 		"flask":                                      # hand to the mouth and back
 			return ["cast", lerpf(4.0, 14.0, smoothstep(0.0, 0.3, t)) if t < Fighter.FLASK_TIME - 0.2 else lerpf(14.0, 23.0, clampf((t - Fighter.FLASK_TIME + 0.2) / 0.2, 0, 1))]

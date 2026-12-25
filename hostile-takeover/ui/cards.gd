@@ -20,7 +20,7 @@ func _init(ui_: UiRoot) -> void:
 	ui = ui_
 	visible = false
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_panel.add_theme_stylebox_override("panel", UiSkin.cut(UiSkin.box(UiSkin.PANEL, Color("4a566f"), 26, 22), 16))
+	_panel.add_theme_stylebox_override("panel", UiSkin.cut(UiSkin.box(UiSkin.PANEL, Color("66544d"), 26, 22), 16))
 	add_child(_panel)
 
 
@@ -209,10 +209,10 @@ func _choose() -> void:
 	if not items.is_empty():
 		kids.append(_things(items) if not tight else mid("and %d weapon%s with traits" % [items.size(), "" if items.size() == 1 else "s"], UiFacts.TIER_COL[items.map(UiFacts.tier).max()], 15))
 	var waits := Time.get_ticks_msec() < _sent
-	var down := _side("down", "Go deeper", UiSkin.VIOLET, [["up", "Pays about half as much again", UiSkin.TEAL],
+	var down := _side("down", "Go deeper", UiSkin.VIOLET, [["up", "Pays about half as much again", UiSkin.BONE],
 		["boss" if (d + 1) % 3 == 0 else "warn", "An elite waits at the bottom" if (d + 1) % 3 == 0 else "More creatures, and they hit harder", UiSkin.AMBER], ["grave", "Fall: two thirds of the bag is gone", UiSkin.RED]],
 		UiW.Btn.new("Go to depth %d" % (d + 1), func() -> void: _answer({"deeper": true}), "magic", "One moment" if waits else ui.facts.deeper_why()))
-	var home := _side("home", "Go home", UiSkin.TEAL, [["bag", "Everything in your bag is yours" if some else "Nothing to carry yet", UiSkin.TEAL], ["ok", "No more fighting down here", UiSkin.TEAL], ["portal", "You can come back any time", UiSkin.DIM]],
+	var home := _side("home", "Go home", UiSkin.BONE, [["bag", "Everything in your bag is yours" if some else "Nothing to carry yet", UiSkin.BONE], ["ok", "No more fighting down here", UiSkin.BONE], ["portal", "You can come back any time", UiSkin.DIM]],
 		UiW.Btn.new("Take the bag home" if some else "Leave", func() -> void: _answer({"leave": true}), "go", "One moment" if waits else ""))
 	var both := UiSkin.row([down, home], 16)
 	down.size_flags_vertical = Control.SIZE_FILL
@@ -259,7 +259,7 @@ func _result() -> void:
 	var died: bool = now["died"]
 	var had: Dictionary = now["had"]
 	var home: Dictionary = now["home"]
-	var kids: Array = [big("You fell at depth %d" % now["depth"] if died else "Back from depth %d" % now["depth"], UiSkin.RED if died else UiSkin.TEAL)]
+	var kids: Array = [big("You fell at depth %d" % now["depth"] if died else "Back from depth %d" % now["depth"], UiSkin.RED if died else UiSkin.BONE)]
 	if now["record"]:
 		kids.append(mid("The deepest you have ever been", UiSkin.AMBER, 17))
 	var some := UiFacts.count(home) > 0
@@ -269,13 +269,13 @@ func _result() -> void:
 		kids.append(goods(home, 44))
 	if not now["items"].is_empty():
 		kids.append(_things(now["items"]))
-		kids.append(mid("Find them in Gear, under Loot", UiSkin.DIM, 14))
+		kids.append(mid("Find them in Character, under Gear", UiSkin.DIM, 14))
 	if not some and now["items"].is_empty():
 		kids.append(mid("Nothing to show for it. We'll call it research.", UiSkin.TEXT))
 	var lost := UiFacts.count(had) - UiFacts.count(home)
 	if died and lost > 0:
 		kids.append(mid("%d things stayed down there" % lost, UiSkin.RED, 15))
-	_end(kids, "Back to work", [["Open Gear", func() -> void: ui.open("gear", "items")]] if not now["items"].is_empty() else [])
+	_end(kids, "Back to work", [["Open Character", func() -> void: ui.open("gear", "items")]] if not now["items"].is_empty() else [])
 
 
 # ---- the end of a chapter ----
@@ -288,7 +288,7 @@ func _chapter() -> void:
 		big("CHAPTER %d" % n, UiSkin.AMBER, 24), big(String(s["title"]).to_upper(), UiSkin.TEXT, 46), mid(String(s["text"]), UiSkin.TEXT, 17), UiSkin.head("Now open")]
 	var list := UiSkin.col([], 8)
 	for u: String in s["unlock"]:
-		list.add_child(UiSkin.row([UiW.Glyph.new("ok", 20, UiSkin.TEAL), UiSkin.para(u, UiSkin.TEXT, 16)], 10))
+		list.add_child(UiSkin.row([UiW.Glyph.new("ok", 20, UiSkin.BONE), UiSkin.para(u, UiSkin.TEXT, 16)], 10))
 	kids.append(list)
 	_end(kids, "On with it", [["See the goals", func() -> void: ui.open("chapter", "goals")]])
 
@@ -299,7 +299,7 @@ func _chapter() -> void:
 func _siege() -> void:
 	var won: bool = now["won"]
 	var deeds := ui.venture.deeds(now["stats"])
-	var kids: Array = [big("THE IRON HILLS ARE YOURS" if won else "THE WARDEN HOLDS THE HILLS", UiSkin.TEAL if won else UiSkin.RED, 32 if won else 30)]
+	var kids: Array = [big("THE IRON HILLS ARE YOURS" if won else "THE WARDEN HOLDS THE HILLS", UiSkin.BONE if won else UiSkin.RED, 32 if won else 30)]
 	if won:
 		kids.append(mid("He is down, and his nests go with him.", UiSkin.TEXT))
 	else:
@@ -340,7 +340,7 @@ static func code_row(ui_: UiRoot, px: int) -> Control:
 	if ui_.code == "":
 		text = UiSkin.lab("Working out your code...", UiSkin.DIM, 18, true)
 	else:
-		text = big(ui_.code, UiSkin.TEAL, px)
+		text = big(ui_.code, UiSkin.BONE, px)
 	var b := UiW.Btn.new("Copy", Callable(), "go", "The code isn't ready yet" if ui_.code == "" else "").big(110, 46)
 	b._cb = func() -> void:
 		DisplayServer.clipboard_set(ui_.code)

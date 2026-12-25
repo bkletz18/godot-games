@@ -11,11 +11,12 @@ var _panel: PanelContainer
 var _scroll: ScrollContainer
 var _main: VBoxContainer
 
-const NAMES := {"move_up": "Walk up", "move_down": "Walk down", "move_left": "Walk left", "move_right": "Walk right", "attack": "Attack, and place", "guard": "Guard and parry", "roll": "Roll",
-	"shoot": "Shoot", "reload": "Reload", "ultimate": "Ultimate", "lock": "Lock on a target", "flask": "Drink a flask", "spell_1": "Spell 1", "spell_2": "Spell 2", "spell_3": "Spell 3", "spell_4": "Spell 4",
-	"chapter": "Chapter and goals", "mail": "Mail", "map": "Map of the world", "use": "Use, open the portal", "hunt": "Call a pack to hunt", "cannon": "Man the headquarters cannon", "ride": "Ride between camp and headquarters", "orders": "Siege orders (hold)", "ping": "Ping a spot for your team", "build": "Build", "market": "Market", "bank": "Bank", "stocks": "Stocks", "assets": "Your buildings", "company": "Company", "gear": "Gear", "skills": "Skills", "mute": "Sound on or off", "fullscreen": "Full screen"}
+const NAMES := {"move_up": "Walk up", "move_down": "Walk down", "move_left": "Walk left", "move_right": "Walk right", "attack": "Attack or shoot, and place", "heavy": "Heavy attack", "guard": "Guard and parry", "roll": "Roll",
+	"swap": "Swap blade and gun", "shoot": "Quick shot, no swap", "reload": "Reload", "ultimate": "Ultimate", "lock": "Lock on a target", "flask": "Drink a flask", "spell_1": "Spell 1", "spell_2": "Spell 2", "spell_3": "Spell 3", "spell_4": "Spell 4",
+	"chapter": "Venture and goals", "mail": "Mail", "map": "Map of the world", "use": "Use, open the portal", "hunt": "Call a pack to hunt", "cannon": "Man the headquarters cannon", "ride": "Ride between camp and headquarters", "orders": "Siege orders (hold)", "ping": "Ping a spot for your team", "build": "Build", "market": "Market", "bank": "Company, on Bank", "stocks": "Stocks", "assets": "Company, on Buildings", "company": "Company", "gear": "Character, on Gear", "skills": "Character, on Skills", "mute": "Sound on or off", "fullscreen": "Full screen"}
+const GUARD_ABOUT := {"key": "Guard is on F. Right click is the heavy attack", "click": "Guard is on right click. F is the heavy attack", "": "You gave guard a key of your own on the Keys page"}
 const VERSUS_ONLY: Array[String] = ["stocks"]      # menus that have no button in the shared game
-const GROUPS := [["Fight", ["attack", "guard", "roll", "shoot", "reload", "ultimate", "lock", "flask", "spell_1", "spell_2", "spell_3", "spell_4"]],
+const GROUPS := [["Fight", ["attack", "heavy", "guard", "roll", "swap", "shoot", "reload", "ultimate", "lock", "flask", "spell_1", "spell_2", "spell_3", "spell_4"]],
 	["Move", ["move_up", "move_down", "move_left", "move_right"]],
 	["Menus", ["use", "hunt", "cannon", "ride", "orders", "ping", "build", "market", "bank", "stocks", "assets", "company", "gear", "skills", "chapter", "mail", "map"]], ["Other", ["mute", "fullscreen"]]]
 
@@ -184,12 +185,24 @@ func _play() -> void:
 			Settings.put("fights", id)
 			_fill.call_deferred(), "on" if Settings.v("fights") == id else ""))
 	_line("Fights", {"easy": "Half damage, long parries, bosses with half health, 5 flasks", "normal": "Less damage, longer parries, weaker bosses, 4 flasks", "hard": "The original numbers. No mercy, 3 flasks"}.get(Settings.v("fights"), ""), fights)
+	var way := Settings.guard_way()
+	var guard := UiSkin.row([], 4)
+	for e: Array in [["key", "F key"], ["click", "Right click"]]:
+		var b := UiW.Btn.new(e[1], func() -> void:
+			Settings.put("guard_on", e[0])
+			ui.goals.words()
+			_fill.call_deferred(), "on" if way == e[0] else "")
+		b.set_meta("guard_on", e[0])
+		guard.add_child(b)
+	_line("Guard and parry", GUARD_ABOUT.get(way, GUARD_ABOUT[""]), guard)
 	_switch("place_help", "Show where to build", "Marks the good spots on the ground while you place something")
 	_switch("parry_ring", "Parry ring", "A ring closes on you. Guard when it meets the edge")
 	_switch("parry_words", "Parry words", "Says early, late or perfect after you guard")
 	_switch("numbers", "Damage numbers", "")
 	_switch("minimap", "Small map", "In the top right corner, while no menu is open there")
 	_switch("hitstop", "Freeze on hit", "Hard hits stop the action for a blink")
+	_switch("hold_attack", "Hold to attack", "Hold the button down and the combo goes on by itself")
+	_switch("blade_moves", "Blade follows the mouse", "Sweep, push, pull or circle the mouse as you attack and the blow changes")
 	_slide("shake", "Screen shake", "")
 
 

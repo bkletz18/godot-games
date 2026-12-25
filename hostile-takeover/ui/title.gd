@@ -11,7 +11,7 @@ const CEO_ICON := {"banker": "bank", "engineer": "make", "mage": "spells"}
 const STYLE := {"banker": "Money first. Buy early and grow fast", "engineer": "A builder. The base does the heavy work", "mage": "A fighter. Spells from far away"}
 const POSE := {"banker": ["f_idle", 0], "engineer": ["f_guard", 0], "mage": ["f_cast", 23]}
 const KLASS_ICON := {"blade": "melee", "gun": "gun", "blast": "blast"}      # the same signs the fight uses (UiSiege.SIGNS)
-const KLASS_COL := {"blade": Color("e8ecf4"), "gun": Color("ffb938"), "blast": Color("ff8a4a")}      # UiGear.FAM_COL
+const KLASS_COL := {"blade": Color("d9c0a0"), "gun": Color("ffb938"), "blast": Color("ff8a4a")}      # UiGear.FAM_COL
 const KLASS_FIRST := "blade"           # the card that is lit when the page opens
 const NEXT := "Next: your class"       # the button that leads to the class page
 const KLASS_W := 198.0                 # a class card: a little wider than a character's, for "Explosives expert"
@@ -43,8 +43,17 @@ var _slots_from := "main"              # the page Back leads to from the slots
 var _box: VBoxContainer
 var _note: Label
 var _note_box: Control
-var _art: Texture2D
+var _figures: Array[TextureRect] = []      # the Foreman, the Warden and you, in ink, blood and bone
+var _veil: Control                     # darkens the left side, where the words are
 static var _hero_art := {}
+
+## The title picture is made from art the game has: [picture or "hero", height as a part of the screen, middle x as a part of the width,
+## how far its feet stand below the bottom edge (part of the height), darker than this is ink, brighter than this is bone]
+const FIGURES := [["foe_foreman_idle", 0.86, 0.91, 0.02, 0.2, 0.5], ["foe_warden_idle", 1.14, 0.68, 0.1, 0.17, 0.42], ["hero", 0.46, 0.475, -0.02, 0.05, 0.2]]
+const DUSK := Color("3a0c15")          # the red dusk behind the figures
+const EDGE := 8.0                      # a page keeps this far from the top and the bottom
+const VEIL := [0.3, 0.5]               # the dark over the left: solid up to here, gone by there (parts of the width)
+const VEIL_WIDE := [0.62, 0.92]
 
 
 func _init(ui_: UiRoot) -> void:
@@ -54,8 +63,24 @@ func _init(ui_: UiRoot) -> void:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	if ResourceLoader.exists("res://assets/art/title.png"):
-		_art = load("res://assets/art/title.png")
+	for f: Array in FIGURES:
+		var t := TextureRect.new()
+		t.texture = hero_art("f_idle", 0) if f[0] == "hero" else (load("res://assets/art/%s.png" % f[0]) as Texture2D if ResourceLoader.exists("res://assets/art/%s.png" % f[0]) else null)
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t.material = UiSkin.tone(f[4], f[5], 0.0, 0.35)
+		add_child(t)
+		_figures.append(t)
+	_veil = Control.new()
+	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_veil.draw.connect(_draw_veil)
+	add_child(_veil)
+	resized.connect(_place_art)
+	resized.connect(_fit_box)
+	_place_art()
 	_name = _edit(NAMES.pick_random(), "", 22)
 	_me = _edit("", "Your name", 20)
 	_addr = _edit("", "Code or address", 80)
@@ -81,21 +106,50 @@ static func _edit(text: String, ghost: String, most: int) -> LineEdit:
 	return e
 
 
+## Ink, with a red dusk low on the right where the figures stand.
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), UiSkin.BG)
-	var art := _art      # kept in a variable: a picture freed after drawing shows up white
-	if art == null:
-		return
-	# Whole pixels only: the art fills the screen at 16:9 and is cropped, never squeezed, elsewhere.
-	var k := maxf(size.x / art.get_width(), size.y / art.get_height())
-	var d := art.get_size() * k
-	draw_texture_rect(art, Rect2((size - d) * 0.5, d), false)
+	var a := size.x * 0.34
+	draw_polygon(PackedVector2Array([Vector2(a, 0), Vector2(size.x, 0), size, Vector2(a, size.y)]), PackedColorArray([UiSkin.BG, Color("1c070c"), DUSK, UiSkin.BG]))
+	draw_rect(Rect2(0, size.y - 3, size.x, 3), UiSkin.WAX)
+
+
+func _place_art() -> void:
+	for i in _figures.size():
+		var f: Array = FIGURES[i]
+		var t := _figures[i]
+		if t.texture == null:
+			continue
+		var h := size.y * float(f[1])
+		var w := h * t.texture.get_width() / float(t.texture.get_height())
+		t.position = Vector2(size.x * float(f[2]) - w * 0.5, size.y * (1.0 + float(f[3])) - h).round()
+		t.size = Vector2(w, h).round()
+	if _veil:
+		_veil.queue_redraw()
+
+
+## A page taller than the screen (a small window with big menus) is shown smaller, whole, rather than cut.
+func _fit_box() -> void:
+	var need := _box.get_combined_minimum_size().y
+	var k := minf(1.0, (size.y - EDGE * 2.0) / maxf(need, 1.0))
+	_box.scale = Vector2(k, k)
+	_box.pivot_offset = Vector2.ZERO
+	if k < 1.0:
+		_box.position.y = EDGE
+		_box.size.y = need
+	else:
+		UiRoot._place(_box, 0, 0, 0, 1, 64, 0, 624, 0)
+
+
+func _draw_veil() -> void:
 	var clear := Color(UiSkin.BG, 0.0)
 	var mid := Color(UiSkin.BG, 0.9)
-	for r: Array in [[0.0, 0.36, Color(UiSkin.BG, 0.95), mid], [0.36, 0.66, mid, clear]]:
+	var wide := _at != "main"            # pages with cards need more of the dark
+	for r: Array in [[0.0, VEIL_WIDE[0] if wide else VEIL[0], Color(UiSkin.BG, 0.96), mid], [VEIL_WIDE[0] if wide else VEIL[0], VEIL_WIDE[1] if wide else VEIL[1], mid, clear]]:
 		var a := size.x * float(r[0])
 		var b := size.x * float(r[1])
-		draw_polygon(PackedVector2Array([Vector2(a, 0), Vector2(b, 0), Vector2(b, size.y), Vector2(a, size.y)]), PackedColorArray([r[2], r[3], r[3], r[2]]))
+		_veil.draw_polygon(PackedVector2Array([Vector2(a, 0), Vector2(b, 0), Vector2(b, size.y), Vector2(a, size.y)]), PackedColorArray([r[2], r[3], r[3], r[2]]))
+	_veil.draw_polygon(PackedVector2Array([Vector2(0, size.y * 0.72), Vector2(size.x, size.y * 0.72), size, Vector2(0, size.y)]), PackedColorArray([clear, clear, Color(UiSkin.BG, 0.85), Color(UiSkin.BG, 0.85)]))
 
 
 static func gap(h: float) -> Control:
@@ -135,14 +189,16 @@ func _fill() -> void:
 		_: _main()
 	_note_box.visible = _note.text != ""
 	_box.add_child(_note_box)
+	if _veil:
+		_veil.queue_redraw()
+	_fit_box.call_deferred()
 
 
 func _main() -> void:
-	var t := UiSkin.lab(name_lines(), UiSkin.TEXT, 64)
-	t.add_theme_font_override("font", UiSkin.font("t"))
-	t.add_theme_constant_override("line_spacing", -18)
+	var t := UiSkin.name_lab(shown_name(), 104, UiSkin.TITLE_RED)      # the one place the title red is used
+	t.add_theme_constant_override("line_spacing", -22)
 	_box.add_child(t)
-	_box.add_child(UiSkin.lab("The land is priceless. We made an offer.", UiSkin.TEAL, 17))
+	_box.add_child(UiSkin.lab("The land is priceless. We made an offer.", UiSkin.BONE, 18, true))
 	_box.add_child(gap(10))
 	var last := {}                        # the newest game that can really be opened again
 	for d: Dictionary in _slots:
@@ -156,6 +212,17 @@ func _main() -> void:
 	_box.add_child(_choice("boss", "Fight a boss", "Practice for free, straight away", func() -> void: page("practice")))
 	_box.add_child(gap(2))
 	_box.add_child(UiSkin.row([_small("settings", "Settings", func() -> void: ui.open_settings("play")), _small("gear", "Keys", func() -> void: ui.open_settings("keys")), _small("quit", "Quit", func() -> void: choose("quit"))], 8))
+
+
+## The name as the title page prints it: blackletter capitals can't be read in a row, so only the first letters are.
+static func shown_name(name_ := "") -> String:
+	var out: Array[String] = []
+	for line in name_lines(name_).split("\n"):
+		var words: Array[String] = []
+		for w in line.split(" ", false):
+			words.append(w.left(1) + w.substr(1).to_lower())
+		out.append(" ".join(words))
+	return "\n".join(out)
 
 
 ## The game's name in capitals on two lines, as the title page shows it. The name itself lives in project.godot (Session.game_name).
@@ -175,16 +242,16 @@ func _choice(icon: String, name_: String, about: String, cb: Callable, kind := "
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	for s: String in ["normal", "hover", "pressed"]:       # room for the icon on the left, and the line below the name
-		var box: StyleBoxFlat = b.get_theme_stylebox(s).duplicate()
+		var box: StyleBox = b.get_theme_stylebox(s).duplicate()
 		box.content_margin_left = 62
-		box.content_margin_bottom = 24
+		box.content_margin_bottom = 26
 		b.add_theme_stylebox_override(s, box)
-	var g := UiW.Glyph.new(icon, 28, UiSkin.TEAL)
-	g.position = Vector2(18, 17)
+	var g := UiW.Glyph.new(icon, 28, UiSkin.BONE)
+	g.position = Vector2(18, 15)
 	g.size = Vector2(28, 28)
 	b.add_child(g)
-	var l := UiSkin.lab(about, UiSkin.DIM, 14)
-	l.position = Vector2(62, 34)
+	var l := UiSkin.lab(about, Color("e6c9a8") if kind == "go" else UiSkin.DIM, 14)
+	l.position = Vector2(62, 31)
 	b.add_child(l)
 	return b
 
@@ -201,9 +268,7 @@ func _small(icon: String, name_: String, cb: Callable) -> UiW.Btn:
 
 
 func _title(s: String, about: String) -> void:
-	var h := UiSkin.lab(s, UiSkin.TEXT, 34)
-	h.add_theme_font_override("font", UiSkin.font("t"))
-	_box.add_child(h)
+	_box.add_child(UiSkin.name_lab(s, 56))
 	_box.add_child(UiSkin.lab(about, UiSkin.DIM, 15))
 	_box.add_child(gap(8))
 
@@ -246,7 +311,7 @@ func _slots_page() -> void:
 		var n := int(d.slot)
 		var p := PanelContainer.new()
 		p.set_meta("slot", n)
-		p.add_theme_stylebox_override("panel", UiSkin.box(UiSkin.PANEL, Color("39435a"), 14, 10))
+		p.add_theme_stylebox_override("panel", UiSkin.box(UiSkin.PANEL, Color("54403a"), 14, 10))
 		p.custom_minimum_size = Vector2(560, 84)
 		p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		var words := UiSkin.col([UiSkin.lab("Slot %d" % n, UiSkin.DIM, 13)], 1)
@@ -254,7 +319,7 @@ func _slots_page() -> void:
 		var r := UiSkin.row([words], 8)
 		if d.ok:
 			words.add_child(UiSkin.lab(d.name, UiSkin.TEXT, 18, true))
-			words.add_child(UiSkin.lab("%s   %s%s" % [Session.played(d.t), d.region, "   %d players" % int(d.crew) if int(d.crew) > 1 else ""], UiSkin.TEAL, 14))
+			words.add_child(UiSkin.lab("%s   %s%s" % [Session.played(d.t), d.region, "   %d players" % int(d.crew) if int(d.crew) > 1 else ""], UiSkin.BONE, 14))
 			var go := UiW.Btn.new("Continue", func() -> void: _continue(n, false), "go").big(120, 44)
 			var open := UiW.Btn.new("With friends", func() -> void: _continue(n, true)).big(130, 44)
 			open.tooltip_text = "Opens this game so friends can join it with a code"
@@ -289,13 +354,13 @@ func _slot_row() -> void:
 		var on := n == _slot
 		var p := PanelContainer.new()
 		p.set_meta("slot", n)
-		p.add_theme_stylebox_override("panel", UiSkin.box(Color("0f2526") if on else UiSkin.PANEL, UiSkin.TEAL if on else Color("39435a"), 12, 8, 2 if on else 1))
+		p.add_theme_stylebox_override("panel", UiSkin.box(Color("2a1016") if on else UiSkin.PANEL, UiSkin.BONE if on else Color("54403a"), 12, 8, 2 if on else 1))
 		p.custom_minimum_size = Vector2(CARD_W, 0)
 		p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var what := UiSkin.lab(slot_line(d).replace("\n", ", ") if d.used else "Empty", UiSkin.TEXT if d.used else UiSkin.DIM, 13)
 		what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		what.custom_minimum_size.x = CARD_W - 26.0
-		p.add_child(UiSkin.col([UiSkin.lab("Slot %d%s" % [n, "  will be replaced" if on and d.used else ""], UiSkin.AMBER if on and d.used else UiSkin.TEAL if on else UiSkin.DIM, 13, true), what], 2))
+		p.add_child(UiSkin.col([UiSkin.lab("Slot %d%s" % [n, "  will be replaced" if on and d.used else ""], UiSkin.AMBER if on and d.used else UiSkin.BONE if on else UiSkin.DIM, 13, true), what], 2))
 		p.gui_input.connect(func(e: InputEvent) -> void:
 			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 				_slot = n
@@ -378,7 +443,7 @@ func _character(id: String, guest: bool) -> Control:
 	var on := id == _ceo
 	var p := PanelContainer.new()
 	p.set_meta("ceo", id)
-	p.add_theme_stylebox_override("panel", UiSkin.box(Color("0f2526") if on else UiSkin.PANEL, UiSkin.TEAL if on else Color("39435a"), 12, 10, 2 if on else 1))
+	p.add_theme_stylebox_override("panel", UiSkin.box(Color("2a1016") if on else UiSkin.PANEL, UiSkin.BLOOD if on else UiSkin.LINE, 12, 10, 2))
 	p.custom_minimum_size = Vector2(CARD_W, 0)
 	p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var art := TextureRect.new()
@@ -393,7 +458,7 @@ func _character(id: String, guest: bool) -> Control:
 	var perk := UiSkin.para(Defs.CEOS[id]["about"].replace("you start", "the company starts").replace("you build", "the company builds") if guest else Defs.CEOS[id]["about"], UiSkin.DIM, 12)      # a guest's bonus counts for the company too (Sim.perk)
 	for l: Label in [style, perk]:
 		l.custom_minimum_size.x = CARD_W - 22.0
-	p.add_child(UiSkin.col([art, UiSkin.row([UiW.Glyph.new(CEO_ICON.get(id, "people"), 18, UiSkin.TEAL if on else UiSkin.DIM), UiSkin.lab(Defs.CEOS[id]["title"], UiSkin.TEXT, 16, true)], 6), style, perk], 3))
+	p.add_child(UiSkin.col([art, UiSkin.row([UiW.Glyph.new(CEO_ICON.get(id, "people"), 18, UiSkin.BONE if on else UiSkin.DIM), UiSkin.lab(Defs.CEOS[id]["title"], UiSkin.TEXT, 16, true)], 6), style, perk], 3))
 	p.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 			_ceo = id
@@ -480,10 +545,10 @@ static func _starts_with(icon: String, name_: String, lit: bool) -> Control:
 func _klass_card(id: String) -> Control:
 	var on := id == _klass
 	var s: Dictionary = Gear.STARTERS[id]
-	var col: Color = KLASS_COL.get(id, UiSkin.TEAL)
+	var col: Color = KLASS_COL.get(id, UiSkin.BONE)
 	var p := PanelContainer.new()
 	p.set_meta("klass", id)
-	p.add_theme_stylebox_override("panel", UiSkin.box(Color("0f2526") if on else UiSkin.PANEL, UiSkin.TEAL if on else Color("39435a"), 12, 10, 2 if on else 1))
+	p.add_theme_stylebox_override("panel", UiSkin.box(Color("2a1016") if on else UiSkin.PANEL, UiSkin.BLOOD if on else UiSkin.LINE, 12, 10, 2))
 	p.custom_minimum_size = Vector2(KLASS_W, 0)
 	p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var art := TextureRect.new()
@@ -503,7 +568,7 @@ func _klass_card(id: String) -> Control:
 	var kids: Array = [top, UiSkin.row([UiW.Glyph.new(KLASS_ICON.get(id, "people"), 18, col if on else UiSkin.DIM), UiSkin.lab(Gear.FAMILIES[id].title, UiSkin.TEXT, 16, true)], 6)]
 	var play := UiSkin.para(s.play, UiSkin.TEXT, 13)
 	kids.append(play)
-	kids.append(UiSkin.lab("You start with", UiSkin.TEAL if on else UiSkin.DIM, 12, true))
+	kids.append(UiSkin.lab("You start with", UiSkin.BONE if on else UiSkin.DIM, 12, true))
 	if Gear.WEAPONS.has(s.weapon):
 		kids.append(_starts_with("gear_" + s.weapon, Gear.WEAPONS[s.weapon].title, on))
 	if Gear.GUNS.has(s.gun):
@@ -556,11 +621,11 @@ func _practice() -> void:
 		var on: bool = _boss == id
 		var p := PanelContainer.new()
 		p.set_meta("boss", id)
-		p.add_theme_stylebox_override("panel", UiSkin.box(Color("1b1430") if on else UiSkin.PANEL, UiSkin.VIOLET if on else Color("39435a"), 12, 12, 2 if on else 1))
+		p.add_theme_stylebox_override("panel", UiSkin.box(Color("2a1016") if on else UiSkin.PANEL, UiSkin.BLOOD if on else UiSkin.LINE, 12, 12, 2))
 		p.custom_minimum_size = Vector2(minf(196.0, (size.x - 100.0) / 4.0 - 12.0), 0)
 		p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		var state_ := UiSkin.row([UiW.Glyph.new("ok" if id in won else "todo", 16, UiSkin.TEAL if id in won else UiSkin.DIM), UiSkin.lab("Beaten" if id in won else "Not beaten yet", UiSkin.TEAL if id in won else UiSkin.DIM)], 6)
-		var tag := UiSkin.lab("Practice only" if id in PRACTICE_ONLY else "In the game", UiSkin.AMBER if id in PRACTICE_ONLY else UiSkin.TEAL, 13, true)
+		var state_ := UiSkin.row([UiW.Glyph.new("ok" if id in won else "todo", 16, UiSkin.BONE if id in won else UiSkin.DIM), UiSkin.lab("Beaten" if id in won else "Not beaten yet", UiSkin.BONE if id in won else UiSkin.DIM)], 6)
+		var tag := UiSkin.lab("Practice only" if id in PRACTICE_ONLY else "In the game", UiSkin.AMBER if id in PRACTICE_ONLY else UiSkin.BONE, 13, true)
 		tag.tooltip_text = "You meet this one only here, not in the shared game" if id in PRACTICE_ONLY else "The one who holds the Iron Hills"
 		tag.mouse_filter = Control.MOUSE_FILTER_PASS
 		tag.set_meta("tag", id)
@@ -576,7 +641,7 @@ func _practice() -> void:
 	tip.custom_minimum_size.x = 520
 	tip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_box.add_child(tip)
-	_buttons(UiW.Btn.new("Fight %s" % UiFacts.boss_title(_boss).replace("The ", "the "), func() -> void: choose("practice"), "magic").big(260, 48, 18))
+	_buttons(UiW.Btn.new("Fight %s" % UiFacts.boss_title(_boss).replace("The ", "the "), func() -> void: choose("practice"), "go").big(260, 48, 18))
 
 
 ## Esc and right click go one page back.
@@ -633,7 +698,7 @@ func _typed(t: String) -> void:
 		return
 	var yes := good(t)
 	_hint.text = "That works. Press Join" if yes else ("A code looks like A6X42C-FCXH3B-W3EBYE" if t.strip_edges().length() < 18 else "Something in that code is wrong")
-	_hint.add_theme_color_override("font_color", UiSkin.TEAL if yes else (UiSkin.DIM if t.strip_edges().length() < 18 else UiSkin.AMBER))
+	_hint.add_theme_color_override("font_color", UiSkin.BONE if yes else (UiSkin.DIM if t.strip_edges().length() < 18 else UiSkin.AMBER))
 
 
 func choose(what: String, open := false) -> void:

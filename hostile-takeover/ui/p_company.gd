@@ -34,18 +34,18 @@ func _upgrades() -> void:
 	var up := ui.rules.hq_next(lv)
 	var kids: Array = [UiSkin.row([UiSkin.icon("build_hq", 52), words("Headquarters, level %d of 4" % (lv + 1), "Holds %d of every good" % int(ui.me()["cap"]))], 10)]
 	if up["cost"] > 0:
-		kids.append(note("up", "Next level: " + String(up["text"]), UiSkin.TEAL))
+		kids.append(note("up", "Next level: " + String(up["text"]), UiSkin.BONE))
 		kids.append(act("Upgrade", func() -> void: ui.cmd("hq"), func() -> float: return float(up["cost"]),
 			func() -> String: return "You need a relic. Beat a boss for one" if up["relic"] and int(ui.me()["relics"]) < 1 else short_of(up["cost"])))
 	else:
-		kids.append(note("ok", "As tall as it goes", UiSkin.TEAL))
+		kids.append(note("ok", "As tall as it goes", UiSkin.BONE))
 	body.add_child(UiSkin.card(kids, 8))
 	body.add_child(UiSkin.head("Research. Pay once, keep it for good"))
 	for id: String in Defs.RESEARCH:
 		var d: Dictionary = Defs.RESEARCH[id]
 		var right: Control
 		if ui.me()["research"].has(id):
-			right = UiSkin.row([UiW.Glyph.new("ok", 18, UiSkin.TEAL), UiSkin.lab("Done", UiSkin.TEAL, 14, true)], 5)
+			right = UiSkin.row([UiW.Glyph.new("ok", 18, UiSkin.BONE), UiSkin.lab("Done", UiSkin.BONE, 14, true)], 5)
 			right.custom_minimum_size.x = 84
 		else:
 			var b := UiW.Btn.new("", func() -> void: ui.cmd("research", {"id": id}), "go")
@@ -191,7 +191,7 @@ func _players() -> void:
 		var num_ := UiSkin.lab(str(i), UiSkin.AMBER if i == 1 else UiSkin.DIM, 20)
 		num_.add_theme_font_override("font", UiSkin.font("t"))
 		num_.custom_minimum_size.x = 24
-		var text := UiSkin.col([UiSkin.row([UiSkin.grow(k["name"], UiSkin.TEXT, 15, true), UiSkin.lab(state_, UiSkin.TEAL if c == ui.cid else (UiSkin.RED if int(k["owner"]) != 0 else UiSkin.DIM)), worth], 10), bar, info], 3)
+		var text := UiSkin.col([UiSkin.row([UiSkin.grow(k["name"], UiSkin.TEXT, 15, true), UiSkin.lab(state_, UiSkin.BONE if c == ui.cid else (UiSkin.RED if int(k["owner"]) != 0 else UiSkin.DIM)), worth], 10), bar, info], 3)
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		body.add_child(UiW.Line.new([num_, text], Callable(), 10, 5))
 

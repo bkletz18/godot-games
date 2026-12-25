@@ -37,7 +37,7 @@ class Bot:
 	var beat := 0.0
 	var ults := true
 	var tap_at := {}
-	var heavy := false                # holds the button for heavy blows whenever there's time, and uses the gun on whoever reels
+	var heavy := false                # presses the heavy key whenever there's time, and uses the gun on whoever reels
 	var hold := 0.0
 
 	func input(st: Dictionary, dt: float) -> Dictionary:
@@ -160,11 +160,11 @@ class Bot:
 				stats.flask += 1
 		elif heavy and hold > 0.0:
 			hold -= dt
-			i.attack = true
+			i.heavy = true
 		elif heavy and near < maxf(2.0, Gear.WEAPONS[f.weapon].reach - 0.7) and f._free() and f.stamina > 35.0 and (e.act == "stagger" and e.stag > 0.9 or e.get("served", 0.0) > 0.0 and e.act != "attack"):
 			hold = 0.45
-			i.attack = true
-			i.attack_hit = true
+			i.heavy = true            # 5.4: the heavy blow has its own key
+			i.heavy_hit = true
 		elif heavy and f.gun != "" and near > 3.0 and f.mag > 0 and f._free() and beat <= 0.0:
 			i.shoot_hit = true
 			i.lock = who
@@ -477,10 +477,10 @@ func units() -> void:
 	var dummy := {"kind": "brute", "x": 2.0, "y": 0.0, "dir": PI, "hp": 100.0, "cid": 0, "act": "idle", "act_t": 0.0, "atk": {}}
 	var heavy := []
 	for k in 80:
-		for e: Dictionary in c.step(1.0 / 60, {"aim": Vector2(5, 0), "attack": true, "attack_hit": k == 0}, {1: dummy}, none):
+		for e: Dictionary in c.step(1.0 / 60, {"aim": Vector2(5, 0), "heavy": true, "heavy_hit": k == 0}, {1: dummy}, none):
 			if e.kind == "strike":
 				heavy.append(e.heavy)
-	ok(heavy == [true], "holding gives one heavy: %s" % [heavy])
+	ok(heavy == [true], "the heavy key gives one heavy: %s" % [heavy])
 	# flasks
 	c.hp = 10.0
 	for k in 300:
@@ -870,7 +870,7 @@ func weapons() -> void:
 		var d := dummy(g, "brute", Vector2(52, 50))
 		var acts := {}
 		for k in 90:
-			tick(g, {"attack": k < 75, "attack_hit": k == 0})
+			tick(g, {"heavy": k < 75, "heavy_hit": k == 0})
 			acts[g.f.act] = true
 		var cuts: int = g.ev.filter(func(e: Dictionary) -> bool: return e.kind == "strike" and e.heavy).size()
 		var want: String = Fighter.HEAVY_ACT[Gear.WEAPONS[id].heavy]
@@ -887,7 +887,7 @@ func weapons() -> void:
 		var sta := 0.0
 		for a: String in ["swing1", "swing2", "swing3"]:
 			sta += Fighter.swing_of(a, id).sta / Gear.WEAPONS[id].speed
-		ok(acts.has(want) and cuts == {"flurry": 3, "saw": cuts}.get(want, 1) and (want != "saw" or cuts > 3), "%s: hold gives %s with %d cuts, clicks %.0f damage a second, combo costs %.0f stamina, ult %.0f" % [id, want, cuts, dps, sta, Ult.whole(id)])
+		ok(acts.has(want) and cuts == {"flurry": 3, "saw": cuts}.get(want, 1) and (want != "saw" or cuts > 3), "%s: the heavy key gives %s with %d cuts, clicks %.0f damage a second, combo costs %.0f stamina, ult %.0f" % [id, want, cuts, dps, sta, Ult.whole(id)])
 	# shapes
 	for c: Array in [["spear", "swing1", Vector2(4.2, 0), true], ["sabre", "swing1", Vector2(4.2, 0), false], ["spear", "swing1", Vector2(2.0, 1.9), false], ["glaive", "spin", Vector2(-2.5, 0), true], ["hammer", "slam", Vector2(-2.5, 0), false], ["hammer", "slam", Vector2(2.6, 1.2), true]]:
 		ok(Fighter.reaches(Fighter.swing_of(c[1], c[0]), Vector2.ZERO, 0.0, c[2], 0.5) == c[3], "%s %s at %s: %s" % [c[0], c[1], c[2], c[3]])
@@ -1566,7 +1566,7 @@ func trait_units() -> void:
 	g = bout(["acquisitive"], "crawler", "sabre", "", [], 55.0)
 	g.d.hp = 9000.0
 	for k in 42:
-		tick(g, {"attack": true, "attack_hit": k == 0})
+		tick(g, {"heavy": true, "heavy_hit": k == 0})
 	said.acquisitive = [1.0 if g.d.x < 53.6 else g.d.x, 1.0]
 	g = bout(["disruptive"])
 	var posture := []
@@ -2048,8 +2048,10 @@ func press(weapon: String, hold: bool, what: String, at: float) -> Dictionary:
 		f.stamina = 100.0
 		var i := {"move": Vector2.ZERO, "aim": f.pos + Vector2(3, 0), "attack": false, "attack_hit": false, "guard": false, "guard_hit": false, "roll_hit": false}
 		if first == "":
-			i.attack = n < 2 or hold
-			i.attack_hit = n == 0
+			i.attack = n < 2 and not hold
+			i.attack_hit = n == 0 and not hold
+			i["heavy"] = hold
+			i["heavy_hit"] = n == 0 and hold
 		elif not pressed and into >= at:
 			pressed = true
 			wait = 0.0
@@ -2130,6 +2132,8 @@ func clicks() -> void:
 				heavies += n.heavy
 				least = mini(least, n.light)
 	ok(heavies == 0, "fast clicking never charges a heavy blow (%d did), fewest blows in 4 s: %d" % [heavies, least])
+	var held := rattle("pipe", 9.0, 0.1)
+	ok(held.heavy == 0 and held.light >= 6, "holding the click keeps swinging and never charges either: %d blows in 4 s" % held.light)
 	var f := Fighter.new(1, {"weapon": "hammer"})
 	f.step(1.0 / 60.0, {"attack": true, "attack_hit": true, "aim": Vector2(3, 0)}, {}, Callable())
 	var sta := f.stamina

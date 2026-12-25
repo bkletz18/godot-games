@@ -1,11 +1,11 @@
 extends SceneTree
-## Fast clicking must never become a heavy attack, and holding always must. Every weapon, 60 and 144 steps a second.
-func run(weapon: String, hz: float, down: float, up: float, secs: float) -> Dictionary:
+## Clicking and holding must never become a heavy attack (5.4: holding keeps swinging), and the heavy key always must. Every weapon, 60 and 144 steps a second.
+func run(weapon: String, hz: float, down: float, up: float, secs: float, key := "attack") -> Dictionary:
 	var f := Fighter.new(1, {"weapon": weapon, "armor": "suit"}); var t := 0.0; var was := false; var n := {"light": 0, "heavy": 0, "at": -1.0}; var act := ""
 	while t < secs:
 		var on := fmod(t, down + up) < down
 		f.stamina = 100.0
-		f.step(1.0 / hz, {"move": Vector2.ZERO, "aim": f.pos + Vector2(3, 0), "attack": on, "attack_hit": on and not was, "guard": false}, {}, Callable())
+		f.step(1.0 / hz, {"move": Vector2.ZERO, "aim": f.pos + Vector2(3, 0), key: on, key + "_hit": on and not was, "guard": false}, {}, Callable())
 		was = on; t += 1.0 / hz
 		if f.act != act:
 			act = f.act
@@ -23,6 +23,8 @@ func _init() -> void:
 					var n := run(w, hz, down, up, 6.0)
 					least = mini(least, n.light)
 					if n.heavy > 0: bad += 1; print("BAD ", w, " ", hz, " click ", down, " gap ", up, " ", n)
-			var h := run(w, hz, 9.0, 1.0, 0.9)
-			if h.heavy != 1 or h.at > 0.4: bad += 1; print("BAD hold ", w, " ", h)
+			var h := run(w, hz, 9.0, 1.0, 3.0)
+			if h.heavy != 0 or h.light < 3: bad += 1; print("BAD hold ", w, " ", h)
+			var k := run(w, hz, 9.0, 1.0, 0.9, "heavy")
+			if k.heavy != 1 or k.at > 0.1 or k.light != 0: bad += 1; print("BAD heavy key ", w, " ", k)
 	print("clicks: ", "all fine" if bad == 0 else "%d wrong" % bad, ", fewest swings in 6 s ", least); quit()

@@ -36,7 +36,7 @@ func _goals() -> void:
 	for g: Dictionary in list:
 		body.add_child(_goal(g))
 	if list.is_empty():
-		body.add_child(note("ok", "Nothing left to prepare. Only the boss", UiSkin.TEAL))
+		body.add_child(note("ok", "Nothing left to prepare. Only the boss", UiSkin.BONE))
 	var n := ui.facts.chapter()
 	if n < ui.facts.chapters().size():
 		var next := ui.facts.story(n + 1)
@@ -54,9 +54,9 @@ func _goal(g: Dictionary) -> Control:
 	var id := String(g["id"])
 	var ok: bool = g.get("done", false)
 	var text := UiSkin.para(String(g["text"]), UiSkin.DIM if ok else UiSkin.TEXT, 15)
-	var mark := UiW.Glyph.new("ok" if ok else "todo", 20, UiSkin.TEAL if ok else UiSkin.AMBER)
+	var mark := UiW.Glyph.new("ok" if ok else "todo", 20, UiSkin.BONE if ok else UiSkin.AMBER)
 	if ok:
-		return UiW.Line.new([mark, text, UiSkin.lab("Done", UiSkin.TEAL, 14, true)], Callable(), 10, 4)
+		return UiW.Line.new([mark, text, UiSkin.lab("Done", UiSkin.BONE, 14, true)], Callable(), 10, 4)
 	var num := UiSkin.lab("", UiSkin.TEXT, 15, true)
 	var bar := UiW.Meter.new(7, UiSkin.AMBER)
 	live(func() -> void:

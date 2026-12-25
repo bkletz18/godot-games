@@ -8,7 +8,48 @@ const HP := 100.0
 const STAMINA := 100.0
 const MANA := 100.0
 const FLASKS := 3
-const CHARGE := 0.28                  # hold a click this long and it becomes the heavy attack
+const HOLD := true                    # holding the attack button keeps swinging. Each machine may switch it off (input "hold")
+const HOLD_AFTER := 0.18              # the button must have been down this long, so a plain click stays one swing
+const AIM_TURN := 14.0                # radians a second the blade follows the mouse while it winds up
+const AIM_TURN_CUT := 2.5             # and while it cuts
+const SWING_MOVE := 0.4               # share of your walking speed that is left while you attack
+## Power: basic hits build it, the heavy attack lets it out. 0..POWER_MAX, whole numbers are the levels
+const POWER_MAX := 3
+const POWER_GAIN := 0.34              # levels for a basic blow that lands
+const POWER_LAST := 0.5               # for the last blow of a combo
+const POWER_GUN := 0.2                # for a bullet that lands
+const POWER_PARRY := 1.0              # a perfect parry
+const POWER_HURT := 1.0               # lost when you are hurt
+const POWER_HOLD := 3.5               # seconds after the last hit before it fades
+const POWER_FADE := 1.0               # levels a second after that
+const POWER_DMG := [1.0, 1.1, 1.25, 1.5]       # what a heavy blow is worth at each level. Kept low: the heavy key is instant now, and more than this makes the bosses easier
+const POWER_PUSH := [0.0, 3.0, 4.5, 7.0]       # metres it throws what it hits
+## Where a weapon builds or keeps power differently: gain and hold multiply the numbers above, wide the heavy blow's size from level 1
+const POWER_FEEL := {"hammer": {"gain": 0.75, "wide": 1.3}, "daggers": {"gain": 1.4, "hold": 0.6}, "spear": {"hold": 1.2}, "glaive": {"gain": 0.85, "wide": 1.15}}
+const LAUNCH := 5.0                   # metres the last blow of a combo sends a creature, the way you aim
+const LAUNCHERS := ["swing3", "rise", "crush"]
+## What a moving mouse makes of a basic blow (input "shape"). half, dmg, step multiply; extra adds reach; pull drags what is hit towards you
+const SHAPES := {"wide": {"half": 1.6, "dmg": 0.9}, "stab": {"half": 0.55, "extra": 0.9, "dmg": 1.15, "step": 1.5}, "yank": {"dmg": 0.8, "pull": 2.5}, "spin": {"half": 9.0, "dmg": 0.85, "step": 0.3}}
+## The gun's heavy shot by level: bullets it takes, damage, more creatures it goes through. Level 3 is the beam
+const GUN_HEAVY := [{"cost": 2, "dmg": 1.6, "pierce": 0}, {"cost": 2, "dmg": 2.2, "pierce": 3}, {"cost": 3, "dmg": 3.0, "pierce": 6}]
+const GUN_HEAVY_WAIT := 1.5           # times the gun's own wait before the next shot
+const BEAM_TIME := 0.9
+const BEAM_TICK := 0.1                # seconds between its bites
+const BEAM_LEN := 14.0
+const BEAM_WIDE := 0.9                # half its width
+const BEAM_DPS := 2.5                 # times what the gun does in a second of plain fire
+const BEAM_TURN := 1.6                # radians a second it can be swept
+const BEAM_RECOIL := 5.0              # metres a second it slides you back
+## The Takeover: jump into a creature that has lost its balance
+const TAKE_KINDS := ["brute"]
+const TAKE_REACH := 2.6
+const TAKE_TIME := 8.0
+const TAKE_WAIT := 0.8                # the host has this long to say yes
+const TAKE_SAFE := 0.8                # seconds nothing hurts you after you leap out
+const TAKE_MOVES := {"light": "swipe", "heavy": "slam"}
+const TAKE_AGAIN := 0.25              # seconds between two orders to the body
+## Solo only: the world slows for a blink. what -> [speed, seconds]. See slow_time()
+const SLOW := {"light": [0.3, 0.3], "takeover": [0.3, 0.45], "beam": [0.5, 0.3]}
 const BUFFER := 0.6                   # a press is remembered this long, until the body is free to do it
 const BUFFER_SWING := 1.5             # pressed in the middle of a swing, it is kept until that swing lets go: at most this long
 const CANCEL := ["roll", "guard"]     # what may leave a swing while it still winds up, and once its blow has landed
@@ -64,9 +105,11 @@ const SWINGS := {
 	"counter": {"w": 0.1, "a": 0.1, "end": 0.46, "dmg": 1.45, "posture": 2.2, "sta": 6.0, "half": 0.9, "step": 1.2, "extra": 0.3},
 	"rise": {"w": 0.42, "a": 0.12, "end": 0.84, "dmg": 2.0, "posture": 3.2, "sta": 26.0, "half": 1.3, "step": 1.0},
 	"crush": {"w": 0.52, "a": 0.12, "end": 1.05, "dmg": 2.7, "posture": 3.8, "sta": 34.0, "half": 1.0, "step": 1.2, "ahead": 1.4, "r": 2.4},
-	"saw": {"w": 0.5, "a": 6.0, "end": 6.4, "dmg": 0.45, "posture": 0.5, "sta": 18.0, "half": 0.8, "step": 0.8, "hits": 36, "gap": 0.17}}
+	"saw": {"w": 0.5, "a": 6.0, "end": 6.4, "dmg": 0.45, "posture": 0.5, "sta": 18.0, "half": 0.8, "step": 0.8, "hits": 36, "gap": 0.17},
+	# power level 3: a blade of light along the ground. line: its length, wide: half its width, whatever the weapon
+	"light": {"w": 0.5, "a": 0.12, "end": 1.1, "dmg": 2.3, "posture": 4.0, "sta": 30.0, "half": 0.3, "step": 0.4, "line": 9.0, "wide": 1.1}}
 ## Combos: rush = attack out of a roll or a run. counter = attack right after a parry.
-## Holding the click turns the first blow into the weapon's own heavy, the second into rise, the third into crush.
+## The heavy key gives the weapon's own heavy; after the first blow of a combo it is rise, after the second crush. At full power it is the blade of light.
 const CHAIN_TIME := 3.0               # seconds until a chain of hits is forgotten
 const COUNTER_TIME := 0.9
 const RUSH_TIME := 0.3
@@ -161,8 +204,20 @@ var _run := 0.0                       # 0 walking .. 1 running
 var _next_blow := 0.0                 # seconds until the next swing may start, when the last one was cut short
 var _press := 99.0                    # seconds since the last guard press
 var _spam := 0
-var _held := false
-var _charge := -1.0                   # seconds the button has stayed down since the click that began this swing, -1 = let go
+var _held := false                    # the heavy key is down (the saw runs while it is)
+var hand := "blade"                   # what a click uses: "blade" or "gun"
+var built := 0.0                      # power in the weapon, 0..POWER_MAX
+var ride := 0                         # the creature we sit in, see TAKE_KINDS
+var ride_move := Vector2.ZERO         # where its rider wants it to walk
+var _built_left := 0.0                # seconds until power starts to fade
+var _lvl := 0                         # power level of the heavy blow under way
+var _shape := ""                      # SHAPES id of the basic blow under way, "p1" or "p2" for a heavy with power
+var _cur := {}                        # the blow under way, from swing_of
+var _cur_act := ""
+var _ride_ok := false                 # the host has said yes
+var _ride_wait := 0.0
+var _beam_t := 0.0
+var _att_t := 0.0                     # seconds the attack button has been down
 var _stun := 0.0
 var _roll := Vector2.RIGHT
 var _struck := {}
@@ -217,6 +272,8 @@ func set_gear(gear: Dictionary) -> void:
 	if g != gun:
 		reload_left = 0.0
 	gun = g
+	if gun == "":
+		hand = "blade"
 	mag_max = mag_of(gun, skills, kit)
 	mag = mini(_mags.get(gun, mag_max), mag_max)
 	reload_time = Gear.GUNS[gun].reload / (1.0 + _stats.reload) if gun != "" else 1.0
@@ -231,29 +288,69 @@ static func mag_of(id: String, with: Dictionary, carried: Array = []) -> int:
 
 
 static func is_heavy(a: String) -> bool:
-	return a in ["heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush"]
+	return a in ["heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush", "light"]
 
 
 ## A swing's real seconds and size with this weapon: {"w","a","end","half","reach"} plus dmg, posture, sta, step, hits, gap, and ahead + r for a circle.
 ## Shared between calls: read it, don't change it
-static func swing_of(a: String, with: String) -> Dictionary:
-	var key := a + "/" + with
+## shape: "" or a SHAPES id for a basic blow, "p1" or "p2" for a heavy blow with that much power
+static func swing_of(a: String, with: String, shape := "") -> Dictionary:
+	var key := a + "/" + with + "/" + shape if shape != "" else a + "/" + with
 	if not _blows.has(key):
 		var w: Dictionary = Defs.WEAPONS.get(with, Defs.WEAPONS.pipe)
 		var s: Dictionary = SWINGS.get(a, SWINGS.swing1).duplicate()
 		s.merge(FEEL.get(with, {}).get(a, {}), true)
+		if SHAPES.has(shape):
+			var g: Dictionary = SHAPES[shape]
+			s.half *= g.get("half", 1.0)
+			s.dmg *= g.get("dmg", 1.0)
+			s.step *= g.get("step", 1.0)
+			s.extra = s.get("extra", 0.0) + g.get("extra", 0.0)
+			if g.has("pull"):
+				s.pull = g.pull
+		elif shape.begins_with("p"):
+			var wide: float = POWER_FEEL.get(with, {}).get("wide", 1.0) * (1.15 if shape == "p2" else 1.0)
+			s.half *= wide
+			if s.has("r"):
+				s.r *= wide
+			if shape == "p2":
+				s.extra = s.get("extra", 0.0) + 0.5
 		for what: String in ["w", "a", "end"]:
 			s[what] /= w.speed
 		s.gap = s.get("gap", 0.0) / w.speed
 		s.hits = s.get("hits", 1)
 		s.half = minf(PI, s.half * w.half)
 		s.reach = w.reach + s.get("extra", 0.0) if not s.has("ahead") else s.ahead + s.r
+		if s.has("line"):
+			s.reach = s.line
 		_blows[key] = s
 	return _blows[key]
 
 
+## Solo only: how much the world slows for a moment, and for how long. [1.0, 0.0] with friends, always
+static func slow_time(what: String, solo: bool) -> Array:
+	return SLOW.get(what, [1.0, 0.0]) if solo else [1.0, 0.0]
+
+
+## The whole power level, 0..POWER_MAX
+func level() -> int:
+	return clampi(int(built + 0.001), 0, POWER_MAX)
+
+
+func _gain(n: float) -> void:
+	var feel: Dictionary = POWER_FEEL.get(weapon, {}) if hand == "blade" else {}
+	built = minf(POWER_MAX, built + n * feel.get("gain", 1.0))
+	_built_left = POWER_HOLD * feel.get("hold", 1.0)
+
+
+## The host says one of our bullets landed (main passes the foe_hit on)
+func shot_landed() -> void:
+	_gain(POWER_GUN / maxf(1.0, float(Gear.GUNS.get(gun, {}).get("shots", 1))))
+
+
 func to_net() -> Dictionary:
 	return {"x": pos.x, "y": pos.y, "dir": dir, "hp": hp, "max": max_hp, "sta": stamina, "mana": mana, "flasks": flasks, "act": act, "act_t": act_t, "combo": combo, "chain": chain,
+		"hand": hand, "power": built, "lvl": _lvl, "shape": _shape, "ride": ride, "rmx": ride_move.x, "rmy": ride_move.y,
 		"down": down, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
 		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0)}
 
@@ -323,8 +420,9 @@ func _settle() -> void:
 	lock = 0
 	stacks = 0
 	_take()
-	_charge = -1.0
 	_held = false
+	built = 0.0
+	ride = 0
 	_shove = Vector2.ZERO
 	_yank = Vector2.INF
 	_claw = 0.0
@@ -386,6 +484,10 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	if _chain_left <= 0.0:
 		chain = 0
 	_chill -= dt
+	_ride_wait -= dt
+	_built_left -= dt
+	if _built_left <= 0.0 and built > 0.0:
+		built = maxf(0.0, built - POWER_FADE * dt)
 	_claw_left -= dt
 	if _claw_left <= 0.0:
 		_claw = 0.0
@@ -408,6 +510,10 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	move = move.limit_length(1.0)
 	var aim: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
 	_last_input = input
+	if act == "ride":
+		_riding(input, foes, ev)
+		return ev
+	_att_t = _att_t + dt if input.get("attack", false) else 0.0
 	_read(input, ev)
 	_advance(dt, input, ev)
 	_reload(dt, input, ev)
@@ -499,13 +605,23 @@ func _free() -> bool:
 
 
 func _read(input: Dictionary, ev: Array) -> void:
-	if gun != "" and (input.get("shoot_hit", false) or (input.get("shoot", false) and _gun_wait <= 0.0 and (mag > 0 or (reload_left <= 0.0 and not traits.has("overdrawn") and int(input.get("ammo", 0)) > 0)) and _free() and _buf_left <= 0.0)):
+	if input.get("swap_hit", false):
+		_swap(ev)
+	# a click uses what is in the hand. The shoot key fires from either
+	var gun_up := hand == "gun" and gun != ""
+	var fire: bool = input.get("shoot", false) or (gun_up and input.get("attack", false))
+	if gun != "" and (input.get("shoot_hit", false) or (gun_up and input.get("attack_hit", false)) or (fire and _gun_wait <= 0.0 and (mag > 0 or (reload_left <= 0.0 and not traits.has("overdrawn") and int(input.get("ammo", 0)) > 0)) and _free() and _buf_left <= 0.0)):
 		_queue("shoot")
-	if not input.get("attack", false):
-		_held = false
-	if input.get("attack_hit", false):
-		_held = input.get("attack", false)
-		_queue("attack")
+	_held = input.get("heavy", false)
+	if not gun_up:
+		if input.get("attack_hit", false):
+			_queue("attack")
+		elif _att_t >= HOLD_AFTER and input.get("hold", HOLD) and _buf_left <= 0.0 and stamina >= 10.0 and (_free() or (SWINGS.has(act) and not is_heavy(act) and act_t >= _swing().w + _swing().a)):
+			_queue("attack")              # still down when the blow has landed: the combo goes on by itself
+	if input.get("heavy_hit", false):
+		_queue("heavy")
+	if input.get("use_hit", false):
+		_use(ev)
 	if input.get("flask_hit", false):
 		_queue("flask")
 	if int(input.get("spell", 0)) > 0:
@@ -552,7 +668,6 @@ func _abort() -> void:
 	combo = maxi(0, combo - 1)
 	_combo_left = 0.4
 	_next_blow = 0.0
-	_charge = -1.0
 	_go("idle")
 
 
@@ -563,24 +678,11 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 			if act_t < s.w and _wants_out():
 				_abort()
 				return
-			if not input.get("attack", false) or input.get("attack_hit", false) and _charge > 0.0:
-				_charge = -1.0        # let go, or a new click: this one stays a normal attack
-			elif _charge >= 0.0:
-				_charge += dt
-			if _charge >= 0.0 and _charge < CHARGE and act_t >= s.w * 0.9 and not _done:
-				act_t = s.w * (0.9 + 0.05 * _charge / CHARGE)      # blade raised, until we know which it is
-			elif _charge >= CHARGE and _struck.is_empty() and not _done:
-				_charge = -1.0
-				var t := act_t
-				var big: String = {2: "rise", 3: "crush"}.get(combo, HEAVY_ACT[Defs.WEAPONS[weapon].heavy])
-				stamina = maxf(0.0, stamina - (SWINGS[big].sta - s.sta) / Defs.WEAPONS[weapon].speed)
-				_go(big)
-				act_t = t
-			elif act_t >= s.end or (act_t >= s.w + s.a + 0.06 and _breaks_off(input)):
+			if act_t >= s.end or (act_t >= s.w + s.a + 0.06 and _breaks_off(input)):
 				_next_blow = s.end - act_t      # moving off early is for feet, not for faster swings
 				_combo_left = 0.4 + maxf(0.0, _next_blow)
 				_go("idle")
-		"heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush":
+		"heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush", "light":
 			var s := _swing()
 			if act_t < s.w and _wants_out():
 				_abort()
@@ -593,6 +695,13 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 				_go("idle")
 		"shoot":
 			if act_t >= SHOOT_TIME:
+				_go("idle")
+		"beam":
+			_beam_t -= dt
+			if _beam_t <= 0.0 and act_t < BEAM_TIME:
+				_beam_t += BEAM_TICK
+				ev.append({"kind": "beam", "gun": gun, "at": pos, "dir": dir})
+			if act_t >= BEAM_TIME + 0.15:
 				_go("idle")
 		"ult":
 			_perform(dt, input, ev)
@@ -633,7 +742,7 @@ func _breaks_off(input: Dictionary) -> bool:
 
 func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 	var want := _buf if _buf_left > 0.0 else ""
-	if want == "attack" and _next_blow > 0.0:
+	if (want == "attack" or want == "heavy" and not (hand == "gun" and gun != "")) and _next_blow > 0.0:
 		_buf_left = maxf(_buf_left, _next_blow + 0.05)      # it comes as soon as the last one would have ended
 		want = ""
 	match want:
@@ -658,17 +767,44 @@ func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 				blow = "rush"
 			if blow in MOVES:
 				next = 1              # it opens a new combo
-			if _pay(swing_of(blow, weapon).sta / Defs.WEAPONS[weapon].speed, ev):
+			var shape := ""
+			if blow.begins_with("swing") and SHAPES.has(input.get("shape", "")):
+				shape = input.shape
+			if _pay(swing_of(blow, weapon, shape).sta / Defs.WEAPONS[weapon].speed, ev):
 				reload_left = 0.0
 				combo = next
-				_struck = {}
-				_go(blow)
+				_lvl = 0
+				_begin(blow, shape, input)
 				_rolled = 99.0
 				if blow == "counter":
 					_parried = COUNTER_TIME      # one for each parry
-				_charge = 0.0 if _held else -1.0
 				ev.append({"kind": "fx", "what": "swing", "at": pos})
 				return
+		"heavy":
+			if hand == "gun" and gun != "":
+				if _gun_wait <= 0.0:
+					_take()
+					if _heavy_shot(input, ev):
+						return
+			else:
+				_take()
+				var lvl := level()
+				var big: String = HEAVY_ACT[Defs.WEAPONS[weapon].heavy]
+				if lvl >= POWER_MAX:
+					big = "light"
+				elif _combo_left > 0.0 and combo == 1:
+					big = "rise"
+				elif _combo_left > 0.0 and combo == 2:
+					big = "crush"
+				if _pay(swing_of(big, weapon).sta / Defs.WEAPONS[weapon].speed, ev):
+					reload_left = 0.0
+					_lvl = lvl
+					_begin(big, "p%d" % lvl if lvl in [1, 2] else "", input)
+					_rolled = 99.0
+					ev.append({"kind": "fx", "what": "swing", "at": pos})
+					if lvl > 0:
+						ev.append({"kind": "fx", "what": "power", "at": pos, "lvl": lvl})
+					return
 		"flask":
 			_take()
 			if flasks > 0:
@@ -728,7 +864,30 @@ func _pay(cost: float, ev: Array) -> bool:
 
 ## The current swing's timings at this weapon's speed
 func _swing() -> Dictionary:
-	return swing_of(act, weapon)
+	return _cur if _cur_act == act and not _cur.is_empty() else swing_of(act, weapon)
+
+
+## A blow starts: it faces the mouse at once
+func _begin(blow: String, shape: String, input: Dictionary) -> void:
+	var aim: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
+	if aim.distance_to(pos) > 0.05:
+		dir = (aim - pos).angle()
+	_struck = {}
+	_shape = shape
+	_cur = swing_of(blow, weapon, shape)
+	_cur_act = blow
+	_go(blow)
+
+
+## Blade to gun and back. A click uses what is in the hand
+func _swap(ev: Array) -> void:
+	if act == "ult" or act == "beam":
+		return
+	if gun == "":
+		ev.append({"kind": "fx", "what": "no_gun", "at": pos})
+		return
+	hand = "gun" if hand == "blade" else "blade"
+	ev.append({"kind": "fx", "what": "swap", "at": pos, "hand": hand})
 
 
 func _turn(aim: Vector2, dt: float) -> void:
@@ -742,10 +901,14 @@ func _turn(aim: Vector2, dt: float) -> void:
 		return
 	if _free() or act == "flask" or act == "cast" or act == "shoot":
 		dir = to.angle()
-	elif SWINGS.has(act) and act_t < _swing().w:
-		dir = rotate_toward(dir, to.angle(), 7.0 * dt)
 	elif act == "saw":
-		dir = rotate_toward(dir, to.angle(), 2.5 * dt)
+		dir = rotate_toward(dir, to.angle(), (AIM_TURN if act_t < _swing().w else AIM_TURN_CUT) * dt)
+	elif SWINGS.has(act):                 # the blade follows the mouse: fast while it is raised, a little while it cuts
+		var s := _swing()
+		if act_t < s.w + s.a:
+			dir = rotate_toward(dir, to.angle(), (AIM_TURN if act_t < s.w else AIM_TURN_CUT) * dt)
+	elif act == "beam":
+		dir = rotate_toward(dir, to.angle(), BEAM_TURN * dt)
 
 
 func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> void:
@@ -763,12 +926,12 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 					_yank = Vector2.INF
 		"roll": v = _roll * 10.0 * (1.0 - 0.6 * act_t / ROLL)
 		"shoot": v = move * speed * 0.5
-		"swing1", "swing2", "swing3", "rush", "counter", "heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush":
+		"beam": v = -Vector2.from_angle(dir) * BEAM_RECOIL * clampf(act_t / 0.15, 0.0, 1.0) if act_t < BEAM_TIME else Vector2.ZERO
+		"swing1", "swing2", "swing3", "rush", "counter", "heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush", "light":
 			var s := _swing()
+			v = move * speed * SWING_MOVE      # feet keep going, slowly
 			if act_t < s.w:
-				v = Vector2.from_angle(dir) * s.step / s.w
-			elif act == "saw" and act_t < s.w + s.a:
-				v = move * speed * 0.35
+				v += Vector2.from_angle(dir) * s.step / s.w
 		"ult":
 			# close in on it first
 			var f: Dictionary = foes.get(stage.get("fid", 0), {})
@@ -820,6 +983,8 @@ func _strike(foes: Dictionary, ev: Array) -> void:
 	var over: bool = act_t > s.w + s.a
 	if act_t < s.w or (_hit_i >= 0 and over and _hit_i >= s.hits - 1) or (act == "saw" and act_t >= s.w + s.a):
 		return
+	if not _done and is_heavy(act):
+		built = 0.0                   # the heavy blow lets it all out
 	_done = true                      # at least one check, however long the frame was
 	var i := mini(s.hits - 1, int((act_t - s.w) / s.gap)) if s.hits > 1 else 0
 	if _hit_i < i:
@@ -836,6 +1001,9 @@ func _strike(foes: Dictionary, ev: Array) -> void:
 
 ## Is this body inside the swing?
 static func reaches(s: Dictionary, from: Vector2, way: float, to: Vector2, rad: float) -> bool:
+	if s.has("line"):
+		var rel := (to - from).rotated(-way)
+		return rel.x >= -rad and rel.x <= s.line + rad and absf(rel.y) <= s.wide + rad
 	if s.has("ahead"):
 		return (from + Vector2.from_angle(way) * s.ahead).distance_to(to) <= s.r + rad or from.distance_to(to) <= rad + 0.8
 	var d := from.distance_to(to)
@@ -846,6 +1014,8 @@ func _cut(s: Dictionary, foes: Dictionary, ev: Array) -> void:
 	var w: Dictionary = Defs.WEAPONS[weapon]
 	var heavy := is_heavy(act)
 	var power := 0.0
+	var lvl := _lvl if heavy else 0
+	var push: float = POWER_PUSH[lvl] if lvl > 0 else (LAUNCH if act in LAUNCHERS else -float(s.get("pull", 0.0)))
 	for fid: int in foes:
 		var f: Dictionary = foes[fid]
 		if _struck.has(fid) or Attacks.on_side(f, cid) or f.hp <= 0 or f.act == "dead":
@@ -859,14 +1029,23 @@ func _cut(s: Dictionary, foes: Dictionary, ev: Array) -> void:
 			_riposte = 0.0
 		if power == 0.0:
 			power = _power(_struck.size() == 1, ev)
-		n *= power
+		n *= power * POWER_DMG[lvl]
 		if heavy and traits.has("terminating") and f.hp - n < f.get("max", 1e9) * Gear.TUNE.finish and not Attacks.FOES.get(f.kind, {}).get("boss", false) and not f.get("elite", 0):
 			stamina = minf(max_stamina, stamina + s.sta)
 		if _stats.leech > 0.0:
 			heal(n * _stats.leech)
 		mana = minf(max_mana, mana + (10.0 if heavy else 5.0) / (1.0 if s.hits == 1 else 3.0))
 		_fill(FILL.hit * s.dmg * (1.0 + 0.08 * mini(chain, 12)))      # a long chain fills the ultimate faster
-		ev.append({"kind": "strike", "fid": fid, "dmg": n, "posture": w.posture * s.posture, "heavy": heavy, "act": act})
+		var e := {"kind": "strike", "fid": fid, "dmg": n, "posture": w.posture * s.posture, "heavy": heavy, "act": act}
+		if lvl > 0:
+			e.lvl = lvl
+		if push != 0.0:
+			e.push = Vector2.from_angle(dir) * push
+		if _shape != "" and not heavy:
+			e.shape = _shape
+		ev.append(e)
+	if power > 0.0 and not heavy:
+		_gain((POWER_LAST if act == "swing3" else POWER_GAIN) / s.hits)
 	if power > 0.0:
 		stacks += 1
 		chain += 1
@@ -932,6 +1111,114 @@ func _shoot(input: Dictionary, ev: Array) -> bool:
 	ev.append(shot)
 	ev.append({"kind": "fx", "what": "shoot", "at": pos + Vector2.from_angle(dir) * 0.8, "gun": gun, "dir": dir})
 	return true
+
+
+## The gun's heavy shot: harder and through more of them with each level of power. At full power it is the beam
+func _heavy_shot(input: Dictionary, ev: Array) -> bool:
+	if mag <= 0:
+		if reload_left <= 0.0:
+			ev.append({"kind": "fx", "what": "dry", "at": pos})
+			_start_reload(input, ev)
+		return false
+	var lvl := level()
+	var aim_at: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
+	if aim_at.distance_to(pos) > 0.05:
+		dir = (aim_at - pos).angle()
+	reload_left = 0.0
+	built = 0.0
+	_lvl = lvl
+	if lvl >= POWER_MAX:
+		mag = 0                       # the beam drinks what is left in the gun
+		_beam_t = 0.12
+		_gun_wait = BEAM_TIME + 0.3
+		_go("beam")
+		ev.append({"kind": "shoot", "gun": gun, "at": pos, "dir": dir, "lock": lock, "heavy": lvl})
+		ev.append({"kind": "fx", "what": "beam", "at": pos, "gun": gun, "dir": dir})
+		return true
+	mag = maxi(0, mag - int(GUN_HEAVY[lvl].cost))
+	hot = maxi(0, hot - 1)
+	_gun_wait = Gear.GUNS[gun].wait * GUN_HEAVY_WAIT
+	_go("shoot")
+	ev.append({"kind": "shoot", "gun": gun, "at": pos, "dir": dir, "lock": lock, "heavy": lvl})
+	ev.append({"kind": "fx", "what": "shoot", "at": pos + Vector2.from_angle(dir) * 0.8, "gun": gun, "dir": dir, "heavy": lvl})
+	return true
+
+
+# ---- the Takeover ----
+
+## The creature E would take over right now, or 0: one of TAKE_KINDS that has lost its balance, close by
+func take_target() -> int:
+	if down or act == "ride" or act == "ult" or act == "hurt" or act == "broken":
+		return 0
+	var best := 0
+	var near := TAKE_REACH
+	for fid: int in _foes:
+		var f: Dictionary = _foes[fid]
+		if f.act != "stagger" or not f.kind in TAKE_KINDS or Attacks.on_side(f, cid) or f.hp <= 0 or int(f.get("elite", 0)) >= 2:
+			continue
+		var d := pos.distance_to(Vector2(f.x, f.y)) - Attacks.radius_of(f)
+		if d < near:
+			near = d
+			best = fid
+	return best
+
+
+func _use(ev: Array) -> void:
+	var fid := take_target()
+	if fid == 0:
+		return
+	ride = fid
+	ride_move = Vector2.ZERO
+	_ride_ok = false
+	_ride_wait = 0.0
+	_take()
+	combo = 0
+	reload_left = 0.0
+	iframes = maxf(iframes, TAKE_WAIT)
+	_go("ride")
+	ev.append({"kind": "ride", "what": "start", "fid": fid})
+	ev.append({"kind": "fx", "what": "takeover", "at": pos, "fid": fid})
+
+
+## Inside the body: it walks where we walk and swings when we click. Nothing reaches us in there
+func _riding(input: Dictionary, foes: Dictionary, ev: Array) -> void:
+	iframes = maxf(iframes, 0.3)
+	var f: Dictionary = foes.get(ride, {})
+	var mine: bool = not f.is_empty() and int(f.get("rider", 0)) == pid and f.act != "dead" and f.hp > 0.0
+	if mine:
+		_ride_ok = true
+		pos = Vector2(f.x, f.y)
+	elif _ride_ok or act_t > TAKE_WAIT:
+		_leap(ev, false)              # the body is gone, or the host said no
+		return
+	var aim: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
+	if aim.distance_to(pos) > 0.05:
+		dir = (aim - pos).angle()
+	ride_move = (input.get("move", Vector2.ZERO) as Vector2).limit_length(1.0)
+	if (input.get("use_hit", false) and act_t > 0.4) or act_t >= TAKE_TIME:
+		_leap(ev, true)
+		return
+	if not mine or _ride_wait > 0.0 or f.act == "attack":
+		return
+	var what := ""
+	if input.get("heavy_hit", false) or input.get("heavy", false):
+		what = "heavy"
+	elif input.get("attack_hit", false) or input.get("attack", false):
+		what = "light"
+	if what != "":
+		_ride_wait = TAKE_AGAIN
+		ev.append({"kind": "ride", "what": "attack", "fid": ride, "move": TAKE_MOVES[what], "dir": dir})
+
+
+## Out of the body. blow: tell the host to burst it
+func _leap(ev: Array, blow: bool) -> void:
+	if blow:
+		ev.append({"kind": "ride", "what": "end", "fid": ride})
+	ev.append({"kind": "fx", "what": "leap", "at": pos})
+	ride = 0
+	ride_move = Vector2.ZERO
+	iframes = maxf(iframes, TAKE_SAFE)
+	_go("idle")
 
 
 static func blood_price(id: String) -> float:
@@ -1227,6 +1514,9 @@ func _incoming(from: Vector2, atk: Dictionary, by: int, extra: Dictionary, ev: A
 			_riposte = RIPOSTE_TIME
 			_parried = 0.0
 			var perfect := guard_t <= _lim * PERFECT_PART
+			if perfect:
+				built = minf(POWER_MAX, built + POWER_PARRY)      # a perfect parry is worth a whole level
+			_built_left = maxf(_built_left, POWER_HOLD)
 			_fill((FILL.perfect * (EDGE_FILL if weapon == "edge" else 1.0)) if perfect else FILL.parry)
 			if perfect and traits.has("vampiric"):
 				heal(Gear.TUNE.vampiric)
@@ -1265,6 +1555,7 @@ func _incoming(from: Vector2, atk: Dictionary, by: int, extra: Dictionary, ev: A
 		return true                   # the ward took all of it
 	reload_left = 0.0
 	ev.append({"kind": "fx", "what": "hurt", "at": pos})
+	built = maxf(0.0, built - POWER_HURT)
 	if not down:
 		_stun = atk.get("stun", HURT_TIME)
 		_yank = from + (pos - from).normalized() * 2.3 if atk.get("drag", false) and from.distance_to(pos) > 2.6 else Vector2.INF
@@ -1346,7 +1637,7 @@ func _zones(dt: float, zones: Array, ev: Array) -> void:
 ## Pressing guard once left <= parry_window() parries it, unless it's red or comes from behind.
 func incoming() -> Dictionary:
 	var best := {}
-	if down or act == "ult":
+	if down or act == "ult" or act == "ride":
 		return best
 	for fid: int in _seen:
 		var m: Array = _seen[fid]

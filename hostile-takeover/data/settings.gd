@@ -5,7 +5,7 @@ extends RefCounted
 
 const PATH := "user://settings.cfg"
 const DEFAULTS := {"volume": 0.8, "music": 0.7, "sounds": 1.0, "shake": 1.0, "hitstop": true, "numbers": true, "ui_scale": 1.0, "fullscreen": false,
-	"parry_ring": true, "parry_words": true, "place_help": true, "minimap": true, "fights": "normal",
+	"parry_ring": true, "parry_words": true, "place_help": true, "minimap": true, "fights": "normal", "guard_on": "key", "hold_attack": true, "blade_moves": true,
 	"quality": "", "render_scale": 0.0, "upscaler": "auto", "shadows": "auto", "fps_limit": 0, "vsync": true, "window": "window", "resolution": "", "show_fps": false}
 ## quality "" = not chosen yet: the first start picks one for this computer. render_scale 0 = auto, else 0.5..1. upscaler auto | plain | fsr1 | fsr2.
 ## shadows auto | off | low | high. fps_limit 0 = none. window: window | full | exclusive. resolution "" = as it comes, else "1920x1080", for a window.
@@ -17,7 +17,10 @@ const LEVELS := [
 	{"lines": 1440, "lamps": 8, "cast": 0, "moon": 2048, "aa": 1, "ao": 0, "fog": false, "motes": 120},
 	{"lines": 1620, "lamps": 12, "cast": 2, "moon": 4096, "aa": 2, "ao": 1, "fog": false, "motes": 170},
 	{"lines": 4320, "lamps": 16, "cast": 4, "moon": 4096, "aa": 4, "ao": 2, "fog": true, "motes": 170}]
-const KEYS: Array[String] = ["move_up", "move_down", "move_left", "move_right", "attack", "guard", "roll", "shoot", "reload", "ultimate", "lock", "flask", "spell_1", "spell_2", "spell_3", "spell_4",
+## guard_on: "key" = guard on F and the heavy attack on right click, "click" = guard on right click and the heavy attack on F (see guard_on()).
+## hold_attack: holding the attack button keeps swinging. blade_moves: a moving mouse shapes a basic blow.
+const GUARD_KEY := KEY_F
+const KEYS: Array[String] = ["move_up", "move_down", "move_left", "move_right", "attack", "heavy", "guard", "roll", "swap", "shoot", "reload", "ultimate", "lock", "flask", "spell_1", "spell_2", "spell_3", "spell_4",
 	"use", "hunt", "cannon", "ride", "ping", "orders", "build", "market", "bank", "stocks", "assets", "company", "gear", "skills", "chapter", "mail", "map", "mute", "fullscreen"]
 static var _all := {}
 static var changes := 0              # goes up with every change, so whoever sets things up from these knows to do it again
@@ -37,6 +40,8 @@ static func put(id: String, value: Variant) -> void:
 		_all["window"] = "full" if value else "window"
 	elif id == "window":
 		_all["fullscreen"] = value != "window"
+	elif id == "guard_on":
+		guard_on(String(value))
 	save_all()
 	_apply()
 
@@ -100,7 +105,31 @@ static func rebind(action: String, e: InputEvent) -> String:
 static func reset_keys() -> void:
 	_keys.clear()
 	InputMap.load_from_project_settings()
+	v("guard_on")
+	_all["guard_on"] = "key"
 	save_all()
+
+
+## Guard and the heavy attack trade places. Kept like any other key change, so the keys page shows it and can still change either
+static func guard_on(way: String) -> void:
+	if not InputMap.has_action("guard") or not InputMap.has_action("heavy"):
+		return
+	var key := ["key", GUARD_KEY]
+	var click := ["mouse", MOUSE_BUTTON_RIGHT]
+	_keys["guard"] = click if way == "click" else key
+	_keys["heavy"] = key if way == "click" else click
+	_bind("guard", _event(_keys["guard"]))
+	_bind("heavy", _event(_keys["heavy"]))
+
+
+## Where guard really is right now: "click" on the right mouse button, "key" when the heavy attack has that button, "" for anything else
+static func guard_way() -> String:
+	for a: String in ["guard", "heavy"]:
+		if InputMap.has_action(a):
+			for e: InputEvent in InputMap.action_get_events(a):
+				if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
+					return "click" if a == "guard" else "key"
+	return ""
 
 
 static func _event(k: Array) -> InputEvent:

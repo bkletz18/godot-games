@@ -6,7 +6,7 @@ and take the land back, one region at a time. Money is fuel here, not the score.
 Version 5 is a test of that idea: the Lowlands where you start, the Iron Hills next door, and one siege against the Warden who holds them.
 
 ## Run it
-Double-click `Play Hostile Takeover.bat` (the launcher still carries the game's first name). To open it in the editor, import `project.godot` in Godot 4.7 or newer.
+Double-click `Play Siege and Desist.bat`. To open it in the editor, import `project.godot` in Godot 4.7 or newer.
 
 The game was called Hostile Takeover until version 5.3. The name is written in one place, `application/config/name` in `project.godot`:
 the window, the title page and the built game read it from there. The folder, the launcher and the save files keep the old name,
@@ -70,10 +70,10 @@ so its first trick works from the first minute. The factory makes the other two 
 
 You are not locked in. Carry up to six items and swap them at headquarters or at the camp: two of one kind wake its first trick, four make you that class.
 The classes help each other, so a mix is stronger than three of the same.
-A game saved before version 5.3 asks you once, in Gear under Class, and gives you the same starting set.
+A game saved before version 5.3 asks you once, in Character under Class, and gives you the same starting set.
 
 ### The cannon
-Headquarters has a cannon on its roof. Stand beside it, press **C** and click a spot on the map: any spot in the land.
+Headquarters has a cannon on its roof. Stand beside it, press **5** and click a spot on the map: any spot in the land.
 One shot takes four shells and lands five seconds later. **G** is a quick ride between the camp and headquarters, so going home for a shot is worth it.
 
 ## Keys
@@ -81,14 +81,21 @@ Every key can be changed in Settings, under Keys.
 
 | Fighting | Does |
 |---|---|
-| Left click | Attack. Hold for the heavy attack |
-| Right click | Guard. Press just before a hit lands to parry |
+| Left click | Attack with what is in your hand: the weapon swings, the gun shoots. Hold it down to keep going |
+| Right click | Heavy attack. It spends the power your hits have built, and each level is a bigger blow |
+| F | Guard. Press just before a hit lands to parry. Settings can put guard back on right click |
+| C | Swap between your weapon and your gun |
+| E | Next to a brute that has lost its balance: take it over. E again to leap out and burst it |
 | Space | Roll. For a moment nothing can hit you |
 | Middle mouse | Lock on to one enemy. The wheel switches target |
-| F, R | Shoot, reload. Ammo comes from the company's storage |
+| R | Reload. Ammo comes from the company's storage |
 | V | Ultimate, when the meter is full: click the circles as the rings close |
 | 1 to 4 | Your four spells |
 | Q | Drink a flask |
+
+Hits build power, up to three levels, and a perfect parry gives a whole level. It fades if you stop fighting.
+The last blow of a combo sends a creature flying the way you aim, into a wall or into its friends.
+Move the mouse as you click and the blow changes: across for a wide cut, forwards for a stab, back for a pull, a circle for a spin.
 
 A gold ring closes in on you before a hit: **guard as it touches you.** A broken red ring can't be parried: **roll.**
 Settings has Easy, Normal and Hard fights. **Fight a boss** on the title page is free practice. Three of the four bosses there are for practice only.
@@ -97,12 +104,12 @@ Settings has Easy, Normal and Hard fights. **Fight a boss** on the title page is
 |---|---|
 | E | Open the nearest building or the portal. At the lair: start the siege |
 | B | Build and buy land. Hold and drag for fences |
-| M, N | Market, bank |
-| U, Tab | Your buildings, company |
-| I, O | Gear and class, skills |
-| J, P | Venture (the regions and the next step), mail |
+| M | Market |
+| Tab, U, N | Company, and straight to its Buildings and Bank pages |
+| I, O | Character on gear and class, and on skills |
+| J, P | Venture (or click the goal line under the top bar), mail |
 | X | Map |
-| C, G | Cannon at headquarters, ride between camp and headquarters |
+| 5, G | Cannon at headquarters, ride between camp and headquarters |
 | Z | Ping a spot, an enemy or a building for your team |
 | T (hold) | Siege orders: supply, where the guards stand, automatic shells |
 | H | Call a pack of creatures to fight for cash |
