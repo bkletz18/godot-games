@@ -1,22 +1,20 @@
 extends Node
-## The same moments of a fight in each of the view's colour looks, frozen, to compare them.
-## xvfb-run -a godot --path . --resolution 1600x900 --fixed-fps 60 res://test/colour_shots.tscn -- <folder> <scenes: warden,foreman,repo,board,people,depot,home> [looks: now,ink,boss]
+## The same moments of the fights and places, frozen, to compare colours before and after a change.
+## xvfb-run -a godot --path . --resolution 1600x900 --fixed-fps 60 res://test/colour_shots.tscn -- <folder> <scenes: warden,foreman,repo,board,people,depot,home,wardenrest> [quality]
 const Raid := preload("res://sim/raid.gd")
 var main: Node
 var view: WorldView
 var state: Dictionary
 var net: Dictionary
 var out := ""
-var looks: PackedStringArray
 
 
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	out = a[0]
-	looks = (a[2] if a.size() > 2 else "now,ink,boss").split(",")
 	main = load("res://main.tscn").instantiate()
 	add_child(main)
-	Settings._all.quality = "high"
+	Settings._all.quality = a[2] if a.size() > 2 else "high"
 	Settings.changes += 1
 	get_viewport().disable_3d = true
 	for i in 20: await get_tree().process_frame
@@ -65,17 +63,15 @@ func _ready() -> void:
 					_foe(9100 + i, ["guard", "guard", "crawler", "brute"][i], at - o * (5.0 + i % 2) + o.orthogonal() * (i * 3.4 - 5.0), {})
 			"home":
 				at = home + Vector2(4, 1)
-		for l in looks:
-			view.set_look(l)
-			await _settle(at)
-			get_viewport().disable_3d = false
-			for i in 3:
-				_run(0.02, 0.02)
-				await get_tree().process_frame
-			await RenderingServer.frame_post_draw
-			get_viewport().get_texture().get_image().save_png("%s/%s_%s.png" % [out, id, l])
-			get_viewport().disable_3d = true
-			print("shot ", id, " ", l, " ", Time.get_ticks_msec())
+		await _settle(at)
+		get_viewport().disable_3d = false
+		for i in 3:
+			_run(0.02, 0.02)
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, id])
+		get_viewport().disable_3d = true
+		print("shot ", id)
 	get_tree().quit()
 
 

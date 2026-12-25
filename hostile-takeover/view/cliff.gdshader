@@ -31,7 +31,7 @@ void fragment() {
 	else if (COLOR.g < 0.75) c *= 0.62;
 	float top = clamp(wn.y, 0.0, 1.0);
 	float band = 0.82 + 0.18 * smoothstep(-0.2, 0.3, sin(wp.y * 5.5 + sin(wp.x * 0.7 + wp.z * 0.5) * 1.6));      // layers in the stone
-	ALBEDO = c * mix(0.85 * band, 1.7, smoothstep(0.3, 0.9, top)) * COLOR.r * vec3(0.94, 0.98, 1.08) * tint;
+	ALBEDO = c * mix(0.85 * band, 1.7, smoothstep(0.3, 0.9, top)) * COLOR.r * vec3(0.94, 0.98, 1.08) * (OUTPUT_IS_SRGB ? pow(tint, vec3(0.4)) : tint);      // the simple renderer mixes light darker
 	EMISSION = vec3(0.30, 0.42, 0.7) * COLOR.b * 0.035;
 	EMISSION += ALBEDO * mix(vec3(0.55, 0.66, 0.95), vec3(0.72, 0.72, 0.78), stone) * (0.16 + 0.10 * wn.y);      // night sky: a face no light reaches is dark, never black
 	ROUGHNESS = 0.5;

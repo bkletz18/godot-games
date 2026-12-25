@@ -335,7 +335,7 @@ void fragment() {
 		col += col * clamp(dot(-tilt, MOON) * 0.9 - 0.15, 0.0, 1.0) * lit * (1.0 - soil_k);      // broken edges that face the moon catch it
 	}
 	col *= 1.0 + way * 0.55;
-	ALBEDO = col * mix(0.60, 0.52, calm) * mix(tint, vec3(1.0), step(0.75, pd.a));
+	ALBEDO = col * mix(0.60, 0.52, calm) * mix(OUTPUT_IS_SRGB ? pow(tint, vec3(0.4)) : tint, vec3(1.0), step(0.75, pd.a));
 	EMISSION = em;
 	ROUGHNESS = max(rough, 0.42 * (1.0 - water));
 	SPECULAR = mix(0.2, mix(0.10, 0.5, water), max(wet, water));

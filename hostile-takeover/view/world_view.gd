@@ -31,19 +31,22 @@ const WAKE_IN := 1.0                  # seconds until a woken boss has taken the
 const WAKE_OUT := 1.4                 # and until it is back
 const WAKE_LAMPS := 0.45              # what is left of every lamp then
 const WAKE_AIR := 0.78                # and of the light in the air
-const MOON := Color("a9b8d8")         # cold, pale light (it was 9db1e4)
-const AIR := Color("414a68")
-## Ways the open air can look. "seas" is what a boss turns it into while it fights, by kind: [air, fog, haze, moon]
-const LOOKS := {
-	"now": {"moon": Color("a9b8d8"), "air": Color("414a68"), "back": Color("070b18"), "haze": Color(0.10, 0.14, 0.26, 0.10), "moon_e": 1.0, "ground": Vector3(1, 1, 1), "cliff": Vector3(1, 1, 1), "stone": 0.0, "rock": Vector4(0.95, 0.95, 0.98, 0.7), "pool": 1.0, "seas": {}},
-	"ink": {"moon": Color("c9ccd2"), "air": Color("4a4b52"), "back": Color("08080a"), "haze": Color(0.15, 0.15, 0.17, 0.10), "moon_e": 1.45, "ground": Vector3(0.48, 0.50, 0.52), "cliff": Vector3(0.42, 0.425, 0.435), "stone": 0.9, "rock": Vector4(0.60, 0.60, 0.62, 0.9), "pool": 0.0, "seas": {}},
-	"boss": {"moon": Color("c9ccd2"), "air": Color("4a4b52"), "back": Color("08080a"), "haze": Color(0.15, 0.15, 0.17, 0.10), "moon_e": 1.45, "ground": Vector3(0.48, 0.50, 0.52), "cliff": Vector3(0.42, 0.425, 0.435), "stone": 0.9, "rock": Vector4(0.60, 0.60, 0.62, 0.9), "pool": 0.0, "seas": {
-		"warden": [Color("453d58"), Color("0b0713"), Color(0.17, 0.13, 0.26, 0.22), Color("c4c3dc")],
-		"foreman": [Color("6e4236"), Color("180804"), Color(0.40, 0.15, 0.08, 0.32), Color("dcc0b0")],
-		"repo": [Color("544a3a"), Color("100b05"), Color(0.28, 0.20, 0.10, 0.22), Color("d6ccba")],
-		"board": [Color("6a6455"), Color("0f0d08"), Color(0.36, 0.33, 0.25, 0.20), Color("efe4cc")]}}}
-var air_look := "now"
-const MOON_E := 4.4                   # how strong it is
+const WAKE_LAMPS_HIRED := 0.22        # one who isn't the Land's (all but the Warden) also drowns the portal's violet
+## The open air is black ink and silver, like the inked characters: no blue in the light, so silver reads as silver
+const MOON := Color("c9ccd2")
+const MOON_E := 6.4                   # how strong it is. The land is dyed darker by as much, so only what stands on it gets brighter
+const AIR := Color("4a4b52")
+const NIGHT := Color("08080a")        # far away, and behind everything
+const HAZE := Color(0.15, 0.15, 0.17, 0.10)
+const INK_GROUND := Vector3(0.48, 0.50, 0.52)
+const INK_CLIFF := Vector3(0.42, 0.425, 0.435)
+const INK_LAIR := Vector4(0.62, 0.61, 0.62, 0.9)
+## What a boss turns the open air into while it fights: [air, far away, haze, moon]
+const BOSS_AIR := {
+	"warden": [Color("453d58"), Color("0b0713"), Color(0.17, 0.13, 0.26, 0.22), Color("c4c3dc")],       # faint violet
+	"foreman": [Color("6e4236"), Color("180804"), Color(0.40, 0.15, 0.08, 0.32), Color("dcc0b0")],      # rust
+	"repo": [Color("544a3a"), Color("100b05"), Color(0.28, 0.20, 0.10, 0.22), Color("d6ccba")],         # dirty amber
+	"board": [Color("6a6455"), Color("0f0d08"), Color(0.36, 0.33, 0.25, 0.20), Color("efe4cc")]}        # bone gold
 ## Lamps are warm amber or cold white: teal is the player's colour and violet the Land's
 const LAMP := {"hq": Color(1.0, 0.83, 0.58), "farm": Color(1.0, 0.80, 0.52), "drill": Color(0.85, 0.92, 1.0), "generator": Color(1.0, 0.62, 0.25), "kitchen": Color(0.85, 0.92, 1.0),
 	"camp": Color(1.0, 0.72, 0.4), "mortar": Color(1.0, 0.6, 0.25),
@@ -560,6 +563,7 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 			_see_through.append(_mats[id])
 	freight.build()
 	siege.build(world)
+	_ink()
 	var p := _stand("portal", _home)
 	p.position = Vector3(_gate_at.x, 0, _gate_at.y)
 	_spots = [{"id": "portal", "at": _gate_at + Vector2(0, 2.2), "h": 3.5, "c": VIOLET, "e": 3.2, "r": 15.0, "w": 3.0},
@@ -1205,21 +1209,13 @@ func _flash_cut() -> void:
 	_dist = PLAY.dist * zoom * 0.72             # and the camera settles back
 
 
-## What a woken boss leaves of the lamps. One who isn't the Land's also drowns the portal's violet
-func _wake_lamps() -> float:
-	return WAKE_LAMPS if air_look == "now" or _boss_kind() == "warden" else 0.22
-
-
-func set_look(id: String) -> void:
-	air_look = id
-	var l: Dictionary = LOOKS[id]
-	terrain.ground.set_shader_parameter("tint", l.ground)
-	terrain.cliff.set_shader_parameter("tint", l.cliff)
-	for m: String in _mats:
-		if m.begins_with("rock") and _mats[m] is ShaderMaterial:
-			_mats[m].set_shader_parameter("tone", l.rock)
-		if m.begins_with("lair_stone") and _mats[m] is ShaderMaterial:
-			_mats[m].set_shader_parameter("tone", Vector4(0.62, 0.61, 0.62, l.stone))
+## Dyes the land and the stones round the lair. Once both are there
+func _ink() -> void:
+	terrain.ground.set_shader_parameter("tint", INK_GROUND)
+	terrain.cliff.set_shader_parameter("tint", INK_CLIFF)
+	for id: String in _mats:
+		if id.begins_with("lair_stone"):
+			_mats[id].set_shader_parameter("tone", INK_LAIR)
 
 
 func _mood(delta: float) -> void:
@@ -1231,7 +1227,7 @@ func _mood(delta: float) -> void:
 	_grade.set_shader_parameter("low", clampf(1.0 - v.hp / maxf(v.full, 1) / 0.3, 0, 1) if v and not v.down else 0.0)
 	var wake := smoothstep(0.0, 1.0, _wake)
 	_grade.set_shader_parameter("wake", wake)
-	var dim := lerpf(1.0, _wake_lamps(), wake)
+	var dim := lerpf(1.0, WAKE_LAMPS if _boss_kind() == "warden" else WAKE_LAMPS_HIRED, wake)
 	if dim != _dim:                         # the lamps on buildings, their light in the air and the pools on the ground
 		_dim = dim
 		if models:
@@ -1263,24 +1259,21 @@ func _mood(delta: float) -> void:
 		_moon.light_energy = 1.7
 	else:
 		_burn += delta
-		_moon.light_energy = MOON_E * float(LOOKS[air_look].moon_e) * lerpf(1.0, WAKE_AIR, wake)
-		var l: Dictionary = LOOKS[air_look]
-		var sea: Array = l.seas.get(_boss_kind(), [])
-		_sky.set_shader_parameter("haze", (l.haze as Color).lerp(sea[2], _boss) if sea else l.haze)
+		_moon.light_energy = MOON_E * lerpf(1.0, WAKE_AIR, wake)
 		_sky.set_shader_parameter("calm", wake)
-		env.background_color = l.back
-		env.fog_light_color = (l.back as Color).lerp(Color("1d0a26"), heat).lerp(Color("020203"), wake)
-		env.ambient_light_color = (l.air as Color).lerp(Color("7a559c"), heat * 0.7).lerp(Color("3c3e46"), wake * 0.6)
-		_moon.light_color = (l.moon as Color).lerp(Color("c08aff"), heat * 0.8)
-		if sea:
-			env.ambient_light_color = env.ambient_light_color.lerp(sea[0], _boss)
-			env.fog_light_color = env.fog_light_color.lerp(sea[1], _boss)
-			env.background_color = env.background_color.lerp(sea[1], _boss)
-			_moon.light_color = _moon.light_color.lerp(sea[3], _boss)
-		if air_look == "now" and _boss_kind() == "board":               # his office: gold on black
-			env.ambient_light_color = env.ambient_light_color.lerp(Color("8a7a5c"), _boss * 0.7)
-			env.fog_light_color = env.fog_light_color.lerp(Color("1c150a"), _boss)
-			_moon.light_color = _moon.light_color.lerp(Color("ffe2b0"), _boss * 0.7)
+		var haze := HAZE
+		env.background_color = NIGHT
+		env.fog_light_color = NIGHT.lerp(Color("1d0a26"), heat).lerp(Color("020203"), wake)
+		env.ambient_light_color = AIR.lerp(Color("7a559c"), heat * 0.7).lerp(Color("3c3e46"), wake * 0.6)
+		_moon.light_color = MOON.lerp(Color("c08aff"), heat * 0.8)
+		var his: Array = BOSS_AIR.get(_boss_kind(), [])
+		if his and _boss > 0.0:
+			env.ambient_light_color = env.ambient_light_color.lerp(his[0], _boss)
+			env.fog_light_color = env.fog_light_color.lerp(his[1], _boss)
+			env.background_color = env.background_color.lerp(his[1], _boss)
+			haze = haze.lerp(his[2], _boss)
+			_moon.light_color = _moon.light_color.lerp(his[3], _boss)
+		_sky.set_shader_parameter("haze", haze)
 	Audio.ear = me_at
 	Audio.rift = rift.depth if inside else 0
 	Audio.boss = _boss_kind() if _boss > 0.0 else ""
@@ -2388,8 +2381,8 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 	elif v.friend or v.from:
 		fx.decal(v.at, Vector2(1.2, 1.2) * (1.0 if v.kind != "enforcer" else 1.5), Color(_color(v.from if v.from else v.cid), 0.6 if v.friend else 0.9), 4, 0.0, 0.06)
 	else:
-		var pool: float = 1.0 if v.kind not in ["guard", "thug", "enforcer"] else LOOKS[air_look].pool      # violet is the Land's: hired people have no part in it
-		fx.decal(v.at + Vector2(0, 0.6), Vector2(3.2, 2.6), Color(0.55, 0.2, 1.0, 0.07 * glow * pool), 1)
+		if v.kind not in ["guard", "thug", "enforcer"]:      # violet is the Land's: hired people have no part in it
+			fx.decal(v.at + Vector2(0, 0.6), Vector2(3.2, 2.6), Color(0.55, 0.2, 1.0, 0.07 * glow), 1)
 
 
 func w_of(v: FoeView) -> float:            # half its width on the ground, roughly
