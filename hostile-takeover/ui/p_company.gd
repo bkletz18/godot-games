@@ -223,7 +223,7 @@ func _crew() -> void:
 	for m: Dictionary in ui.facts.team():
 		var klass := String(m["klass"])
 		var text := UiSkin.col([UiSkin.grow(String(m["name"]) + (" (you)" if m["me"] else ""), m["color"], 15, true),
-			UiSkin.grow(("%s, rank %d" % [klass, int(Gear.standing(ui.state.get("players", {}).get(m["pid"], {})).rank)]) if klass != "" else "No class yet", UiSkin.TEXT if klass != "" else UiSkin.DIM)], 0)
+			UiSkin.grow(("%s, %s, rank %d" % [String(Defs.CEOS.get(ui.state.get("players", {}).get(m["pid"], {}).get("ceo", ""), {}).get("title", "")).trim_prefix("The "), klass, int(Gear.standing(ui.state.get("players", {}).get(m["pid"], {})).rank)]) if klass != "" else "No class yet", UiSkin.TEXT if klass != "" else UiSkin.DIM)], 0)
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		body.add_child(UiW.Line.new([UiW.Glyph.new("people", 22, m["color"]), text, UiSkin.lab("Down" if m["down"] else "", UiSkin.RED, 14, true)], Callable(), 10, 6))
 	_spend_rule()

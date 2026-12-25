@@ -172,8 +172,7 @@ func title_pages() -> void:
 	ok(big.replace("\n", " ") == "Siege & Desist", "the title reads %s" % big.replace("\n", " "))
 	whole("title", t)
 	await shot("t1_title")
-	for pg: Array in [["solo", "t2_new_game"], ["klass", "t3_class_pick"], ["join", "t4_friends"], ["host", "t5_host"], ["who", "t6_join_who"], ["practice", "t7_boss"], ["slots", "t8_slots"]]:
-		t._klass_for = "solo"
+	for pg: Array in [["solo", "t2_new_game"], ["join", "t4_friends"], ["host", "t5_host"], ["who", "t6_join_who"], ["practice", "t7_boss"], ["slots", "t8_slots"]]:
 		t.page(pg[0])
 		await frames(6)
 		ok(t._box.get_global_rect().end.y <= ui.size.y + 1.0 and t._box.get_global_rect().position.y >= -1.0, "title page %s fits the screen (%d to %d of %d)" % [pg[0], roundi(t._box.get_global_rect().position.y), roundi(t._box.get_global_rect().end.y), roundi(ui.size.y)])

@@ -9,6 +9,8 @@ const VERSION := 5                    # of saved games. Older ones had no player
 const MOST_PLAYERS := 6               # at the table of one shared company
 ## What belongs to a player. In "versus" a company and its one player are the same Dictionary, so these sit beside the company's own fields
 const HELD := ["weapon", "armor", "gun", "item", "gun_item", "spells"]
+const SCRAP := 0.4                       # part of its price a building pays back when you knock it down, SCRAP_MORE with a Liquidator
+const SCRAP_MORE := 0.8
 const BANKER_CASH := 500.0               # what a Banker who joins a company brings, once (the founder's is in add_company)
 ## What the company lends every one of its fighters (see look)
 const SHARED := ["hone", "skills", "items", "research", "stock", "known_spells"]
@@ -222,7 +224,7 @@ func nearest(cid: int, at: Vector2, reach := INF) -> int:
 
 
 ## Seats a player in a company and returns their pid, 0 when the table is full. Somebody who comes back under their old name gets their old seat.
-## klass: the class picked on the title page (a Gear.STARTERS key), "" for a seat without one.
+## klass: the class picked on the title page (a Gear.STARTERS key), "" for a seat without one. The class brings its character: ceo only counts without one.
 func add_player(cid: int, name: String, ceo: String, klass := "") -> int:
 	if not state.companies.has(cid):
 		return 0
@@ -240,14 +242,16 @@ func add_player(cid: int, name: String, ceo: String, klass := "") -> int:
 			if crew(state, cid).size() >= MOST_PLAYERS:
 				return 0
 			p.on = true
-			p.ceo = ceo
+			if Gear.klass_of(p) == "":        # a seat with a class keeps the character it has
+				p.ceo = Gear.character(klass, ceo)
 			if int(p.color) in taken:
 				p.color = _free_color(taken)
 			Gear.seat(p, state.companies[cid], klass, false)
-			_perks_changed(cid, ceo)
+			_perks_changed(cid, p.ceo)
 			return pid
 	if crew(state, cid).size() >= MOST_PLAYERS:
 		return 0
+	ceo = Gear.character(klass, ceo)
 	while state.players.values().any(func(p: Dictionary) -> bool: return p.name == name):
 		name = name.left(21) + " II"
 	var pid: int = state.players.size() + 1
@@ -279,6 +283,18 @@ func _perks_changed(cid: int, ceo := "") -> void:
 	if ceo == "banker" and c.ceo != "banker" and not c.get("banker_paid", false):
 		c["banker_paid"] = true
 		c.cash += BANKER_CASH
+
+
+## Another class at headquarters: the player becomes that class's character, and leaves the old one's bonus behind.
+func change_character(pid: int, klass: String) -> void:
+	var p: Dictionary = state.players[pid]
+	var c: Dictionary = state.companies[p.cid]
+	if pid == 1:                          # the founder's character is the company's
+		if c.ceo == "banker":
+			c["banker_paid"] = true       # the $500 came at the start: not again with the next Banker
+		c.ceo = Gear.character(klass, c.ceo)
+	p.ceo = Gear.character(klass, p.ceo)
+	_perks_changed(int(p.cid))            # no money: that is for starting as a Banker
 
 
 static func _free_color(taken: Array) -> int:
@@ -631,7 +647,7 @@ func _demolish(cid: int, bid: int) -> String:
 	var b: Dictionary = state.builds[bid]
 	if b.kind == "hq":
 		return "You can't knock down your headquarters"
-	var back: float = invested(b) * 0.4 * b.hp / max_hp(b)
+	var back: float = invested(b) * (SCRAP_MORE if perk(state, cid, "liquidator") else SCRAP) * b.hp / max_hp(b)
 	var at := build_pos(b)
 	_remove(bid)
 	if b.kind == "camp":

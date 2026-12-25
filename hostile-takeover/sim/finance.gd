@@ -104,7 +104,7 @@ static func premium(sim: Sim, cid: int) -> float:
 	var risk: float = 0.003 + 0.012 * sim.state.anger / 100.0
 	if not sim.state.wave.is_empty() or sim.state.boss != 0:
 		risk *= 2.5
-	return 5.0 + value * risk
+	return (5.0 + value * risk) * (0.5 if Sim.perk(sim.state, cid, "lawyer") else 1.0)
 
 
 ## In trouble: rivals may then buy shares straight from the founder.

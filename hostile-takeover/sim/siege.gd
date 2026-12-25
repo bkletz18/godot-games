@@ -1358,6 +1358,7 @@ static func klass_change(sim: Sim, pid: int, id: String) -> String:
 	var no := Gear.change(p, s.companies[cid], id)
 	if no != "":
 		return no
+	sim.change_character(pid, id)
 	sim.emit_event({"kind": "klass", "what": "change", "pid": pid, "cid": cid, "id": id, "was": was, "at": sim.where(pid),
 		"text": "%s is now %s" % [sim.who(pid), Gear.a_klass(id)]})
 	return ""

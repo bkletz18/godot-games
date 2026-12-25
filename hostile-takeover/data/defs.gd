@@ -113,7 +113,9 @@ const ROBOTS_COST := 3000             # robots drive the best machine you own, s
 const CEOS := {
 	"banker": {"title": "The Banker", "about": "Loans cost 30% less interest, and you start with $500 more"},
 	"engineer": {"title": "The Engineer", "about": "Everything you build works 15% faster"},
-	"mage": {"title": "The Battle Mage", "about": "Spells hit 25% harder and mana returns faster"}}
+	"mage": {"title": "The Battle Mage", "about": "Spells hit 25% harder and mana returns faster"},
+	"lawyer": {"title": "The Lawyer", "about": "Insurance costs half as much"},
+	"liquidator": {"title": "The Liquidator", "about": "Knocking down your own building pays back twice as much"}}
 const RESEARCH := {
 	"yield": {"title": "Better seeds", "cost": 1500, "about": "Fields grow 25% faster"}, "deep": {"title": "Deep drilling", "cost": 2500, "about": "Drills dig 30% faster"},
 	"line": {"title": "Assembly lines", "cost": 4000, "about": "Plants work 25% faster"}, "quiet": {"title": "Quiet machines", "cost": 3500, "about": "You anger the land 30% less"},

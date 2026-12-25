@@ -79,8 +79,9 @@ func play(info: Dictionary, open_to_friends: bool) -> String:
 	slot = clampi(int(info.get("slot", 1)), 1, SLOTS)
 	sim = Sim.new(int(info.get("seed", randi() % 1000000)))
 	sim.set_mode("together")              # one company for everybody at the table; info.rivals is no longer read
-	my_cid = sim.add_company(info.get("name", "Acme"), false, info.get("ceo", "engineer"))
-	my_pid = sim.add_player(my_cid, String(info.get("me", "")) if String(info.get("me", "")).strip_edges() != "" else "Boss", info.get("ceo", "engineer"),
+	var ceo := Gear.character("" if _practice else String(info.get("klass", "")), String(info.get("ceo", "engineer")))      # one pick: the class brings its character
+	my_cid = sim.add_company(info.get("name", "Acme"), false, ceo)
+	my_pid = sim.add_player(my_cid, String(info.get("me", "")) if String(info.get("me", "")).strip_edges() != "" else "Boss", ceo,
 		"" if _practice else String(info.get("klass", "")))      # the class picked on the title page: its weapon and two of its items
 	_begin()
 	return ""

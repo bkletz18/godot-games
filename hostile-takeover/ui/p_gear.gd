@@ -542,7 +542,7 @@ func _kit() -> void:
 	swap.set_meta("change", true)
 	swap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	live(func() -> void: swap.put("Change class", _change_why()))
-	pinned.add_child(UiSkin.row([UiW.Glyph.new(UiSiege.SIGNS.get(f, "people"), 24, col), words("You are %s" % Gear.a_klass(f), line + ".", UiSkin.BONE), swap], 10))
+	pinned.add_child(UiSkin.row([UiW.Glyph.new(UiSiege.SIGNS.get(f, "people"), 24, col), words("You are %s" % Gear.a_klass(f), line + "." + _who(String(ui.my().get("ceo", ""))), UiSkin.BONE), swap], 10))
 	_drop_ask(st, kit)
 	# the three ranks, on one card
 	var rows: Array = []
@@ -714,6 +714,11 @@ func _others(kit: Array) -> void:
 		body.add_child(note("info", "%s." % far))
 
 
+## " The Lawyer: Insurance costs half as much." The character behind a class and what it gives the company.
+static func _who(ceo: String) -> String:
+	return " %s: %s." % [Defs.CEOS[ceo].title, Defs.CEOS[ceo].about.get_slice(", and you start", 0)] if Defs.CEOS.has(ceo) else ""
+
+
 ## The question before a class is changed (and the pick for a seat that has no class yet). One wax button: the change itself.
 func _change(now: String) -> void:
 	var why := _change_why()
@@ -721,7 +726,7 @@ func _change(now: String) -> void:
 	if _to == "" or _to == now or not Gear.STARTERS.has(_to):
 		_to = String(others[0])
 	var head_ := "Change class?" if now != "" else "Pick your class"
-	var about := "It is free. Your %s items go into storage and stay there for you. You keep your weapons, your level and your skills." % String(KIND_WORD.get(now, now)) if now != "" \
+	var about := "It is free. Your %s items go into storage and stay there for you. You keep your weapons, your level and your skills. Your character changes with it." % String(KIND_WORD.get(now, now)) if now != "" \
 		else "Your class is yours for good. Items you make in your factory unlock its stronger powers."
 	pinned.add_child(UiSkin.row([UiW.Glyph.new("people", 24, UiSkin.BONE), words(head_, about, UiSkin.BONE)], 10))
 	for k: String in others:
@@ -730,7 +735,7 @@ func _change(now: String) -> void:
 		var on: bool = k == _to
 		var had: bool = k in ui.my().get("had", [])
 		var gets := "Its starting items wait in storage for you" if had else "You get: %s" % Gear.starter_line(k)
-		var text := UiSkin.col([UiSkin.grow(String(Gear.FAMILIES[k].title), col, 16, true), UiSkin.para(String(s.play) + ". " + Gear.rank_text(k, 1) + ".", UiSkin.TEXT), UiSkin.para(gets + ".")], 1)
+		var text := UiSkin.col([UiSkin.grow(String(Gear.FAMILIES[k].title), col, 16, true), UiSkin.para(String(s.play) + ". " + Gear.rank_text(k, 1) + ".", UiSkin.TEXT), UiSkin.para(gets + "." + _who(Gear.character(k)))], 1)
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var c := UiW.Line.new([UiW.Glyph.new(UiSiege.SIGNS.get(k, "gear"), 22, col), text], func() -> void:
 			_to = k

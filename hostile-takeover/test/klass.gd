@@ -39,6 +39,7 @@ func _go() -> void:
 		_hand()
 		_old_save()
 		_perks()
+		_one_pick()
 		_versus()
 		await _net()
 	print("klass: ", "all fine" if bad == 0 else "%d FAILED" % bad)
@@ -556,17 +557,17 @@ func _perks() -> void:
 	var rate := SimFinance.rate(sim, 1)
 	ok(not Sim.perk(st, 1, "engineer") and not Sim.perk(st, 1, "banker") and Sim.perk(st, 1, "mage"), "a mage alone has neither bonus")
 	var cash: float = c.cash
-	var eng := sim.add_player(1, "Eve", "engineer", "gun")
+	var eng := sim.add_player(1, "Eve", "engineer")
 	ok(Sim.perk(st, 1, "engineer") and is_equal_approx(Sim.speeds(st, 1).factory, slow * 1.15) and is_equal_approx(Sim.speeds(st, 1).work, work * 1.15) and is_equal_approx(sim.fx(1, "factory"), slow * 1.15),
 		"a guest Engineer makes the company work 15% faster")
 	ok(is_equal_approx(c.cash, cash), "and brings no money")
 	sim.drop_player(eng)
 	ok(not Sim.perk(st, 1, "engineer") and is_equal_approx(sim.fx(1, "factory"), slow), "only while they are at the table")
-	var bank := sim.add_player(1, "Bo", "banker", "blast")
+	var bank := sim.add_player(1, "Bo", "banker")
 	ok(Sim.perk(st, 1, "banker") and is_equal_approx(SimFinance.rate(sim, 1), snappedf(rate * 0.7, 0.0001)) and is_equal_approx(c.cash, cash + Sim.BANKER_CASH), "a guest Banker makes loans 30% cheaper and brings $500")
 	sim.drop_player(bank)
-	sim.add_player(1, "Bo", "banker", "blast")
-	sim.add_player(1, "Bea", "banker", "blast")
+	sim.add_player(1, "Bo", "banker")
+	sim.add_player(1, "Bea", "banker", "gun")
 	ok(is_equal_approx(c.cash, cash + Sim.BANKER_CASH), "the $500 comes once, however many Bankers join or come back")
 	var host := _fresh("banker", "blade")
 	var had: float = host.state.companies[1].cash
@@ -574,8 +575,47 @@ func _perks() -> void:
 	ok(is_equal_approx(host.state.companies[1].cash, had) and Sim.perk(host.state, 1, "banker"), "a Banker's own company already has it")
 	var e1 := _fresh("engineer", "blade")
 	var one: float = Sim.speeds(e1.state, 1).factory
-	e1.add_player(1, "Eve", "engineer", "gun")
+	e1.add_player(1, "Eve", "engineer")
 	ok(is_equal_approx(Sim.speeds(e1.state, 1).factory, one), "two Engineers count once")
+
+
+## One pick: the class brings its character, and changing one changes the other.
+func _one_pick() -> void:
+	for f: String in Gear.STARTERS:
+		ok(Defs.CEOS.has(Gear.character(f)), "%s has a character: %s" % [f, Gear.character(f)])
+	var sim := _fresh("engineer", "blade")
+	var st := sim.state
+	var c: Dictionary = st.companies[1]
+	ok(st.players[1].ceo == "lawyer", "the Swordsman is the Lawyer, whatever character was sent")
+	c.ceo = "lawyer"                      # as Session.play founds it
+	var cash: float = c.cash
+	var bo := sim.add_player(1, "Bo", "mage", "gun")
+	ok(st.players[bo].ceo == "banker" and is_equal_approx(c.cash, cash + Sim.BANKER_CASH), "a Gunner who joins is the Banker and brings $500")
+	sim.drop_player(bo)
+	ok(sim.add_player(1, "Bo", "", "blast") == bo and st.players[bo].ceo == "banker" and Gear.klass_of(st.players[bo]) == "gun" and is_equal_approx(c.cash, cash + Sim.BANKER_CASH), "back in the old seat: still the Banker, whatever was picked this time")
+	# what the two new characters give
+	var full := SimFinance.premium(sim, 1)
+	sim.change_character(1, "blast")
+	ok(st.players[1].ceo == "liquidator" and c.ceo == "liquidator" and is_equal_approx(SimFinance.premium(sim, 1), full * 2.0), "without a Lawyer insurance costs twice as much")
+	ok(Sim.perk(st, 1, "liquidator") and not Sim.perk(st, 1, "lawyer") and Sim.SCRAP_MORE < 1.0, "the founder's old bonus is gone, and scrap never pays more than the price")
+	# starting money comes once, not with every change
+	cash = c.cash
+	for f: String in ["gun", "blade", "gun", "blast"]:
+		sim.change_character(1, f)
+		sim.change_character(bo, f)
+	sim.add_player(1, "Bea", "", "gun")
+	ok(is_equal_approx(c.cash, cash), "changing back and forth makes no money")
+	var rich := _fresh("banker", "gun")
+	var had: float = rich.state.companies[1].cash
+	rich.change_character(1, "blade")
+	rich.add_player(1, "Bo", "", "gun")
+	ok(is_equal_approx(rich.state.companies[1].cash, had), "nor does a founding Banker who changes before another one joins")
+	# a game from before this: the character stays until the class is changed
+	var old := _fresh("engineer")
+	Gear.start_with(old.state.players[1], old.state.companies[1], "blade")
+	ok(old.state.players[1].ceo == "engineer" and Sim.perk(old.state, 1, "engineer"), "an old game's Engineer with a sabre stays the Engineer")
+	old.change_character(1, "gun")
+	ok(old.state.players[1].ceo == "banker" and not Sim.perk(old.state, 1, "engineer"), "until they change class")
 
 
 func _versus() -> void:
@@ -621,7 +661,7 @@ func _net() -> void:
 	ok(guest.my_pid == 2 and _holds(host.state, 2, "gun"), "guest: starts as the class picked, on the host")
 	await _wait(0.8)
 	ok(_holds(guest.state, 2, "gun") and _holds(guest.state, 1, "blade") and int(guest.state.companies[1].stock.get("ammo", 0)) == Gear.START_AMMO, "and on the guest's own copy, with the host's pick beside it")
-	ok(Sim.perk(guest.state, 1, "engineer") and Sim.perk(host.state, 1, "engineer"), "the guest's Engineer counts on both machines")
+	ok(guest.state.players[2].ceo == "banker" and Sim.perk(guest.state, 1, "banker") and Sim.perk(host.state, 1, "banker") and not Sim.perk(host.state, 1, "engineer"), "a Gunner is the Banker, whatever else was sent, and the bonus counts on both machines")
 	var third := _session("C")
 	third.join("127.0.0.1", {"me": "Cy", "ceo": "mage", "klass": "blast"})
 	await _wait(2.0)
@@ -642,7 +682,7 @@ func _net() -> void:
 	# coming back keeps what you held
 	guest.stop()
 	await _wait(1.0)
-	ok(not host.state.players[2].on and not Sim.perk(host.state, 1, "engineer"), "the guest left, and the Engineer's bonus with them")
+	ok(not host.state.players[2].on and not Sim.perk(host.state, 1, "banker"), "the guest left, and the Banker's bonus with them")
 	var again := _session("D")
 	again.join("127.0.0.1", {"me": "Bob", "ceo": "engineer", "klass": "blast"})
 	await _wait(2.0)
