@@ -326,7 +326,7 @@ func klass() -> void:
 	await wait(0.8)
 	check(chose.size() == 1 and chose[0][0] == "host" and chose[0][1].get("klass", "") == "blast", "Start hosting sends the class")
 	p = S.state.players[S.my_pid] if S.role == Session.Role.HOST else {}
-	check(p.get("weapon", "") == "pipe" and p.get("kit", []) == ["fuse", "satchel"], "the hosted game starts with the Explosives expert's set")
+	check(p.get("weapon", "") == "sabre" and p.get("kit", []) == ["fuse", "satchel"], "the hosted game starts with the Explosives expert's set")
 	main._on_menu("menu", {})
 	await wait(0.3)
 	DirAccess.remove_absolute(Session.slot_path(free))
