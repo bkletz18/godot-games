@@ -19,6 +19,7 @@ const FOV := 26.0
 const PLAY := {"pitch": 45.0, "dist": 36.0}
 const BUILD := {"pitch": 58.0, "dist": 74.0}
 const LAMPS := 16                     # the most real lights besides the one that follows you. Settings.LEVELS says how many are used
+const ROW_FADE := 0.35                # how strongly one bomb of a row is drawn
 const SCAN := 60                      # buildings looked at in one frame
 const FAR := 60.0                     # creatures further away than this are not drawn or followed
 const ORANGE := Color(1.0, 0.42, 0.06)
@@ -48,6 +49,7 @@ const Help := preload("help.gd")
 const Tells := preload("tells.gd")
 const Freight := preload("freight.gd")
 const Siege := preload("siege.gd")
+const Moves := preload("moves.gd")
 const Pings := preload("ping.gd")
 const RIM_EDGE := 0.6                   # how bright the thin line in a player's colour round their fighter is
 const RIM_GLOW := 0.3                   # and the pool of that colour on the ground under them
@@ -247,6 +249,7 @@ var rift: ViewRift
 var inside := false                    # you stand in the Rift
 var tells: Tells                       # elites, traits, raids, loot beams
 var freight: Freight                   # trucks and crates
+var moves: Moves                       # 5.6: drawn attacks, the class ultimates and caught shots, for every player
 var siege: Siege                       # the lair, the Warden's hardening, anchors, shells, marks, a mate who is down
 var pings: Pings                       # what players point at
 var rim := 1.0                         # 0 = fighters without their colour on them (for a picture of before)
@@ -418,6 +421,7 @@ func _ready() -> void:
 	tells = Tells.new(self)
 	freight = Freight.new(self)
 	siege = Siege.new(self)
+	moves = Moves.new(self)
 	pings = Pings.new(self)
 	_card.size = Vector2.ONE
 	_card.center_offset = Vector3(0, 0.5, 0)
@@ -1106,6 +1110,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 		help.step(real)
 	_draw_foes(state, delta)
 	siege.step(state, delta, real)
+	moves.step(delta)
 	pings.step(real)
 	_draw_shots(state, real)
 	_draw_zones(state)
@@ -1339,6 +1344,12 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 		if _rng.randf() < delta * 18.0:
 			fx.spark(Vector3(v.at.x + _rng.randf_range(-0.8, 0.8), _rng.randf_range(0.2, top), v.at.y + 0.3), Vector3(0, 1.5, 0), 0.5, 0.09, v.color.lightened(0.3), 0, -1.0)
 		return
+	if moves.fighter(v, net, act, delta, cid == me):      # 5.6: in the middle of Thousand Cuts nobody sees him, only the light
+		v.node.visible = false
+		if v.hold:
+			v.hold.visible = false
+		v.cut_t = INF
+		return
 	v.flash = maxf(0.0, v.flash - delta * 7.0)
 	v.red = maxf(0.0, v.red - delta * 3.5)
 	var moved := v.at.distance_to(was)
@@ -1387,6 +1398,9 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 				push = look * 0.25 + Vector2(sin(v.t * 70.0), 0) * 0.03
 			else:
 				push = look * 0.28 * maxf(0.0, 1.0 - (v.t - s.w) * 5.0)
+		"storm", "volley", "dash":             # 5.6: the arm points where the move goes
+			pose = "swing"
+			v.arm = v.dir
 		"shoot":
 			pose = "swing"
 			v.arm = v.dir
@@ -1687,7 +1701,7 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 	var id := v.weapon
 	var reload := float(net.get("reload", 0.0))
 	var shooting: bool = v.act in ["shoot", "beam"] and v.gun != ""
-	var drawn: bool = v.hand == "gun" and v.gun != "" and not Fighter.SWINGS.has(v.act) and v.act != "ult"      # 5.4: the gun is what he fights with
+	var drawn: bool = (v.hand == "gun" or v.act == "storm" or v.act == "volley") and v.gun != "" and not Fighter.SWINGS.has(v.act) and v.act != "ult"      # 5.4: the gun is what he fights with
 	var gun := shooting or drawn or (reload > 0.0 and v.gun != "" and v.act in ["idle", "walk"])
 	if drawn and reload <= 0.0 and v.act in ["idle", "walk"] and not v.down:
 		v.arm = v.dir                          # it points where he aims
@@ -2549,7 +2563,10 @@ func _draw_zones(state: Dictionary) -> void:
 			_wants.append({"id": "z%d" % i, "at": at, "h": 2.0, "c": c, "e": 3.5 * k, "r": 11.0, "w": 3.0})
 			i += 1
 			continue
-		fx.mark(at, z.r + 0.3, 0.0, 0.07, {"shape": 4, "r": z.r, "col": c, "p": 1.0, "fade": clampf(z.left * 2.0, 0, 1)})
+		var row: bool = z.get("row", false)          # one of many bombs in a row: drawn light, or they hide the fight
+		if row:
+			c = Color(1.0, 0.6, 0.2)
+		fx.mark(at, z.r + 0.3, 0.0, 0.07, {"shape": 4, "r": z.r, "col": c, "p": 1.0, "fade": clampf(z.left * 2.0, 0, 1) * (ROW_FADE if row else 1.0)})
 		if _rng.randf() < 0.35:
 			var p: Vector2 = at + Vector2.from_angle(_rng.randf() * TAU) * z.r * sqrt(_rng.randf())
 			fx.spark(Vector3(p.x, 0.1, p.y), Vector3(0, 2.4 if z.kind == "fire" else 1.2, 0), 0.8, 0.13, c, 0)
@@ -3324,6 +3341,8 @@ func play_event(e: Dictionary) -> void:
 			shake(0.4 * near)
 			if _who(e) == me and e.get("what", "") == "start":
 				overlay.word("TAKEOVER", rc.lightened(0.3), 0.9)
+		"move":
+			moves.event(e, at, _color_of(_who(e)), _who(e) == me, near)
 		"beam":
 			if e.get("what", "") == "start":
 				flash(at, 1.4, BEAM_COL, 8.0, 14.0, 0.5)
@@ -3503,6 +3522,13 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 			overlay.number(at, 2.0, "No room", Color(0.7, 0.65, 1.0), 14, 0.7)
 		"no_target":
 			overlay.number(at, 2.0, "Nobody in reach", Color(1.0, 0.7, 0.95), 14, 0.7)
+		"no_draw":                             # 5.6
+			overlay.number(at, 2.0, "Needs one bar of the meter" if e.get("why", "") == "bar" else "Needs a class", Color(1.0, 0.7, 0.95), 14, 0.9)
+		"marked":
+			fx.ring(at, 1.4, 0.2, Moves.COL.gun)
+			Audio.cue("lock", at, 0.1 * int(e.get("n", 1)))
+		"draw":
+			Audio.cue("foe_draw", at)
 		"ward":
 			if e.has("n"):                     # it took a hit
 				fx.burst(at, 1.2, 10, 5.0, 0.35, 0.1, Color(0.6, 0.85, 1.0), 2)

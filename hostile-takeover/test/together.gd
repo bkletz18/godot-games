@@ -443,6 +443,19 @@ func _net() -> void:
 	await _wait(SimSiege.CANNON_FLIGHT)
 	ok(heard.host.size() == 2 and heard.guest.size() == 2 and heard.guest[1].what == "land", "and both see it land")
 	ok(guest.state.cannon.shells.is_empty() and host.state.cannon.shells.is_empty(), "the shell is gone on both")
+	# the guest's class ultimate: the host answers it and both machines are told (version 5.6)
+	var moved := {"host": [], "guest": []}
+	host.events.connect(func(list: Array) -> void: moved.host.append_array(list.filter(func(e: Dictionary) -> bool: return e.kind == "move")))
+	guest.events.connect(func(list: Array) -> void: moved.guest.append_array(list.filter(func(e: Dictionary) -> bool: return e.kind == "move")))
+	host.state.players[2]["kit"] = ["sight", "spring"]
+	fb.act = "storm"
+	guest.fighter(fb.to_net(), [{"kind": "move", "what": "storm"}])
+	await _wait(0.6)
+	ok(moved.host.size() >= 1 and moved.guest.size() >= 1 and moved.host[0].what == "storm" and moved.guest[0].what == "storm" and int(moved.guest[0].pid) == 2, "the guest's Bullet Storm starts on the host and both machines see it")
+	fb.act = "idle"
+	guest.fighter(fb.to_net(), [])
+	await _wait(0.8)
+	ok(moved.guest.any(func(e: Dictionary) -> bool: return e.what == "storm_end"), "and both see it end")
 	ok(heard.said.any(func(t: String) -> bool: return t.begins_with("The cannon is reloading")) and heard.said.any(func(t: String) -> bool: return t.contains("Set a camp")), "refusals reach the guest in words: %s" % [heard.said.filter(func(t: String) -> bool: return t != "")])
 	# shared money over the wire: the rule, the request, the answer and a ping reach both machines
 	var crew := {"host": [], "guest": []}

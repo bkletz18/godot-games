@@ -413,7 +413,7 @@ static func _touch(h: Foes, s: Dictionary, info: Dictionary, from: Vector2, to: 
 		if info.get("blast", 0.0) > 0.0:
 			return true
 		if back:
-			h.damage(fid, k.dmg * 2.0, s.cid, 40.0, "melee")
+			h.damage(fid, k.dmg * float(info.get("back_dmg", 2.0)), s.cid, Fighter.CATCH_POSTURE, "melee", {"back": true})
 			return true
 		var how: String = info.get("how", "spell")
 		var n: float = info.get("dmg", k.dmg * info.get("power", 1.0))

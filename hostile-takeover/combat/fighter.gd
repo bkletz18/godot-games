@@ -49,7 +49,91 @@ const TAKE_SAFE := 0.8                # seconds nothing hurts you after you leap
 const TAKE_MOVES := {"light": "swipe", "heavy": "slam"}
 const TAKE_AGAIN := 0.25              # seconds between two orders to the body
 ## Solo only: the world slows for a blink. what -> [speed, seconds]. See slow_time()
-const SLOW := {"light": [0.3, 0.3], "takeover": [0.3, 0.45], "beam": [0.5, 0.3]}
+const SLOW := {"light": [0.3, 0.3], "takeover": [0.3, 0.45], "beam": [0.5, 0.3], "draw": [0.3, 2.6], "call": [0.3, 1.4]}
+
+## 5.6: the meter has three bars. One buys a drawn attack, all three the ultimate of your class
+const BARS := 3
+const DRAW_COST := 100.0 / BARS
+const DRAW_TIME := 2.5                # seconds you may draw for (real seconds: alone the world is slow meanwhile)
+const DRAW_MIN := 0.15                # let go sooner than this and nothing happens, so a tap on the key costs nothing
+const DRAW_LEN := 16.0                # metres of line
+const DRAW_STEP := 0.5                # the mouse must move this far for a new point
+const DRAW_PTS := 40
+const DRAW_FAR := 14.0                # the line stays this close to you
+const DRAW_GUARD := 0.4               # with friends: share of a hit that gets through while you draw
+const DRAW_MOVE := 0.3                # share of your walking speed while you draw
+const BUSY := ["draw", "dash", "volley", "lob", "cuts", "sheathe", "storm", "call"]      # acts that take no other orders
+## Swordsman: you dash along the line and cut everything it touches
+const DASH_SPEED := 32.0
+const DASH_WIDE := 1.3                # half the width of the cut
+const DASH_LEAST := 4.0               # a line shorter than this becomes a straight dash of this length towards the mouse
+const DASH_DMG := 2.6                 # times the weapon's damage, to everything on the line
+const DASH_POSTURE := 3.0             # times the weapon's posture damage
+const DASH_SAFE := 0.25               # seconds nothing hurts you after it
+## Gunner: every mark is shot, in the order you made them
+const MARK_MOST := 6
+const MARK_SAME := 3                  # on one creature: the mouse must leave it and come back
+const MARK_R := 0.9                   # metres from its edge that still counts as over it
+const MARK_GAP := 0.14                # seconds between the shots
+const MARK_DMG := 4.0                 # each, times one pull of the trigger
+const MARK_FAR := 18.0                # the host shoots no further than this
+## Explosives expert: bombs along the trail, going off one after another
+const BOMB_GAP := 2.0                 # metres between them
+const BOMB_MOST := 8
+const BOMB_FUSE := 0.6                # seconds until the first goes off
+const BOMB_EVERY := 0.16              # and between each and the next
+const BOMB_DMG := 55.0
+const BOMB_R := 2.6
+const BOMB_POSTURE := 30.0
+const LOB_TIME := 0.3
+## Thousand Cuts, the Swordsman's ultimate
+const CUTS_TIME := 3.0                # seconds of cutting
+const CUTS_GAP := 0.22                # between two cuts
+const CUTS_FIRST := 0.12
+const CUTS_REACH := 9.0               # how far the next one may be
+const CUTS_FLICK := 0.6               # metres the mouse must have moved to say where to
+const CUTS_CONE := 1.1                # radians either side of the flick
+const CUTS_PAST := 0.8                # you land this far behind what you cut
+const CUTS_BACK := 60.0               # meter kept when there was nothing to cut
+const CUTS_NOW := 0.4                 # share of a cut's worth it does at once. The rest waits for the sword to be sheathed
+const CUTS_MATES := 0.5               # friends' hits on what you hold can add this much to the burst at most
+const SHEATHE_WINDOW := 0.9           # seconds you have for the last click
+const SHEATHE_AT := 0.45              # the best moment in it
+const SHEATHE_PERFECT := 0.07
+const SHEATHE_GOOD := 0.18
+const SHEATHE := [0.6, 0.85, 1.05, 1.3]      # the burst: no click, a click, a good one, a perfect one
+const SHEATHE_END := 0.5
+## Bullet Storm, the Gunner's
+const STORM_TIME := 4.0
+const STORM_TICK := 0.1
+const STORM_LEN := 12.0
+const STORM_HALF := 0.32              # radians either side of where you aim
+const STORM_TURN := 5.0               # radians a second it can be swept
+const STORM_MOVE := 0.5
+const STORM_WORTH := 10.5             # seconds of the gun's plain fire, for something that stays in it all the time
+## Carpet Bomb, the Explosives expert's
+const CARPET_DRAW := 1.2              # seconds to draw the bomber's path (real seconds, as DRAW_TIME)
+const CARPET_LEN := 24.0
+const CARPET_FAR := 24.0              # the path may run this far from you
+const CARPET_LEAST := 4.0             # a shorter path becomes a straight one ahead of you
+const CARPET_STRAIGHT := 16.0
+const CARPET_GAP := 2.5               # metres between bombs
+const CARPET_MOST := 10
+const CARPET_IN := 0.4                # seconds until the bomber is over the start
+const CARPET_SPEED := 24.0
+const CARPET_AUTO := 2.2              # the bombs go off by themselves this long after the last one fell
+const CARPET_NONE := 0.75             # and then they do this share
+const CARPET_DMG := 110.0
+const CARPET_R := 3.0
+const CARPET_POSTURE := 60.0
+const CARPET_ARM := 0.3               # the click counts from this long after the path is drawn
+const CARPET_CLICK := 4.2             # and for this long: the flight, and the wait after it
+## Throw it back
+const CATCH_MOST := 3
+const CATCH_HOLD := 6.0               # seconds a caught shot hangs beside you before it flies back by itself
+const CATCH_DMG := [2.0, 2.5, 3.0]    # times the shot's own damage, by how many are thrown together
+const CATCH_FAN := 0.05               # radians between them
+const CATCH_POSTURE := 40.0
 const BUFFER := 0.6                   # a press is remembered this long, until the body is free to do it
 const BUFFER_SWING := 1.5             # pressed in the middle of a swing, it is kept until that swing lets go: at most this long
 const CANCEL := ["roll", "guard"]     # what may leave a swing while it still winds up, and once its blow has landed
@@ -228,6 +312,22 @@ var _shots := {}                      # shot id -> [where we think it is, where 
 var _burn := 0.0
 var _rest := 0.0
 var _resting := false
+var klass := ""                       # the class the kit makes you: "blade", "gun", "blast" or ""
+var caught := 0                       # parried shots hanging beside us
+var path := PackedVector2Array()      # the line being drawn, or the one a dash runs along
+var marks := PackedInt32Array()       # the Gunner's marks, in order
+var _path_len := 0.0
+var _mark_on := 0                     # the creature the mouse is over
+var _dash_d := 0.0
+var _caught_left := 0.0
+var _cut_t := 0.0
+var _cut_n := 0
+var _cut_last := 0
+var _cut_mouse := Vector2.ZERO
+var _tick := 0.0
+var _carpet_left := 0.0               # seconds the click still sets the bombs off
+var _volley_i := -1
+var _sheathed := 0.0
 
 
 ## id: the player. gear: Sim.look(state, pid)
@@ -256,6 +356,7 @@ func set_gear(gear: Dictionary) -> void:
 	if gear.get("kit") is Array:
 		kit = gear.kit.duplicate()
 	perks = Gear.kit_stats(kit)
+	klass = Gear.playing(kit).id
 	for what: String in ["stamina", "regen", "hp", "melee", "roll_cost", "speed", "riposte", "leech", "mag", "reload", "mana", "mana_regen", "spell_cost", "heal", "ult"]:
 		_stats[what] = Gear.stat(skills, what) + float(perks.get(what, 0.0))
 	max_hp = HP + Defs.ARMOR[armor].hp + _stats.hp
@@ -352,7 +453,8 @@ func to_net() -> Dictionary:
 	return {"x": pos.x, "y": pos.y, "dir": dir, "hp": hp, "max": max_hp, "sta": stamina, "mana": mana, "flasks": flasks, "act": act, "act_t": act_t, "combo": combo, "chain": chain,
 		"hand": hand, "power": built, "lvl": _lvl, "shape": _shape, "ride": ride, "rmx": ride_move.x, "rmy": ride_move.y,
 		"down": down, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
-		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0)}
+		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0),
+		"klass": klass, "caught": caught, "pts": path, "marks": marks, "cuts": _cut_n, "armed": _carpet_left > 0.0}
 
 
 ## Resting at headquarters: call it every tick while there. Flasks come back after a second of it
@@ -423,6 +525,9 @@ func _settle() -> void:
 	_held = false
 	built = 0.0
 	ride = 0
+	path.clear()
+	marks.clear()
+	_carpet_left = 0.0
 	_shove = Vector2.ZERO
 	_yank = Vector2.INF
 	_claw = 0.0
@@ -485,6 +590,9 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 		chain = 0
 	_chill -= dt
 	_ride_wait -= dt
+	_carpet_left -= dt
+	if caught > 0:
+		_caught_left -= dt
 	_built_left -= dt
 	if _built_left <= 0.0 and built > 0.0:
 		built = maxf(0.0, built - POWER_FADE * dt)
@@ -605,6 +713,24 @@ func _free() -> bool:
 
 
 func _read(input: Dictionary, ev: Array) -> void:
+	if act in BUSY:
+		if act == "draw":                 # a roll or a guard still gets you out of it
+			if input.get("guard_hit", false):
+				_queue("guard")
+			if input.get("roll_hit", false):
+				_queue("roll")
+		return
+	if caught > 0 and (_caught_left <= 0.0 or input.get("attack_hit", false) or input.get("heavy_hit", false)):
+		_throw(input, ev)
+	if _carpet_left > 0.0 and _carpet_left < CARPET_CLICK - CARPET_ARM and input.get("attack_hit", false):
+		_carpet_left = 0.0
+		ev.append({"kind": "move", "what": "blow"})
+		ev.append({"kind": "fx", "what": "blow", "at": pos})
+	if input.get("draw_hit", false):
+		if klass == "" or ult < DRAW_COST - 0.01:
+			ev.append({"kind": "fx", "what": "no_draw", "at": pos, "why": "class" if klass == "" else "bar"})
+		else:
+			_queue("draw")
 	if input.get("swap_hit", false):
 		_swap(ev)
 	# a click uses what is in the hand. The shoot key fires from either
@@ -705,6 +831,23 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 				_go("idle")
 		"ult":
 			_perform(dt, input, ev)
+		"draw":
+			_drawing(input, ev)
+		"dash":
+			_dashing(dt)
+		"volley":
+			_volley(ev)
+		"lob":
+			if act_t >= LOB_TIME:
+				_go("idle")
+		"cuts":
+			_cutting(dt, input, ev)
+		"sheathe":
+			_sheathing(input, ev)
+		"storm":
+			_storming(dt, ev)
+		"call":
+			_calling(input, ev)
 		"roll":
 			if act_t >= ROLL:
 				_rolled = 0.0
@@ -828,7 +971,12 @@ func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 					return
 		"ult":
 			_take()
-			if _begin_ult(ev):
+			if _begin_ult(input, ev):
+				return
+		"draw":
+			_take()
+			if input.get("draw", false) and klass != "" and ult >= DRAW_COST - 0.01:
+				_begin_draw(input, ev)
 				return
 		"guard":
 			_take()
@@ -881,7 +1029,7 @@ func _begin(blow: String, shape: String, input: Dictionary) -> void:
 
 ## Blade to gun and back. A click uses what is in the hand
 func _swap(ev: Array) -> void:
-	if act == "ult" or act == "beam":
+	if act == "ult" or act == "beam" or act in BUSY:
 		return
 	if gun == "":
 		ev.append({"kind": "fx", "what": "no_gun", "at": pos})
@@ -899,7 +1047,11 @@ func _turn(aim: Vector2, dt: float) -> void:
 	var to := aim - pos
 	if to.length() < 0.05:
 		return
-	if _free() or act == "flask" or act == "cast" or act == "shoot":
+	if act == "dash" or act == "cuts" or act == "sheathe" or act == "volley":
+		return                            # these face what they are doing
+	if act == "storm":
+		dir = rotate_toward(dir, to.angle(), STORM_TURN * dt)
+	elif _free() or act == "flask" or act == "cast" or act == "shoot" or act == "draw" or act == "lob" or act == "call":
 		dir = to.angle()
 	elif act == "saw":
 		dir = rotate_toward(dir, to.angle(), (AIM_TURN if act_t < _swing().w else AIM_TURN_CUT) * dt)
@@ -926,6 +1078,8 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 					_yank = Vector2.INF
 		"roll": v = _roll * 10.0 * (1.0 - 0.6 * act_t / ROLL)
 		"shoot": v = move * speed * 0.5
+		"draw", "volley", "lob", "call": v = move * speed * DRAW_MOVE
+		"storm": v = move * speed * STORM_MOVE
 		"beam": v = -Vector2.from_angle(dir) * BEAM_RECOIL * clampf(act_t / 0.15, 0.0, 1.0) if act_t < BEAM_TIME else Vector2.ZERO
 		"swing1", "swing2", "swing3", "rush", "counter", "heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush", "light":
 			var s := _swing()
@@ -941,7 +1095,7 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 					v = to.normalized() * 20.0
 	_run = move_toward(_run, 1.0 if act == "walk" and move.length() > 0.5 and _calm(foes) else 0.0, dt * (3.0 if act == "walk" else 8.0))
 	_shove = Vector2.ZERO
-	if act != "roll":
+	if act != "roll" and act != "dash" and act != "cuts" and act != "sheathe":
 		# bodies are solid, unless you roll past them
 		for f: Dictionary in foes.values():
 			if Attacks.on_side(f, cid) or f.act == "dead":
@@ -1075,7 +1229,7 @@ func _wreck(s: Dictionary, w: Dictionary, heavy: bool, ev: Array) -> void:
 
 
 func _fill(n: float) -> void:
-	if act != "ult":
+	if act != "ult" and act != "cuts" and act != "sheathe" and act != "storm" and act != "call":
 		ult = minf(100.0, ult + n * (1.0 + _stats.ult))
 
 
@@ -1148,7 +1302,7 @@ func _heavy_shot(input: Dictionary, ev: Array) -> bool:
 
 ## The creature E would take over right now, or 0: one of TAKE_KINDS that has lost its balance, close by
 func take_target() -> int:
-	if down or act == "ride" or act == "ult" or act == "hurt" or act == "broken":
+	if down or act == "ride" or act == "ult" or act == "hurt" or act == "broken" or act in BUSY:
 		return 0
 	var best := 0
 	var near := TAKE_REACH
@@ -1337,7 +1491,9 @@ func ult_target() -> int:
 	return best
 
 
-func _begin_ult(ev: Array) -> bool:
+func _begin_ult(input: Dictionary, ev: Array) -> bool:
+	if klass != "":                       # a class has an ultimate of its own, and it needs no target
+		return _begin_klass(input, ev)
 	var fid := ult_target()
 	if ult < 100.0 or fid == 0:
 		ev.append({"kind": "fx", "what": "no_target", "at": pos})
@@ -1409,6 +1565,306 @@ func _end_ult(ev: Array) -> void:
 	stage = {}
 	iframes = 0.6
 	_go("idle")
+
+
+# ---- drawn attacks (5.6) ----
+
+## Where the mouse is on the ground, never further than DRAW_FAR from us
+func _mouse(input: Dictionary, far := DRAW_FAR) -> Vector2:
+	var m: Vector2 = input.get("mouse", input.get("aim", pos + Vector2.from_angle(dir)))
+	return pos + (m - pos).limit_length(far)
+
+
+## Alone the world is slow while we draw, so our own clock is counted up to match real seconds
+func _real_k(input: Dictionary, what: String) -> float:
+	return float(SLOW[what][0]) if input.get("solo", false) else 1.0
+
+
+func _begin_draw(input: Dictionary, ev: Array) -> void:
+	path.clear()
+	marks.clear()
+	_path_len = 0.0
+	_mark_on = 0
+	path.append(_mouse(input) if klass == "blast" else pos)
+	reload_left = 0.0
+	combo = 0
+	_go("draw")
+	ev.append({"kind": "fx", "what": "draw", "at": pos, "klass": klass})
+
+
+## Adds the mouse to the line. most: metres of line allowed
+func _trace(m: Vector2, most: float) -> void:
+	var last := path[path.size() - 1]
+	var d := last.distance_to(m)
+	if d < DRAW_STEP or _path_len >= most or path.size() >= DRAW_PTS:
+		return
+	if _path_len + d > most:
+		d = most - _path_len
+		m = last.move_toward(m, d)
+	path.append(m)
+	_path_len += d
+
+
+func _drawing(input: Dictionary, ev: Array) -> void:
+	if _wants_out():
+		_drop_draw(ev)
+		return
+	var k := _real_k(input, "draw")
+	var m := _mouse(input)
+	if klass == "gun":
+		_mark_under(m, ev)
+	else:
+		_trace(m, DRAW_LEN)
+	if input.get("draw", false) and act_t < DRAW_TIME * k:
+		return
+	if act_t < DRAW_MIN * k or (klass == "gun" and marks.is_empty()):
+		_drop_draw(ev)
+		return
+	ult = maxf(0.0, ult - DRAW_COST)
+	match klass:
+		"blade":
+			path[0] = pos
+			if _path_len < DASH_LEAST or path.size() < 2:
+				var way := (m - pos).normalized() if m.distance_to(pos) > 0.3 else Vector2.from_angle(dir)
+				path.resize(2)
+				path[1] = pos + way * DASH_LEAST
+			_path_len = _measure()
+			_dash_d = 0.0
+			iframes = maxf(iframes, 0.15)
+			_go("dash")
+			ev.append({"kind": "move", "what": "dash", "pts": path.duplicate()})
+		"gun":
+			_volley_i = -1
+			_go("volley")
+			ev.append({"kind": "move", "what": "volley", "fids": Array(marks), "gun": gun})
+		_:
+			_go("lob")
+			ev.append({"kind": "move", "what": "trail", "pts": path.duplicate()})
+	ev.append({"kind": "fx", "what": "draw_end", "at": pos, "klass": klass, "done": true})
+
+
+## Let go too soon, rolled away, or nothing marked: nothing is spent
+func _drop_draw(ev: Array) -> void:
+	path.clear()
+	marks.clear()
+	_go("idle")
+	ev.append({"kind": "fx", "what": "draw_end", "at": pos, "klass": klass, "done": false})
+
+
+func _measure() -> float:
+	var n := 0.0
+	for i in range(1, path.size()):
+		n += path[i - 1].distance_to(path[i])
+	return n
+
+
+## The Gunner's mouse over a creature marks it. To mark it again the mouse must leave it first
+func _mark_under(m: Vector2, ev: Array) -> void:
+	var best := 0
+	var near := INF
+	for fid: int in _foes:
+		var f: Dictionary = _foes[fid]
+		if Attacks.on_side(f, cid) or f.act == "dead" or f.hp <= 0:
+			continue
+		var d := m.distance_to(Vector2(f.x, f.y)) - Attacks.radius_of(f)
+		if d <= MARK_R and d < near:
+			near = d
+			best = fid
+	if best == _mark_on:
+		return
+	_mark_on = best
+	if best == 0 or marks.size() >= MARK_MOST or marks.count(best) >= MARK_SAME:
+		return
+	marks.append(best)
+	ev.append({"kind": "fx", "what": "marked", "at": Vector2(_foes[best].x, _foes[best].y), "fid": best, "n": marks.size()})
+
+
+## Along the drawn line. Nothing stops us but rock, and nothing hurts us on the way
+func _dashing(dt: float) -> void:
+	iframes = maxf(iframes, 0.12)
+	_dash_d += DASH_SPEED * dt
+	var left := minf(_dash_d, _path_len)
+	var to := path[path.size() - 1]
+	for i in range(1, path.size()):
+		var d := path[i - 1].distance_to(path[i])
+		if left <= d and d > 0.0:
+			to = path[i - 1].lerp(path[i], left / d)
+			dir = (path[i] - path[i - 1]).angle()
+			break
+		left -= d
+	var wall: bool = _blocked.is_valid() and _blocked.call(to) and not _blocked.call(pos)
+	if not wall:
+		pos = to
+	if wall or _dash_d >= _path_len:
+		_rolled = 0.0                     # a click right out of it is a Rush
+		iframes = maxf(iframes, DASH_SAFE)
+		_go("idle")
+
+
+## Faces each mark as its shot goes. The host does the shooting
+func _volley(ev: Array) -> void:
+	var n := marks.size()
+	var i := mini(n - 1, int(act_t / MARK_GAP))
+	if i != _volley_i and i >= 0:
+		_volley_i = i
+		var f: Dictionary = _foes.get(marks[i], {})
+		if not f.is_empty():
+			dir = (Vector2(f.x, f.y) - pos).angle()
+		ev.append({"kind": "fx", "what": "shoot", "at": pos + Vector2.from_angle(dir) * 0.8, "gun": gun if gun != "" else "pistol", "dir": dir})
+	if act_t >= n * MARK_GAP + 0.12:
+		_go("idle")
+
+
+# ---- Throw it back ----
+
+## Every caught shot flies where we aim
+func _throw(input: Dictionary, ev: Array) -> void:
+	var aim: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
+	var way := (aim - pos).angle() if aim.distance_to(pos) > 0.05 else dir
+	ev.append({"kind": "move", "what": "throw", "dir": way, "n": caught})
+	ev.append({"kind": "fx", "what": "throw", "at": pos, "dir": way, "n": caught})
+	caught = 0
+
+
+# ---- the ultimates of the three classes ----
+
+func _begin_klass(input: Dictionary, ev: Array) -> bool:
+	ult = 0.0
+	reload_left = 0.0
+	combo = 0
+	iframes = maxf(iframes, 0.25)
+	match klass:
+		"blade":
+			_cut_t = CUTS_FIRST
+			_cut_n = 0
+			_cut_last = 0
+			_cut_mouse = _mouse(input)
+			_go("cuts")
+			ev.append({"kind": "move", "what": "cuts"})
+		"gun":
+			_tick = 0.0
+			_go("storm")
+			ev.append({"kind": "move", "what": "storm"})
+		_:
+			path.clear()
+			path.append(_mouse(input, CARPET_FAR))
+			_path_len = 0.0
+			_go("call")
+	ev.append({"kind": "fx", "what": "ult_go", "at": pos, "klass": klass})
+	return true
+
+
+## Thousand Cuts: gone from sight, from one to the next, the way the mouse is flicked
+func _cutting(dt: float, input: Dictionary, ev: Array) -> void:
+	iframes = maxf(iframes, 0.3)
+	if act_t >= CUTS_TIME:
+		_go("sheathe")
+		return
+	_cut_t -= dt
+	if _cut_t > 0.0:
+		return
+	_cut_t += CUTS_GAP
+	var m := _mouse(input)
+	var fid := _cut_pick(m)
+	if fid == 0:
+		return
+	_cut_mouse = m
+	_cut_last = fid
+	_cut_n += 1
+	var f: Dictionary = _foes[fid]
+	var there := Vector2(f.x, f.y)
+	var from := pos
+	var way := (there - from).normalized() if there.distance_to(from) > 0.1 else Vector2.from_angle(dir)
+	var to := there + way * (Attacks.radius_of(f) + CUTS_PAST)
+	if _blocked.is_valid() and _blocked.call(to):
+		to = there - way * (Attacks.radius_of(f) + CUTS_PAST)
+		if _blocked.call(to):
+			to = from
+	pos = to
+	dir = (there - pos).angle() if there.distance_to(pos) > 0.05 else dir
+	ev.append({"kind": "move", "what": "cut", "fid": fid})
+	ev.append({"kind": "fx", "what": "cut", "from": from, "at": there, "to": pos, "n": _cut_n})
+
+
+## The next one to cut: where the mouse was flicked, else the nearest, and rather not the same one twice
+func _cut_pick(m: Vector2) -> int:
+	var flick := m - _cut_mouse
+	var aimed := flick.length() >= CUTS_FLICK
+	var best := 0
+	var least := INF
+	for fid: int in _foes:
+		var f: Dictionary = _foes[fid]
+		if Attacks.on_side(f, cid) or f.act == "dead" or f.act == "sleep" or f.hp <= 0:
+			continue
+		var to := Vector2(f.x, f.y) - pos
+		var d := to.length() - Attacks.radius_of(f)
+		if d > CUTS_REACH:
+			continue
+		var score := d
+		if aimed and fid != _cut_last:
+			var off := absf(angle_difference(flick.angle(), to.angle()))
+			score = off * 4.0 + d * 0.1 - 30.0 if off <= CUTS_CONE else d
+		if fid == _cut_last:
+			score += 60.0
+		if score < least:
+			least = score
+			best = fid
+	return best
+
+
+## One click sheathes the sword and every cut bursts. The nearer to SHEATHE_AT, the harder
+func _sheathing(input: Dictionary, ev: Array) -> void:
+	iframes = maxf(iframes, 0.3)
+	if _done:
+		if act_t >= _sheathed + SHEATHE_END:
+			iframes = maxf(iframes, 0.6)
+			_go("idle")
+		return
+	var grade := -1
+	if input.get("attack_hit", false) or input.get("ult_hit", false):
+		var off := absf(act_t - SHEATHE_AT)
+		grade = 3 if off <= SHEATHE_PERFECT else (2 if off <= SHEATHE_GOOD else 1)
+	elif act_t >= SHEATHE_WINDOW:
+		grade = 0
+	if grade < 0:
+		return
+	_done = true
+	_sheathed = act_t
+	if _cut_n == 0:
+		ult = CUTS_BACK                   # there was nothing to cut: most of the meter stays
+	ev.append({"kind": "move", "what": "sheathe", "grade": grade, "n": _cut_n})
+	ev.append({"kind": "fx", "what": "sheathe", "at": pos, "grade": grade, "n": _cut_n})
+
+
+## Bullet Storm: it fires where we aim for as long as it lasts. Nothing to hold, nothing to reload
+func _storming(dt: float, ev: Array) -> void:
+	iframes = maxf(iframes, 0.3)
+	_tick -= dt
+	if _tick <= 0.0 and act_t < STORM_TIME:
+		_tick += STORM_TICK
+		ev.append({"kind": "move", "what": "spray", "at": pos, "dir": dir})
+	if act_t >= STORM_TIME + 0.1:
+		iframes = maxf(iframes, 0.4)
+		_go("idle")
+
+
+## Carpet Bomb: the mouse draws the bomber's path. A click, or the end of the time, sends it
+func _calling(input: Dictionary, ev: Array) -> void:
+	iframes = maxf(iframes, 0.25)
+	var k := _real_k(input, "call")
+	var m := _mouse(input, CARPET_FAR)
+	_trace(m, CARPET_LEN)
+	if act_t < CARPET_DRAW * k and not (input.get("attack_hit", false) and act_t > 0.15 * k):
+		return
+	if _path_len < CARPET_LEAST:
+		var way := (m - pos).normalized() if m.distance_to(pos) > 0.3 else Vector2.from_angle(dir)
+		path.resize(2)
+		path[0] = pos + way * 2.0
+		path[1] = pos + way * (2.0 + CARPET_STRAIGHT)
+	_carpet_left = CARPET_CLICK
+	_go("idle")
+	ev.append({"kind": "move", "what": "carpet", "pts": path.duplicate()})
+	ev.append({"kind": "fx", "what": "carpet", "at": pos})
 
 
 # ---- what hits you ----
@@ -1529,6 +1985,9 @@ func _incoming(from: Vector2, atk: Dictionary, by: int, extra: Dictionary, ev: A
 			if perks.quick:
 				_top_up(_last_input, ev)
 			_go("parry")
+			if extra.has("shot") and caught < CATCH_MOST:
+				caught += 1                   # it hangs beside us until the next click throws it back
+				_caught_left = CATCH_HOLD
 			var e := {"kind": "parry", "fid": by, "perfect": perfect}
 			e.merge(extra)
 			ev.append(e)
@@ -1578,6 +2037,8 @@ func _timing(ev: Array) -> void:
 
 func _harm(n: float, by: int, extra: Dictionary, ev: Array) -> float:
 	n *= easing.hurt
+	if (act == "draw" or act == "call") and not _last_input.get("solo", false):
+		n *= DRAW_GUARD                   # with friends nothing slows for you, so you draw behind a shield
 	if shield > 0.0 and n > 0.0:
 		var soak := minf(shield, n)
 		shield -= soak
@@ -1606,6 +2067,8 @@ func _harm(n: float, by: int, extra: Dictionary, ev: Array) -> float:
 		down = true
 		_go("down")
 		stage = {}
+		caught = 0
+		_carpet_left = 0.0
 		reload_left = 0.0
 		ev.append({"kind": "down"})
 	return n

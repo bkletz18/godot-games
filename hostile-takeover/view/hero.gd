@@ -141,8 +141,14 @@ static func move(act: String, t: float, steps: float, pace: float, now: float) -
 			return ["guard", fposmod(now / 1.8, 1.0) * 16.0]
 		"roll":
 			return ["roll", _at(t / Fighter.ROLL, 24)]
-		"shoot", "beam":
+		"shoot", "beam", "storm", "volley", "dash":       # 5.6: the arm out, as in a shot or a thrust
 			return ["s2", 5.0]
+		"draw", "call":                               # a hand raised while the line is drawn
+			return ["cast", lerpf(4.0, 10.0, smoothstep(0.0, 0.2, t))]
+		"lob":
+			return ["cast", lerpf(8.0, 21.0, clampf(t / Fighter.LOB_TIME, 0, 1))]
+		"sheathe":                                    # the sword goes up, and comes down with the click
+			return ["wh", _at(t / Fighter.SHEATHE_AT, 24)]
 		"flask":                                      # hand to the mouth and back
 			return ["cast", lerpf(4.0, 14.0, smoothstep(0.0, 0.3, t)) if t < Fighter.FLASK_TIME - 0.2 else lerpf(14.0, 23.0, clampf((t - Fighter.FLASK_TIME + 0.2) / 0.2, 0, 1))]
 		"cast":

@@ -20,7 +20,7 @@ const LEVELS := [
 ## guard_on: "key" = guard on F and the heavy attack on right click, "click" = guard on right click and the heavy attack on F (see guard_on()).
 ## hold_attack: holding the attack button keeps swinging. blade_moves: a moving mouse shapes a basic blow.
 const GUARD_KEY := KEY_F
-const KEYS: Array[String] = ["move_up", "move_down", "move_left", "move_right", "attack", "heavy", "guard", "roll", "swap", "shoot", "reload", "ultimate", "lock", "flask", "spell_1", "spell_2", "spell_3", "spell_4",
+const KEYS: Array[String] = ["move_up", "move_down", "move_left", "move_right", "attack", "heavy", "guard", "roll", "swap", "shoot", "reload", "ultimate", "draw", "lock", "flask", "spell_1", "spell_2", "spell_3", "spell_4",
 	"use", "hunt", "cannon", "ride", "ping", "orders", "build", "market", "bank", "stocks", "assets", "company", "gear", "skills", "chapter", "mail", "map", "mute", "fullscreen"]
 static var _all := {}
 static var changes := 0              # goes up with every change, so whoever sets things up from these knows to do it again

@@ -91,6 +91,8 @@ var casts := {}
 var _blow := {}                       # cid -> [act, its time, cuts of it that nests have felt]
 var _pow := {}                        # pid -> [levels of power the host believes, when the last heavy blow began, the level that blow was allowed]
 var beams := {}                       # pid -> [when the beam began, when it last bit]
+const Moves := preload("res://combat/moves.gd")
+var mv: Dictionary = Moves.fresh()    # 5.6: drawn attacks, class ultimates and caught shots that are running (see combat/moves.gd)
 
 
 func _init(sim: Object) -> void:
@@ -148,7 +150,7 @@ func _fresh() -> void:
 
 
 ## Events about what a fighter did carry "pid" (who) and "cid" (their company).
-const BY_FIGHTER := ["foe_hit", "shot", "cast", "ult", "trait", "build_hit", "kit", "ride", "launch", "beam"]
+const BY_FIGHTER := ["foe_hit", "shot", "cast", "ult", "trait", "build_hit", "kit", "ride", "launch", "beam", "move"]
 
 
 func emit(e: Dictionary) -> void:
@@ -464,6 +466,7 @@ func step(dt: float) -> void:
 		if not st.foes.has(fid):
 			_ai.erase(fid)
 	Arsenal.step_ults(self, dt)
+	Moves.step(self, dt)
 	_nests(dt)
 	Arsenal.step_shots(self, dt)
 	Arsenal.step_zones(self, dt)
@@ -1668,7 +1671,8 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			if e.has("shot"):
 				for s: Dictionary in st.shots:
 					if s.id == e.shot and s.cid == 0 and at.distance_to(Vector2(s.x, s.y)) < 5.0:
-						Arsenal.reflect(self, s, cid, at, float(e.get("dir", s.dir + PI)))
+						if not Moves.catch(self, cid, s, at):      # a fourth one turns round at once, as every shot did before
+							Arsenal.reflect(self, s, cid, at, float(e.get("dir", s.dir + PI)))
 						if again:
 							_sweep(cid, at)
 						return
@@ -1733,6 +1737,8 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			Arsenal.take_ammo(self, cid, me, e)
 		"ult":
 			Arsenal.ult(self, cid, me, at, e)
+		"move":
+			Moves.from_fighter(self, cid, me, at, e)
 		"down":
 			for a: Dictionary in _ai.values():
 				a.heat.erase(cid)
