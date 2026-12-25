@@ -19,6 +19,7 @@ const RARE := ["seen", "caches"]          # sent only when they have changed
 const SAVE := "user://hostile-takeover-5.json"      # slot 1: the one save older versions wrote
 const SLOTS := 3
 const SLOT_FILES := ["hostile-takeover-5.json", "hostile-takeover-5-slot2.json", "hostile-takeover-5-slot3.json"]
+const RUNS := "runs"                     # folder of the run summaries
 const SAVE_EVERY := 30.0                 # seconds between autosaves, into the slot in use only
 
 static var folder := "user://"           # tests keep their saves somewhere else
@@ -247,6 +248,17 @@ func save() -> void:
 		f.store_string(JSON.stringify({"seed": state.seed, "pid": my_pid, "head": head(state, my_pid), "sim": sim.to_save()}))
 		f.close()
 		DirAccess.rename_absolute(file + ".tmp", file)
+	_write_run()
+
+
+## The run so far as a text file on the host's machine, also for a run nobody finishes
+func _write_run() -> void:
+	if not Sim.together(state):
+		return
+	DirAccess.make_dir_recursive_absolute(folder + RUNS)
+	var f := FileAccess.open("%s%s/run %s.txt" % [folder, RUNS, Sim.Diary.of(sim).stamp], FileAccess.WRITE)
+	if f:
+		f.store_string(Sim.Diary.text(sim))
 
 
 # ---------------------------------------------------------------- save slots
@@ -359,6 +371,9 @@ func _physics_process(delta: float) -> void:
 		_left -= STEP
 		sim.step(STEP)
 	var news := sim.drain_events()
+	for e: Dictionary in news:
+		if e.get("kind", "") == "siege" and e.get("what", "") == "won" and not _practice:
+			_write_run()
 	if not news.is_empty():
 		events.emit(news)
 		if not _seats.is_empty():

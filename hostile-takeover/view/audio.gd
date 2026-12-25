@@ -213,6 +213,11 @@ func on_event(e: Dictionary, my_cid: int = 0, my_pid: int = -1) -> void:
 				"aim": play("harden_warn", at, 1.5)
 				"shot": play("shell_fire", at, 1.3)
 				"broken": play("wreck", at)
+				"mend": play("spawn", at)
+				"mended": play("build", at)
+				"storm": play("raid")
+				"held", "fixed": play("chapter")
+				"shut": play("siege_lost")
 				"won": play("siege_won")
 		"cache":
 			if e.get("what", "") == "open":
@@ -230,6 +235,9 @@ func on_event(e: Dictionary, my_cid: int = 0, my_pid: int = -1) -> void:
 				"harden": play("harden_warn")
 				"lost", "retreat": play("siege_lost")
 				"won": play("siege_won")
+				"breaker":
+					if e.get("do", "") == "broke":
+						play("wreck", at)
 		"shell": play("shell_fire", e.get("from"))
 		"cannon":                                  # the same gun, lower. The landing is played by the view
 			if e.get("what", "") == "fire":

@@ -30,7 +30,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-## The five choices as they stand now: [{"id","title","sub","on": lit as the order in force,"why": "" or why it can't be given,"cmd": [what, args]}]
+## The six choices as they stand now (the breaker shell takes the place of the auto shells while he is hardened): [{"id","title","sub","on": lit as the order in force,"why": "" or why it can't be given,"cmd": [what, args]}]
 func choices() -> Array:
 	var v := ui.venture
 	var supply := bool(v.order("supply", true))
@@ -41,8 +41,13 @@ func choices() -> Array:
 		"cmd": ["orders", {"key": "supply", "on": not supply}]}]
 	for e: Array in [["camp", "Guards: camp", "Hold the camp"], ["road", "Guards: road", "Guard the trucks"], ["me", "Guards: me", "Stay with me"]]:
 		out.append({"id": e[0], "title": e[1], "sub": "In force" if escort == e[0] else e[2], "on": escort == e[0], "why": "", "cmd": ["orders", {"key": "escort", "on": e[0], "value": e[0]}]})
-	out.append({"id": "auto_shells", "title": "Auto shells: %s" % ("on" if auto and robots else "off"), "sub": "Needs robots" if not robots else ("Switch it off" if auto else "Switch it on"), "on": auto and robots,
-		"why": "" if robots else NO_ROBOTS, "cmd": ["orders", {"key": "auto_shells", "on": not auto}]})
+	if v.fighting() and (v.hard() != "" or not v.siege().get("breaker", {}).is_empty()):      # there is a hide to break: that matters more now than the robots
+		var no := SimSiege.can_breaker(ui.state, ui.pid)
+		out.append({"id": "breaker", "title": "Breaker shell: %s" % Defs.fmt(SimSiege.BREAKER_COST), "sub": "Cracks his hide" if no == "" else ("On its way" if not v.siege().get("breaker", {}).is_empty() else "Not now"), "on": false,
+			"why": no, "cmd": ["orders", {"key": "breaker"}]})
+	else:
+		out.append({"id": "auto_shells", "title": "Auto shells: %s" % ("on" if auto and robots else "off"), "sub": "Needs robots" if not robots else ("Switch it off" if auto else "Switch it on"), "on": auto and robots,
+			"why": "" if robots else NO_ROBOTS, "cmd": ["orders", {"key": "auto_shells", "on": not auto}]})
 	var why := SimSiege.can_rush(ui.state, ui.pid)                    # an emergency load: costly, fast, with a wait after it
 	var wait := float(ui.state.get("rush", {}).get("ready", 0.0)) - float(ui.state.get("t", 0.0))
 	out.append({"id": "rush", "title": "Rush delivery: %s" % Defs.fmt(SimSiege.RUSH_COST), "sub": "Ready in %d s" % ceili(wait) if wait > 0.0 else "At the camp in %d s" % int(SimSiege.RUSH_TIME), "on": false,

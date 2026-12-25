@@ -82,6 +82,22 @@ func raiding() -> bool:
 	return Sim.Raid.stands(ui.state) and not fighting() and Sim.Raid.off(depot(), ui.facts.me_at()) < 45.0
 
 
+## What the counterattack and the repair want from you, {} when neither does: {"line","top","low","red": bool}
+func depot_call() -> Dictionary:
+	var w := Sim.Spoils.storm(ui.state)
+	if not Sim.Raid.ours(ui.state) or fighting():
+		return {}
+	var n := int(w.get("n", 0))
+	if Sim.Spoils.shut(ui.state):
+		return {"line": "Shut down. Clear %d off it" % n if n > 0 else "Shut down. Repair it", "top": "The depot is shut", "low": "%d left" % n if n > 0 else "Repair it", "red": true}
+	if w.is_empty():
+		return {}
+	if w.get("on", false):
+		return {"line": "Hold it! %d left, held %d%%" % [n, ceili(float(w.get("hold", 1.0)) * 100.0)], "top": "Hold the depot", "low": "%d left" % n, "red": true}
+	var left := maxf(0.0, float(w.get("at", 0.0)) - float(ui.state.get("t", 0.0)))
+	return {"line": "Counterattack in %s" % UiSkin.clock(left), "top": "The ore depot", "low": "Attack in %s" % UiSkin.clock(left), "red": false}
+
+
 ## What is left of it in a few words: "3 guns, 2 spawners, core 80%"
 func depot_line() -> String:
 	return Sim.Raid.line(ui.state)
@@ -147,7 +163,7 @@ func warn() -> Dictionary:
 
 ## What a hardened family still does, 0..1.
 static func soft() -> float:
-	return float(rule("HARD", 0.45))
+	return float(rule("HARD", 0.25))
 
 
 static func word(family: String) -> String:
@@ -157,6 +173,29 @@ static func word(family: String) -> String:
 ## "Hardened against bullets: guns do 45%"
 static func hard_line(family: String, soon := false) -> String:
 	return "%s against %s: %s %d%%" % ["Hardening" if soon else "Hardened", word(family), FAM[family]["does"], roundi(soft() * 100.0)]
+
+
+## The breaker shell in one line for the plate under his health: [text, is it something to do now]. ["", false] when there is nothing to say.
+func breaker_line() -> Array:
+	var b: Variant = siege().get("breaker", {})
+	if b is Dictionary and not b.is_empty():
+		var left := float(b.get("t", 0.0)) - float(ui.state.get("t", 0.0))
+		match String(b.get("at", "")):
+			"road": return ["Breaker shell at the camp in %d s" % maxi(ceili(left), 0), false]
+			"camp": return ["The breaker shell needs a mortar" if Sim.Raid.mortar_of(ui.state, ui.cid) == 0 else "Breaker shell loaded", false]
+		return ["Breaker shell in the air", false]
+	if hard() == "" or not warn().is_empty():
+		return ["", false]
+	var no := SimSiege.can_breaker(ui.state, ui.pid)
+	return ["Break it: hold %s, breaker shell, %s" % [UiSkin.cap("orders"), Defs.fmt(float(SimSiege.BREAKER_COST))], true] if no == "" else [no, false]
+
+
+## What would have helped in a lost siege, in one sentence for the defeat card. what: SimSiege._help.
+static func help_line(what: String) -> String:
+	return {"camp": "A siege camp would have helped: it heals you and gets you back on your feet.",
+		"mortar": "A mortar at the camp would have helped: it breaks his anchors and fires breaker shells.",
+		"shells": "More shells would have helped: the mortar stood empty. Set a factory to shells, or order a rush delivery.",
+		"breaker": "A breaker shell would have helped: he was still hardened. Order one with %s when his hide turns." % UiSkin.cap("orders")}.get(what, "")
 
 
 ## What still bites when one family does not.

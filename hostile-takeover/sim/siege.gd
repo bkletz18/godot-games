@@ -12,7 +12,7 @@ const REGION := "hills"
 const START_REACH := 20.0             # metres from the lair from where a player may start it
 const STAGES := [0.66, 0.33]          # of his health: where he hardens
 const WARN := 4.0                     # seconds between the roar and the hardening
-const HARD := 0.45                    # what the family he hardened against still does
+const HARD := 0.25                    # what the family he hardened against still does (0.45 before the breaker shell). The same number as Gear.HARD
 const FAMILIES := ["blade", "gun", "blast", "spell"]
 const HOW := {"melee": "blade", "heavy": "blade", "gun": "gun", "blast": "blast", "spell": "spell"}      # a blow's "how" -> its family. Anything else isn't counted
 const LINES := {"blade": "He's hardening against blades", "gun": "He's hardening against bullets", "blast": "He's hardening against blasts", "spell": "He's hardening against spells", "": "He's shedding his old skin"}
@@ -26,7 +26,7 @@ const STORE_CAP := 40                 # shells and rations a camp holds, each
 const KIT_CAP := 4                    # of each kit item
 const MORTAR_EVERY := 4.0
 const MORTAR_RANGE := 70.0
-const SHELL_DMG := 54.0               # 13.5 a second: about a third of a fighter (60 before 5.8: the Swordsman won 22 of 24 with one mortar)
+const SHELL_DMG := 30.0               # 7.5 a second (54 before the breaker shell: a mortar alone carried the siege, so ordering one was never worth it)
 const SHELL_R := 3.5                  # metres of blast
 const SHELL_SPEED := 22.0             # metres a second through the air, 1 to 3 seconds in all
 const SHELL_HOMES := 7.0              # the Warden is still hit when he walked this far from where it was aimed
@@ -106,6 +106,12 @@ const RUSH_COST := 500                # dollars for one emergency delivery
 const RUSH_TIME := 15.0               # seconds from the order to the camp
 const RUSH_COOL := 75.0               # seconds until the next one may be ordered
 const RUSH_LOAD := 30                 # goods it carries: one small truck's worth
+## The breaker shell: ordered once he has hardened, for that hardening only. It comes like an emergency delivery (but has no wait of its own) and the mortar fires it
+const BREAKER_COST := 500
+const BREAKER_TIME := 15.0            # seconds from the order to the camp
+const BREAKER_AMMO := 60              # rounds the same truck leaves at the camp: a Gunner lives on them, for the others they are spare
+const BREAKER_STAGGER := 4.0          # seconds he stands open after it
+const DRY_LONG := 30.0                # a mortar out of shells for this long in a lost siege: that is what would have helped
 const CAMP_HOLDS := 16.0              # somebody on their feet this near the camp also holds the siege
 const ESCORTS := ["camp", "road", "me"]
 const ORDERS := {"supply": true, "escort": "camp", "auto_shells": true}
@@ -174,6 +180,7 @@ static func step(sim: Sim, dt: float) -> void:
 	_rides(sim)
 	_rushes(sim)
 	Sim.Raid.step(sim, part)
+	Sim.Spoils.step(sim, part)
 	if sim._tick % 30 == 9:
 		_mend(sim, cid)
 		_escort(sim, cid)
@@ -355,8 +362,9 @@ static func start(sim: Sim, pid: int) -> void:
 	var cid := Sim.firm(s, pid) if pid > 0 else _cid(sim)
 	var lair := World.lair(REGION)
 	s.siege = {"region": REGION, "phase": "fight", "t0": s.t, "stage": 0, "fid": int(s.regions[REGION].fid), "hp": f.hp, "max": f.max, "weak": weak(s),
-		"dealt": {}, "hard": "", "warn": {}, "anchors": [], "camp": Checks.camp_bid(s, cid), "until": 0.0, "empty": 0.0, "down": {}, "stats": {}, "armor": 0.0, "armor_max": 0.0}
+		"dealt": {}, "hard": "", "warn": {}, "anchors": [], "camp": Checks.camp_bid(s, cid), "until": 0.0, "empty": 0.0, "down": {}, "stats": {}, "armor": 0.0, "armor_max": 0.0, "breaker": {}}
 	var h := _h(sim)
+	h.dry = 0.0
 	h.pack = []
 	h.pack_at = s.t + PACK_FIRST
 	h.down = {}
@@ -385,6 +393,8 @@ static func start(sim: Sim, pid: int) -> void:
 			g.hp = f.hp
 			if again == 2:
 				_raise(sim)
+	if back.is_empty() and Sim.Work.has(s, "thick"):      # the work order: his hide is hard from the start
+		s.siege.hard = String(s.work.family)
 	if not _theirs(sim):                  # otherwise he wakes by himself in the fighting's next step
 		f.atk = {}
 		f.act = "roar"
@@ -442,7 +452,7 @@ static func built(sim: Sim, pid: int, kind: String, bid: int) -> void:
 		count(sim, pid, "built", 1.0)
 		var r: Dictionary = s.regions[REGION]
 		if b != null and int(r.get("camps", 0)) == 0:      # the first one comes with a few shells
-			b.store["shell"] = mini(CAMP_SHELLS, cap("shell"))
+			b.store["shell"] = mini(CAMP_SHELLS / 2 if Sim.Work.has(s, "short") else CAMP_SHELLS, cap("shell"))
 			b.store["ration"] = mini(CAMP_RATIONS, cap("ration"))
 			for q: int in Sim.crew(s, cid):       # and rounds, when somebody carries a gun
 				if String(Gear.held(Sim.look(s, q)).gun) != "":
@@ -534,6 +544,7 @@ static func _fight(sim: Sim, cid: int, dt: float) -> void:
 			f.act = "roar"
 			f.act_t = 0.0
 		sim.emit_event({"kind": "siege", "what": "harden", "stage": g.stage + 1, "family": family, "at": Vector2(f.x, f.y), "in": WARN, "keeps": keeps, "text": KEEPS[family] if keeps else LINES[family]})
+	_breaker(sim, cid, f)
 	_anchors(sim, f, dt)
 	_packs(sim, cid)
 	_downs(sim, cid, dt)
@@ -583,6 +594,9 @@ static func _take_hold(sim: Sim, cid: int, f: Dictionary) -> void:
 	if g.stage == 2:
 		_raise(sim)
 	var c: Dictionary = sim.state.companies[cid]
+	if g.hard != "" and not c.get("breaker_told", false) and can_breaker(sim.state, _anyone(sim, cid)) == "":
+		c["breaker_told"] = true
+		sim.emit_event({"kind": "siege", "what": "breaker", "do": "tip", "stage": g.stage, "family": g.hard, "at": at, "cid": cid})
 	var h := _h(sim)
 	if c.robots and c.orders.get("auto_shells", false) and g.hard != "blast" and g.hard != "" and h.auto.is_empty():
 		for bid: int in sim.state.builds:           # the robots switch one factory to shells
@@ -818,6 +832,7 @@ static func _clear(sim: Sim, cid: int) -> void:
 	h.pack = []
 	h.shells = []
 	h.kept = {}
+	_breaker_back(sim, cid)
 	for a: Dictionary in s.siege.anchors:
 		a.hp = 0.0
 	s.siege.anchors = []
@@ -843,6 +858,7 @@ static func _lost(sim: Sim, why: String, pid: int) -> void:
 	_offer_blade(sim, cid)
 	var r: Dictionary = s.regions[REGION]
 	var lair := World.lair(REGION)
+	var help := _help(sim, cid)
 	_clear(sim, cid)
 	r.fails = int(r.fails) + 1
 	g.phase = "lost"
@@ -889,8 +905,8 @@ static func _lost(sim: Sim, why: String, pid: int) -> void:
 	sim.news("%s. He will be %d%% weaker next time" % ["The siege is called off. The Warden takes ground" if why == "retreat" else "The siege is lost. The Warden takes ground", roundi(float(g.weak) * 100.0)])
 	if why == "retreat":
 		sim.emit_event({"kind": "siege", "what": "retreat", "stage": g.stage, "family": "", "at": lair, "pid": pid, "text": "%s calls the retreat" % sim.who(pid)})
-	s.siege_last = {"what": "lost", "t": s.t, "stats": g.stats.duplicate(true)}
-	sim.emit_event({"kind": "siege", "what": "lost", "stage": g.stage, "family": "", "at": lair, "why": why, "ground": lost, "fails": r.fails, "weak": g.weak, "until": g.until,
+	s.siege_last = {"what": "lost", "t": s.t, "stats": g.stats.duplicate(true), "help": help}
+	sim.emit_event({"kind": "siege", "what": "lost", "stage": g.stage, "family": "", "at": lair, "why": why, "ground": lost, "fails": r.fails, "weak": g.weak, "until": g.until, "help": help,
 		"stats": g.stats.duplicate(true), "text": text})
 
 
@@ -931,6 +947,7 @@ static func _won(sim: Sim, e: Dictionary) -> void:
 	s.siege_last = {"what": "won", "t": s.t, "stats": stats}
 	s.siege = {}
 	sim.news("The Iron Hills are %s's" % s.companies[cid].name)
+	Sim.Work.pay(sim, cid)
 	sim.emit_event({"kind": "siege", "what": "won", "stage": int(g.stage), "family": "", "at": e.get("at", World.lair(REGION)), "stats": stats, "time": s.t - float(g.t0),
 		"text": "The Warden fell. The hills are yours"})
 
@@ -1130,17 +1147,22 @@ static func _mortars(sim: Sim, dt: float) -> void:
 		if not b.on:
 			b.short = "Switched off"
 			continue
+		if Sim.Spoils.silent(s, Sim.build_pos(b)):
+			b.short = "The depot is shut. Repair it"
+			continue
 		b.t = minf(1.0, b.t + dt / mortar_every(int(b.get("level", 0))))
 		var crate: Dictionary = camp.store if camp != null else s.companies[b.cid].stock      # 5.12: without a camp it lives off storage
 		if int(crate.get("shell", 0)) < 1:
 			b.short = "Needs shells"
+			if on(s):
+				_h(sim)["dry"] = float(_h(sim).get("dry", 0.0)) + dt
 			continue
 		b.short = ""
 		if b.t < 1.0:
 			continue
 		var from := Sim.build_pos(b)
 		var aim: Dictionary = Sim.Raid.aim(sim, from)      # what was pinged at the ore depot comes first
-		if aim.is_empty() and (camp != null or on(s)):
+		if aim.is_empty() and (camp != null or on(s) or Sim.Spoils.storm(s).get("on", false)):
 			aim = _target(sim, from)
 		if aim.is_empty():
 			b.short = "Nothing to shoot at" if camp != null else "Ping a target"
@@ -1277,6 +1299,7 @@ static func _shells(sim: Sim) -> void:
 					_blast(sim, fid, SHELL_DMG, who)
 					hit = true
 		hit = Sim.Raid.shell(sim, at, SHELL_R, SHELL_DMG, int(x.cid)) or hit
+		Sim.Spoils.landed(sim, at, SHELL_R, false)
 		sim.emit_event({"kind": "shell_hit", "at": at, "r": SHELL_R, "hit": hit, "bid": int(x.bid), "cid": int(x.cid)})
 		if hit:
 			for pid: int in x.by:
@@ -1764,7 +1787,7 @@ static func add_call(sim: Sim, pid: int, x: Dictionary) -> String:
 	return ""
 
 
-## Calls whose target is gone are dropped. With nobody at the cannon it answers the oldest one it can, at half speed.
+## Calls whose target is gone are dropped. With nobody at the cannon, or somebody there who lets a call wait for CANNON_AUTO, it answers the oldest one it can, at half speed.
 static func _calls(sim: Sim) -> void:
 	var s := sim.state
 	var list := calls(s)
@@ -1781,7 +1804,7 @@ static func _calls(sim: Sim) -> void:
 		return
 	for c: Dictionary in list:
 		var cid := int(c.cid)
-		if int(s.companies[cid].stock.get("shell", 0)) >= CANNON_SHELLS and hq_at(s, cid) != null and gunner(s, cid, int(c.pid)) == 0 and can_hit(s, cid, c.at) == "":
+		if int(s.companies[cid].stock.get("shell", 0)) >= CANNON_SHELLS and hq_at(s, cid) != null and (gunner(s, cid, int(c.pid)) == 0 or s.t > float(c.until) - CALL_TIME + CANNON_AUTO) and can_hit(s, cid, c.at) == "":
 			list.erase(c)
 			_shoot(sim, cid, int(c.pid), c.at)      # it doesn't hold a siege that everybody has left
 			return
@@ -1826,6 +1849,7 @@ static func _cannon(sim: Sim) -> void:
 					_blast(sim, fid, CANNON_DMG, who)
 					hit = true
 		hit = Sim.Raid.shell(sim, at, r, CANNON_DMG, cid) or hit
+		Sim.Spoils.landed(sim, at, r, true)
 		sim.emit_event({"kind": "cannon", "what": "land", "id": int(x.get("id", 0)), "at": at, "r": r, "hit": hit, "pid": pid, "cid": cid})
 		if hit:
 			count(sim, pid, "shells", 1.0)
@@ -1893,7 +1917,7 @@ static func rush(sim: Sim, pid: int, args: Dictionary) -> String:
 	var from: Vector2 = sim.hq_pos(cid)
 	sim.pay(cid, -float(RUSH_COST), "Emergency delivery", false, from)
 	var r: Dictionary = s.get_or_add("rush", {"ready": 0.0, "loads": [], "n": 0})
-	r.ready = s.t + RUSH_COOL
+	r.ready = s.t + (RUSH_COOL * 0.5 if Sim.Work.has(s, "short") else RUSH_COOL)
 	r.n = int(r.get("n", 0)) + 1
 	r.loads.append({"id": r.n, "t": s.t + RUSH_TIME, "goods": goods, "cid": cid, "pid": pid, "from": from, "to": to})
 	sim.emit_event({"kind": "rush", "what": "sent", "id": r.n, "pid": pid, "cid": cid, "from": from, "to": to, "t": RUSH_TIME, "goods": goods.duplicate(), "cost": RUSH_COST, "ready": r.ready,
@@ -1930,6 +1954,114 @@ static func _rushes(sim: Sim) -> void:
 		if sum > 0:
 			sim.emit_event({"kind": "truck", "what": "supply", "cid": cid, "at": at, "goods": got, "rush": true})
 			count(sim, int(x.pid), "hauled", float(sum))
+
+
+# ---------------------------------------------------------------- the breaker shell
+
+## Somebody of this company, to ask a question that needs a player. 0 = nobody.
+static func _anyone(sim: Sim, cid: int) -> int:
+	var crew := Sim.crew(sim.state, cid)
+	return int(crew[0]) if not crew.is_empty() else 0
+
+
+## "" = this player may order a breaker shell now. Works on a guest's state.
+static func can_breaker(state: Dictionary, pid: int) -> String:
+	if not Sim.together(state) or not state.get("players", {}).has(pid):
+		return "Not in this mode"
+	if not on(state):
+		return "A breaker shell is for the siege"
+	var g: Dictionary = state.siege
+	if not g.get("breaker", {}).is_empty():
+		return "A breaker shell is on its way"
+	if String(g.get("hard", "")) == "":
+		return "Nothing to break: he has not hardened"
+	var cid := Sim.firm(state, pid)
+	if Checks.camp_bid(state, cid) == 0:
+		return "Set a siege camp first"
+	if Sim.Raid.mortar_of(state, cid) == 0:
+		return "A breaker shell needs a mortar at the camp"
+	if float(state.companies[cid].cash) < BREAKER_COST:
+		return "A breaker shell costs %s" % Defs.fmt(float(BREAKER_COST))
+	return ""
+
+
+## orders{key: "breaker"} or breaker{}: siege.breaker {} or {"at": "road"|"camp"|"air","t": when that ends,"pid"}.
+static func breaker(sim: Sim, pid: int) -> String:
+	var s := sim.state
+	var no := can_breaker(s, pid)
+	if no != "":
+		return no
+	var cid := Sim.firm(s, pid)
+	var from: Vector2 = sim.hq_pos(cid)
+	sim.pay(cid, -float(BREAKER_COST), "Breaker shell", false, from)
+	s.siege.breaker = {"at": "road", "t": s.t + BREAKER_TIME, "pid": pid}
+	sim.emit_event({"kind": "siege", "what": "breaker", "do": "sent", "stage": s.siege.stage, "family": s.siege.hard, "at": Checks.camp_at(s, cid), "from": from, "pid": pid, "cid": cid, "t": BREAKER_TIME,
+		"text": "Breaker shell: at the camp in %d seconds" % int(BREAKER_TIME)})
+	return ""
+
+
+## Brings the breaker shell to the camp, has the mortar fire it and cracks him. While he is about to harden again it waits, so that it is never wasted on a hide he sheds.
+static func _breaker(sim: Sim, cid: int, f: Dictionary) -> void:
+	var s := sim.state
+	var g: Dictionary = s.siege
+	var b: Dictionary = g.get("breaker", {})
+	if b.is_empty():
+		return
+	if b.at == "road" and s.t >= float(b.t):
+		if Checks.camp_bid(s, cid) == 0:
+			_breaker_back(sim, cid)
+			return
+		b.at = "camp"
+		var store: Dictionary = s.builds[Checks.camp_bid(s, cid)].store
+		var had := int(store.get("ammo", 0))
+		store["ammo"] = maxi(had, mini(had + BREAKER_AMMO, cap("ammo")))
+	if not g.warn.is_empty():
+		return
+	if b.at == "camp":
+		var bid := Sim.Raid.mortar_of(s, cid)
+		if bid == 0:                      # it lies at the camp until somebody builds a mortar again
+			if Checks.camp_bid(s, cid) == 0:
+				_breaker_back(sim, cid)
+			return
+		var gun: Dictionary = s.builds[bid]
+		var from := Sim.build_pos(gun)
+		var to := Vector2(f.x, f.y)
+		var flight := clampf(from.distance_to(to) / SHELL_SPEED, 1.0, 3.0)
+		gun.dir = from.angle_to_point(to)
+		b.at = "air"
+		b.t = s.t + flight
+		sim.emit_event({"kind": "shell", "from": from, "to": to, "t": flight, "bid": bid, "cid": cid, "breaker": true})
+	elif b.at == "air" and s.t >= float(b.t):
+		var family := String(g.hard)
+		var at := Vector2(f.x, f.y)
+		g.breaker = {}
+		g.hard = ""
+		_blast(sim, int(g.fid), SHELL_DMG, sim.credit(cid))
+		if sim.foes != null and sim.foes.has_method("stagger"):
+			sim.foes.stagger(int(g.fid), BREAKER_STAGGER)
+		sim.emit_event({"kind": "siege", "what": "breaker", "do": "broke", "stage": g.stage, "family": family, "at": at, "pid": int(b.pid), "cid": cid, "text": "The breaker shell cracked his hide"})
+
+
+## A breaker shell that was paid for and never fired is paid back: the siege ended, or the camp fell.
+static func _breaker_back(sim: Sim, cid: int) -> void:
+	var g: Dictionary = sim.state.siege
+	var b: Dictionary = g.get("breaker", {})
+	g["breaker"] = {}
+	if b.is_empty() or b.at == "air" or not sim.state.companies.has(cid):
+		return
+	sim.pay(cid, float(BREAKER_COST), "Breaker shell sent back", false, sim.hq_pos(cid))
+	sim.emit_event({"kind": "siege", "what": "breaker", "do": "back", "stage": g.stage, "family": "", "at": sim.hq_pos(cid), "pid": int(b.pid), "cid": cid, "text": "The breaker shell went back. You have your %s again" % Defs.fmt(float(BREAKER_COST))})
+
+
+## What would have helped most in a siege that is being lost, for the defeat card: "camp" | "mortar" | "shells" | "breaker" | "".
+static func _help(sim: Sim, cid: int) -> String:
+	if Checks.camp_bid(sim.state, cid) == 0:
+		return "camp"
+	if Sim.Raid.mortar_of(sim.state, cid) == 0:
+		return "mortar"
+	if float(_h(sim).get("dry", 0.0)) >= DRY_LONG:
+		return "shells"
+	return "breaker" if String(sim.state.siege.hard) != "" else ""
 
 
 # ---------------------------------------------------------------- the ride

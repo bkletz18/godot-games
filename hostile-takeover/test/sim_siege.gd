@@ -31,6 +31,7 @@ func _init() -> void:
 	_quiet_machines()
 	_long()
 	_rush()
+	_breaker()
 	_one_mortar()
 	_solo()
 	_second()
@@ -414,7 +415,7 @@ func _adapts() -> void:
 	_run(sim, 0.1)
 	var gun := _hit(sim, fid, 20.0, ann, "gun")
 	var blade := _hit(sim, fid, 20.0, ann, "melee")
-	ok(blade > 0.0 and absf(gun / maxf(blade, 0.001) - SimSiege.HARD) < 0.01, "bullets do 45%% now, blades all (%.1f against %.1f)" % [gun, blade])
+	ok(blade > 0.0 and absf(gun / maxf(blade, 0.001) - SimSiege.HARD) < 0.01, "bullets do a quarter now, blades all (%.1f against %.1f)" % [gun, blade])
 	# still mostly bullets in stage 1: he can't pick them again
 	for i in 5:
 		_hit(sim, fid, 40.0, ann, "gun")
@@ -923,6 +924,80 @@ func _rush() -> void:
 	ok(versus.command(solo, "orders", {"key": "rush"}) == "Not in this mode" and versus.command(solo, "rush", {}) == "Not in this mode", "not in versus")
 
 
+## The breaker shell: only for a hardening that holds, fifteen seconds by road, fired by the mortar. It cracks him, whatever he resists, and is paid back if it never flew.
+func _breaker() -> void:
+	var a := _alone()
+	var sim: Sim = a[0]
+	var cid: int = a[1]
+	var ann: int = a[2]
+	var c: Dictionary = sim.state.companies[cid]
+	c.orders.supply = false
+	ok(sim.command(ann, "orders", {"key": "breaker"}) == "A breaker shell is for the siege", "not before the siege")
+	var camp := _build(sim, ann, "camp")
+	var f := _begin(sim, ann)
+	var g: Dictionary = sim.state.siege
+	var fid := int(g.fid)
+	ok(sim.command(ann, "breaker", {}).begins_with("Nothing to break"), "not to stockpile: he has to harden first")
+	_cross(sim, f, 0.66, ann, "blast")
+	ok(g.hard == "blast" and sim.command(ann, "breaker", {}) == "A breaker shell needs a mortar at the camp", "without a mortar it says so")
+	var mortar := _build(sim, ann, "mortar")
+	sim.state.builds[camp].store["shell"] = 0
+	sim.state.builds[camp].store["ammo"] = 0
+	c.cash = 100.0
+	ok(sim.command(ann, "breaker", {}).contains("costs"), "it costs money")
+	c.cash = 5000.0
+	sim.drain_events()
+	ok(sim.command(ann, "orders", {"key": "breaker"}) == "" and is_equal_approx(c.cash, 5000.0 - SimSiege.BREAKER_COST), "ordered from the wheel")
+	ok(sim.command(ann, "breaker", {}) == "A breaker shell is on its way", "one at a time")
+	var seen := _run(sim, SimSiege.BREAKER_TIME - 1.0)
+	ok(_events(seen, "spend").size() == 1 and _events(seen, "spend")[0].text == "Ann spent $500 on a breaker shell", "everybody hears who paid")
+	ok(_events(seen, "shell").is_empty() and g.hard == "blast", "14 seconds: not there yet")
+	_stand(sim, ann, World.lair("hills") + Vector2(6, 0))
+	seen = _run(sim, 5.0)
+	var shot := _events(seen, "shell")
+	ok(shot.size() == 1 and shot[0].get("breaker", false), "the mortar fires it, with no shell of its own at the camp")
+	ok(int(sim.state.builds[camp].store.ammo) >= SimSiege.BREAKER_AMMO, "the truck left rounds as well (%d)" % int(sim.state.builds[camp].store.ammo))
+	var broke := _events(seen, "siege", "breaker").filter(func(e: Dictionary) -> bool: return e.do == "broke")
+	ok(broke.size() == 1 and broke[0].family == "blast" and g.hard == "" and g.breaker.is_empty(), "his hide is gone, also the one against blasts")
+	ok(_events(seen, "stagger").size() >= 1, "and he staggers")
+	ok(sim.command(ann, "breaker", {}).begins_with("Nothing to break"), "one for each hardening")
+	f.act = "idle"
+	f.posture = 0.0
+	ok(is_equal_approx(_hit(sim, fid, 20.0, ann, "blast"), 20.0), "blasts do all their damage again")
+	f.hp = f.max * 0.6
+	for i in 4:
+		_hit(sim, fid, 40.0, ann, "melee")
+	_cross(sim, f, 0.33, ann, "melee")
+	ok(g.hard == "blade" and g.stage == 2 and sim.command(ann, "breaker", {}) == "", "the next hardening takes the next breaker")
+	# the mortar falls: it lies at the camp until there is one again
+	sim.command(ann, "demolish", {"bid": mortar})
+	_stand(sim, ann, World.lair("hills") + Vector2(6, 0))
+	_run(sim, SimSiege.BREAKER_TIME + 2.0)
+	ok(g.breaker.get("at", "") == "camp" and g.hard == "blade", "no mortar: it waits at the camp")
+	# saved here and opened again: the money is back
+	var cash: float = c.cash
+	SimSiege.loaded(sim)
+	ok(is_equal_approx(c.cash, cash + SimSiege.BREAKER_COST) and SimSiege.waiting(sim.state).get("hard", "") == "blade", "never fired: paid back")
+	# the defeat card is told what would have helped
+	for want: String in ["camp", "mortar", "breaker"]:
+		var b := _alone()
+		var lost: Sim = b[0]
+		if want != "camp":
+			_build(lost, b[2], "camp")
+		if want == "breaker":
+			_build(lost, b[2], "mortar")
+		var w := _begin(lost, b[2])
+		_cross(lost, w, 0.66, b[2], "melee")
+		var end := _events(_lose(lost, b[2]), "siege", "lost")
+		ok(end.size() == 1 and end[0].help == want and UiVenture.help_line(want) != "", "lost: what would have helped is %s (%s)" % [want, end.map(func(e: Dictionary) -> String: return e.help)])
+
+
+func _lose(sim: Sim, pid: int) -> Array:
+	var no := sim.command(pid, "siege", {"do": "retreat"})
+	ok(no == "", "the retreat " + no)
+	return _run(sim, 0.3)
+
+
 ## One mortar per camp, with three levels. A game saved with several keeps the best and gets the others paid back.
 func _one_mortar() -> void:
 	var a := _alone()
@@ -1120,7 +1195,7 @@ func _second() -> void:
 		f.hp = f.max * 0.3
 		var soft := _hit(sim, fid, 20.0, ann, soft_how)
 		var dull := _hit(sim, fid, 20.0, ann, hard_how)
-		ok(soft > 0.0 and absf(dull / maxf(soft, 0.001) - SimSiege.HARD) < 0.01, "%s: in stage 2 that does 45%% (%.1f against %.1f)" % [c[0], dull, soft])
+		ok(soft > 0.0 and absf(dull / maxf(soft, 0.001) - SimSiege.HARD) < 0.01, "%s: in stage 2 that does a quarter (%.1f against %.1f)" % [c[0], dull, soft])
 	for family: String in SimSiege.KEEPS:
 		lines[SimSiege.KEEPS[family]] = true
 		lines["The Warden still shrugs off %s" % SimSiege.SHRUGS[family]] = true

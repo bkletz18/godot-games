@@ -68,6 +68,7 @@ const TOP := 56.0          # panels start here
 const LOW := 72.0          # and end this far above the bottom
 const BODY_W := 404.0      # the plate with your health, bottom left: the menu buttons stay right of it
 const Wheel := preload("res://ui/wheel.gd")
+var pad: Control = null               # the controller (ui/pad.gd), put here by main.gd
 const MORE := [["chapter", KEY_J], ["mail", KEY_P]]      # menus without a button in the row, and the key each has unless the project gives it one
 ## The five menu buttons: [id, name, the action whose key it shows]. Stocks is a sixth, only in a game against other companies.
 const NAV := [["build", "Build", "build"], ["company", "Company", "company"], ["market", "Market", "market"], ["character", "Character", "gear"], ["map", "Map", "map"], ["stocks", "Stocks", "stocks"]]
@@ -339,6 +340,9 @@ func show_event(e: Dictionary) -> void:
 		"kit":                           # 5.7: my class item is being made, is ready, or brought a new rank
 			if mine and String(e.get("text", "")) != "" and e.get("what", "") in ["order", "ready", "take"]:
 				show_reply(String(e["text"]), true)
+		"work":
+			if mine and String(e.get("text", "")) != "":
+				show_reply(String(e["text"]), true)
 		"klass":
 			if mine and e.get("what", "") == "change":
 				show_reply("You are now %s" % Gear.a_klass(String(e.get("id", ""))), true)
@@ -421,7 +425,7 @@ func hold_orders(down: bool) -> void:
 	if down and not _wheel.active and _wheel_ok():
 		var m := get_local_mouse_position()
 		var free := Rect2(0, UiHud.BAR, free_right(), size.y - UiHud.BAR - low())
-		_wheel.open(m if free.has_point(m) and not mouse_over_ui() else free.get_center())
+		_wheel.open(m if free.has_point(m) and not mouse_over_ui() and not (pad != null and pad.on) else free.get_center())
 	elif not down and _wheel.active:
 		_wheel.release()
 
@@ -446,6 +450,11 @@ func _siege(e: Dictionary) -> void:
 				var left := int(e.get("left", venture.anchors().size()))
 				var within := ceili(float(e.get("within", 0.0)))
 				show_reply("Anchor down. %d left, %d seconds" % [left, within] if left > 0 and within > 0 else "Anchor down. %d left" % left if left > 0 else "The last anchor is down. He regrows no more", true)
+		"breaker":
+			if e.get("do", "") == "tip":        # once a company, the first time there is something to break
+				show_reply("Pam: he has hardened. Hold %s and order a breaker shell, it cracks him open" % UiSkin.cap("orders"), true)
+			else:
+				show_reply(String(e.get("text", "")), true)
 		"retreat": show_reply(String(e.get("text", "Retreat. Everybody out")))
 		"ready", "auto_shells": show_reply(String(e.get("text", "")), true)
 		"pack", "anchors_back": show_reply(String(e.get("text", "")))
@@ -465,6 +474,10 @@ func _base(e: Dictionary) -> void:
 			if int(e.get("pid", 0)) == pid:
 				show_reply(text, e.get("fires", false))
 		"won": _hud.banner("THE ORE DEPOT IS YOURS", UiSkin.BONE)
+		"mend", "mended": show_reply(text)
+		"mend_off", "picked", "held", "fixed": show_reply(text, true)
+		"storm": _hud.banner("HOLD THE DEPOT", UiSkin.RED, "They want it back. Don't leave them alone on the yard")
+		"shut": _hud.banner("THE DEPOT IS SHUT", UiSkin.RED, "It is still yours. Drive them off, then repair it")
 
 
 func _raid(e: Dictionary) -> void:
@@ -543,6 +556,8 @@ func set_target(bid: int) -> void:
 
 
 func mouse_over_ui() -> bool:
+	if pad != null and pad.aiming():
+		return false
 	if _title.visible or _menu.visible or _settings.visible or school.over_ui(get_global_mouse_position()):
 		return true
 	if not _hud.visible:

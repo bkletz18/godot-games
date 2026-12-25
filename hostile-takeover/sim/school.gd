@@ -16,6 +16,7 @@ static func begin(sim: Sim, id: String) -> void:
 	var s := sim.state
 	s["school"] = id
 	s["guide_gift"] = true                # the free factory belongs to a real game
+	sim._road_new = true
 	hold(sim)
 
 

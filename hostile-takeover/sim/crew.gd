@@ -13,7 +13,7 @@ const PING_SPAN := 5.0                # in this many seconds
 const GUIDE_EVERY := 1.0              # seconds between looks at the tutorial steps
 const FREE := {"factory": 1}          # the reward for finishing the tutorial
 ## Commands that buy something. Paying a loan back, shares and the like are not purchases
-const BUYS := ["claim", "build", "upgrade", "hq", "machine", "robots", "research", "gear", "hone", "spell_learn", "respec", "trucks", "buy", "item_reroll", "rift", "rush"]
+const BUYS := ["claim", "build", "upgrade", "hq", "machine", "robots", "research", "gear", "hone", "spell_learn", "respec", "trucks", "buy", "item_reroll", "rift", "rush", "breaker", "depot_fix"]
 
 
 static func rules() -> Dictionary:
@@ -32,8 +32,8 @@ static func command(sim: Sim, pid: int, what: String, args: Dictionary, asked :=
 			if args.get("skip") is bool and args.skip and not s.get("guide_done", false):
 				_done(sim, Sim.firm(s, pid), "skip")
 			return ""
-	if what == "orders" and Sim.word(args, "key") == "rush":
-		what = "rush"                     # the wheel's emergency delivery is a purchase like any other
+	if what == "orders" and Sim.word(args, "key") in ["rush", "breaker"]:
+		what = Sim.word(args, "key")      # the wheel's emergency delivery and breaker shell are purchases like any other
 	if not what in BUYS:
 		return sim._command(pid, what, args)
 	var r: Dictionary = s.get("rules", {})
@@ -83,6 +83,7 @@ static func named(what: String, args: Dictionary, why: String) -> String:
 		"rift": return "a trip into the Rift"
 		"trucks": return "a truck" if why == "Truck" else "better trucks"
 		"rush": return "an emergency delivery"
+		"breaker": return "a breaker shell"
 	return why.to_lower() if why != "" else "something"
 
 
@@ -121,7 +122,9 @@ static func cost_of(sim: Sim, pid: int, what: String, args: Dictionary) -> int:
 		"spell_learn":
 			return int(Gear.SPELLS.get(Sim.word(args, "id"), {}).get("cost", 0))
 		"respec": return SimGrowth.respec_cost(c)
+		"depot_fix": return Sim.Spoils.FIX if Sim.Spoils.can_fix(s, pid) == "" else 0
 		"rush": return SimSiege.RUSH_COST if SimSiege.can_rush(s, pid, Sim.word(args, "good")) == "" else 0
+		"breaker": return SimSiege.BREAKER_COST if SimSiege.can_breaker(s, pid) == "" else 0
 		"buy":
 			var good := Sim.word(args, "good")
 			var n := Sim.num(args, "n")
@@ -280,6 +283,7 @@ static func step(sim: Sim) -> void:
 			_close(sim, a, "gone")
 		elif s.t >= float(a.until):
 			_close(sim, a, "late")
+	Sim.Work.step(sim)
 	if s.t >= float(sim.hid.get("guide_at", 0.0)) and not s.get("guide_gift", false):
 		sim.hid.guide_at = s.t + GUIDE_EVERY
 		_guide(sim, SimSiege._cid(sim))

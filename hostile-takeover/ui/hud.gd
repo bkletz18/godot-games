@@ -686,6 +686,9 @@ func _draw_venture(c: Control, hot: bool) -> void:
 	var raid := ui.venture.raiding()      # 5.12: at its walls what is left of the depot comes before all of that
 	if raid:
 		st = {"id": "raid", "line": ui.venture.depot_line()}
+	var call := ui.venture.depot_call() if not raid else {}      # and once it is ours, whoever wants it back
+	if not call.is_empty():
+		st = {"id": "raid" if call["red"] else "depot", "line": call["line"]}
 	var hotc := Color("6b5443") if st["id"] == "later" else UiSkin.PAPER_RED if st["id"] in ["fight", "regroup", "raid"] else UiSkin.PAPER_INK
 	var glow := clampf(1.0 - (_now() - _hills_at) / HILLS_GLOW, 0.0, 1.0)      # it just became the goal
 	var beat := glow * (0.5 + 0.5 * sin(_now() * 5.0))
@@ -693,7 +696,7 @@ func _draw_venture(c: Control, hot: bool) -> void:
 	if glow > 0.0:
 		c.queue_redraw()
 	var x := UiW.Key.paint(c, Vector2(8, 5), UiSkin.cap("chapter"), 13, UiSkin.BONE) + 16.0
-	x += _t(c, Vector2(x, 22), "Class" if st["id"] == "klass" else "Depot" if raid else "Hills", Color("5c4636").lerp(UiSkin.PAPER_RED, glow), 14, "b") + 8.0
+	x += _t(c, Vector2(x, 22), "Class" if st["id"] == "klass" else "Depot" if raid or not call.is_empty() else "Hills", Color("5c4636").lerp(UiSkin.PAPER_RED, glow), 14, "b") + 8.0
 	_t(c, Vector2(x, 22), _fit(String(st["line"]), c.size.x - x - 10.0, 14, "b"), hotc, 14, "b")
 
 
@@ -1411,7 +1414,15 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 			_pointer(c, (Vector2(b["x"], b["y"]) + Vector2(Defs.BUILDS[b["kind"]]["size"]) * 0.5) * Defs.CELL, me, "defend", String(Defs.BUILDS[b["kind"]]["title"]), "they want this", UiSkin.AMBER)
 	if ui.goals.to_portal():
 		_pointer(c, UiFacts.portal(), me, "portal", "The portal", "%d m" % roundi(UiFacts.portal().distance_to(me)), UiSkin.VIOLET)
-	if ui.together() and not ui.school.on() and (ui.goals.to_hills() or ui.venture.step()["id"] in ["depot", "camp"]) and not ui.venture.on() and not ui.venture.depot().is_empty() and not ui.venture.depot().get("free", false) and ui.venture.camp_id() == 0:
+	var call := ui.venture.depot_call()
+	if not call.is_empty() and not ui.school.on():
+		var yard := Sim.Raid.middle(ui.state)
+		if yard.distance_to(me) > 16.0:
+			_pointer(c, yard, me, "defend", call["top"], "%s, %d m" % [call["low"], roundi(yard.distance_to(me))], UiSkin.RED if call["red"] else UiSkin.AMBER)
+		var from: Variant = Sim.Spoils.storm(ui.state).get("from")
+		if from is Vector2 and not Sim.Spoils.storm(ui.state).get("on", false):
+			_pointer(c, from, me, "people", "They come from here", String(call["low"]).to_lower(), UiSkin.RED)
+	elif ui.together() and not ui.school.on() and (ui.goals.to_hills() or ui.venture.step()["id"] in ["depot", "camp"]) and not ui.venture.on() and not ui.venture.depot().is_empty() and not ui.venture.depot().get("free", false) and ui.venture.camp_id() == 0:
 		var to := Sim.Raid.middle(ui.state)      # 5.12: the depot comes before the lair
 		if to.distance_to(me) > 24.0 and not (ui.mark is Vector2 and to.distance_to(ui.mark) < 4.0):
 			_pointer(c, to, me, "defend", "The ore depot", "%d m, %s" % [roundi(to.distance_to(me)), UiFacts.walk(to.distance_to(me))], UiSkin.AMBER)

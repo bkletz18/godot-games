@@ -5,7 +5,11 @@ extends RefCounted
 ## `state` is what everybody sees. `hid` is the host's private bookkeeping (saved, never sent).
 
 const Crew := preload("res://sim/crew.gd")      # SimCrew: shared money, pings, the end of the tutorial
+const Work := preload("res://sim/work.gd")      # the work order: a harder siege for a better reward
 const Raid := preload("res://sim/raid.gd")      # 5.12: the ore depot, an enemy base to be raided before the siege
+const Mend := preload("res://sim/mend.gd")      # its repair crews
+const Diary := preload("res://sim/diary.gd")    # when each step of a run was reached, for the summary at its end
+const Spoils := preload("res://sim/spoils.gd")  # the prize for taking it, and the counterattack
 const VERSION := 5                    # of saved games. Older ones had no players apart from their companies
 const MOST_PLAYERS := 6               # at the table of one shared company
 ## What belongs to a player. In "versus" a company and its one player are the same Dictionary, so these sit beside the company's own fields
@@ -114,7 +118,7 @@ func set_mode(mode: String) -> void:
 	state.mode = "together" if mode == "together" else "versus"
 	state.players = {} if state.mode == "together" else state.companies
 	state.regions = SimSiege.regions() if state.mode == "together" else {}
-	for k: String in ["rules", "asks", "guide_done", "guide_gift", "bases"]:
+	for k: String in ["rules", "asks", "guide_done", "guide_gift", "work", "bases"]:
 		state.erase(k)
 	if state.mode == "together":
 		state.merge({"rules": Crew.rules(), "asks": [], "guide_done": false, "guide_gift": false})
@@ -975,6 +979,7 @@ func step(dt: float) -> void:
 		SimSiege.step(self, dt)
 		if _tick % 15 == 9:
 			Crew.step(self)
+			Diary.step(self)
 	for pid in state.fighters.keys():
 		if not _sane(state.fighters[pid]) or not state.players.has(pid) or not state.players[pid].get("on", true):
 			state.fighters.erase(pid)
@@ -1374,7 +1379,10 @@ func command(pid: int, what: String, args: Dictionary) -> String:
 	if not state.companies.has(cid):
 		return "No such company"
 	if together(state):                   # shared money: SimCrew shows purchases, asks the host when the rule is on, and takes pings
-		return Crew.command(self, pid, what, args)
+		var said: String = Crew.command(self, pid, what, args)
+		if said == "":
+			Diary.did(self, pid, what)
+		return said
 	if what in ["rule", "spend_answer", "ping", "call", "guide"]:
 		return "Not in this mode"
 	return _command(pid, what, args)
@@ -1409,10 +1417,18 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return SimSiege.fire(self, pid, args)
 		"mortar":                            # 5.12: aimed at the ore depot by whoever stands beside it
 			return Raid.order(self, pid, args)
+		"prize":
+			return Spoils.command(self, pid, args)
+		"depot_fix":
+			return Spoils.fix(self, pid)
 		"ride":
 			return SimSiege.ride(self, pid, word(args, "to"))
 		"rush":
 			return SimSiege.rush(self, pid, args)
+		"breaker":
+			return SimSiege.breaker(self, pid)
+		"work":
+			return Work.command(self, pid, args)
 		"build":
 			if word(args, "kind") == "fence" and args.get("cells") is Array:
 				var done := _fence(cid, args.cells)
@@ -1507,6 +1523,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			var key := word(args, "key")
 			if key == "rush":                 # the emergency delivery is given like an order (the wheel), and is the "rush" command
 				return SimSiege.rush(self, pid, args)
+			if key == "breaker":
+				return SimSiege.breaker(self, pid)
 			if key == "escort" and c.orders.has(key):       # where the guards are to be: "camp", "road" or "me" (whoever says so)
 				if not word(args, "on") in SimSiege.ESCORTS:
 					return "Camp, road or me?"
@@ -1578,6 +1596,7 @@ func emit_event(e: Dictionary) -> void:
 	if together(state):
 		SimHunt.saw(self, e)
 		SimSiege.saw(self, e)
+		Diary.saw(self, e)
 
 
 func news(text: String) -> void:

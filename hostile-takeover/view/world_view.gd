@@ -2672,6 +2672,9 @@ func _draw_zones(state: Dictionary) -> void:
 			_wants.append({"id": "z%d" % i, "at": at, "h": 2.0, "c": c, "e": 3.5 * k, "r": 11.0, "w": 3.0})
 			i += 1
 			continue
+		if z.kind in ["tar", "smoke"]:         # laid by the company's shells, sim/spoils.gd
+			raid.cloud(at, z)
+			continue
 		var row: bool = z.get("row", false)          # one of many bombs in a row: drawn light, or they hide the fight
 		if row:
 			c = Color(1.0, 0.6, 0.2)

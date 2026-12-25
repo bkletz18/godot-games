@@ -202,6 +202,7 @@ func _play() -> void:
 	_switch("minimap", "Small map", "In the top right corner, while no menu is open there")
 	_switch("hitstop", "Freeze on hit", "Hard hits stop the action for a blink")
 	_switch("hold_attack", "Hold to attack", "Hold the button down and the combo goes on by itself")
+	_switch("pad_slow", "Controller: aim slows over enemies", "With the right stick the aim turns slower while an enemy is under it")
 	_switch("blade_moves", "Blade follows the mouse", "Sweep, push, pull or circle the mouse as you attack and the blow changes")
 	_slide("shake", "Screen shake", "")
 

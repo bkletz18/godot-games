@@ -270,8 +270,8 @@ func _gunner() -> void:
 	_stand(sim, bo, _before(sim))
 	for i: int in [15, 1]:
 		ok(sim.command(bo, "call", {"at": Raid.at_of(b, i)}) == "", "Bo calls a shot")
-	var seen := _run(sim, 20.0)
-	ok(_of(seen, "fire").is_empty() and SimSiege.calls(sim.state).size() == 2, "with Ann at the cannon it does not fire by itself")
+	var seen := _run(sim, 14.0)
+	ok(_of(seen, "fire").is_empty() and SimSiege.calls(sim.state).size() == 2, "with Ann at the cannon it waits for her")
 	ok(int(_of(seen, "call")[0].gunner) == ann and _of(seen, "call")[0].text == "Shot called on the gun. Ann is at the cannon", "and Bo knows: " + _of(seen, "call")[0].text)
 	var wall: Dictionary = SimSiege.calls(sim.state)[1]
 	ok(sim.command(ann, "cannon", {"call": wall.id}) == "" and SimSiege.calls(sim.state).size() == 1 and sim.state.cannon.shells[0].at == Raid.at_of(b, 1), "Ann answers the one she likes")
@@ -291,6 +291,13 @@ func _gunner() -> void:
 	sim.command(bo, "call", {"at": Raid.at_of(b, 17)})
 	_stand(sim, ann, _home(sim, cid) + Vector2(0, 60))
 	ok(_of(_run(sim, 15.0), "fire").is_empty() and _of(_run(sim, 1.5), "fire").size() == 1, "when Ann walks off the cannon answers by itself, 16 s after the last shot")
+	# she stands there and does nothing: after 16 s it fires all the same
+	_stand(sim, ann, _home(sim, cid))
+	_run(sim, 20.0)
+	ok(sim.command(bo, "call", {"at": Raid.at_of(b, 2)}) == "", "Bo calls another")
+	_run(sim, 12.0)
+	sim.drain_events()
+	ok(_of(_run(sim, 5.0), "fire").size() == 1, "a call she leaves alone for 16 s is fired by itself")
 
 
 ## Creatures, wherever they have gone by then, and what can't be called.

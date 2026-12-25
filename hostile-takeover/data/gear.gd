@@ -323,7 +323,7 @@ const HELPS := {"mark": ["gun", "blast", "melee", "heavy", "ult"], "pin": ["blas
 ## The family a kind of damage belongs to, for the Warden's hardening. Anything else ("bleed", "burn", "tower", "fence") belongs to none
 const FAMILY_OF := {"melee": "blade", "heavy": "blade", "ult": "blade", "gun": "gun", "blast": "blast", "spell": "spell"}
 ## What the Warden takes from the family he has hardened against
-const HARD := 0.45
+const HARD := 0.25
 
 
 ## Everything a kit gives, in one place: {"n": {family: count}, "klass": family or "", "rank": 0..3,

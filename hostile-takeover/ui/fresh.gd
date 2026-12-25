@@ -14,8 +14,9 @@ extends RefCounted
 ##   "foes": as in a lesson, or a function that gives them ("apart": metres between them), "point", "hint": as in a lesson}
 
 const LIST := [
-	{"version": "5.13", "things": [
+	{"version": "5.14", "things": [
 		{"id": "depot", "title": "Raid the ore depot", "icon": "defend", "about": "Mortar in place, 40 shells"},
+		{"id": "storm", "title": "Hold the depot", "icon": "people", "about": "Pick a prize, then they come back"},
 		{"id": "flash", "title": "Flash strikes", "icon": "melee", "about": "New moves, one for each class"},
 		{"id": "special", "title": "Special moves", "icon": "wave", "about": "All three are yours, power fills up"},
 		{"id": "leaders", "title": "Pack leaders", "icon": "boss", "about": "Three of them, one after the other"},
@@ -25,11 +26,12 @@ const LIST := [
 		{"id": "map", "title": "The new map", "icon": "map", "about": "The big map and the Iron Hills"},
 		{"id": "warden", "title": "Siege of the Warden", "icon": "camp", "about": "Camp, mortar and shells in place"}]}]
 const MARK := "new_"                   # before the id where a lesson has its own, so the two never mix
-const NOTE := "Six players: host a game and share the code"      # what one player can't try alone, said on the page
+const NOTE := "Six players: host a game and share the code. A controller works in all of these"      # what one player can't try alone, said on the page
 
 const REFILL := 0.9                    # seconds until spent power is back
 const NEXT_LEADER := 1.8               # seconds after one leader falls until the next comes
 const SHELLS := 40
+const COMES := 25                      # seconds until the counterattack here
 
 var s                                  # the runner, ui/school.gd
 var _spent := 0.0
@@ -66,7 +68,7 @@ func step(id: String) -> Dictionary:
 	return out
 
 
-# ---------------------------------------------------------------- 5.13
+# ---------------------------------------------------------------- 5.14
 
 func _depot() -> Dictionary:
 	return {"klass": true,
@@ -76,15 +78,35 @@ func _depot() -> Dictionary:
 		"lines": func() -> Array:
 			if Sim.Raid.ours(s.ui.state):
 				return ["The ore depot is yours, and the mortar has moved in. In a real game the siege camp goes here now.", "Start over puts it all back up."]
-			return ["Point at a wall, a gun or a spawner and press {ping}. The mortar fires 4 shells at it. You have %d." % SHELLS,
+			return ["Point at a wall, a gun or a spawner and press {ping}. The mortar fires 4 shells at it.",
+				"Hold {ping} on it instead and the big cannon at home fires. You have %d shells for both." % SHELLS,
 				"The core only falls to you. Go in and break it.",
-				"Guns draw a red line before they shoot. Step out of it.",
-				"If you fall, you get up out here again."],
+				"Guns draw a red line before they shoot. Two workers rebuild what you broke, so stop them."],
 		"point": func() -> Array:
 			var b: Dictionary = Sim.Raid.base(s.ui.state)
 			if b.get("held", "") != "them" or Sim.Raid.off(b, s.pos()) < 14.0:
 				return []
 			return s.marker(Sim.Raid.at_of(b, 14), "defend", "The gate of the depot")}
+
+
+func _storm() -> Dictionary:
+	return {"klass": true,
+		"start": func() -> Vector2:
+			var b: Dictionary = Sim.Raid.base(s.ui.state)
+			s.have({"shell": SHELLS, "bread": 40})
+			Sim.Raid.take(s.sim())
+			Sim.Spoils.taken(s.sim(), b)
+			b.storm.at = s.ui.state.t + COMES
+			return s.Rules.open(s.sim(), Sim.Raid.middle(s.ui.state), 0.0, 10.0, 5.0),
+		"tick": func() -> void: s.have({"ammo": 60}),
+		"lines": func() -> Array:
+			if Sim.Spoils.shut(s.ui.state):
+				return ["They shut the depot down, so the mortar here is silent.", "Drive them off, then repair it, or start over."]
+			if s.n("ev:base:held") > 0:
+				return ["You held it. In a real game that pays $1,500 and 6 shells.", "Start over brings them back."]
+			return ["You have just taken the depot. Pick one of three prizes: smoke shells, tar shells or a special move.",
+				"%d seconds later they want it back, once. In a real game you have 90." % COMES,
+				"Stay on the yard. If they stand on it without you for 45 seconds, the depot shuts down until you repair it."]}
 
 
 func _flash() -> Dictionary:
@@ -193,12 +215,14 @@ func _warden() -> Dictionary:
 		"start": func() -> Vector2:
 			s.siege_ready()
 			return s.Rules.open(s.sim(), World.lair("hills"), 30.0, 48.0, 9.0),
-		"tick": func() -> void: s.have({"ammo": 60}),
+		"tick": func() -> void:
+			s.have({"ammo": 60})
+			s.Rules.cash(s.sim(), s.ui.cid, 5000.0),
 		"point": func() -> Array: return s.marker(World.lair("hills"), "boss", "The Warden") if not s.ui.venture.fighting() and s.ui.venture.held("hills") != "ours" and s.pos().distance_to(World.lair("hills")) > 12.0 else [],
 		"lines": func() -> Array:
 			if s.ui.venture.held("hills") == "ours":
 				return ["The Warden has fallen and the hills are yours.", "Start over wakes him up again."]
 			if s.lost_siege():
 				return ["The siege is lost and the camp is gone.", "Start over sets everything up again."]
-			return ["Walk up to him and press {use}. He has his full health.", "The ore depot is taken. Your camp and mortar stand on its ground, with shells, rations and bullets.",
-				"He hardens against what hurts him most, so change how you hit. In the last third, break the anchors.", "If you fall, you get up again at once."]}
+			return ["Walk up to him and press {use}. He has his full health.", "The ore depot is taken. Your camp and mortar stand near his lair, with shells, rations and bullets.",
+				"He hardens against what hurts him most, so change how you hit. In the last third, break the anchors.", "Once he has hardened, hold {orders} and order a breaker shell. The mortar cracks him open with it."]}

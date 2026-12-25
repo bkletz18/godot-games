@@ -134,7 +134,7 @@ func _ready() -> void:
 	await shot("04_siege")
 	siege({"dealt": {"blade": 510.0, "gun": 620.0}, "hp_part": 0.66, "warn": {"family": "gun", "at": float(st.t) + 2.6}})
 	await frames(3)
-	ok(not ui._hud.loud() and String(ui._hud.siege.hard_now()[1]) == "Hardening against bullets: guns do 45%, in 3", "the warning is one thin line, no banner: %s" % ui._hud.siege.hard_now()[1])
+	ok(not ui._hud.loud() and String(ui._hud.siege.hard_now()[1]) == "Hardening against bullets: guns do 25%, in 3", "the warning is one thin line, no banner: %s" % ui._hud.siege.hard_now()[1])
 	await shot("05_warning")
 	for f: String in ["blade", "gun", "blast", "spell"]:
 		siege({"stage": 1, "hard": f, "dealt": {"blade": 90.0, "blast": 40.0}, "hp_part": 0.55})

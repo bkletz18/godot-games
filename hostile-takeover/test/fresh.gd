@@ -138,6 +138,10 @@ func start(id: String) -> void:
 	await wait(0.6)
 	f = main.fighter
 	_seen.clear()
+	if id == "storm":                      # the prize comes first and covers the card until one is picked
+		ok(Sim.Spoils.offers(ui.state).size() == 3, "three prizes are on offer")
+		main.session.command("prize", {"id": "tar"})
+		await wait(0.6)
 	ok(school.trying() and school.id == Fresh.MARK + id and f != null, "%s starts" % id)
 	card(id)
 
@@ -493,6 +497,19 @@ func _map() -> void:
 	ok(is_equal_approx(f.hp, f.max_hp), "and nothing bites you there")
 	ok(not school.point().is_empty(), "a marker shows the ramp")
 	card("map closed")
+
+
+func _storm() -> void:
+	var st: Dictionary = ui.state
+	ok(Raid.ours(st) and Raid.middle(st).distance_to(f.pos) < 14.0, "the depot is yours and you stand on it")
+	ok(Sim.Spoils.prize(st) == "tar", "and one can be picked")
+	await until(func() -> bool: return seen("base:storm") > 0, 40.0, func() -> void: f.hp = f.max_hp)
+	ok(Sim.Spoils.storm(st).get("n", 0) > 0, "they come for it: %d" % Sim.Spoils.storm(st).get("n", 0))
+	for fid: int in st.foes.keys():
+		if st.foes[fid].get("storm", false):
+			main.session.sim.foes.damage(fid, 99999.0, ui.pid, 0.0, "melee")
+	await until(func() -> bool: return seen("base:held") > 0, 15.0, func() -> void: f.hp = f.max_hp)
+	ok(seen("base:held") > 0, "with all of them down it is held")
 
 
 func _warden() -> void:

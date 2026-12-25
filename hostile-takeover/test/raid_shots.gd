@@ -61,6 +61,9 @@ func _ready() -> void:
 	b.hp[2] = 90.0
 	await _shot("3", gate - out_ * 3.0, 100)
 	await _shot("4", Raid.at_of(b, 21) - out_ * -5.0, 60)
+	Sim.Mend.fell(sim, Raid._h(sim), 15)
+	Raid._h(sim).fell[15] = -999.0
+	await _shot("9", gate - out_ * 5.0, 60)
 	main.fighter.pos = Sim.build_pos(st.builds[Raid.mortar_of(st, cid)]) + Vector2(3, 0)
 	await _wait(20)
 	main.ui.open_cannon("mortar")
@@ -71,7 +74,18 @@ func _ready() -> void:
 	sim.hurt_part(Raid.CORE, 1.0e6, main.session.my_pid, "melee")
 	await _shot("6", main.fighter.pos, 90)
 	main.ui._cards._hide()
+	await _shot("8", main.fighter.pos, 60)
+	main.ui._cards._hide()
 	await _shot("7", main.fighter.pos, 60)
+	sim.command(main.session.my_pid, "prize", {"id": "tar"})
+	main.ui._cards._hide()
+	b.storm.at = st.t + 0.5
+	await _wait(60)
+	var mid := Raid.middle(st)
+	Sim.Spoils.landed(sim, mid + Vector2(-5, 0), 5.0, true)
+	b.prize.pick = "smoke"
+	Sim.Spoils.landed(sim, mid + Vector2(7, -1), 5.0, true)
+	await _shot("10", mid + Vector2(0, 5), 80)
 	get_tree().quit()
 
 

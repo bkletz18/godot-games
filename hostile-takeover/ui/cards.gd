@@ -3,6 +3,8 @@ extends UiW.Shade
 ## The few moments that deserve the middle of the screen: deeper or home, what a trip brought, the end of a chapter,
 ## and the code friends join with. They wait until nothing hostile is near, and step aside when something comes.
 
+var _offered := false             # the work orders were shown by themselves
+var _prized := false              # the depot's three prizes were shown by themselves
 var ui: UiRoot
 var now := {}                # {"kind": "choose" | "result" | "chapter" | "invite", ...}
 var _queue: Array[Dictionary] = []
@@ -29,6 +31,8 @@ func _ready() -> void:
 
 
 func fresh() -> void:
+	_offered = false
+	_prized = false
 	_queue.clear()
 	_trip = {}
 	_told = {}
@@ -65,7 +69,7 @@ func close() -> bool:
 func event(e: Dictionary) -> void:
 	if e.get("kind", "") == "siege" and e.get("what", "") in ["won", "lost"]:      # everybody's, whoever struck the last blow
 		var stats: Variant = e.get("stats", ui.venture.siege().get("stats", {}))
-		push({"kind": "siege", "won": e["what"] == "won", "stats": (stats as Dictionary).duplicate(true) if stats is Dictionary else {}})
+		push({"kind": "siege", "won": e["what"] == "won", "help": String(e.get("help", "")), "run": e.get("run", {}), "stats": (stats as Dictionary).duplicate(true) if stats is Dictionary else {}})
 		return
 	if e.get("kind", "") == "base" and e.get("what", "") == "won" and int(e.get("cid", 0)) == ui.cid:      # 5.12: the ore depot
 		push({"kind": "depot", "took": float(e.get("took", 0.0)), "by": e.get("by", {}).duplicate(), "shells": int(e.get("shells", 0)), "n": int(e.get("n", 0)), "goods": e.get("goods", {}).duplicate()})
@@ -83,6 +87,23 @@ func event(e: Dictionary) -> void:
 ## About five times a second.
 func tick() -> void:
 	_watch()
+	var open: bool = Sim.Work.can_pick(ui.state, ui.pid) == ""
+	if open and not _offered:           # the work orders, once: afterwards they lie in the Venture menu
+		_offered = true
+		push({"kind": "work"})
+	elif not open:                      # somebody answered, or it is too late
+		_queue = _queue.filter(func(card: Dictionary) -> bool: return card["kind"] != "work")
+		if now.get("kind", "") == "work":
+			_hide()
+	var prize: bool = not Sim.Spoils.offers(ui.state).is_empty()
+	if prize and not _prized:           # once: afterwards it lies in the Venture menu
+		_prized = true
+		push({"kind": "prize"})
+	elif not prize:                     # it is settled
+		_prized = false
+		_queue = _queue.filter(func(card: Dictionary) -> bool: return card["kind"] != "prize")
+		if now.get("kind", "") == "prize":
+			_hide()
 	if ui.panel_open():                 # a menu you opened yourself comes first
 		visible = false
 		return
@@ -109,6 +130,7 @@ func tick() -> void:
 	var s := str(now)
 	match now["kind"]:
 		"choose": s += str([ui.facts.depth(), ui.facts.rift().get("party", []), ui.facts.bag(), ui.facts.bag_items().size(), Time.get_ticks_msec() < _sent])
+		"prize": s += str(ui.venture.depot().get("prize", {}))
 		"invite": s += ui.code + ui.code_note
 	if s != _sig and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_sig = s
@@ -155,7 +177,9 @@ func _lay() -> void:
 		"chapter": _chapter()
 		"invite": _invite()
 		"siege": _siege()
+		"work": _work()
 		"depot": _depot()
+		"prize": _prize()
 	_panel.reset_size()
 
 
@@ -297,6 +321,31 @@ func _chapter() -> void:
 	_end(kids, "On with it", [["See the goals", func() -> void: ui.open("chapter", "goals")]])
 
 
+# ---- the work orders ----
+
+## Two harder ways to go at the hills, take one or neither. Also opened from the Venture menu.
+func _work() -> void:
+	var sides: Array = []
+	for id: String in Sim.Work.offers(ui.state):
+		var w: Dictionary = Sim.Work.ALL[id]
+		var side := _side(w.icon, w.title, UiSkin.AMBER, [["warn", Sim.Work.says(ui.state, id, "bad"), UiSkin.RED], ["ok", Sim.Work.says(ui.state, id, "good"), UiSkin.BONE]],
+			UiW.Btn.new("Take it on", func() -> void: _work_pick(id), "go"))
+		sides.append(side)
+	var why := mid("Beat the Warden with one in force and everybody gets a special move they don't have, or %s." % Defs.fmt(float(Sim.Work.CASH)), UiSkin.TEXT, 16)
+	var both := UiSkin.row(sides, 16)
+	for side: Control in sides:
+		side.size_flags_vertical = Control.SIZE_FILL
+	both.alignment = BoxContainer.ALIGNMENT_CENTER
+	var no := UiSkin.row([UiW.Btn.new("Neither", func() -> void: _work_pick("none")).big(170, 46), UiW.Btn.new("Decide later", func() -> void: _hide()).big(170, 46)], 12)
+	no.alignment = BoxContainer.ALIGNMENT_CENTER
+	_panel.add_child(UiSkin.col([big("Two work orders", UiSkin.BONE, 30), why, both, no], 14 if ui.size.y >= 600.0 else 6))
+
+
+func _work_pick(id: String) -> void:
+	_hide()
+	ui.cmd("work", {"id": id})
+
+
 # ---- the end of a siege ----
 
 ## Who did what, the builder first when shells landed. After a loss: what he took, and when the next try is.
@@ -312,6 +361,9 @@ func _siege() -> void:
 		_clock.add_theme_font_override("font", UiSkin.font("b"))
 		kids.append(_clock)
 		kids.append(mid("Nothing else is lost. He is %d%% weaker for the next try." % roundi(ui.venture.weaker() * 100.0) if ui.venture.fails() > 0 else "Nothing else is lost. Losing only pushes you back.", UiSkin.DIM, 15))
+		var help := UiVenture.help_line(now.get("help", ""))
+		if help != "":
+			kids.append(mid(help, UiSkin.BONE, 16))
 	if not deeds.is_empty() and deeds[0]["builder"]:
 		var top := mid(String(deeds[0]["lines"][0]), UiSkin.AMBER, 21)
 		top.add_theme_font_override("font", UiSkin.font("b"))
@@ -325,13 +377,18 @@ func _siege() -> void:
 		var text := UiSkin.para(". ".join(lines) + ".", UiSkin.TEXT, 15)
 		kids.append(UiSkin.row([name_, text], 12))
 		name_.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_end(kids, "Carry on", [])
+	var run: Variant = now.get("run", {})
+	if won and run is Dictionary and not run.is_empty():
+		kids.append(UiSkin.head("Your run"))
+		kids.append(UiSkin.para(". ".join(run["steps"].map(func(x: Array) -> String: return "%s at %s" % [x[0], Sim.Diary.clock(x[1])])) + ".", UiSkin.TEXT, 15))
+		kids.append(UiSkin.para(". ".join(run["who"].map(func(x: Array) -> String: return "%s fell %s, longest quiet spell %s" % [x[0], "once" if x[1] == 1 else "%d times" % x[1], Sim.Diary.clock(x[2])])) + ".", UiSkin.DIM, 15))
+	_end(kids, "Carry on", [["Open the run's file", func() -> void: OS.shell_open(ProjectSettings.globalize_path(Session.folder + Session.RUNS))]] if won and ui.pid == 1 and DirAccess.dir_exists_absolute(Session.folder + Session.RUNS) else [])
 
 
 # ---- the ore depot ----
 
 func _depot() -> void:
-	var kids: Array = [big("THE ORE DEPOT IS YOURS", UiSkin.BONE, 32), mid("It stays yours, whatever the Warden does. Your siege camp and your mortar go on its ground.", UiSkin.TEXT)]
+	var kids: Array = [big("THE ORE DEPOT IS YOURS", UiSkin.BONE, 32), mid("It stays yours, whatever the Warden does. Next comes a siege camp near his lair. Your mortar follows it there.", UiSkin.TEXT)]
 	kids.append(mid("The raid took %s%s" % [UiSkin.clock(now["took"]), ". %d shell%s hit it" % [now["shells"], "" if now["shells"] == 1 else "s"] if now["shells"] > 0 else ", without a single shell"], UiSkin.AMBER, 17))
 	kids.append(mid("%s for the company, and in storage:" % Defs.fmt(now["n"]), UiSkin.DIM, 15))
 	kids.append(goods(now["goods"], 44))
@@ -340,6 +397,36 @@ func _depot() -> void:
 		for p: Variant in now["by"]:
 			kids.append(UiSkin.row([UiSkin.lab(UiSkin.pl_name(ui.state, int(p)), UiSkin.pl_color(ui.state, int(p)), 16, true), UiSkin.lab(str(roundi(float(now["by"][p]))), UiSkin.TEXT, 15)], 12))
 	_end(kids, "Carry on", [["Place the camp", func() -> void: ui.open("build", "siege")]])
+
+
+## What the company takes from the depot: one of three. Also opened from the Venture menu.
+func _prize() -> void:
+	var sides: Array = []
+	var mine := Sim.Spoils.vote_of(ui.state, ui.pid)
+	for id: String in Sim.Spoils.offers(ui.state):
+		var w: Dictionary = Sim.Spoils.ALL[id]
+		var lines := [["ok", w.says, UiSkin.BONE]]
+		if id != "move":
+			lines.append(["info", "Each cannon shell and every %dth mortar shell" % Sim.Spoils.EVERY, UiSkin.DIM])
+		else:
+			lines.append(["info", "Yours for good. Put it on at headquarters", UiSkin.DIM])
+		var who: Array = []
+		for v: Array in ui.venture.depot()["prize"].get("votes", []):
+			if String(v[1]) == id:
+				who.append(UiSkin.pl_name(ui.state, int(v[0])))
+		if not who.is_empty():
+			lines.append(["people", ", ".join(who), UiSkin.AMBER])
+		var side := _side(w.icon, w.title, UiSkin.AMBER, lines, UiW.Btn.new("Your vote" if mine == id else "Take it", func() -> void: ui.cmd("prize", {"id": id}), "go"))
+		side.custom_minimum_size.x = minf(300.0, (ui.size.x - 130.0) / 3.0)
+		side.size_flags_vertical = Control.SIZE_FILL
+		sides.append(side)
+	var row := UiSkin.row(sides, 14)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var alone: bool = Sim.crew(ui.state, ui.cid).size() < 2
+	var why := mid("Take one from the depot. Then get ready: they come back for it once." if alone else "Everybody votes, and the host breaks a tie. Then get ready: they come back for it once.", UiSkin.TEXT, 16)
+	var no := UiSkin.row([UiW.Btn.new("Decide later", func() -> void: _hide()).big(170, 46)], 12)
+	no.alignment = BoxContainer.ALIGNMENT_CENTER
+	_panel.add_child(UiSkin.col([big("What do you take?", UiSkin.BONE, 30), why, row, no], 14 if ui.size.y >= 600.0 else 6))
 
 
 # ---- playing with friends ----

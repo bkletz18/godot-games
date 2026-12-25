@@ -666,14 +666,17 @@ func _draw_live() -> void:
 			_sign(c, at, "defend", UiSkin.RED, "The ore depot", 13.0)
 		elif not aim:
 			_spots.append([at / Defs.CELL, "The ore depot", true])
-		UiSkin.on_map(c, pixel(at / Defs.CELL) + Vector2(0, -Sim.Raid.SIZE.y * 0.5 * k - 10.0), "Ore depot: " + ui.venture.depot_line().to_lower(), UiSkin.RED.lightened(0.35), 13)
+		UiSkin.tag(c, pixel(at / Defs.CELL) + Vector2(0, -Sim.Raid.SIZE.y * 0.5 * k - 10.0), "Ore depot: " + ui.venture.depot_line().to_lower(), UiSkin.RED.lightened(0.35), 14)
+	var want: Dictionary = ui.venture.depot_call() if ui.together() else {}
+	if not want.is_empty():
+		_sign(c, Sim.Raid.middle(st), "defend", UiSkin.RED if want["red"] else UiSkin.AMBER, "The ore depot. %s" % want["line"], 13.0)
 	var lair: Variant = ui.venture.lair() if ui.together() and ui.venture.held("hills") != "ours" else null
 	if lair is Vector2:
 		if ui.venture.step()["id"] == "camp":      # where a camp may stand: between the two rings
 			for rad: float in [22.0, 60.0]:
 				_ring(c, pixel(lair / Defs.CELL), rad / Defs.CELL * k, UiSkin.AMBER)
 			UiSkin.tag(c, pixel(lair / Defs.CELL) + Vector2(0, -41.0 / Defs.CELL * k), "A camp fits between the rings", UiSkin.AMBER, 14)
-		_sign(c, lair, "boss", UiSkin.RED, "The Warden's lair", 13.0)
+		_sign(c, lair, "boss", UiSkin.RED, "The Warden's lair" if not Sim.Work.has(st, "thick") else "The Warden's lair. Hardened against %s" % UiVenture.word(String(st.work.family)), 13.0)
 	var pack: Dictionary = st.get("hunt", {}).get(ui.cid, {})
 	if not pack.is_empty():
 		var lead := String(pack.get("lead", ""))      # 5.9: a leader and its move, by name

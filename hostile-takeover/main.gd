@@ -17,6 +17,8 @@ var fighter: Fighter
 var _panel_open := false
 var _building := ""
 var _crop := ""
+const Pad := preload("res://ui/pad.gd")
+var pad: Control                      # the controller
 var _pressed := {}
 var _down_for := 0.0
 var _gear := ""
@@ -63,6 +65,9 @@ func _ready() -> void:
 	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt.visible = false
 	layer.add_child(_prompt)
+	pad = Pad.new(self, ui)
+	ui.pad = pad
+	layer.add_child(pad)
 	ui.menu_choice.connect(_on_menu)
 	ui.build_picked.connect(func(kind: String) -> void:
 		_building = kind
@@ -396,6 +401,10 @@ func _pointed() -> Dictionary:
 			near = d
 			what = "foe"
 			id = fid
+	var depot := Sim.Raid.base(session.state)      # right on a part of the depot: that is meant, whoever stands beside it
+	if id != 0 and Sim.Raid.stands(session.state) and Sim.Raid.part_at(depot, at, 0.0) >= 0:
+		id = 0
+		what = "ground"
 	if id == 0 and not _build_at(Vector2i((at / Defs.CELL).floor())).is_empty():
 		what = "build"
 		id = int(_cells.get(Vector2i((at / Defs.CELL).floor()), 0))
@@ -586,12 +595,13 @@ func _physics_process(delta: float) -> void:
 		_lock = _pick_lock() if was.is_empty() or was.act == "dead" else 0      # it died: on to the next one
 	var busy := not on_stage and (ui.is_building() or ui.mouse_over_ui())
 	var typing := get_viewport().gui_get_focus_owner() is LineEdit
-	var move := Vector2.ZERO if typing else Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
+	var move: Vector2 = Vector2.ZERO if typing else (pad.move if pad.on else Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down"))
+	var up: bool = move.y < -0.1 if pad.on else Input.is_action_pressed(&"move_up") and not Input.is_action_pressed(&"move_down")
 	var cam := get_viewport().get_camera_3d()
 	if cam:                               # walk the way the screen points
 		var right := Vector2(cam.global_basis.x.x, cam.global_basis.x.z).normalized()
 		move = right * move.x + right.orthogonal() * -move.y if right != Vector2.ZERO else move
-		if move.length() > 0.01 and Input.is_action_pressed(&"move_up") and not Input.is_action_pressed(&"move_down"):
+		if move.length() > 0.01 and up:
 			var forward := -Vector2(cam.global_basis.z.x, cam.global_basis.z.z).normalized()
 			if move.dot(forward) < -0.01:
 				move = move.bounce(forward)

@@ -5,6 +5,7 @@ extends RefCounted
 ## Each foe carries two fields beyond the contract: "dealt" {pid: damage, or -cid for a company's towers and fences} for splitting loot, and "target", the company it raids.
 ## Ids here: a fighter is a pid (dealt, heat, shots a player fired, zones, mags, ults); f.cid, f.from, f.target and b.cid are companies. firm(pid) joins them.
 
+const SMOKED := 3.0                   # metres a creature in smoke still strikes at
 const AGGRO := 11.0
 const DROP := 18.0
 const TOKENS := 2                     # creatures allowed to swing at one fighter at the same time
@@ -715,7 +716,7 @@ func _act(f: Dictionary, a: String) -> void:
 func _step_foe(fid: int, f: Dictionary, dt: float) -> void:
 	var a := _mind(fid, f)
 	var d: Dictionary = Attacks.FOES[f.kind]
-	for k: String in ["mark", "pin", "crack", "served", "open"]:
+	for k: String in ["mark", "pin", "crack", "served", "open", "tar", "smoke"]:
 		if f.get(k, 0.0) > 0.0:
 			f[k] = maxf(0.0, f[k] - dt)
 	if f.act == "sleep":
@@ -824,6 +825,8 @@ func _think(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, sd: float, dt
 	var speed: float = d.speed * (1.2 if f.phase == 3 else 1.0) * (1.25 if has(f, "fasttracked") else 1.0)
 	if f.get("pin", 0.0) > 0.0:           # 5.7: a boss feels a share of it
 		speed *= 1.0 - Gear.KIT_TUNE.pin_slow * (Gear.KIT_TUNE.pin_boss if d.get("boss", false) else 1.0)
+	if f.get("tar", 0.0) > 0.0:           # from a shell of ours: a boss feels half of it
+		speed *= 0.75 if d.get("boss", false) else 0.5
 	if f.get("rooted", false):
 		speed = 0.0
 		a.push = Vector2.ZERO         # nothing shoves him either
@@ -835,7 +838,9 @@ func _think(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, sd: float, dt
 	a.gap -= sd
 	if a.what == "":
 		# nobody to fight: walk home, then wander round it
-		if here.distance_to(a.roam) < 1.0 or a.mark_t < -4.0:
+		if Sim.Mend.works(f):             # one of a repair crew stays at its spot
+			a.roam = f.home
+		elif here.distance_to(a.roam) < 1.0 or a.mark_t < -4.0:
 			a.roam = f.home + (Vector2.ZERO if d.get("boss", false) else Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.0, 6.0))
 		if here.distance_to(a.roam) > 0.8:
 			go = _way(a, here, a.roam, dt) * speed * 0.6
@@ -978,6 +983,9 @@ func _retarget(fid: int, f: Dictionary, a: Dictionary, here: Vector2) -> void:
 				near = here.distance_to(q)
 				best = o
 		_set_target(a, "foe" if best != 0 else "", best)
+		return
+	if Sim.Mend.works(f):                 # it has work to do until somebody hits it
+		_set_target(a, "", 0)
 		return
 	var who := 0
 	var deep := in_rift(here)
@@ -1338,6 +1346,8 @@ func _pick(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, dist: float) -
 			near = 0.0
 		if dist < near or dist > v.far or t < a.cd.get(m, 0.0) or f.phase < d.get("phase_of", {}).get(m, v.get("phase", 1)):
 			continue
+		if f.get("smoke", 0.0) > 0.0 and (_far_move(v) or not d.get("boss", false) and dist > SMOKED):
+			continue                  # it sees no further than its own arms
 		if a.what == "build" and (v.has("brings") or v.get("red", false) and v.shape != "arc"):
 			continue
 		if v.has("brings") and _adds() >= mini(4, v.most):
@@ -1672,6 +1682,17 @@ func _unbalance(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, n: float)
 		f.atk = {}
 		_act(f, "stagger")
 		emit({"kind": "stagger", "fid": fid})
+
+
+## Knocks a creature off its feet for so many seconds, whatever its posture. Not one that an ultimate holds.
+func stagger(fid: int, seconds: float) -> void:
+	var f: Dictionary = st.foes.get(fid, {})
+	if f.is_empty() or f.act in ["dead", "held", "sleep"] or f.hp <= 0.0:
+		return
+	f.stag = maxf(seconds, f.stag if f.act == "stagger" else 0.0)
+	f.atk = {}
+	_act(f, "stagger")
+	emit({"kind": "stagger", "fid": fid})
 
 
 func ignite(fid: int, n: float, cid: int) -> void:
