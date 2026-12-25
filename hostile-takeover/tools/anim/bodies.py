@@ -28,14 +28,39 @@ HERO = {"idle": ("idle", 0, 51, 30, 1), "walk": ("walk", 0, 52, 40, 1), "run": (
         "w2": ("combo", 34, 45, 12, 0), "s2": ("combo", 45, 51.5, 14, 0), "f2": ("combo", 52, 59, 14, 0),
         "w3": ("combo", 59.5, 65, 12, 0), "s3": ("combo", 65, 72, 14, 0), "f3": ("combo", 72, 85, 14, 0),
         "wh": ("heavy", 18, 41, 24, 0), "sh": ("heavy", 41.5, 53.5, 11, 0), "cast": ("cast", 10.5, 39.5, 24, 0), "hurt": ("hurt", 5.5, 25.5, 18, 0), "down": ("down", 35.5, 89.5, 35, 0)}
-GRIP = [-0.10, 0, 0]                   # metres from the wrist to the middle of the fist
 BLADE = np.array([0.051, -0.579, 0.794]) / 0.984      # the way a blade points, seen by the hand
+PALM, HOLE, BIG = 0.115, 0.052, 1.3    # a fist: metres from the wrist to where the fingers fold, from the palm's middle to the middle of the handle, and how much bigger the hand gets
+ROLL = np.arctan2(-BLADE[1], BLADE[2])      # the hand turns on the wrist until its fist lies round the blade's handle
+GRIP = np.array([-PALM, -HOLE * np.cos(ROLL), -HOLE * np.sin(ROLL)])      # metres from the wrist to the middle of the handle
+
+
+def fist(model, body, name, metre, roll, fold):
+    """The model's hands are flat boards: folds the fingers round a handle that lies across the palm. fold: 1 is a closed fist"""
+    b = model.names.index(name)
+    on = (body["w"] * (body["j"] == b)).sum(1)
+    v = (body["p"] - model.rest[b]) * metre
+    side = np.sign(np.median(v[on > 0.9][:, 0]))             # which way the fingers go
+    s, y, z = v[:, 0] * side, v[:, 1], v[:, 2]
+    k = on * np.clip(s / 0.05, 0, 1)
+    big = 1 + (BIG - 1) * k
+    s, y, z = s * big, y * big, z * big
+    thumb = np.clip(z - 0.055, 0, None)                      # it folds down beside the fingers
+    z, y = z - thumb * 0.75, y - thumb * 0.7 * k
+    turn = np.clip(s - PALM, 0, None) / HOLE * fold
+    s = np.where(turn > 0, PALM + (HOLE + y) * np.sin(turn) + (s - PALM) * (1 - fold), s)
+    y = np.where(turn > 0, -HOLE + (HOLE + y) * np.cos(turn), y)
+    a = roll * k
+    new = np.stack([s * side, y * np.cos(a) - z * np.sin(a), y * np.sin(a) + z * np.cos(a)], 1)
+    hand = on > 0.3
+    body["p"][hand] = (new / metre + model.rest[b])[hand]
 
 
 def hero(model, body):
     moves = dict(np.load(os.path.join(HERE, "moves.npz")))
     names, rest = list(moves["names"]), moves["rest"].astype(float)
     metre, hips, hand = 1.9 / np.ptp(body["p"][:, 1]), model.names.index("Hips"), model.names.index("RightHand")
+    fist(model, body, "RightHand", metre, ROLL, 1.0)
+    fist(model, body, "LeftHand", metre, 0.0, 0.55)
     out, clips, hands, first = [], {}, [], 0
     for name, (move, a, b, n, loop) in HERO.items():
         q, p = copy_move(model, moves["turn_" + move].astype(float), moves["hips_" + move].astype(float), names, rest)
