@@ -1408,7 +1408,7 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 			_pointer(c, (Vector2(b["x"], b["y"]) + Vector2(Defs.BUILDS[b["kind"]]["size"]) * 0.5) * Defs.CELL, me, "defend", String(Defs.BUILDS[b["kind"]]["title"]), "they want this", UiSkin.AMBER)
 	if ui.goals.to_portal():
 		_pointer(c, UiFacts.portal(), me, "portal", "The portal", "%d m" % roundi(UiFacts.portal().distance_to(me)), UiSkin.VIOLET)
-	if ui.together() and (ui.goals.to_hills() or ui.venture.step()["id"] in ["camp", "mortar", "start"]) and not ui.venture.on():
+	if ui.together() and not ui.school.on() and (ui.goals.to_hills() or ui.venture.step()["id"] in ["camp", "mortar", "start"]) and not ui.venture.on():
 		var hills := ui.venture.hills_at()
 		if hills != Vector2.ZERO and hills.distance_to(me) > 24.0 and not (ui.mark is Vector2 and hills.distance_to(ui.mark) < 4.0):
 			_pointer(c, hills, me, "boss", "The Warden's lair" if ui.venture.lair() is Vector2 else "The Iron Hills", "%d m, %s" % [roundi(hills.distance_to(me)), UiFacts.walk(hills.distance_to(me))], UiSkin.RED)

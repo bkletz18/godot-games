@@ -222,6 +222,7 @@ func begin(main_: Node, id_: String, klass_ := SKILL) -> void:
 		"siege":
 			Rules.base(sim(), ui.pid, ["power"])
 			_factory()
+			arm("pistol")
 			have({"steel": 120, "fuel": 60, "bread": 60, "shell": 40, "ration": 40, "ammo": 200})
 		"moves":
 			var c: Dictionary = company()
@@ -269,6 +270,7 @@ func _start(i: int) -> void:
 	_opened = false
 	_stood = 0.0
 	_speed = 0.0
+	ui.stop_building()                    # what the last step had in hand
 	var spec: Array = _step.get("foes", [])
 	if spec != _spec:                     # the same list keeps them standing
 		Rules.clear(sim(), _foes.map(func(x: Array) -> int: return x[0]))
@@ -684,7 +686,7 @@ func contract() -> void:
 	for c: Dictionary in ui.state.contracts:
 		if c.good == "bread" and int(c.n) <= 30:
 			return
-	sim().state.contracts.push_front({"id": sim().new_id(), "good": "bread", "n": 24, "pay": 600, "ends": float(ui.state.t) + 900.0, "done": {}})
+	sim().state.contracts.push_front({"id": sim().new_id(), "good": "bread", "n": 24, "pay": 800, "ends": float(ui.state.t) + 900.0, "done": {}})
 
 
 func points(least: int) -> void:
@@ -727,7 +729,16 @@ func soften() -> void:
 
 func hard_line() -> String:
 	var fam := ui.venture.hard()
-	return "He shrugs off %s now" % SimSiege.SHRUGS.get(fam, "blades")
+	if fam == "":
+		fam = String(ui.venture.warn().get("family", "blade"))
+	return "He shrugs off %s now. %s" % [SimSiege.SHRUGS.get(fam, "blades"), {"blade": "Swap to the gun with {swap}, or cast {spell_1} and {spell_3}.", "gun": "Swap to your blade with {swap}, or cast {spell_1} and {spell_3}.",
+		"blast": "The mortar does little, so go in with your blade, or shoot: {swap} swaps.", "spell": "Leave the spells and use your blade or gun: {swap} swaps."}[fam]]
+
+
+## You are at the wrong building: E takes the nearest one.
+func wrong_build(kind: String) -> String:
+	var b: Dictionary = ui.state.builds.get(ui.target, {})
+	return "" if b.is_empty() or b.kind == kind else "This is another building. Close it with {close} and stand closer to the marker"
 
 
 # ---- done for you, when a step is skipped
@@ -835,7 +846,7 @@ func held(d: float) -> float:
 func _process(_dt: float) -> void:
 	if not on():
 		return
-	var clear: bool = not over and ui._hud.visible and not ui.on_stage() and not ui._menu.visible and not ui._settings.visible and not ui._cards.visible
+	var clear: bool = not over and ui._hud.visible and not ui.on_stage() and not ui._menu.visible and not ui._settings.visible and not ui._cards.visible and not ui._hud._intro_box.visible
 	_card.visible = clear
 	if clear:
 		_show()

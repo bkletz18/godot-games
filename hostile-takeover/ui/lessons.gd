@@ -15,12 +15,12 @@ const LIST := [
 	{"id": "fight", "title": "Fighting", "icon": "melee", "about": "Hit, dodge, guard and parry"},
 	{"id": "guns", "title": "Guns and spells", "icon": "gun", "about": "Swap weapons, reload, four spells"},
 	{"id": "moves", "title": "Big moves", "icon": "boss", "about": "Flash, throw it back, take over a brute"},
-	{"id": "klass", "title": "Your class", "icon": "people", "about": "What it does, and how it grows"},
+	{"id": "klass", "title": "Your class", "icon": "skills", "about": "What it does, and how it grows"},
 	{"id": "company", "title": "Your company", "icon": "company", "about": "Farm, mine, power, make and sell"},
 	{"id": "money", "title": "Growing bigger", "icon": "market", "about": "Factory, defense, contracts, skills"},
 	{"id": "land", "title": "Out in the land", "icon": "map", "about": "Map, crates, packs, nests, the Rift"},
-	{"id": "siege", "title": "The siege", "icon": "siege", "about": "Camp, mortar, cannon, the Warden"},
-	{"id": "friends", "title": "With friends", "icon": "share", "about": "One company, up to four of you"}]
+	{"id": "siege", "title": "The siege", "icon": "camp", "about": "Camp, mortar, cannon, the Warden"},
+	{"id": "friends", "title": "With friends", "icon": "people", "about": "One company, up to four of you"}]
 const PUNCH := {"hp": 5.0, "still": true}      # a target: it takes a beating and gives none
 
 var s                                  # the runner, ui/school.gd
@@ -263,7 +263,7 @@ func _company() -> Array:
 		{"id": "kitchen", "guide": "kitchen", "title": "Make something of it", "text": "Raw goods are cheap. A food plant bakes your wheat into bread, worth three times as much. It takes the wheat out of storage by itself."},
 		{"id": "switch", "title": "Tell it what to make", "text": "Every plant can make several things. Stand by the food plant and press {use}, or click it while you build. Pick another line under What to make.",
 			"point": func() -> Array: return s.build_sign("kitchen", "Food plant", "Press %s here" % UiSkin.key("use")) if s.ui.target == 0 else [],
-			"count": func() -> Array: return [s.n("cmd:make"), 1]},
+			"hint": func() -> String: return s.wrong_build("kitchen"), "count": func() -> Array: return [s.n("cmd:make"), 1]},
 		{"id": "sell", "title": "Sell by hand", "text": "Prices move. Every sale pushes one down a little, then it recovers. Pick a good you have, choose how many, and press Sell.",
 			"enter": func() -> void: s.have({"bread": 60, "wheat": 60}),
 			"goal": func() -> Dictionary: return {"id": "sell", "nav": "market", "tab": "goods", "in": "Pick a good in your storage, then press Sell"},
@@ -278,12 +278,12 @@ func _company() -> Array:
 func _money() -> Array:
 	return [
 		{"id": "refinery", "guide": "refinery", "title": "A refinery", "text": "Iron ore and coal become steel, and steel is in almost everything that comes later: better weapons, shells, machine parts."},
-		{"id": "factory", "skip": func() -> void: s.put("factory"), "title": "A factory", "text": "The most useful building you will own. It makes parts and arms to sell, shells and rations for the siege, and the items of your class.",
+		{"id": "factory", "skip": func() -> void: s.put("factory"), "title": "A factory", "text": "The most useful building you will own. It makes machine parts and weapons to sell, shells for the siege, and the items of your class.",
 			"goal": func() -> Dictionary: return s.build_goal("factory", "make", "Click any green spot"), "done": func() -> bool: return s.has("factory")},
 		{"id": "upgrade", "title": "Better, not only more", "text": "Stand by your factory and press {use}. Upgrade makes it 40% faster, and it goes twice. The same page switches a building off or knocks it down.",
 			"enter": func() -> void: s.have({"steel": 200, "parts": 60, "fuel": 60, "crystal": 60}),
 			"point": func() -> Array: return s.build_sign("factory", "Factory", "Press %s here" % UiSkin.key("use")) if s.ui.target == 0 else [],
-			"count": func() -> Array: return [s.n("ev:built:upgrade"), 1]},
+			"hint": func() -> String: return s.wrong_build("factory"), "count": func() -> Array: return [s.n("ev:built:upgrade"), 1]},
 		{"id": "tower", "title": "Guard what you have", "text": "Creatures come near your buildings now and then. A tower shoots at them by itself. Fences hold them up, and a guard post sends people.",
 			"goal": func() -> Dictionary: return s.build_goal("tower", "defend", "Click a spot close to your buildings"), "done": func() -> bool: return s.built("tower")},
 		{"id": "tractor", "guide": "tractor", "title": "Machines", "text": "A tractor works the fields faster than hands. A combine is faster still, and robots drive it for you."},
@@ -343,7 +343,7 @@ func _siege() -> Array:
 		{"id": "mortar", "skip": func() -> void: s.put("mortar"), "title": "A mortar", "text": "It fires the camp's shells at him by itself, every few seconds. Shells hurt him whatever he has hardened against. Build it on the camp's ground.",
 			"goal": func() -> Dictionary: return s.build_goal("mortar", "siege", "Click a green spot beside the camp"), "done": func() -> bool: return s.has("mortar")},
 		{"id": "supply", "title": "Shells and rations", "text": "Your factory makes shells, your food plant rations, and trucks drive both to the camp. Rations heal you there and get you back on your feet. Stand by the camp, press {use} and look what it holds, then close the page.",
-			"point": func() -> Array: return s.build_sign("camp", "Siege camp", "Press %s here" % UiSkin.key("use")) if s.ui.target == 0 else [], "look": ["target", "camp"]},
+			"point": func() -> Array: return s.build_sign("camp", "Siege camp", "Press %s here" % UiSkin.key("use")) if s.ui.target == 0 else [], "hint": func() -> String: return s.wrong_build("camp"), "look": ["target", "camp"]},
 		{"id": "orders", "title": "Orders on a wheel", "text": "Hold {orders}, point at an order and let go. Supply sends or stops the trucks, guards stand at the camp, on the road or with you, and a rush delivery is fast and costly. Give one now.",
 			"count": func() -> Array: return [mini(s.n("cmd:orders") + s.n("cmd:rush"), 1), 1]},
 		{"id": "ride", "skip": func() -> void: s.go(s.home() + Vector2(0, 7)), "title": "A quick ride home", "text": "Headquarters has a cannon. Stand by the camp, press {ride} and stand still for 3 seconds. You are home at once.",
@@ -357,7 +357,7 @@ func _siege() -> Array:
 			"tick": func() -> void: s.soften(), "point": func() -> Array: return s.marker(World.lair("hills"), "boss", "The Warden"), "done": func() -> bool: return s.ui.venture.fighting() or s.n("ev:siege:won") > 0},
 		{"id": "harden", "skip": func() -> void: s.warden_to(0.6), "title": "He hardens", "text": "At two thirds of his health he roars and hardens against whatever hurt him most: blades, bullets, blasts or spells. That does less than half from then on. Bring him down that far.",
 			"tick": func() -> void: s.soften(), "done": func() -> bool: return s.ui.venture.hard() != "" or s.ui.venture.stage() >= 2 or s.n("ev:siege:won") > 0, "back": func() -> bool: return s.n("ev:siege:won") == 0 and not s.ui.venture.fighting()},
-		{"id": "change", "skip": func() -> void: s.warden_to(0.3), "title": "Change how you hit", "text": func() -> String: return "%s. The line under his health always says it. Use something else: swap to the gun with {swap}, cast with {spell_1} and {spell_3}, or let the mortar do it." % s.hard_line(),
+		{"id": "change", "skip": func() -> void: s.warden_to(0.3), "title": "Change how you hit", "text": func() -> String: return s.hard_line() + " The line under his health always says it. So carry a blade and a gun when you go to him.",
 			"tick": func() -> void:
 				s.soften()
 				s.have({"ammo": 60}),

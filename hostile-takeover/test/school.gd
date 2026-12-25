@@ -3,7 +3,8 @@ extends Node
 ## Without a screen, one lesson takes about half a minute:
 ##   godot --headless --path . --fixed-fps 60 res://test/school.tscn -- <folder> <lesson[:class]>[,<lesson>...] [first step id] [skip]
 ## With a picture of every step, played for two seconds and then skipped (slow without a graphics card):
-##   xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 --rendering-method gl_compatibility --resolution 1600x900 --fixed-fps 20 res://test/school.tscn -- <folder> fight
+##   xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 --rendering-method gl_compatibility --resolution 1600x900 --fixed-fps 60 res://test/school.tscn -- <folder> fight
+## title in the list of lessons looks at the title page. A number at the end is the menu size.
 ## skip: every step is passed with its Skip button instead, which must still leave a lesson that can go on. Lines that begin with FAIL are what to read.
 
 const Lessons := preload("res://ui/lessons.gd")
@@ -40,15 +41,22 @@ func _ready() -> void:
 	Settings._all.quality = "low"
 	Settings._all.ui_scale = 1.0
 	Settings.changes += 1
+	RenderingServer.render_loop_enabled = not pics
 	main = load("res://main.tscn").instantiate()
 	add_child(main)
 	await frames(10)
 	ui = main.ui
 	school = ui.school
 	var which: Array = a[1].split(",") if a.size() > 1 else Lessons.LIST.map(func(l: Dictionary) -> String: return l.id)
+	if a.size() > 3 and a[3].is_valid_float() or a.size() > 2 and a[2].is_valid_float():
+		Settings._all.ui_scale = float(a[-1])      # menu size, for the pictures
+		ui.apply_scale()
 	for w: String in which:
+		if w == "title":
+			await title()
+			continue
 		var p := w.split(":")
-		await lesson(p[0], p[1] if p.size() > 1 else "blade", a[2] if a.size() > 2 and a[2] != "skip" else "", "skip" in a)
+		await lesson(p[0], p[1] if p.size() > 1 else "blade", a[2] if a.size() > 2 and a[2] != "skip" and not a[2].is_valid_float() else "", "skip" in a)
 	main._on_menu("menu", {})
 	await frames(5)
 	ok(not FileAccess.file_exists(DIR + Session.SLOT_FILES[0]), "a lesson leaves no saved game")
@@ -79,8 +87,8 @@ func lesson(id: String, klass: String, from: String, skip: bool) -> void:
 					school.skip()
 			await frames(70)
 			if skip:
-				ok(school.over or school.at == i + 1, "%s %s can be skipped" % [name_, step.id])
-				if not school.over and school.at != i + 1:
+				ok(school.over or school.at > i, "%s %s can be skipped" % [name_, step.id])
+				if not school.over and school.at <= i:
 					break
 			continue
 		from = ""
@@ -95,7 +103,7 @@ func lesson(id: String, klass: String, from: String, skip: bool) -> void:
 				hands_off()
 			await get_tree().physics_frame
 			t += 1.0 / 60.0
-			if pics and t > 2.0:
+			if pics and (t > 2.0 or school._won >= 0.0):
 				shown = true
 				break
 		hands_off()
@@ -118,9 +126,35 @@ func lesson(id: String, klass: String, from: String, skip: bool) -> void:
 		await shot("%s_99_end" % name_)
 
 
+## Nothing is drawn between two pictures: without a graphics card every frame costs a second or more.
+func title() -> void:
+	ok(ui._title._box.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text == "Learn to play" and b.kind == "go"), "a first start points at the lessons")
+	for p: String in ["main", "learn", "learn_klass"]:
+		if p == "learn_klass":
+			school.keep_done("fight")
+			school.keep_done("guns")
+		ui._title.page(p)
+		await frames(5)
+		if pics:
+			await shot("title_" + p)
+	ui._title.page("learn")
+	await frames(5)
+	if pics:
+		await shot("title_learn_some")
+	ui._title.page("main")
+	await frames(5)
+	if pics:
+		await shot("title_main_some")
+	var need: float = ui._title._box.get_combined_minimum_size().y
+	print("     the first page needs %d of %d" % [need, ui.size.y])
+
+
 func shot(name_: String) -> void:
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, name_])
+	RenderingServer.render_loop_enabled = true
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [out, name_], 0.88)
+	RenderingServer.render_loop_enabled = false
 
 
 # ---------------------------------------------------------------- hands

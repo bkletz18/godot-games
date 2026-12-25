@@ -99,6 +99,8 @@ The last blow of a combo sends a creature flying the way you aim, into a wall or
 Move the mouse as you click and the blow changes: across for a wide cut, forwards for a stab, back for a pull, a circle for a spin.
 
 A gold ring closes in on you before a hit: **guard as it touches you.** A broken red ring can't be parried: **roll.**
+**Learn to play** on the title page has nine short lessons: fighting, guns and spells, big moves, your class, your company, growing bigger, out in the land, the siege, and playing with friends. You do every step yourself, any step can be skipped, and a lesson never touches your saves.
+
 Settings has Easy, Normal and Hard fights. **Fight a boss** on the title page is free practice. Three of the four bosses there are for practice only.
 
 | The company | Does |
