@@ -73,7 +73,7 @@ void fragment() {
 	ROUGHNESS = 0.8;
 	SPECULAR = 0.3;
 	EMISSION = t.rgb * hot * shine * i_fx.y + c * lift * vec3(0.85, 0.95, 1.25) + rim * mix(rim_col, i_tint.rgb, i_tint.a) * i_fx.w * (1.0 - i_fx.z)
-		+ i_tint.rgb * i_tint.a * 0.10 + vec3(1.0, 0.97, 0.92) * i_fx.x * 0.7 + burn;
+		+ i_tint.rgb * i_tint.a * 0.10 + (vec3(1.0, 0.97, 0.92) * (0.05 + 0.75 * pow(1.0 - clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0), 1.5)) + c * 1.6) * i_fx.x + burn;
 #ifndef HELD
 	EMISSION *= mix(0.45, 1.0, smoothstep(0.0, 0.9, above));   // darker towards the ground it stands on
 #endif

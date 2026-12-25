@@ -58,6 +58,13 @@ func aim(at: Vector2) -> void:
 	get_viewport().warp_mouse(m.position)
 
 
+func _still(after: float) -> void:
+	await wait(after)
+	film = true
+	await wait(0.07)
+	film = false
+
+
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	out = a[0]
@@ -132,6 +139,23 @@ func _ready() -> void:
 			await tap("swap", 0.35)
 			P.built = 3.0
 			await tap("heavy", 1.8)
+		"places":                                      # two pictures each: headquarters, planning a farm, the Rift
+			var co: Dictionary = st.companies[S.my_cid]
+			co.cash = 60000.0
+			co.chapter = 3
+			st.t = 700.0
+			foe = 0
+			P.pos = main._home() + Vector2(0, 5)
+			await _still(1.0)
+			main.ui.open("build")
+			main.ui.pick_build("farm")
+			await _still(1.5)
+			main.ui.stop_building()
+			main.ui.close_panel(main.ui._panels["build"])
+			P.pos = main._portal() + Vector2(0, -8)
+			await wait(1.0)
+			print("rift: '", S.sim.command(S.my_pid, "rift", {"what": "enter"}), "'")
+			await _still(3.0)
 	film = false
 	print("pictures ", n)
 	get_tree().quit()
