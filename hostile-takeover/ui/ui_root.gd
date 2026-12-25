@@ -310,7 +310,7 @@ func show_event(e: Dictionary) -> void:
 			if what == "phase" and venture.fighting():      # in a siege the thin line under his health says what changed
 				what = ""
 			var who := UiRules.foe(String(e.get("boss", state.get("boss_kind", "warden")))).to_upper()
-			if what == "dead":
+			if what == "dead" and not school.trying():
 				UiFacts.remember(String(e.get("boss", state.get("boss_kind", "warden"))))
 			if what == "wake":             # his own moment: the black band with his shape and his name
 				_hud.intro(String(e.get("boss", state.get("boss_kind", "warden"))))

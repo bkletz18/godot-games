@@ -1,18 +1,23 @@
 extends Control
 ## Runs a lesson (ui/lessons.gd): one step at a time on a sheet of paper at the left, and a page at the end that says where to go next.
 ## No class_name on purpose: a new global name needs the project to be imported again.
+## It also runs the new things of ui/fresh.gd ("What's new"): one step that never ends, with switches on the card. free is true for those.
 ## main.gd calls begin() when a lesson's game has started and frame() after every step of the fighter. While nothing runs it draws nothing.
 
 const Lessons := preload("res://ui/lessons.gd")
+const Fresh := preload("res://ui/fresh.gd")
 const Rules := preload("res://sim/school.gd")
 const WIDE := 316.0
 const LEFT := 8.0
 const BESIDE := 356.0                 # where the card stands while a building's page has the left side
 const RESPAWN := 2.0                  # seconds on the ground: nobody waits in a lesson
+const RESPAWN_FREE := 3.0             # and when you try something new
 const CHEER := 0.9                    # seconds the tick stands on a finished step
 const AGAIN := 1.0                    # seconds until the next creature comes
 const LATELY := 1.8                   # seconds an answer to a mistake stays
 const FAR := 34.0                     # a creature left behind this far comes back beside you
+const FAR_MANY := 16.0                # one of many ("apart") sooner, so they stay together
+const NEXT_TO := 9.0                  # one of many ("apart") stands no further than this from the next: a flash reaches 10
 const SKILL := "blade"                # who you are in a lesson that isn't about your class
 
 var ui: UiRoot
@@ -24,6 +29,9 @@ var steps: Array = []
 var at := 0
 var over := false                      # the last page is up
 
+var free := false                      # something new is being tried: no steps to pass
+var pick := ""                         # what the switch on its card stands on
+var _news: Fresh
 var _list: Lessons
 var _step := {}
 var _n := {}                           # what happened since the step began: key -> how often
@@ -54,10 +62,13 @@ var _count: Label
 var _how: Words
 var _next: UiW.Btn
 var _skip: UiW.Btn
+var _row: HBoxContainer
+var _switches: VBoxContainer           # the class and the pick, only while something new is tried
+var _free_row: VBoxContainer
 var _end: PanelContainer
 
 
-## Lines of text with the keys drawn in them as keys: {attack} becomes the cap of whatever that action is on, {walk} the four walking keys.
+## Lines of text with the keys drawn in them as keys, a new one after every \n: {attack} becomes the cap of whatever that action is on, {walk} the four walking keys.
 class Words extends Control:
 	var text := ""
 	var px := 15
@@ -82,7 +93,7 @@ class Words extends Control:
 
 	func _parts() -> Array:
 		var out := []                  # [text, is a key, joined to the one before]
-		for w in text.split(" ", false):
+		for w in text.replace("\n", " \n ").split(" ", false):
 			var from := w.find("{")
 			var to := w.find("}")
 			if from < 0 or to < from:
@@ -107,6 +118,10 @@ class Words extends Control:
 		var y := 0.0
 		_lines.clear()
 		for p: Array in _parts():
+			if p[0] == "\n":
+				x = 0.0
+				y += high + 5.0
+				continue
 			var w := UiW.Key.cap_width(p[0], px - 2) if p[1] else f.get_string_size(p[0], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 			var lead: float = (2.0 if p[1] else 1.0) if p[2] else (gap if x > 0.0 else 0.0)
 			if x > 0.0 and x + lead + w > wide and not (p[2] and not p[1]):
@@ -147,7 +162,11 @@ func _ready() -> void:
 	_next = UiW.Btn.new("Next", func() -> void: _done(), "go").big(120, 34, 15)
 	_skip = UiW.Btn.new("Skip this step", skip)
 	var leave := UiW.Btn.new("Leave", func() -> void: leave_for("learn"))
-	_card = UiSkin.paper([_marks, _name, _words, _count, _how, _hint, UiSkin.row([_next, _skip, leave], 6)], 6)
+	_row = UiSkin.row([_next, _skip, leave], 6)
+	_switches = UiSkin.col([], 4)
+	_free_row = UiSkin.col([UiSkin.row([UiW.Btn.new("Next new thing", func() -> void: leave_for(Fresh.MARK + Fresh.after(Fresh.bare(id))), "go").big(146, 34, 15), UiW.Btn.new("Start over", again)], 6),
+		UiW.Btn.new("Back to What's new", func() -> void: leave_for("fresh"))], 6)
+	_card = UiSkin.paper([_marks, _name, _words, _switches, _count, _how, _hint, _row, _free_row], 6)
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card.custom_minimum_size.x = WIDE
 	_name.add_theme_color_override("font_color", UiSkin.PAPER_RED)
@@ -160,6 +179,15 @@ func _ready() -> void:
 
 func on() -> bool:
 	return id != ""
+
+
+## Something new is being tried ("What's new"): nothing of it is kept, not even what is explained only once.
+func trying() -> bool:
+	return on() and free
+
+
+func rest() -> float:
+	return RESPAWN_FREE if free else RESPAWN
 
 
 func shown() -> bool:
@@ -199,10 +227,12 @@ func point() -> Array:
 # ---------------------------------------------------------------- the runner
 
 ## A lesson's game has started. main_ is main.gd
-func begin(main_: Node, id_: String, klass_ := SKILL) -> void:
+func begin(main_: Node, id_: String, klass_ := SKILL, pick_ := "") -> void:
 	main = main_
 	id = id_
 	klass = klass_
+	free = Fresh.bare(id) != ""
+	pick = pick_
 	over = false
 	_drop_end()
 	_foes.clear()
@@ -214,12 +244,16 @@ func begin(main_: Node, id_: String, klass_ := SKILL) -> void:
 	_act = ""
 	Rules.begin(sim(), id)
 	fighter().hand = "blade"
+	if free:
+		_begin_free()
+		return
 	match id:
 		"klass":
 			Rules.base(sim(), ui.pid, ["power"])
 			_factory()
 		"money": Rules.base(sim(), ui.pid, ["farm", "fields", "drill", "power", "kitchen"])
 		"siege":
+			Sim.Raid.take(sim())          # 5.12: the camp stands on the ground of the ore depot, so here it is taken already
 			Rules.base(sim(), ui.pid, ["power"])
 			_factory()
 			arm("pistol")
@@ -239,8 +273,79 @@ func begin(main_: Node, id_: String, klass_ := SKILL) -> void:
 	_start(0)
 
 
+## Something new: the place is made ready, then its one step runs for as long as you like.
+func _begin_free() -> void:
+	have({"ammo": 200})
+	company().orders["sell"] = false      # what is handed out stays in storage
+	Rules.cash(sim(), ui.cid)
+	if klass == "gun":
+		fighter().hand = "gun"
+	_news = Fresh.new()
+	_news.s = self
+	var step := _news.step(Fresh.bare(id))
+	var picks: Array = step.get("picks", [])
+	if not picks.any(func(p: Array) -> bool: return p[0] == pick):
+		pick = String(picks[0][0]) if not picks.is_empty() else ""
+	_spot = step.start.call() if step.has("start") else Rules.open(sim(), home(), 14.0, 26.0)
+	fighter().warp(_spot)
+	steps = [step]
+	visible = true
+	_start(0)
+	_fill_switches()
+
+
+## The class and the pick, as buttons on the card.
+func _fill_switches() -> void:
+	for k in _switches.get_children():
+		_switches.remove_child(k)
+		k.queue_free()
+	var rows: Array = []
+	if _step.get("klass", false):
+		rows.append(["Class", Gear.STARTERS.keys().map(func(k: String) -> Array: return [k, "Explosives" if k == "blast" else String(Gear.FAMILIES[k].title)]), klass, set_klass, "klass"])
+	if _step.has("picks"):
+		rows.append([_step.pick_name, _step.picks, pick, set_pick, "pick"])
+	for r: Array in rows:
+		_switches.add_child(UiSkin.lab(r[0], UiSkin.PAPER_INK, 14, true))
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 5)
+		flow.add_theme_constant_override("v_separation", 5)
+		for x: Array in r[1]:
+			var b := UiW.Btn.new(x[1], (r[3] as Callable).bind(x[0]), "on" if x[0] == r[2] else "")
+			b.set_meta(r[4], x[0])
+			flow.add_child(b)
+		_switches.add_child(flow)
+
+
+func set_pick(to: String) -> void:
+	if not free or over or to == pick:
+		return
+	pick = to
+	_start(0)
+	_fill_switches.call_deferred()        # the button that was pressed is one of them
+
+
+## Another class on the spot, with its weapon in the hand. In a real game that takes a walk to headquarters.
+func set_klass(to: String) -> void:
+	if not free or to == klass:
+		return
+	if Gear.change(me(), company(), to) != "":
+		return
+	klass = to
+	sim().change_character(ui.pid, to)
+	fighter().set_gear(Sim.look(sim().state, ui.pid))
+	fighter().hand = "gun" if to == "gun" else "blade"
+	_fill_switches.call_deferred()
+
+
+## Start over: the same thing from the beginning, with the class and the pick you have now.
+func again() -> void:
+	leave_for(id)
+
+
 func end() -> void:
 	id = ""
+	free = false
+	_news = null
 	_step = {}
 	steps = []
 	_list = null
@@ -271,7 +376,7 @@ func _start(i: int) -> void:
 	_stood = 0.0
 	_speed = 0.0
 	ui.stop_building()                    # what the last step had in hand
-	var spec: Array = _step.get("foes", [])
+	var spec: Array = _step.foes.call() if _step.get("foes") is Callable else _step.get("foes", [])
 	if spec != _spec:                     # the same list keeps them standing
 		Rules.clear(sim(), _foes.map(func(x: Array) -> int: return x[0]))
 		_foes.clear()
@@ -374,6 +479,11 @@ func note(key: String, n := 1) -> void:
 
 func n(key: String) -> int:
 	return int(_n.get(key, 0))
+
+
+## Seconds since it last happened.
+func ago(key: String) -> float:
+	return _clock - float(_when.get(key, -99.0))
 
 
 func recent(key: String) -> bool:
@@ -487,7 +597,7 @@ func _keep_foes(dt: float) -> void:
 			_foes.erase(x)
 			_due[x[1]][0] = AGAIN
 			continue
-		if UiFacts.spot(f).distance_to(pos()) > FAR and not fighter().down:
+		if UiFacts.spot(f).distance_to(pos()) > (FAR if not line[1].has("apart") else FAR_MANY) and not fighter().down:
 			Rules.clear(sim(), [x[0]])
 			_foes.erase(x)
 			_due[x[1]] = [0.2, int(_due[x[1]][1]) - 1]
@@ -506,10 +616,31 @@ func _keep_foes(dt: float) -> void:
 		if up[i] >= int(line[2]) or _due[i][0] > 0.0 or line.size() > 4 and int(_due[i][1]) >= int(line[2]):
 			continue
 		var turn := fighter().dir + (_foes.size() - 0.5 * (int(line[2]) - 1)) * 0.75
-		var fid := Rules.foe(sim(), ui.pid, String(line[0]), _in_view(turn, float(line[3])), line[1])
+		var spot := _in_view(turn, float(line[3])) if not line[1].has("apart") else _apart(float(line[3]), float(line[1].apart))
+		var fid := Rules.foe(sim(), ui.pid, String(line[0]), spot, line[1])
 		if fid != 0:
 			_foes.append([fid, i])
 			_due[i] = [0.15, int(_due[i][1]) + 1]
+
+
+## The same for one of many: about that far away, at least so many metres from the others, at most NEXT_TO, and near where it all began:
+## that ground is open, and it leads you back when you have wandered off.
+func _apart(far: float, least: float) -> Vector2:
+	var best := Vector2.INF
+	var most := -INF
+	for i in 60:
+		var p := _in_view(randf_range(-PI, PI), far * randf_range(0.6, 1.6))
+		var near := 99.0
+		for f: Dictionary in _mine():
+			if f.act != "dead" and f.get("still", false):
+				near = minf(near, UiFacts.spot(f).distance_to(p))
+		var score := minf(near, least) * 2.0 - maxf(0.0, p.distance_to(_spot) - Rules.ROOM) * 0.5 - (maxf(0.0, near - NEXT_TO) if near < 99.0 else 0.0) - (6.0 if p.distance_to(pos()) < 3.5 else 0.0)
+		if score > most:
+			most = score
+			best = p
+		if score >= least * 2.0:
+			break
+	return best
 
 
 ## Open ground about that far away, on the part of the screen that no sheet covers.
@@ -714,6 +845,41 @@ func find_item() -> void:
 		SimItems.give(sim(), ui.cid, SimItems.roll(sim(), 1.0, 1))
 
 
+## Full power, here and in the host's own count.
+func power_up() -> void:
+	fighter().built = float(Fighter.POWER_MAX)
+	sim().need_foes()
+	sim().foes.add_power(ui.pid, Fighter.POWER_MAX)
+
+
+## One bullet left, in the host's own count too: it takes a gun that never fired for a full one.
+func last_bullet() -> void:
+	var f := fighter()
+	f.mag = 1
+	sim().need_foes()
+	sim().foes.mags[ui.pid] = {"gun": f.gun, "n": 1, "t": sim().state.t}
+
+
+## Everything the siege of the Warden asks for: the depot taken, a full camp and a mortar on its ground, a factory at home that makes more shells.
+func siege_ready() -> void:
+	Sim.Raid.take(sim())
+	Rules.base(sim(), ui.pid, ["power"])
+	_factory()
+	arm("pistol")
+	have({"steel": 200, "fuel": 100, "bread": 100, "shell": 100, "ration": 80, "ammo": 300})
+	Rules.put(sim(), ui.pid, "camp")
+	sim()._index()
+	Rules.put(sim(), ui.pid, "mortar")
+	var b := _own_build("camp")
+	if not b.is_empty():
+		for g: String in ["shell", "ration", "ammo"]:
+			b.store[g] = SimSiege.cap(g)
+
+
+func lost_siege() -> bool:
+	return n("ev:siege:lost") > 0 or ui.venture.siege().get("phase", "") == "lost"
+
+
 ## Creatures in the Rift, for somebody who has just learned to fight.
 func weaken(k: float) -> void:
 	for f: Dictionary in sim().state.foes.values():
@@ -864,6 +1030,16 @@ func _show() -> void:
 		return
 	var ok := _won >= 0.0
 	_name.text = String(_step.title)
+	for part: Control in [_marks, _row]:
+		part.visible = not free
+	for part: Control in [_switches, _free_row]:
+		part.visible = free
+	if free:
+		_words.put("\n".join(_step.lines.call() if _step.lines is Callable else _step.lines))
+		_count.visible = false
+		_how.put("")
+		_hint.put(_step.hint.call() if _step.has("hint") else "")
+		return
 	_words.put(_step.text.call() if _step.text is Callable else String(_step.text))
 	var reads: bool = not (_step.has("done") or _step.has("count") or _step.has("guide") or _step.has("look"))
 	_next.visible = reads and not ok
@@ -950,14 +1126,15 @@ func _drop_end() -> void:
 		_end = null
 
 
-## Out of this lesson: "learn" the list, "solo" a new game, or the id of another lesson.
+## Out of this lesson: "learn" the list, "fresh" the list of new things, "solo" a new game, or the id of another lesson or new thing.
 func leave_for(where: String) -> void:
 	var k := klass
+	var p := pick if where == id else ""
 	ui.menu_choice.emit("menu", {})
-	if where in ["learn", "solo"] or where == "klass":
+	if where in ["learn", "solo", "fresh"] or where == "klass":
 		ui._title.page("learn_klass" if where == "klass" else where)
 	else:
-		ui.menu_choice.emit("lesson", {"lesson": where, "klass": k})
+		ui.menu_choice.emit("lesson", {"lesson": where, "klass": k, "pick": p})
 
 
 # ---------------------------------------------------------------- which lessons are done

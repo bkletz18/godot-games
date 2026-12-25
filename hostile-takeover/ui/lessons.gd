@@ -338,8 +338,8 @@ func _land() -> Array:
 
 func _siege() -> Array:
 	return [
-		{"id": "camp", "skip": func() -> void: s.put("camp"), "title": "A camp near the lair", "text": "The Iron Hills belong to the Warden. He sleeps, so take your time. First you need a siege camp: a place to heal, and where the trucks bring shells and rations.",
-			"goal": func() -> Dictionary: return s.build_goal("camp", "siege", "Click a green spot in the ring round the lair"), "done": func() -> bool: return s.has("camp")},
+		{"id": "camp", "skip": func() -> void: s.put("camp"), "title": "A camp near the lair", "text": "The Iron Hills belong to the Warden. In a real game you take his ore depot first. Here it is yours already, and a siege camp goes on its ground: a place to heal, where the trucks bring shells and rations.",
+			"goal": func() -> Dictionary: return s.build_goal("camp", "siege", "Click a green spot on the ground of the ore depot"), "done": func() -> bool: return s.has("camp")},
 		{"id": "mortar", "skip": func() -> void: s.put("mortar"), "title": "A mortar", "text": "It fires the camp's shells at him by itself, every few seconds. Shells hurt him whatever he has hardened against. Build it on the camp's ground.",
 			"goal": func() -> Dictionary: return s.build_goal("mortar", "siege", "Click a green spot beside the camp"), "done": func() -> bool: return s.has("mortar")},
 		{"id": "supply", "title": "Shells and rations", "text": "Your factory makes shells, your food plant rations, and trucks drive both to the camp. Rations heal you there and get you back on your feet. Stand by the camp, press {use} and look what it holds, then close the page.",

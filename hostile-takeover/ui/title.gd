@@ -3,11 +3,12 @@ extends Control
 ## First screen: one question at a time. What do you want to do, then who are you, then go.
 ## Pages: main, slots (continue a saved game), solo, join (friends, step 1: host or join), host and who (step 2: who you are),
 ## replace (the question before a new game takes a used slot), practice,
-## learn (the lessons of ui/lessons.gd) and learn_klass (the class to learn, before the lesson about it).
+## fresh (what is new in this version, ui/fresh.gd), learn (the lessons of ui/lessons.gd) and learn_klass (the class to learn, before the lesson about it).
 ## Who you are is one pick: the character and the class are the same card.
 
 const Hero := preload("res://view/hero.gd")
 const Lessons := preload("res://ui/lessons.gd")
+const Fresh := preload("res://ui/fresh.gd")
 const UiSchool := preload("res://ui/school.gd")
 const NAMES: Array[String] = ["Grindstone Global", "Synergy & Sons", "Apex Extraction", "Limitless Holdings", "Bright Future Mining", "Good Neighbor Oil"]
 const KLASS_ICON := {"blade": "melee", "gun": "gun", "blast": "blast"}      # the same signs the fight uses (UiSiege.SIGNS)
@@ -34,6 +35,7 @@ var _at := "main"
 var _slot := 0                         # where a new game will be kept, 0 = not picked yet
 var _slots: Array = []                 # Session.slots(), read again whenever the title comes up
 var _pending := ""                     # "solo" or "host": what the replace question is about
+var _news := 0                         # the version of ui/fresh.gd that the page shows, 0 = the newest
 var _slots_from := "main"              # the page Back leads to from the slots
 var _box: VBoxContainer
 var _note: Label
@@ -181,6 +183,7 @@ func _fill() -> void:
 		"replace": _replace_page()
 		"practice": _practice()
 		"learn": _learn_page()
+		"fresh": _fresh_page()
 		"learn_klass": _learn_klass()
 		_: _main()
 	_note_box.visible = _note.text != ""
@@ -212,6 +215,7 @@ func _main() -> void:
 	_box.add_child(_choice("people", "Play with friends", "Host or join: one company, up to 6 of you", func() -> void: page("join")))
 	if not fresh:
 		_box.add_child(learn)
+	_box.add_child(_choice("chapter", "What's new", "Try the new things of version %s at once" % Fresh.LIST[0].version, func() -> void: page("fresh")))
 	_box.add_child(_choice("boss", "Fight a boss", "Practice for free, straight away", func() -> void: page("practice")))
 	_box.add_child(gap(2))
 	_box.add_child(UiSkin.row([_small("settings", "Settings", func() -> void: ui.open_settings("play")), _small("gear", "Keys", func() -> void: ui.open_settings("keys")), _small("quit", "Quit", func() -> void: choose("quit"))], 8))
@@ -588,6 +592,42 @@ func learn(id: String) -> void:
 	ui.practice = false
 	ui.hosting = false
 	ui.menu_choice.emit("lesson", {"lesson": id, "klass": _klass if id == "klass" else UiSchool.SKILL})
+
+
+## What is new, version by version. A click and you are in the middle of it.
+func _fresh_page() -> void:
+	_news = clampi(_news, 0, Fresh.LIST.size() - 1)
+	var v: Dictionary = Fresh.LIST[_news]
+	_title("What's new", "Version %s. Pick one and try it at once, for as long as you like. Nothing is saved." % v.version)
+	if Fresh.LIST.size() > 1:
+		var r := UiSkin.row([], 6)
+		for i in mini(Fresh.LIST.size(), 6):
+			var b := UiW.Btn.new(Fresh.LIST[i].version, func() -> void:
+				_news = i
+				_fill.call_deferred(), "on" if i == _news else "")
+			b.set_meta("version", Fresh.LIST[i].version)
+			r.add_child(b)
+		_box.add_child(r)
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 8)
+	for i in v.things.size():
+		var x: Dictionary = v.things[i]
+		var b := _choice(x.icon, "%d  %s" % [i + 1, x.title], x.about, func() -> void: try_new(x.id), "go" if i == 0 else "")
+		b.custom_minimum_size.x = LESSON_W
+		b.set_meta("fresh", x.id)
+		g.add_child(b)
+	_box.add_child(g)
+	_box.add_child(UiSkin.row([UiW.Glyph.new("people", 18, UiSkin.DIM), UiSkin.lab(Fresh.NOTE, UiSkin.BONE, 15)], 8))
+	_buttons(null)
+
+
+func try_new(id: String) -> void:
+	get_viewport().gui_release_focus()
+	ui.practice = false
+	ui.hosting = false
+	ui.menu_choice.emit("lesson", {"lesson": Fresh.MARK + id, "klass": _klass})
 
 
 func _learn_klass() -> void:

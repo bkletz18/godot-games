@@ -191,3 +191,120 @@ static func soften(sim: Sim, hp: float, anchor_hp: float) -> void:
 		if float(a.hp) > anchor_hp:
 			a.hp = anchor_hp
 			a.max = anchor_hp
+
+
+# ---------------------------------------------------------------- for "What's new" (ui/fresh.gd)
+
+const RAID_OFF := 3.0                  # metres further from the depot's walls than where it notices you
+
+const ROOM := 14                       # metres of open ground round you for a fight that moves about
+
+## Wide open ground not far from headquarters: nothing solid within ROOM, no nest near, and as little ore on it as there is.
+static func wide(sim: Sim, home: Vector2) -> Vector2:
+	var best := Vector2.INF
+	var least := INF
+	for r in range(20, 100, 4):
+		for i in 24:
+			var p := home + Vector2.from_angle(i * TAU / 24.0) * r
+			var score := r * 0.1
+			if score >= least or nearest(sim, "nest", p).get("at", Vector2.INF).distance_to(p) < 40.0 or Defs.region_of(Vector2i((p / Defs.CELL / Defs.CLAIM).floor())).get("id", "") != "farm":
+				continue
+			for y in range(-ROOM, ROOM + 1, 2):
+				for x in range(-ROOM, ROOM + 1, 2):
+					var q := p + Vector2(x, y)
+					if q.distance_to(p) > ROOM:
+						continue
+					if hard(sim, q):
+						score = INF
+						break
+					score += 0.0 if sim.world.deposit(int(q.x / Defs.CELL), int(q.y / Defs.CELL)) == "" else 0.3
+				if score >= least:
+					break
+			if score < least:
+				least = score
+				best = p
+	return best if best != Vector2.INF else open(sim, home, 16.0, 60.0, 18.0)
+
+
+## The place to begin a raid: out on the side of the gate, where the depot has not seen you yet. A mortar stands beside it, in range.
+static func raid(sim: Sim, pid: int) -> Vector2:
+	var b := Sim.Raid.base(sim.state)
+	if b.is_empty():
+		return open(sim, World.lair("hills"), 30.0, 48.0, 9.0)
+	var way := Sim.Raid.out_way(b)
+	var gate := Sim.Raid.at_of(b, 14)
+	var hills := Rect2i(Defs.REGION.x * Defs.CLAIM, 0, World.OLD.x, World.OLD.y)
+	var walk := Sim.Raid._walk(sim.world, hills, Vector2i(((gate + way * 3.0) / Defs.CELL).floor()), {})      # where you can come from
+	var best := gate + way * 12.0
+	var least := INF
+	for r in range(24, 60, 2):
+		for i in 25:
+			var turn := (i - 12) * 0.13
+			var p := gate + way.rotated(turn) * r
+			var off := Sim.Raid.off(b, p) - Sim.Raid.WAKES - RAID_OFF
+			if off < 0.0 or off + absf(turn) * 4.0 >= least or not walk.has(Vector2i((p / Defs.CELL).floor())):
+				continue
+			var clear := not hard(sim, p)
+			for j in 12:
+				clear = clear and not hard(sim, p + Vector2.from_angle(j * TAU / 12.0) * 3.0)
+			for j in range(1, r - 3):         # and nothing in the way to the gate
+				clear = clear and not hard(sim, p.move_toward(gate, j))
+			if clear:
+				least = off + absf(turn) * 4.0
+				best = p
+	var spot := {}
+	var near := INF
+	for e: Dictionary in Checks.help_cells(sim.state, sim.world, Sim.firm(sim.state, pid), "mortar"):
+		var d := ((Vector2(e.x, e.y) + Vector2.ONE) * Defs.CELL).distance_to(best)
+		if d > 5.0 and d < near:
+			near = d
+			spot = e
+	if not spot.is_empty():
+		cash(sim, Sim.firm(sim.state, pid))
+		sim.command(pid, "build", {"kind": "mortar", "x": spot.x, "y": spot.y})
+		sim._index()
+	return best
+
+
+## The whole land is on the map.
+static func see_all(sim: Sim, cid: int) -> void:
+	var all := PackedByteArray()
+	all.resize(Defs.CLAIMS.x * Defs.CLAIMS.y)
+	all.fill(1)
+	sim.state.seen[cid] = all
+
+
+## The middle of the ramp nearest to a place, within a few metres. INF without one.
+static func ramp_at(sim: Sim, at: Vector2) -> Vector2:
+	var sum := Vector2.ZERO
+	var n := 0
+	var c := Vector2i((at / Defs.CELL).floor())
+	for y in range(c.y - 7, c.y + 8):
+		for x in range(c.x - 7, c.x + 8):
+			if sim.world.way_up(x, y) and sim.world.steep(x, y):
+				sum += (Vector2(x, y) + Vector2.ONE * 0.5) * Defs.CELL
+				n += 1
+	return sum / n if n > 0 else Vector2.INF
+
+
+## The foot of a ramp in the Iron Hills, out of sight of the depot and the Warden.
+static func ramp(sim: Sim) -> Vector2:
+	var lair := World.lair("hills")
+	var b := Sim.Raid.base(sim.state)
+	var best := open(sim, lair, 30.0, 48.0, 9.0)
+	var least := INF
+	for y in World.OLD.y:
+		for x in range(World.OLD.x, World.OLD.x * 2):
+			if not sim.world.way_up(x, y):
+				continue
+			var at := (Vector2(x, y) + Vector2.ONE * 0.5) * Defs.CELL
+			var d := at.distance_to(lair)
+			if d < 36.0 or d >= least or not b.is_empty() and Sim.Raid.off(b, at) < 38.0:
+				continue
+			if nearest(sim, "nest", at).get("at", Vector2.INF).distance_to(at) < 22.0:
+				continue
+			var foot := open(sim, at, 5.0, 9.0, 4.0)
+			if foot.distance_to(at) > 1.0 and not sim.world.way_up(int(foot.x / Defs.CELL), int(foot.y / Defs.CELL)):
+				least = d
+				best = foot
+	return best

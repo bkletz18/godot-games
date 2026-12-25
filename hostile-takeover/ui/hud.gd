@@ -1288,7 +1288,7 @@ func _draw_ult(c: Control, at: Vector2, rad: float, ult: float, klass := "") -> 
 	var full := ult >= 100.0
 	if full and _ult_was < 100.0:
 		_ult_at = now
-		if not _ult_known and not ui.practice:
+		if not _ult_known and not ui.practice and not ui.school.trying():
 			_ult_known = true
 			var seen := ConfigFile.new()
 			seen.load(SEEN)

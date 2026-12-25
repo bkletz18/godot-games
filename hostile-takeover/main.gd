@@ -150,7 +150,7 @@ func _on_started(pid: int, seed_number: int) -> void:
 				fighter.hand = "gun"
 	elif not _lesson.is_empty():
 		ui.show_state(session.state)
-		ui.school.begin(self, String(_lesson.lesson), String(_lesson.get("klass", UiSchool.SKILL)))
+		ui.school.begin(self, String(_lesson.lesson), String(_lesson.get("klass", UiSchool.SKILL)), String(_lesson.get("pick", "")))
 
 
 func _on_ended(why: String) -> void:
@@ -538,7 +538,7 @@ func _physics_process(delta: float) -> void:
 	if _gear != _gear_key(look):
 		_gear = _gear_key(look)
 		fighter.set_gear(look)
-	fighter.set_ease("easy" if ui.school.on() else Settings.v("fights"))      # a lesson forgives, whatever the setting
+	fighter.set_ease("easy" if ui.school.on() and not ui.school.trying() else Settings.v("fights"))      # a lesson forgives, whatever the setting. What is new is tried as it is
 	if session.sim != null:
 		session.sim.boss_hp = Fighter.EASE.get(Settings.v("fights"), Fighter.EASE.normal).boss
 	var on_stage: bool = not fighter.stage.is_empty()
@@ -602,7 +602,7 @@ func _physics_process(delta: float) -> void:
 		Engine.time_scale = 1.0
 	if fighter.down:
 		_down_for += delta
-		if ui.school.on() and _down_for > UiSchool.RESPAWN:
+		if ui.school.on() and _down_for > ui.school.rest():
 			_down_for = 0.0
 			ui.school.up_again()
 		if _down_for > RESPAWN:

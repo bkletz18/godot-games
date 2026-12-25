@@ -644,7 +644,7 @@ One enemy base, the ore depot in the Iron Hills. It has to be taken before the s
 - **Hooks.** `UiGoals.now()` gives the lesson's goal, so the menus light up as for the start guide. `UiHud.card_on()` replaces the checks on `_goal_x.visible`. `main.gd`: easy fights in a lesson whatever the setting, up again after 2 s. `Foes`: `f.still` (stands there) and `f.only` [moves], set only by a lesson. `state.school` is the lesson's id.
 - **Kept for the player.** `user://lessons.cfg` (in `Session.folder`): which lessons are done.
 - **Test.** `test/school.tscn` plays every step with keys, mouse and buttons; without a screen a lesson takes about half a minute. With `skip` it presses Skip on every step. With a window it saves a picture of every step.
-- **Not taught yet:** the ore depot, the breaker shell, repair crews, work orders, cannon calls and the new ranged weapons. They get their steps when they are playable.
+- **Not taught yet:** the ore depot (the lesson "The siege" gives you the depot already taken, `Sim.Raid.take`), the breaker shell, repair crews, work orders, cannon calls and the new ranged weapons. They get their steps when they are playable.
 
 ## Class outfits notes
 The owner approved a look for each class (black, bone and blood, worn steel), which replaces "do not change how the hero looks" for the 3D hero. His body, skeleton, moves, hits and timing are the same.
@@ -689,3 +689,13 @@ Up to six at the table, and a siege with enough to do for all of them. With one 
 - **Old saves** keep their character and its bonus until the class is changed.
 - **Players 5 and 6** have their own colour on the outfit now (world_view.gd made four before, and dyed the rest).
 - **Tests.** `test/klass.gd` `_one_pick`, `test/safety.gd`, `test/ui_look.gd`; `test/six_shots.tscn` takes a picture of six players.
+
+## Version 5.13 what's new notes
+"What's new" on the title page: every new thing of a version as a small game of its own, with everything in hand, no steps to pass, never saved. It is there so the owner can judge a build in minutes.
+- **Adding the next version.** Only `ui/fresh.gd`: put a block FIRST in `LIST` (`{"version": "5.14", "things": [{"id", "title", "icon", "about"}]}`) and write one function `_<id>()` for each thing. The function returns one dictionary: `lines` (two to four short ones, or a function that gives them), `start` (where you stand; it may build things first), `enter`, `tick`, `foes`, `point`, `hint`, `klass: true` for the class switch, `picks` and `pick_name` for a second switch (the pick is `s.pick`). The fields are described at the top of the file. `icon` is a `UiGlyph` id. Older versions stay on the page behind buttons with their numbers. Ids must differ between versions, since the id is the name of the function. A line in `NOTE` says what cannot be tried alone.
+- **Then its test:** a function `_<id>()` in `test/fresh.gd` that checks what the card promises. A new thing of the newest version without one fails.
+- **How it runs.** The same runner as the lessons: `menu_choice("lesson", {"lesson": "new_" + id, "klass", "pick"})`, seed 57, `Session._practice`. `ui.school.free` is true, and `ui.school.trying()` is what others ask. `state.school` is "new_<id>". The card has "Next new thing" (round again after the last), "Start over" (keeps class and pick) and "Back to What's new".
+- **Different from a lesson.** Fights are as hard as Settings says (a lesson is always easy). Up again after `RESPAWN_FREE` 3 s. `orders.sell` is off, so what is handed out stays. Nothing is kept: not lessons.cfg, and no "beaten" mark or "ultimate explained" mark either (one check each in ui_root.gd and hud.gd).
+- **Helpers.** ui/school.gd: `set_klass(id)` (another class on the spot), `set_pick(id)`, `power_up()` and `last_bullet()` (also in the host's own count), `siege_ready()` (depot taken, full camp, mortar), `lost_siege()`, `ago(key)`. A creature line with `"apart": metres` spreads its creatures out. sim/school.gd: `wide` (open ground without ore), `raid` (outside the depot's sight on the side of the gate, with a mortar in range), `see_all` (the whole map), `ramp`, `ramp_at`.
+- **The siege lesson** starts with the ore depot taken, because the camp stands on its ground since 5.12.
+- **Tests.** `test/fresh.tscn` (headless: plays every thing; with a window: a picture of the pages and every card), `test/school.tscn`.
