@@ -56,3 +56,7 @@ The crawler has six legs, so the hero's moves do not fit it. `legs.py` gives its
 ## The moves
 
 `moves.npz` holds the hero's ten: idle, walk, run, roll, parry, combo, heavy, cast, hurt, down. `python moves.py slam=slam.glb` adds another one from any model with the same skeleton.
+
+## True 3D bodies (5.5)
+1. `python3 tools/anim/bodies.py hero <model.glb> <raw folder>`, or a creature's json from tools/anim/creatures/ in place of `hero`. Writes `<raw folder>/<kind>.bin` and `.json`, and the skin `assets/bodies/<kind>.webp`.
+2. `godot --headless --path . --import`, then `godot --headless --path . -s res://tools/anim/bodies_bake.gd -- <raw folder>` writes `assets/bodies/<kind>.res`.
