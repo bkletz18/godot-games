@@ -1,2 +1,5 @@
 .godot/
 *.import.tmp
+# Godot makes these again on import; the project has never kept them
+*.import
+*.uid
