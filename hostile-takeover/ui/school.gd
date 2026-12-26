@@ -809,6 +809,13 @@ func build_sign(kind: String, title: String, low: String) -> Array:
 	return [] if b.is_empty() else [Sim.build_pos(b), "make" if kind != "camp" else "camp", title, low]
 
 
+## In a lesson nobody waits for a new warp pad.
+func warm_pad() -> void:
+	var b := _own_build("warp_pad")
+	if not b.is_empty():
+		b["warm"] = minf(float(b.get("warm", 0.0)), float(ui.state.t) + 2.0)
+
+
 func has(kind: String) -> bool:
 	return not _own_build(kind).is_empty()
 

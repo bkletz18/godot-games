@@ -65,7 +65,7 @@ const KIT_SAME := 2
 const KIT_FAR := "Items are handed out and put back at headquarters and at the siege camp"
 const KLASS_FAR := "You can change class at headquarters. Walk there first"
 const KIT_ORDER_WAIT := 180.0         # seconds after a class item was made by which its order is closed, wherever the item went
-## The headquarters cannon and the ride between the camp and headquarters (version 5.1). All first guesses
+## The headquarters cannon (version 5.1). All first guesses. The way there and back is sim/warp.gd
 const CANNON_SHELLS := 4              # from the company's storage, each shot
 const CANNON_RELOAD := 8.0            # seconds, shared by the whole company
 const CANNON_FLIGHT := 5.0            # seconds from the shot to the landing: everybody sees where
@@ -82,9 +82,6 @@ const CALL_TIME := 120.0              # seconds a call waits for its shot
 const CALL_EACH := 4                  # calls of one player that wait at once: a wall takes four. One more takes the place of the oldest
 const CALL_SNAP := 3.5                # metres from an enemy that still mean it
 const NEST_FLOOR := 0.25              # of a nest's health: shells do no more after that, a fighter finishes it
-const RIDE_REACH := 10.0              # from the camp, to ride home (headquarters: CANNON_REACH)
-const RIDE_TIME := 3.0                # seconds of standing still
-const RIDE_SLACK := 0.8               # metres: more than this is walking off
 const ROAD_KEPT := 12.0               # a kill this near a truck keeps the road
 const KEPT_FOR := 90.0                # and counts for what reaches the camp this long
 ## Pace: a shared company starts with this, so the first factory (about minute 10) has shells and a kit item out at once and oil can wait
@@ -179,7 +176,7 @@ static func step(sim: Sim, dt: float) -> void:
 	_mortars(sim, part)
 	_shells(sim)
 	_cannon(sim)
-	_rides(sim)
+	Sim.Warp.step(sim)
 	_fallen(sim, cid, part)
 	_rushes(sim)
 	Sim.Raid.step(sim, part)
@@ -447,6 +444,8 @@ static func built(sim: Sim, pid: int, kind: String, bid: int) -> void:
 		b.by = pid
 	var cid := Sim.firm(s, pid)
 	var camp := Checks.camp_at(s, cid)
+	if kind == Sim.Warp.KIND and b != null:
+		Sim.Warp.built(sim, cid, bid)
 	if kind == "camp":
 		if not s.siege.is_empty():
 			s.siege.camp = bid
@@ -558,7 +557,7 @@ static func _fight(sim: Sim, cid: int, dt: float) -> void:
 	for at: Vector2 in sim.crew_at(cid).values():
 		near = near or at.distance_to(lair) <= LOST_REACH or (camp != Vector2.INF and at.distance_to(camp) <= CAMP_HOLDS)
 	near = near or _waking(sim, cid)      # somebody is down and the camp will get them up: the siege waits for them
-	near = near or s.t < float(s.get("cannon", {}).get("held", 0.0)) or not s.get("rides", {}).is_empty()      # at the cannon, or on the way there or back
+	near = near or s.t < float(s.get("cannon", {}).get("held", 0.0)) or not Sim.Warp.going_nobody(s)      # at the cannon, or on the way there or back
 	g.empty = 0.0 if near else float(g.empty) + dt
 	if g.empty >= LOST_AFTER:
 		_lost(sim, "left", 0)
@@ -2131,77 +2130,3 @@ static func _help(sim: Sim, cid: int) -> String:
 	if float(_h(sim).get("dry", 0.0)) >= DRY_LONG:
 		return "shells"
 	return "breaker" if String(sim.state.siege.hard) != "" else ""
-
-
-# ---------------------------------------------------------------- the ride
-
-## "" = this player may ride there now ("hq" from the camp, "camp" from headquarters). Works on a guest's state.
-static func can_ride(state: Dictionary, pid: int, to: String) -> String:
-	if not Sim.together(state) or not state.get("players", {}).has(pid):
-		return "Not in this mode"
-	if to != "hq" and to != "camp":
-		return "Ride where?"
-	var cid := Sim.firm(state, pid)
-	var f = state.get("fighters", {}).get(pid)
-	if not f is Dictionary or not f.get("x") is float or not f.get("y") is float:
-		return "You are not there"
-	if f.get("down", false):
-		return "You can't ride while you are down"
-	var at := Vector2(f.x, f.y)
-	var camp := Checks.camp_at(state, cid)
-	var home: Variant = hq_at(state, cid)
-	if camp == Vector2.INF or home == null:
-		return "The ride runs between headquarters and a siege camp. Set a camp in the hills first"
-	if to == "hq" and at.distance_to(camp) > RIDE_REACH:
-		return "The ride home leaves from the siege camp: within %d m of it" % int(RIDE_REACH)
-	if to == "camp" and at.distance_to(home) > CANNON_REACH:
-		return "The ride to the camp leaves from headquarters: within %d m of it" % int(CANNON_REACH)
-	return ""
-
-
-## ride{to}: stand still for three seconds, unhurt, and you are at the other end.
-static func ride(sim: Sim, pid: int, to: String) -> String:
-	var s := sim.state
-	var no := can_ride(s, pid, to)
-	if no != "":
-		return no
-	var f: Dictionary = s.fighters[pid]
-	var rides: Dictionary = s.get_or_add("rides", {})
-	rides[pid] = {"to": to, "at": s.t + RIDE_TIME, "x": float(f.x), "y": float(f.y), "hp": float(f.get("hp", 0.0))}
-	sim.emit_event({"kind": "ride", "what": "start", "pid": pid, "cid": Sim.firm(s, pid), "to": to, "at": Vector2(f.x, f.y), "t": RIDE_TIME})
-	return ""
-
-
-static func _rides(sim: Sim) -> void:
-	var s := sim.state
-	var rides: Dictionary = s.get("rides", {})
-	if rides.is_empty():
-		return
-	for pid: int in rides.keys():
-		var r: Dictionary = rides[pid]
-		var at := sim.where(pid)
-		if at == Vector2.INF or not s.players.has(pid):          # they left the table
-			rides.erase(pid)
-			continue
-		var cid := Sim.firm(s, pid)
-		var hp := float(s.fighters[pid].get("hp", 0.0)) if s.fighters[pid].get("hp") is float else float(r.hp)
-		var why := ""
-		if sim.is_down(pid) or hp < float(r.hp) - 0.5:
-			why = "hurt"
-		elif at.distance_to(Vector2(r.x, r.y)) > RIDE_SLACK:
-			why = "moved"
-		elif s.t >= float(r.at) and can_ride(s, pid, String(r.to)) != "":
-			why = "gone"                  # the camp fell meanwhile
-		if why != "":
-			rides.erase(pid)
-			sim.emit_event({"kind": "ride", "what": "cancel", "pid": pid, "cid": cid, "to": r.to, "at": at, "why": why})
-			continue
-		r.hp = hp
-		if s.t < float(r.at):
-			continue
-		rides.erase(pid)
-		var to: Vector2 = (sim.hq_pos(cid) + Vector2(0, 4.0) if r.to == "hq" else Checks.camp_at(s, cid) + Vector2(0, 3.2)) + Vector2((pid - 1) * 1.1, 0)
-		sim.emit_event({"kind": "ride", "what": "done", "pid": pid, "cid": cid, "to": r.to, "from": at, "at": to})
-		sim.emit_event({"kind": "warp", "cid": cid, "pid": pid, "at": to})
-		s.fighters[pid].x = to.x
-		s.fighters[pid].y = to.y

@@ -8,7 +8,7 @@ const GROUPS := [
 	["make", "Make", "Plants turn cheap goods into expensive ones.", ["kitchen", "refinery", "factory"]],
 	["defend", "Defend", "Creatures come for what you build, harder the deeper into their land it stands.", ["tower", "fence", "barracks", "armory", "shield"]],
 	["power", "Power", "Power and storage. Short on power, everything slows down.", ["generator", "warehouse", "reactor", "exchange"]],
-	["siege", "Siege", "A mortar opens the ore depot. Take the depot, then set a camp near the lair. Trucks keep both fed.", ["camp", "mortar"]],
+	["siege", "Siege", "A mortar opens the ore depot. Take the depot, then set a camp near the lair. Trucks keep both fed.", ["camp", "mortar", "warp_pad"]],
 	["land", "Land", "You can only build on land you own.", ["claim"]]]
 ## Where each one goes. Also shown while you place it.
 const WHERE := {
@@ -29,12 +29,14 @@ const WHERE := {
 	"exchange": "Any free ground on your land. One per company.",
 	"camp": "Inside the ring. One at a time.",
 	"mortar": "Inside the ring: near the ore depot, or beside your siege camp.",
+	"warp_pad": "Inside the ring round your siege camp. It works 20 seconds after you built it.",
 	"claim": "Click a plot that touches your land. One in the hills may stand alone: your outpost."}
 
 ## One line in place of the rules' own text, where that gives distances: the rings on the ground show them while you place it.
 const ABOUT := {
 	"camp": "Your base at the front, near the lair. Take the ore depot first",
-	"mortar": "Before the camp it fires where you ping, with shells from storage. Beside the camp it fires by itself"}
+	"mortar": "Before the camp it fires where you ping, with shells from storage. Beside the camp it fires by itself",
+	"warp_pad": "Travel home and back. Not in a fight, and going home recharges. Enemies can destroy it"}
 
 var look := "drill"      # the building the bottom part explains
 var _tiles := {}
@@ -242,6 +244,7 @@ func _gets(id: String) -> String:
 		"exchange": return "12% more for everything you sell"
 		"camp": return "Holds shells, rations and ammo. You get up there, and change items"
 		"mortar": return "A shell every 4 s: where you ping at the ore depot, later at the Warden and his packs"
+		"warp_pad": return "The only quick way between the front and headquarters"
 		"claim":
 			var p := ui.rules.plot_prices()
 			return "Nothing next to your land is free" if p.is_empty() else ("%s now" % Defs.fmt(p[0]) if p[0] == p[1] else "%s to %s right now" % [Defs.fmt(p[0]), Defs.fmt(p[1])])
