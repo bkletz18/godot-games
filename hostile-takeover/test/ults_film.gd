@@ -67,7 +67,7 @@ func _one(id: String, here: Vector2) -> void:
 	S.sim.foes.mv.bars.clear()
 	S.sim.foes.ult_end.clear()                # no rest between two ultimates
 	S.sim.foes.mv.nobody.clear()
-	at = here + Vector2(5.5, 0)
+	at = here + Vector2(5.5 if not id in ["carpet", "dragon"] else 2.0, 0)
 	await wait(0.7)
 	P.ult = 100.0
 	_name = id

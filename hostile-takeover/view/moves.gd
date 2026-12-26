@@ -415,6 +415,10 @@ func step(delta: float) -> void:
 		b.age += delta
 		var pts: PackedVector2Array = b.pts
 		var way := (pts[1] - pts[0]).normalized()
+		for q: Vector2 in pts:                 # it comes in along the line as a whole, not along a small hook at its start
+			if q.distance_to(pts[0]) > 4.0:
+				way = (q - pts[0]).normalized()
+				break
 		var whole := 0.0
 		for j in range(1, pts.size()):
 			whole += pts[j - 1].distance_to(pts[j])
