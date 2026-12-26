@@ -93,6 +93,7 @@ func party(world_seed: int, n: int, mortar: int, scale: float) -> Dictionary:
 		beat[q] = 0.0
 		was[q] = false
 		sim.state.fighters[q] = f.to_net()
+		sim.state.fighters[q].help = not f.down      # they hold the key whenever a friend lies beside them
 	var top: int = fs[pid].flasks
 	for i in 6:
 		sim.step(DT)
@@ -157,6 +158,7 @@ func party(world_seed: int, n: int, mortar: int, scale: float) -> Dictionary:
 					if e.kind != "fx":
 						sim.fighter_event(q, e)
 			sim.state.fighters[q] = f.to_net()
+			sim.state.fighters[q].help = not f.down      # they hold the key whenever a friend lies beside them
 	out.time = t
 	out.step_ms = us / 1000.0 / maxi(1, steps)
 	return out

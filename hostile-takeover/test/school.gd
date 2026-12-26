@@ -616,7 +616,10 @@ func drive(lesson_id: String, id: String, t: float) -> void:
 				press("swap")
 			if walk(where(to), 2.4) and every(12):
 				press("attack")
-		"sam", "look", "revive": walk(school._step.point.call()[0] if not school._step.point.call().is_empty() else f.pos, 1.0)
+		"sam", "look": walk(school._step.point.call()[0] if not school._step.point.call().is_empty() else f.pos, 1.0)
+		"revive":
+			walk(school._step.point.call()[0] if not school._step.point.call().is_empty() else f.pos, 1.0)
+			Input.action_press("use")
 		"ping":
 			if not x.is_empty() and every(40):
 				point(where(x))

@@ -44,11 +44,13 @@ const PACK_FROM := 16.0               # metres from the camp or the truck where 
 const PACK_CLEAR := 31.0              # and never this near the lair: the arena (Foes.ARENA, 26 m) and a little
 const PACK_POOL := [{"crawler": 1.0, "spitter": 0.5}, {"crawler": 1.0, "spitter": 0.6, "stalker": 0.5}, {"crawler": 1.0, "spitter": 0.6, "stalker": 0.6, "brute": 0.4}]
 const REVIVE_REACH := 2.0
-const REVIVE_HOLD := 3.0
+const REVIVE_HOLD := 3.0              # seconds the use key is held
+const FALLEN_WAIT := 20.0             # seconds a friend has to get there, outside a siege
+const FALLEN_FAR := 60.0              # metres: a friend further away than this is no help
 const REVIVE_HP := 0.4
 const WAKE_CAMP := 20.0               # seconds down before waking at the camp
 const WAKE_COST := 5                  # rations
-const WAKE_HQ := 15.0
+const WAKE_HQ := 15.0                 # with nobody left on their feet: sooner than a siege without anybody is lost
 const LOST_REACH := 60.0              # nobody on their feet this near the lair
 const LOST_AFTER := 20.0              # for this long: the siege is lost
 const REGROUP := 120.0
@@ -178,6 +180,7 @@ static func step(sim: Sim, dt: float) -> void:
 	_shells(sim)
 	_cannon(sim)
 	_rides(sim)
+	_fallen(sim, cid, part)
 	_rushes(sim)
 	Sim.Raid.step(sim, part)
 	Sim.Spoils.step(sim, part)
@@ -763,6 +766,64 @@ static func _send(sim: Sim, cid: int, aim: Vector2, what: String, power: float, 
 
 # ---------------------------------------------------------------- down, up again
 
+## Who is helping this player up right now: beside them with the use key held ("help" in their fighter). One of them at a time, and letting go starts over
+static func _hold(sim: Sim, d: Dictionary, pid: int, up: Dictionary, dt: float) -> int:
+	var at := sim.where(pid)
+	var by := 0
+	for o: int in up:
+		if o != pid and up[o].distance_to(at) <= REVIVE_REACH and sim.state.fighters[o].get("help") is bool and sim.state.fighters[o].help and (by == 0 or o == d.by):
+			by = o
+	d.hold = d.hold + dt if by != 0 and (by == d.by or d.by == 0) else 0.0
+	d.by = by
+	return by
+
+
+## 5.17: outside a siege too a fallen player waits FALLEN_WAIT seconds for a friend, as long as one is on their feet and not worlds away.
+## state.fallen {pid: {"hold" 0..1,"by","until"}}. Whoever is not in it gets up at headquarters by themselves, as before
+static func _fallen(sim: Sim, cid: int, dt: float) -> void:
+	var s := sim.state
+	if not Sim.together(s) or s.siege.get("phase", "") == "fight":      # there _downs looks after them
+		s.erase("fallen")
+		return
+	var h := _h(sim)
+	var known: Dictionary = h.get_or_add("fallen", {})
+	for pid: int in known.keys():
+		if not sim.is_down(pid):
+			known.erase(pid)
+	var up := sim.crew_at(cid)
+	var show := {}
+	for pid: int in s.fighters:
+		if Sim.firm(s, pid) != cid or not sim.is_down(pid) or SimRift.inside(s, pid):
+			continue
+		var d: Dictionary = known.get_or_add(pid, {"t": s.t, "hold": 0.0, "by": 0})
+		var by := _hold(sim, d, pid, up, dt)
+		if s.t >= float(d.t) + FALLEN_WAIT or not up.values().any(func(at: Vector2) -> bool: return at.distance_to(sim.where(pid)) < FALLEN_FAR):
+			continue
+		var need := revive_hold(s, by)
+		if d.hold >= need:
+			known.erase(pid)
+			sim.emit_event({"kind": "revive", "pid": pid, "cid": cid, "by": by, "hp": REVIVE_HP, "at": sim.where(pid)})
+			continue
+		show[pid] = {"hold": clampf(d.hold / need, 0.0, 1.0), "by": by, "until": float(d.t) + FALLEN_WAIT}
+	if show.is_empty():
+		s.erase("fallen")
+	else:
+		s.fallen = show
+
+
+## Who this player could help up from where they stand: a pid, 0 for nobody. Works on a guest's state
+static func can_help(state: Dictionary, pid: int) -> int:
+	var me: Variant = state.get("fighters", {}).get(pid)
+	if not me is Dictionary or not Sim.together(state) or me.get("down", false) or not me.get("x") is float or not me.get("y") is float:
+		return 0
+	var there: Dictionary = state.get("siege", {}).get("down", {}) if state.get("siege", {}).get("phase", "") == "fight" else state.get("fallen", {})
+	for o: int in there:
+		var f: Variant = state.fighters.get(o)
+		if o != pid and f is Dictionary and f.get("down", false) and f.get("x") is float and f.get("y") is float and Vector2(f.x, f.y).distance_to(Vector2(me.x, me.y)) <= REVIVE_REACH:
+			return o
+	return 0
+
+
 static func _downs(sim: Sim, cid: int, dt: float) -> void:
 	var s := sim.state
 	var h := _h(sim)
@@ -776,16 +837,9 @@ static func _downs(sim: Sim, cid: int, dt: float) -> void:
 		if Sim.firm(s, pid) != cid or not sim.is_down(pid) or SimRift.inside(s, pid):
 			continue
 		var d: Dictionary = h.down.get_or_add(pid, {"t": s.t, "hold": 0.0, "by": 0})
-		var at := sim.where(pid)
-		var by := 0
-		for o: int in up:
-			if o != pid and up[o].distance_to(at) <= REVIVE_REACH:
-				by = o
-				break
-		d.hold = d.hold + dt if by != 0 and (by == d.by or d.by == 0) else 0.0
-		d.by = by
+		var by := _hold(sim, d, pid, up, dt)
 		var fed: bool = camp != null and int(camp.store.get("ration", 0)) >= WAKE_COST
-		var wake: float = d.t + (WAKE_CAMP if fed else WAKE_HQ)
+		var wake: float = d.t + (WAKE_CAMP if fed else (WAKE_HQ if up.is_empty() else FALLEN_WAIT))
 		var need := revive_hold(s, by)
 		if d.hold >= need:
 			lift(sim, pid, by)
@@ -799,7 +853,7 @@ static func _downs(sim: Sim, cid: int, dt: float) -> void:
 	s.siege.down = show
 
 
-## Seconds this player has to stand beside somebody to get them up. 6.1: a Medic needs one
+## Seconds this player has to hold the use key beside somebody to get them up. 6.1: a Medic needs one
 static func revive_hold(state: Dictionary, by: int) -> float:
 	var p: Variant = state.get("players", {}).get(by)
 	return float(Gear.KIT_TUNE.revive) if p is Dictionary and Gear.perks(p).triage else REVIVE_HOLD

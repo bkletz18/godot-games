@@ -109,6 +109,7 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 		power *= float(Fighter.GUN_HEAVY[heavy].dmg)
 		pierce += int(Fighter.GUN_HEAVY[heavy].pierce)
 		info.heavy = heavy
+		info.push = float(Fighter.GUN_HEAVY[heavy].push)
 	for i: int in g.shots:
 		var way: float = dir + (h.rng.randf_range(-0.5, 0.5) + (i - (g.shots - 1) * 0.5)) * g.spread / maxf(1.0, g.shots - 1) if g.shots > 1 else dir + h.rng.randf_range(-1.0, 1.0) * g.spread
 		var mine := info.duplicate()
@@ -127,8 +128,8 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 		if g.has("jumps") and heavy < 0:
 			mine.jumps = int(g.jumps)
 			mine.jump = Fighter.RICO_JUMP[0]
-		mine.merge({"spd": g.speed, "left": g.range / g.speed, "dmg": g.dmg * power, "posture": g.posture,
-			"pierce": 0 if g.has("blast") else pierce, "blast": g.get("blast", 0.0), "how": "gun"})
+		mine.merge({"spd": g.speed, "left": g.range / g.speed, "dmg": g.dmg * power, "posture": g.posture * (Fighter.GUN_HEAVY_POSTURE if heavy >= 0 else 1.0),
+			"pierce": 0 if g.has("blast") else pierce, "blast": g.get("blast", 0.0) * (Fighter.GUN_HEAVY_BLAST if heavy >= 0 else 1.0), "how": "gun"})
 		add_shot(h, Attacks.gun_shot(id), at + Vector2.from_angle(dir) * 0.5, way, cid, 0, mine)
 	var said := {"kind": "shot", "cid": cid, "gun": id, "at": at, "dir": dir}
 	if heavy >= 0:
@@ -325,11 +326,14 @@ static func cast(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) 
 	h.emit({"kind": "cast", "cid": cid, "spell": id, "at": at, "dir": dir, "to": to})
 
 
+const CHAIN_DMG := 20.0               # 5.17: was 30, and 0.85 a jump: two casts emptied a pack
+const CHAIN_NEXT := 0.8
+
 static func _chain(h: Foes, cid: int, at: Vector2, dir: float, power: float) -> void:
 	var pts := [at]
 	var from := at + Vector2.from_angle(dir) * 3.0
 	var reach := 8.0
-	var n := 30.0 * power
+	var n := CHAIN_DMG * power
 	var hit := {}
 	while hit.size() < 5:
 		var best := 0
@@ -345,7 +349,7 @@ static func _chain(h: Foes, cid: int, at: Vector2, dir: float, power: float) -> 
 		from = Vector2(h.st.foes[best].x, h.st.foes[best].y)
 		pts.append(from)
 		h.damage(best, n, cid, 8.0, "spell")
-		n *= 0.85
+		n *= CHAIN_NEXT
 		reach = 6.0
 	h.emit({"kind": "chain", "pts": pts})
 
@@ -398,6 +402,8 @@ static func add_shot(h: Foes, kind: String, at: Vector2, dir: float, cid: int, f
 		info.pull = h.t                # pellets of one pull share this
 	info.hit = {}
 	info.flown = 0.0
+	if info.has("push"):
+		h.st.shots[-1].heavy = int(info.heavy)      # so everybody sees it is a big one
 	h.shot_info[h.shot_n] = info
 	h.shot_n += 1
 
@@ -545,6 +551,8 @@ static func _touch(h: Foes, s: Dictionary, info: Dictionary, from: Vector2, to: 
 		var how: String = info.get("how", "spell")
 		var n: float = info.get("dmg", k.dmg * info.get("power", 1.0))
 		var posture: float = info.get("posture", k.posture)
+		if info.has("push") and Attacks.FOES[f.kind].get("boss", false):
+			posture /= Fighter.GUN_HEAVY_POSTURE
 		var blocked: bool = s.cid != 0 and h.shielded(f, from - way_of(s) * 0.5)
 		if blocked:
 			var part := LIGHT if how == "gun" else MAGIC_LIGHT
@@ -565,6 +573,8 @@ static func _touch(h: Foes, s: Dictionary, info: Dictionary, from: Vector2, to: 
 			h.add_power(s.cid, Fighter.POWER_GUN * 2.0 / maxf(1.0, float(info.get("of", 1))))
 		if how == "gun" and info.has("heavy") and s.fid == 0 and s.cid > 0 and h.kit(s.cid).burst and h._now_and_then("burst%d" % s.cid, Gear.KIT_TUNE.burst_wait):      # 6.2: heavy shots burst like heavy blows
 			boom(h, p, Gear.KIT_TUNE.burst_r, n * Gear.KIT_TUNE.burst, Gear.KIT_TUNE.burst_posture, s.cid, "blast")
+		if info.has("push") and not blocked and h.st.foes.has(fid) and f.hp > 0.0 and not f.has("fly"):
+			h.launch(fid, way_of(s) * float(info.push), s.cid, from, int(info.heavy) >= 2)
 		if k.has("slow") and h.st.foes.has(fid):
 			f.slow = maxf(f.slow, k.slow)
 		if info.has("hold") and h.st.foes.has(fid):

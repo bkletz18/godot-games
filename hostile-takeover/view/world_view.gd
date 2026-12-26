@@ -309,6 +309,10 @@ var _pitch := 45.0
 var _push := 0.0                       # 1 = the low, close picture of a boss fight
 var _stretch := 1.414
 var _shake := 0.0
+var _ult_till := -9.0                  # until then my own ultimate is on, on the clock of fx
+const WARM_FOR := 20                       # pictures it stands there
+var _warm := WARM_FOR
+var _warm_node: Node3D
 var _stop := 0.0                       # hitstop left
 var _hurt := 0.0
 var _down := 0.0
@@ -612,6 +616,8 @@ func clear() -> void:
 	near_builds.clear()
 	_around.clear()
 	_flashes.clear()
+	_warm = WARM_FOR
+	_warm_node = null
 	_blades.clear()                        # they went with the root
 	_blades_n = 0
 	_coming.clear()
@@ -1144,6 +1150,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 		_draw_nests(state, delta)
 		_draw_ghost()
 		help.step(real)
+	_warm_up()
 	_draw_foes(state, delta)
 	siege.step(state, delta, real)
 	raid.step(state, delta)
@@ -2583,6 +2590,11 @@ func _draw_shots(state: Dictionary, delta: float) -> void:
 		var from: String = m.get_meta("gun", "")
 		if s.kind in ["bullet", "pellet", "rail", "shell"]:
 			c = POWDER.get(from, POWDER.get(Attacks.GUN_SHOT.find_key(s.kind), c))
+		if s.has("heavy"):                     # 5.17: a heavy shot is thick and leaves a trail
+			var hc := c.lerp(Color.WHITE, 0.3)
+			fx.line(11, here3 - g * 3.2, here3 + g * 0.3, 0.55 + 0.12 * int(s.heavy), hc)
+			fx.glow(2, here3, 1.1, 1.1, hc)
+			fx.spark(here3 - g * 0.6, Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0, 1.2), _rng.randf_range(-1, 1)), 0.4, 0.13, c, 0, 3.0)
 		match s.kind:
 			"bullet", "pellet" when from == "returner":      # the blade itself, turning
 				_spin_blade(m.at, int(m.get_meta("pid")), c)
@@ -3473,10 +3485,45 @@ func _look_lamps(delta: float, most: int) -> void:
 
 # ---------------------------------------------------------------- events
 
+## 5.17: what only a move of yours needs (the storm dragon's ice, the light a flash leaves, the mech) stands for a moment under your feet, too small to see,
+## when a game begins. Otherwise the graphics card gets it ready in the middle of the first ultimate, and the picture hangs
+func _warm_up() -> void:
+	if _warm == 0 or _root == null:
+		return
+	_warm -= 1
+	if _warm == WARM_FOR - 1:
+		_warm_node = Node3D.new()
+		_warm_node.add_child(Moves.Six._body_of_ice())
+		for id: String in (["ghost_hero", "body_foreman"] if Body.has("hero") and Body.has("foreman") else []):
+			var n := _stand(id, _warm_node)
+			n.mesh = Body._all[id.trim_prefix("ghost_").trim_prefix("body_")].mesh
+		_warm_node.scale = Vector3.ONE * 0.001
+		_root.add_child(_warm_node)
+	if is_instance_valid(_warm_node):
+		_warm_node.position = Vector3(me_at.x, 0.05, me_at.y)
+		if _warm == 0:
+			_warm_node.queue_free()
+
+
 func hitstop(seconds: float) -> void:
 	if not Settings.v("hitstop"):
 		return
+	if fx.now < _ult_till:                # 5.17: an ultimate hits so much that the picture would stand still again and again
+		seconds = minf(seconds, 0.03)
 	_stop = maxf(_stop, seconds)
+
+
+## A heavy shot leaves the gun: a cone of fire, smoke, and a ring behind it
+func _heavy_muzzle(at: Vector2, dir: float, lvl: int) -> void:
+	var d := Vector2.from_angle(dir)
+	var tip := at + d * 0.9
+	var c := POWER_COL[clampi(lvl, 1, 3)] if lvl > 0 else LIGHT_COL
+	fx.spark(Vector3(tip.x, 1.1, tip.y + 0.1), Vector3.ZERO, 0.1, 2.0 + lvl * 0.5, c, 3)
+	fx.burst(tip, 1.1, 14 + lvl * 6, 9.0, 0.3, 0.13, c, 2, 4.0, d)
+	fx.ring(at - d * 0.5, 1.8 + 0.4 * lvl, 0.22, Color(c, 0.7))
+	fx.dust(at - d * 0.6, 6, 1.2)
+	flash(tip, 1.2, c, 5.0, 7.0, 0.16)
+	Audio.cue("shell_fire", at)
 
 
 func _at(e: Dictionary) -> Vector2:
@@ -3510,6 +3557,8 @@ func play_event(e: Dictionary) -> void:
 				overlay.number(at, 3.0, ("+" if e.n > 0 else "") + Defs.fmt(e.n), Color(0.45, 1.0, 0.75) if e.n > 0 else Color(1, 0.45, 0.4), 18, 1.4)
 		"shot":
 			if _who(e) != me and fighters.has(_who(e)):
+				if e.has("heavy"):
+					_heavy_muzzle(at, float(e.get("dir", 0.0)), int(e.heavy))
 				fighters[_who(e)].fire = e.get("dir", 0.0)
 				_say(fighters[_who(e)], String(e.get("special", "heavy" if int(e.get("heavy", 0)) > 0 else "")))
 		"launch":                              # 5.4: a creature sent flying, and what it met
@@ -3531,7 +3580,7 @@ func play_event(e: Dictionary) -> void:
 						hitstop(0.07)
 						shake(0.45)
 						overlay.number(at, 2.6, "CRASH" if e.what == "crash" else "WALL", Color(1.0, 0.9, 0.7), 20, 0.8)
-		"ride":                                # 5.4: a player takes a brute over, or leaves it
+		"ride" when e.has("fid"):              # 5.4: a player takes a brute over, or leaves it. Fast travel says "ride" too, without a creature
 			var rc := _color_of(_who(e))
 			fx.ring(at, 4.5, 0.5, rc)
 			fx.burst(at, 1.4, 26, 7.0, 0.7, 0.13, rc.lightened(0.3), 2)
@@ -3696,6 +3745,9 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 		"shoot":
 			if fighters.has(me):
 				fighters[me].fire = float(e.get("dir", fighters[me].dir))
+				if e.has("heavy"):         # 5.17: every heavy shot is big, power or not
+					_heavy_muzzle(at, float(e.get("dir", 0.0)), int(e.heavy))
+					shake(0.35 + 0.15 * int(e.heavy))
 				if int(e.get("heavy", 0)) > 0:
 					_say(fighters[me], "ricochet" if int(e.heavy) >= Fighter.Specials.FROM_POWER and _local.get("special", "") == "ricochet" else "heavy")
 		"dry":
@@ -3710,6 +3762,8 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 			fx.ring(at, 2.4, 0.3, Color(1.0, 0.9, 0.7))
 		"reloaded":
 			fx.burst(at, 1.2, 5, 2.0, 0.3, 0.1, GOLD, 2)
+		"ult_go":
+			_ult_till = fx.now + 6.0
 		"ult_ready":
 			fx.ring(at, 4.5, 0.6, Color(1.0, 0.55, 0.95))
 			fx.burst(at, 0.4, 24, 4.0, 1.1, 0.12, Color(1.0, 0.6, 0.95), 0, -2.0)
