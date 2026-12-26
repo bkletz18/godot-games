@@ -764,6 +764,12 @@ A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", nex
 - A cannon call that somebody at the cannon leaves for `CANNON_AUTO` 16 s is fired by itself.
 - A ping right on a standing part of the depot means that part, whoever stands beside it.
 
+## Black ink land and boss air
+Chosen by the owner so the land fits the inked black, silver and rust characters.
+- **The light.** The open air has no blue in it: `MOON`, `AIR`, `NIGHT`, `HAZE` at the top of view/world_view.gd. The moon is stronger (`MOON_E`) and the land is dyed darker by about as much (`INK_GROUND`, `INK_CLIFF`: the `tint` of ground.gdshader and cliff.gdshader; plates of a base keep their colour), so only what stands on the land gets brighter.
+- **Boss air.** `BOSS_AIR` tints the air, distance, haze and moon while a boss fights: Warden faint violet, Foreman rust, Repo Man dirty amber, Chairman bone gold. A new boss needs a row there, or it fights in plain ink. All bosses but the Warden also dim the lamps and the portal further (`WAKE_LAMPS_HIRED`).
+- **Violet is the Land's.** No violet pool under guards, thugs and enforcers. A sprite's `tone` leaves violet pixels alone, so the seams of the lair's stones stay lit.
+- **Test.** `test/colour_shots.tscn -- <folder> <scenes> [quality]`: frozen pictures of every boss, the hired people, the depot and the first base.
 ## Weapon looks notes
 - The first 12 weapons are meshes of their own: `assets/bodies/arm-<weapon>.res`, loaded by `Held.solid` (view/held.gd), painted by `view/body_arm.gdshader` with the strip `outfits.png` that the outfits use (`Body.strip`). Only their look is new: grips, lengths and rules are as they were.
 - The ribbon on each takes the player's colour: `_mat("solid_<weapon>_<look>")`, one material for each of the `Sim.MOST_PLAYERS`.

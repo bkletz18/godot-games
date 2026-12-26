@@ -283,15 +283,24 @@ func _begin_free() -> void:
 	_news = Fresh.new()
 	_news.s = self
 	var step := _news.step(Fresh.bare(id))
-	var picks: Array = step.get("picks", [])
-	if not picks.any(func(p: Array) -> bool: return p[0] == pick):
-		pick = String(picks[0][0]) if not picks.is_empty() else ""
+	_fit_pick(step)
 	_spot = step.start.call() if step.has("start") else Rules.open(sim(), home(), 14.0, 26.0)
 	fighter().warp(_spot)
 	steps = [step]
 	visible = true
 	_start(0)
 	_fill_switches()
+
+
+## The things to pick from. They may depend on the class.
+func _picks(step: Dictionary) -> Array:
+	return step.picks.call() if step.get("picks") is Callable else step.get("picks", [])
+
+
+func _fit_pick(step: Dictionary) -> void:
+	var picks := _picks(step)
+	if not picks.any(func(p: Array) -> bool: return p[0] == pick):
+		pick = String(picks[0][0]) if not picks.is_empty() else ""
 
 
 ## The class and the pick, as buttons on the card.
@@ -303,7 +312,7 @@ func _fill_switches() -> void:
 	if _step.get("klass", false):
 		rows.append(["Class", Gear.STARTERS.keys().map(func(k: String) -> Array: return [k, "Explosives" if k == "blast" else String(Gear.FAMILIES[k].title)]), klass, set_klass, "klass"])
 	if _step.has("picks"):
-		rows.append([_step.pick_name, _step.picks, pick, set_pick, "pick"])
+		rows.append([_step.pick_name, _picks(_step), pick, set_pick, "pick"])
 	for r: Array in rows:
 		_switches.add_child(UiSkin.lab(r[0], UiSkin.PAPER_INK, 14, true))
 		var flow := HFlowContainer.new()
@@ -334,6 +343,9 @@ func set_klass(to: String) -> void:
 	sim().change_character(ui.pid, to)
 	fighter().set_gear(Sim.look(sim().state, ui.pid))
 	fighter().hand = "gun" if to == "gun" else "blade"
+	if _step.get("picks") is Callable:
+		_fit_pick(_step)
+		_start(0)
 	_fill_switches.call_deferred()
 
 
@@ -734,6 +746,22 @@ func arm(gun: String, hand := "") -> void:
 	if hand != "":
 		fighter().set_gear(Sim.look(sim().state, ui.pid))
 		fighter().hand = hand
+
+
+## Any weapon or gun, owned and in the hand at once.
+func hold(id_: String) -> void:
+	if not id_ in company().owned_gear:
+		company().owned_gear.append(id_)
+	var gun := Gear.GUNS.has(id_)
+	me()["gun" if gun else "weapon"] = id_
+	have({"ammo": 60})
+	fighter().set_gear(Sim.look(sim().state, ui.pid))
+	fighter().hand = "gun" if gun else "blade"
+
+
+## Puts on what was just handed out.
+func wear() -> void:
+	fighter().set_gear(Sim.look(sim().state, ui.pid))
 
 
 func any_act(kind: String, act: String) -> bool:
