@@ -122,8 +122,8 @@ func _own() -> Dictionary:
 		"foes": [["crawler", {"hp": 5.0, "still": true, "apart": 2.6}, 3, 6.0]],
 		"enter": func() -> void: s.hold(s.pick),
 		"tick": func() -> void: s.have({"ammo": 60}),
-		"lines": func() -> Array: return ["Every class has weapons of its own now, and can't use anybody else's.",
-			String((Gear.GUNS if Gear.GUNS.has(s.pick) else Gear.WEAPONS)[s.pick].about) + ".", "Turn the mouse wheel to come closer. {attack} strikes or shoots."]}
+		"lines": func() -> Array: return ["Only this class can use these. {attack} strikes or shoots.",
+			String((Gear.GUNS if Gear.GUNS.has(s.pick) else Gear.WEAPONS)[s.pick].about) + "."]}
 
 
 func _name(id: String) -> String:
