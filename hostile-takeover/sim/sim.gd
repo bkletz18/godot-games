@@ -13,12 +13,12 @@ const Spoils := preload("res://sim/spoils.gd")  # the prize for taking it, and t
 const VERSION := 5                    # of saved games. Older ones had no players apart from their companies
 const MOST_PLAYERS := 6               # at the table of one shared company
 ## What belongs to a player. In "versus" a company and its one player are the same Dictionary, so these sit beside the company's own fields
-const HELD := ["weapon", "armor", "gun", "item", "gun_item", "spells"]
+const HELD := ["weapon", "armor", "gun", "item", "gun_item", "spells", "skills", "points"]
 const SCRAP := 0.4                       # part of its price a building pays back when you knock it down, SCRAP_MORE with a Liquidator
 const SCRAP_MORE := 0.8
 const BANKER_CASH := 500.0               # what a Banker who joins a company brings, once (the founder's is in add_company)
 ## What the company lends every one of its fighters (see look)
-const SHARED := ["hone", "skills", "items", "research", "stock", "known_spells"]
+const SHARED := ["hone", "items", "research", "stock", "known_spells"]
 const SLOTS := 6                      # buildings take turns: each one is worked out every 6th step
 const YIELD := {"wheat": 4, "tomato": 3, "emberroot": 2}
 const WORK := 4.0                     # seconds a tractor needs for one ripe field
@@ -262,7 +262,8 @@ func add_player(cid: int, name: String, ceo: String, klass := "") -> int:
 		name = name.left(21) + " II"
 	var pid: int = state.players.size() + 1
 	state.players[pid] = {"name": name, "color": _free_color(taken), "ceo": ceo, "cid": cid, "on": true,
-		"weapon": "pipe", "armor": "suit", "gun": "", "item": 0, "gun_item": 0, "spells": SimGrowth.SPELLS_FIRST.duplicate(), "kit": [], "stats": {}, "moves": [], "move_on": {}}
+		"weapon": "pipe", "armor": "suit", "gun": "", "item": 0, "gun_item": 0, "spells": SimGrowth.SPELLS_FIRST.duplicate(), "kit": [], "stats": {}, "moves": [], "move_on": {},
+		"skills": {}, "points": int(state.companies[cid].level) - 1}      # 6.3: whoever joins late has the points of every level so far
 	Gear.seat(state.players[pid], state.companies[cid], klass, true)      # the class's weapon and two of its items
 	_perks_changed(cid, ceo)
 	return pid
@@ -1771,3 +1772,9 @@ func _catch_up() -> void:
 			for x: Dictionary in state.builds.values():
 				if x.cid == cid and x.kind not in b.firsts:
 					b.firsts.append(x.kind)
+	if together(state):                   # 6.3: skills were the company's once. Everybody gets a point for every level back, to spend in their own class's tree
+		for p: Variant in state.players.values():
+			if p is Dictionary:           # nobody has fewer than one point a level, spent or not
+				if not p.get("skills") is Dictionary:
+					p.skills = {}
+				p.points = maxi(int(p.get("points", 0)), int(state.companies.get(int(p.get("cid", 0)), {}).get("level", 1)) - 1 - SkillTree.spent(p.skills))
