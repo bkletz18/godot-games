@@ -4,21 +4,25 @@ extends SceneTree
 ## With one, it stands by the mortar first and pings the guns, the wall beside the gate and the spawners as long as there are shells, then goes in.
 ## With the cannon (5.14) it stands where it sees the front of the depot without waking it and calls shots on the same things, then goes in. "gunner": a friend
 ## stands at headquarters and answers every call as soon as the cannon is loaded.
-## Falling costs 6 seconds and the walk from headquarters, as in main.gd. What is broken stays broken.
+## Inside (6.2) it goes through every room: plaques, spawners, guns, the strongbox, then the bells in order, the Foreman and the core. While he is armoured it calls
+## the cannon on him as long as there are shells. Falling costs 6 seconds and the walk from headquarters, as in main.gd. What is broken stays broken.
 ## godot --headless --path . -s test/raid_wins.gd -- [raids each, 12] [only rows whose name holds this, - for all] [first seed, 1]
 ## It checks nothing: the numbers are for whoever tunes the raid.
 
 const CT := preload("res://test/combat_test.gd")
 const Raid := preload("res://sim/raid.gd")
+const Halls := Raid.Halls
 const DT := 1.0 / 30.0
 const EASE := "normal"
 const AVERAGE := [0.06, 0.2]          # as in test/sim_wins.gd
-const LIMIT := 1200.0                 # seconds: longer than that counts as given up
+const LIMIT := 2700.0                 # seconds: longer than that counts as given up
 const WALK := 5.5                     # metres a second where nobody is near
 const RESPAWN := 6.0                  # main.gd
 const GUN_NEAR := 4.0                 # as the Gunner of test/sim_wins.gd
 const GUN_FAR := 7.0
 const SHELLS := 40                    # in storage when the raid starts
+## What it does inside, in this order: a part to break or [the place of a plaque]
+const INSIDE := [12, 20, [0], 26, 18, 29, [1], 13, [2], 27, 17, 19, [3], 30, 34, Raid.CRATE, 11]
 const EYES := 34.0                    # metres from the walls: from here it calls, just out of the depot's own sight
 ## name, class, which guns help, shells in storage
 const ROWS := [["Swordsman, no mortar", "blade", "", 0], ["Swordsman, mortar", "blade", "mortar", SHELLS], ["Swordsman, cannon calls", "blade", "cannon", SHELLS], ["Swordsman, cannon gunner", "blade", "gunner", SHELLS],
@@ -27,6 +31,7 @@ const ROWS := [["Swordsman, no mortar", "blade", "", 0], ["Swordsman, mortar", "
 const STORMS := [["Storm blade", "blade"], ["Storm gun", "gun"], ["Storm blast", "blast"]]
 
 var _way := AStarGrid2D.new()
+var _in := AStarGrid2D.new()          # the same for the inside
 var _way_v := -1
 var eyes := Vector2.ZERO               # where the player stands to call the cannon
 var no_crews := false                  # the fourth argument "nocrews"
@@ -92,15 +97,28 @@ func _roads(sim: Sim) -> void:
 		for x in range(_way.region.position.x, _way.region.end.x):
 			if sim.world.blocked(x, y) or sim.build_at(x, y) != 0 or Raid.solid(sim.state, Vector2i(x, y)) >= 0:
 				_way.set_point_solid(Vector2i(x, y))
+	_in = AStarGrid2D.new()
+	_in.region = Halls.AREA
+	_in.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_in.update()
+	for y in range(Halls.AREA.position.y, Halls.AREA.end.y):
+		for x in range(Halls.AREA.position.x, Halls.AREA.end.x):
+			if sim.world.blocked(x, y) or Raid.solid(sim.state, Vector2i(x, y)) >= 0:
+				_in.set_point_solid(Vector2i(x, y))
+
+
+func _grid(at: Vector2) -> AStarGrid2D:
+	return _in if Halls.has(at) else _way
 
 
 ## A step on the way to a spot, as far as somebody walks in dt. Round the walls.
 func _toward(from: Vector2, to: Vector2, far: float) -> Vector2:
 	var a := Vector2i((from / Defs.CELL).floor())
 	var z := Vector2i((to / Defs.CELL).floor())
-	if not _way.is_in_boundsv(a) or not _way.is_in_boundsv(z):
+	var g := _grid(from)
+	if not g.is_in_boundsv(a) or not g.is_in_boundsv(z):
 		return from.move_toward(to, far)
-	var path := _way.get_id_path(a, z, true)
+	var path := g.get_id_path(a, z, true)
 	if path.size() < 2:
 		return from.move_toward(to, far) if a == z else from
 	return from.move_toward((Vector2(path[1]) + Vector2.ONE * 0.5) * Defs.CELL, far)
@@ -177,7 +195,7 @@ func raid(world_seed: int, klass: String, guns: String, shells: int) -> Dictiona
 		if OS.has_environment("SLOW") and fmod(t, 60.0) < DT:
 			print("   ", roundi(t), " at ", f.pos, " ", Raid.line(sim.state), " foes ", sim.state.foes.size(), " hp ", roundi(f.hp))
 		for e: Dictionary in sim.drain_events():
-			if OS.has_environment("SLOW") and e.kind == "base" and e.what in ["broken", "room", "mended"]:
+			if OS.has_environment("SLOW") and e.kind == "base" and e.what in ["broken", "room", "mended", "clue", "ring", "ward", "unward", "boss", "beaten"]:
 				print("   ", roundi(t), " ", e.what, " ", e.get("part", ""), " ", e.get("of", ""), e.get("name", ""))
 			if e.kind == "base" and e.what == "aim" and e.to.distance_to(f.pos) < 3.0 and bot.rng.randf() > bot.miss:
 				dodge.append(t + float(e.t) + 0.05 + f.pos.distance_to(e.at) / 17.0 - 0.25)
@@ -191,6 +209,8 @@ func raid(world_seed: int, klass: String, guns: String, shells: int) -> Dictiona
 				out[e.what] += 1
 			if e.kind == "move" and e.get("what", "") == "load" and int(e.get("pid", 0)) == pid:
 				f.loaded(String(e.gun))
+			if e.kind == "warp" and int(e.pid) == pid:
+				f.pos = e.at
 		out.mortar_lost = out.mortar_lost or (gun != 0 and not Raid.ours(sim.state) and not sim.state.builds.has(gun))
 		if f.down:
 			down_for += DT
@@ -198,11 +218,13 @@ func raid(world_seed: int, klass: String, guns: String, shells: int) -> Dictiona
 				down_for = 0.0
 				f.respawn(home)
 		var b := Raid.base(sim.state)
-		var shelling: bool = mortar and not Raid.ours(sim.state) and sim.state.builds.has(gun) and _next_shell(b) >= 0 and Raid.shells(sim.state, cid) > 0
+		var shelling: bool = mortar and not Halls.has(f.pos) and not Raid.ours(sim.state) and sim.state.builds.has(gun) and _next_shell(b) >= 0 and Raid.shells(sim.state, cid) > 0
 		if shelling and t >= ping_at and not f.down:
 			ping_at = t + 6.0
 			sim.command(pid, "ping", {"at": Raid.at_of(b, _next_shell(b))})
-		var calling: bool = cannon and not Raid.ours(sim.state) and not f.down and _calling(sim, cid, pid, f.pos.distance_to(eyes) < 4.0)
+		if Raid.boss_of(sim.state).has("ward") and not f.down and Halls.has(f.pos) and SimSiege.calls(sim.state).is_empty() and sim.state.get("cannon", {}).get("shells", []).is_empty() and int(c.stock.get("shell", 0)) >= SimSiege.CANNON_SHELLS:
+			sim.command(pid, "call", {"at": f.pos})
+		var calling: bool = cannon and not Raid.ours(sim.state) and not f.down and not Halls.has(f.pos) and _calling(sim, cid, pid, f.pos.distance_to(eyes) < 4.0)
 		if mate != 0:
 			sim.state.fighters[mate] = sim.state.fighters[pid].merged({"x": home.x, "y": home.y, "hp": 100.0, "down": false, "act": "idle"}, true)
 			if not SimSiege.calls(sim.state).is_empty() and SimSiege.can_fire(sim.state, mate) == "":
@@ -376,9 +398,10 @@ func _beside(sim: Sim, f: Fighter, b: Dictionary, goal: int) -> Vector2:
 	var best := f.pos
 	var least := 999999
 	for q: Vector2i in Checks.rim(c.position.x, c.position.y, c.size):
-		if not _way.is_in_boundsv(q) or _way.is_point_solid(q):
+		var g := _grid(f.pos)
+		if not g.is_in_boundsv(q) or g.is_point_solid(q):
 			continue
-		var n := _way.get_id_path(from, q).size()
+		var n := g.get_id_path(from, q).size()
 		if n > 0 and n < least:
 			least = n
 			var r := Raid.rect(b, goal)
@@ -389,11 +412,13 @@ func _beside(sim: Sim, f: Fighter, b: Dictionary, goal: int) -> Vector2:
 
 ## Is there a wall between? Whoever is behind one is no reason to stop.
 func _walled(sim: Sim, from: Vector2, to: Vector2) -> bool:
+	if Halls.has(from) and (not Halls.has(to) or Halls.between(from, to)):
+		return true
 	if from.distance_to(to) > 12.0:
 		return false
 	for j in 12:
 		var hit := Raid.solid(sim.state, Vector2i((from.lerp(to, j / 12.0) / Defs.CELL).floor()))
-		if hit >= 0 and Raid.kind(hit) in ["wall", "steel", "door", "vault", "gate"]:
+		if hit >= 0 and Raid.kind(hit) in ["wall", "steel", "door", "vault", "gate", "blast"]:
 			return true
 	return false
 
@@ -409,7 +434,14 @@ func _drive(sim: Sim, f: Fighter, bot: RefCounted, b: Dictionary, shelling: bool
 	if gunner and near < 13.0 and (f.mag > 0 or SimSiege.ammo_for(sim.state, f.pid) > 0):
 		return _gunner(sim, f, bot, near, dt)
 	if near < 8.0:
-		var hit: Dictionary = bot.input(sim.state, dt)
+		var sees := sim.state
+		if Halls.has(f.pos):              # nobody behind a wall is worth a look
+			sees = sim.state.duplicate()
+			sees.foes = {}
+			for fid: int in sim.state.foes:
+				if not _walled(sim, f.pos, Vector2(sim.state.foes[fid].x, sim.state.foes[fid].y)):
+					sees.foes[fid] = sim.state.foes[fid]
+		var hit: Dictionary = bot.input(sees, dt)
 		if f.hand == "gun":               # not a round left: the weapon comes out
 			hit.swap_hit = true
 		return hit
@@ -428,14 +460,34 @@ func _drive(sim: Sim, f: Fighter, bot: RefCounted, b: Dictionary, shelling: bool
 			stay.walk = eyes
 		return stay
 	var goal := -1
-	var open: bool = not Raid.alive(b, 14) or not Raid.alive(b, 1)
-	# 5.17: the yard, the hall, the west wing with its lock, the east wing with the strongbox and the other lock, then the vault
-	for i: int in ([15, 16, Raid.FRONT, 17, 29, 20, 31, 18, 34, 30, 36, 32, 19, 35, 21] if open else [14]):
-		if Raid.alive(b, i):
-			goal = i
-			break
-	if goal < 0:
-		return _idle(f, f.pos)
+	var spot := Vector2.INF
+	if Halls.has(f.pos):
+		for x: Variant in INSIDE:
+			if x is Array and not int(x[0]) in b.clues:
+				spot = Halls.spot(Halls.PLAQUES[x[0]][1]) + Vector2(0, 3)
+				break
+			if x is int and Raid.alive(b, x):
+				goal = x
+				break
+		if goal < 0 and spot == Vector2.INF:
+			if Raid.alive(b, Raid.VAULT):
+				goal = Raid.BELL + int(b.order[int(b.rung)])
+			elif b.boss == "dead":
+				goal = Raid.CORE
+			else:
+				var boss := Raid.boss_of(sim.state)
+				spot = Halls.spot(Raid.BOSS_AT) if boss.is_empty() else Vector2(boss.x, boss.y)
+	else:
+		for i: int in ([15, 16, Raid.FRONT] if not Raid.alive(b, 14) or not Raid.alive(b, 1) else [14]):
+			if Raid.alive(b, i):
+				goal = i
+				break
+		if goal < 0:
+			spot = Raid.at_of(b, Raid.FRONT)
+	if spot != Vector2.INF:
+		var go := _idle(f, spot)
+		go.walk = spot
+		return go
 	var r := Raid.rect(b, goal)
 	var at := f.pos.clamp(r.position, r.end)
 	var i := _idle(f, r.get_center())
