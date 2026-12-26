@@ -788,3 +788,28 @@ A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", nex
 - **Cost.** One draw for the ground, one for the air, one for each shape in use; fixed pools (`INKS`, `FLATS`, `SOLIDS`, `MOST`), what does not fit is left out. Nothing is loaded or made while playing. `test/spells_cost.gd` measures script time and fails above 4 ms in a frame for one spell, 16 for all 24 together.
 - **Two renderers.** Forward+ mixes light and Compatibility mixes screen colours; the last lines of the shaders even that out. Look at both when you change a colour.
 - **Looking.** `test/spells_film.tscn -- <folder> <ids or all>` casts them by the real rules and saves pictures. Icons: `tools/spell_icons.py`.
+
+## Items of one class notes (6.2, 6.3)
+- **Main and second hand.** `Gear.main_hand(klass)` is "gun" for gun, blast, medic, mage and "blade" for blade, engineer. `Gear.STARTERS[klass]` holds what a new player gets: the main weapon and a magic item. `Gear.free_ammo(p)`: the held gun fills up again out of nothing (main guns, and every magic item in the gun slot). `Gear.spells_of(klass)`: the four spells of a class, `data/spells`/`combat/spells.gd` does the newer ones.
+- **Magic items** are ordinary rows of `WEAPONS` / `GUNS` with `"magic": true`. They never swing and send no bullet of their own: `combat/own.gd` holds what they do. Hits of a magic item are `how` "spell", of a gun "gun", of a blade "melee" / "heavy". `Foes.damage(..., more)` has `more.item` = the item's id for every blow, bullet and own attack, and `more.plain` = true for damage that must not set off more (a tie, a poison, a trail).
+- **Own attacks.** `combat/own.gd`: `HEAVY[id]` and `LIGHT[id]` = seconds and costs, `use()` = what a fighter asked for, `_light` / `_heavy` = what it does, `struck()` = what an ordinary swing adds, `shot_info()` / `shot_hit()` / `shot_over()` = what a bullet adds. A new item needs a row in gear.gd, a row in `HEAVY` and its case in `_heavy`.
+- **What the picture gets.**
+  - The fighter: `act` "own", `act_t`, `own` = item id, `own_what` = "light" / "heavy". The blow comes at `Own.timing(own, own_what).w`, it ends at `.end`. With `hold` it goes on while the key is down, with `dash` they travel for `dash_t` seconds from `w` on.
+  - fx (only for yourself): {"kind":"fx","what":"own","id","own":"light"|"heavy","at"} when it starts.
+  - Event of the host: {"kind":"own","id","what","cid","at", ...}. `what` "light" / "heavy" with "dir","to","lvl" = the attack itself. The rest, with what else they carry:
+    - sabre: only "heavy" (4 m dash along dir). spear: "heavy". edge: "cut" (dir). glaive: "turn". scales: "weigh" (fid, n), "knees" (fid). contract: "tie" (to), "yank". returner: "turn". cards: "back" (to, n). writ: "pin" (fid), "rip" (to). gavel: "knock" (r, n 0..2).
+    - magnum: "coins" (n). ball: "mark" (fid), "crit" (fid). ledger: "burst" (n). bar: "land" (r). bayonet: "round" (dir).
+    - launcher: "bounce", "burst" (r). cluster: "land". cannon: "through" (to). case: "grab" (fid), "swallow" (fid, to). hammer: "crater" (r). pipe: "back".
+    - wrench: "mend" (a turret), "clamp" (fid). breaker: "split" (to). grinder: "bounce". cable: "crack", "wrap" (fid). magnet: "back". watch: "stop" (fid), "kept" (fid, n), "lands" (fid, n). rivet: "current" (fid, n). spiker: "nail" (fid). tube: "lob" (to, t), "land" (r).
+    - dart: "overdose" (fid, n). flushot: "sneeze" (fid, r). needle: "thread" (to). vials: "acid", "ice", "fire" (from), "bang" (from, r). heart: "pulse", "beat" (r). bonesaw: "limb" (fid). crutch: "trip". paddles: "jolt", "clear" (r), "up" (up = pid).
+    - shard: "break" (fid, n). storm: "bolt" (r). icicle: "stopped". globe: "trap" (fid). stormorb: "zap" (to, fid), "thunder" (r). cane: "ring" (r). mace: "smash" (r).
+  - Shots of kind "own" carry `id_of` = item, `what`, `rad`, and `size` 0..1 for the big icicle: glaive "saw", contract "light", pistol "hip", ticker "stream", magnum "gold", ledger "light" (three pages), bayonet "round", flamer "ball", skull "light" (a ghost), wrecker "loose", magnet "light" (scrap), grinder "disc", wand "spark", fan "wind", icicle "huge", writ "light". Ordinary bullets of a gun carry `id_of` and `what` "light" too.
+  - Zones of kind "own": {"id","what","x","y","r","left","life","dir","cid"}. Round: spear "flag", returner "circle", bar "drop" (it lands when `left` is 0), launcher "parcel", flamer "patch", cannon "gate" and "foot", magnet "poles" (on you), tube "post", sprayer "cloud", heart "link" (on you, `to` = the friend's pid), drip "stand", wand "rune", globe "storm" (on you), stormorb "orb", mace "crystal", edge "rift" (`dir` = the cut), contract "tie" (`fids` = the two). Lines, `r` = half their length along `dir`: edge "tear", arc "fence", spiker "row", scythe "trail". icicle "wall" stands across `dir`, `r` to each side.
+  - What sticks to a creature: `foe.own` = {item: number}: scales 1, cards n, writ 1, ball 1, ledger n, wrench 1, watch (stopped, the damage kept so far), rivet n, dart n, flushot 1, vials 1 (acid), bonesaw 1..8 cuts or 99 (a limb gone), shard n.
+
+### 6.3 The forge, as you see it (view/forged.gd, forge model)
+
+- **The building.** Model kind `forge` (levels 0 and 1, 2 x 2 cells), `BuildModels.make("forge", level)`. The armory keeps its own look. It is no building kind of the rules: only a model for the town.
+- **On the item in the hand.** `Forged.on(company, weapon id)` reads `company.forged = {weapon id: {ability id: level}}`; `Forged.draw` shows each ability on it. Only a look.
+- **Events.** `forged` {ability, level, at}: the hammer falls once for every level. `forge` / `stun` {fid, at, t}: stars go round the creature.
+- `FORGED=bleed,burn` before test/bodies_film.gd films abilities on a weapon.

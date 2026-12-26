@@ -616,7 +616,10 @@ func drive(lesson_id: String, id: String, t: float) -> void:
 				press("swap")
 			if walk(where(to), 2.4) and every(12):
 				press("attack")
-		"sam", "look", "revive": walk(school._step.point.call()[0] if not school._step.point.call().is_empty() else f.pos, 1.0)
+		"sam", "look": walk(school._step.point.call()[0] if not school._step.point.call().is_empty() else f.pos, 1.0)
+		"revive":
+			walk(school._step.point.call()[0] if not school._step.point.call().is_empty() else f.pos, 1.0)
+			Input.action_press("use")
 		"ping":
 			if not x.is_empty() and every(40):
 				point(where(x))
@@ -790,7 +793,7 @@ func klass_step(id: String, x: Dictionary) -> void:
 			else:
 				hit(x)
 				if every(90) and where(x).distance_to(f.pos) < 3.5:
-					press("spell_2")
+					press("spell_1")
 		_:
 			if f.hand == "gun" and every(20):
 				press("swap")

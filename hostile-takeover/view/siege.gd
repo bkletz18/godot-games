@@ -617,15 +617,14 @@ func _land(s: Dictionary) -> void:
 ## Somebody is down: where a mate has to stand, and the ring that fills while one does
 func _step_down(_state: Dictionary, real: float) -> void:
 	var fx: ViewFx = _view.fx
-	var on := _fighting()
 	for v: Object in _view.fighters.values():
-		if not v.down or v.away or not on:
+		if not v.down or v.away or not _waits(_state, v.pid):
 			_help.erase(v.pid)
 			continue
 		var by := false
 		var pace := 1.0                     # 6.1: a Medic does it in a third of the time
 		for o: Object in _view.fighters.values():
-			if o != v and not o.down and not o.away and o.at.distance_to(v.at) <= REACH:
+			if o != v and not o.down and not o.away and o.at.distance_to(v.at) <= REACH + 0.3 and _state.get("fighters", {}).get(o.pid, {}).get("help", false):
 				by = true
 				pace = maxf(pace, REVIVE / SimSiege.revive_hold(_state, o.pid))
 		var t: float = minf(REVIVE, float(_help.get(v.pid, 0.0)) + real * pace) if by else 0.0
@@ -638,6 +637,11 @@ func _step_down(_state: Dictionary, real: float) -> void:
 			if _rng.randf() < real * (8.0 + 20.0 * t / REVIVE):
 				var a := _rng.randf() * TAU
 				fx.spark(Vector3(v.at.x + cos(a) * REACH * 0.8, 0.1, v.at.y + sin(a) * REACH * 0.5), Vector3(0, 1.9, 0), 0.8, 0.1, c, 0, -0.5)
+
+
+## Can this fallen player still be helped up where they lie?
+func _waits(state: Dictionary, pid: int) -> bool:
+	return _fighting() or state.get("fallen", {}).has(pid)
 
 
 ## Seconds a mate has stood by this downed fighter, 0..REVIVE
@@ -773,7 +777,7 @@ func paint(o: Control) -> void:
 ## The sign over somebody who is down: a cross that calls for help, and the ring of the three seconds
 func _downed(o: Control, v: Object) -> void:
 	var now: float = _view.fx.now
-	var on := _fighting()
+	var on := _waits(_view._state, v.pid)
 	var p: Vector2 = _view.world_to_screen(v.at, 1.5) - Vector2(0, 26.0 + 4.0 * sin(now * 4.0))
 	var area := o.get_viewport_rect().grow(-60.0)
 	var far := not area.has_point(p)

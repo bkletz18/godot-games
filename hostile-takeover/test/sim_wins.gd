@@ -188,7 +188,7 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "",
 	sim.state.builds[camp].store["shell"] = CAMP_SHELLS
 	sim.state.builds[camp].store["ration"] = camp_rations
 	c.stock["shell"] = STORE_SHELLS
-	if klass == "gun":
+	if klass != "" and Gear.main_hand(klass) == "gun":
 		c.stock["ammo"] = int(c.stock.get("ammo", 0)) + STORE_AMMO + (0 if CAMP_HOLDS_AMMO else CAMP_AMMO)
 		if CAMP_HOLDS_AMMO:
 			sim.state.builds[camp].store["ammo"] = CAMP_AMMO
@@ -283,7 +283,7 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "",
 		for sub in 2:
 			var h := DT * 0.5
 			beat -= h
-			var inp := _drive(sim, f, bot, lair, camp_at, t < rest_until, h, klass == "gun")
+			var inp := _drive(sim, f, bot, lair, camp_at, t < rest_until, h, klass != "" and Gear.main_hand(klass) == "gun")
 			if inp.has("walk"):               # nothing to fight on the way: just get there
 				f.pos = f.pos.move_toward(inp.walk, WALK * h)
 			elif inp.has("anchor") and beat <= 0.0 and f.stamina > 30.0:

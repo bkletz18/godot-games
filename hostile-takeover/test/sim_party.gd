@@ -93,6 +93,7 @@ func party(world_seed: int, n: int, mortar: int, scale: float) -> Dictionary:
 		beat[q] = 0.0
 		was[q] = false
 		sim.state.fighters[q] = f.to_net()
+		sim.state.fighters[q].help = not f.down      # they hold the key whenever a friend lies beside them
 	var top: int = fs[pid].flasks
 	for i in 6:
 		sim.step(DT)
@@ -145,7 +146,7 @@ func party(world_seed: int, n: int, mortar: int, scale: float) -> Dictionary:
 			for sub in 2:
 				var h := DT * 0.5
 				beat[q] -= h
-				var inp := _mine(sim, f, bots[q], lair, camp_at, t < rest[q], h, Gear.klass_of(sim.state.players[q]) == "gun")
+				var inp := _mine(sim, f, bots[q], lair, camp_at, t < rest[q], h, Gear.main_hand(Gear.klass_of(sim.state.players[q])) == "gun")
 				if inp.has("walk"):
 					f.pos = f.pos.move_toward(inp.walk, WALK * h)
 				elif inp.has("anchor") and beat[q] <= 0.0 and f.stamina > 30.0:
@@ -157,6 +158,7 @@ func party(world_seed: int, n: int, mortar: int, scale: float) -> Dictionary:
 					if e.kind != "fx":
 						sim.fighter_event(q, e)
 			sim.state.fighters[q] = f.to_net()
+			sim.state.fighters[q].help = not f.down      # they hold the key whenever a friend lies beside them
 	out.time = t
 	out.step_ms = us / 1000.0 / maxi(1, steps)
 	return out

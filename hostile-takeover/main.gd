@@ -188,6 +188,10 @@ func _on_events(list: Array) -> void:
 			fighter.loaded(String(e.gun))    # 5.10: the host put a bullet back in for a blade hit
 		elif fighter and e.kind == "move" and e.has("for"):
 			fighter.helped(e)                # 6.1: a Medic's shield, mending or Nobody Dies
+		if fighter and e.kind == "foe_hit" and e.get("item", "") == fighter.own_id and int(e.get("pid", 0)) == session.my_pid and fighter.own_id != "" and not e.has("plain"):
+			fighter.own_landed()             # 6.3: an item's own attack that hit
+		elif fighter and e.kind == "own" and int(e.get("up", 0)) == session.my_pid and fighter.down:
+			fighter.revive()                 # a Defibrillator
 		if fighter and e.kind == "foe_hit" and int(e.get("pid", 0)) == session.my_pid and e.get("how", "") in ["gun", "melee", "heavy"] and float(e.get("n", 0.0)) > 0.0:
 			fighter.hit_landed()             # 5.10: a swap right after it gives stamina
 		view.play_event(e)
@@ -319,6 +323,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"use"):
 		if fighter.act == "ride" or fighter.take_target() != 0:
 			_pressed[&"use"] = true          # the Takeover comes before doors
+		elif SimSiege.can_help(session.state, session.my_pid) != 0:
+			pass                             # the key is held for a friend who is down
 		elif _siege_here() and _nearest(5.0) <= 0:
 			session.command("siege", {"do": "start"})
 		else:
@@ -506,6 +512,8 @@ func _show_prompt() -> void:
 			text = "%s   Leap out and burst it   %d" % [UiSkin.key("use"), ceili(maxf(0.0, Fighter.TAKE_TIME - fighter.act_t))]
 		elif fighter.take_target() != 0:
 			text = "%s   Take over the %s" % [UiSkin.key("use"), String(state_foe(fighter.take_target()).get("kind", "brute"))]
+		elif SimSiege.can_help(session.state, session.my_pid) != 0:
+			text = _help_text(SimSiege.can_help(session.state, session.my_pid))
 		elif not ride.is_empty():
 			text = "Riding to %s in %d   Move to stay" % ["headquarters" if ride.get("to", "") == "hq" else "the camp", ceili(maxf(0.0, float(ride.get("at", 0.0)) - float(session.state.t)))]
 		elif not at_portal.is_empty():
@@ -530,7 +538,17 @@ func _show_prompt() -> void:
 		_prompt_text.text = text
 		_prompt.reset_size()
 		var screen := get_viewport().get_visible_rect().size
-		_prompt.position = Vector2((screen.x - _prompt.size.x) / 2.0, screen.y - 150.0 - text.count("\n") * _prompt_text.get_line_height())      # more lines grow upwards
+		_prompt.position = Vector2((screen.x - _prompt.size.x) / 2.0, screen.y - 192.0 - text.count("\n") * _prompt_text.get_line_height())      # more lines grow upwards
+
+
+## "Hold E   Get Sam up   11 s left", or how far along it is
+func _help_text(who: int) -> String:
+	var st: Dictionary = session.state
+	var d: Dictionary = (st.siege.get("down", {}) if st.get("siege", {}).get("phase", "") == "fight" else st.get("fallen", {})).get(who, {})
+	var title := UiSkin.pl_name(st, who)
+	if int(d.get("by", 0)) == session.my_pid and float(d.get("hold", 0.0)) > 0.0:
+		return "Getting %s up   %d%%   Keep holding %s" % [title, roundi(float(d.hold) * 100.0), UiSkin.key("use")]
+	return "Hold %s   Get %s up   %d s left" % [UiSkin.key("use"), title, ceili(maxf(0.0, float(d.get("until", d.get("wake", 0.0))) - float(st.get("t", 0.0))))]
 
 
 func state_foe(fid: int) -> Dictionary:
@@ -625,7 +643,7 @@ func _physics_process(delta: float) -> void:
 	var input := {"state": state, "move": move, "aim": aim, "mouse": mouse, "solo": session.can_pause(), "lock": _lock, "tap": tap,
 		"draw": Input.is_action_pressed(&"draw") and not typing, "draw_hit": _pressed.has(&"draw") and not typing, "ammo": SimSiege.ammo_for(state, fighter.pid), "hold": Settings.v("hold_attack"), "shape": shape,
 		"heavy": Input.is_action_pressed(&"heavy") and not no_heavy and not typing, "heavy_hit": _pressed.has(&"heavy") and not no_heavy and not typing,
-		"swap_hit": _pressed.has(&"swap") and not typing, "use_hit": _pressed.has(&"use") and not typing,
+		"swap_hit": _pressed.has(&"swap") and not typing, "use_hit": _pressed.has(&"use") and not typing, "help": Input.is_action_pressed(&"use") and not typing and SimSiege.can_help(state, session.my_pid) != 0,
 		"shoot": Input.is_action_pressed(&"shoot") and not typing and not busy, "shoot_hit": _pressed.has(&"shoot") and not typing and not busy,
 		"reload_hit": _pressed.has(&"reload") and not typing, "ult_hit": _pressed.has(&"ultimate") and not typing,
 		"attack": Input.is_action_pressed(&"attack") and not busy, "attack_hit": _pressed.has(&"attack") and not busy,
@@ -656,7 +674,7 @@ func _physics_process(delta: float) -> void:
 		if ui.school.on() and _down_for > ui.school.rest():
 			_down_for = 0.0
 			ui.school.up_again()
-		if _down_for > RESPAWN:
+		if _down_for > RESPAWN and not fighter.stays_down():
 			_down_for = 0.0
 			fighter.respawn(_portal() + Vector2(0, 14) if _practice else _home())
 			if _practice:
