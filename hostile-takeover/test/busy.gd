@@ -1,4 +1,4 @@
-extends "res://test/play.gd"
+extends "res://test/speed.gd"
 ## The busiest places while they are played, one line for each second: the town, the ballroom of the ore depot, and a siege with six fighters.
 ## godot --path . --resolution 3440x1440 -s test/busy.gd -- [quality, high] [frame limit, 0] [world sharpness, 0 = auto] [folder for pictures] [places, as town,siege]
 ## The five team mates are there with everything the picture needs of them (body, blows, one ultimate every few seconds), but nobody plays them: what five
