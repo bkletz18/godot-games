@@ -780,3 +780,10 @@ A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", nex
 - **Drawn** by `view/six.gd`.
 - **Strength.** `test/sim_wins.gd`, class start and one mortar, of 24: Swordsman 14, Gunner 10, Explosives 8, Engineer 16, Medic 16, Mage 12. The scripted player hardly uses the second weapon and is alone, so this says little about help for others. `test/sim_party.gd` with 3 and 6 mixed players won 6 of 6.
 - **Tests.** `test/new_classes.gd` (headless), `test/new_shots.tscn` (pictures), `test/school.tscn -- <folder> klass:medic` and so on.
+
+### 6.3 The forge, as you see it (view/forged.gd, forge model)
+
+- **The building.** Model kind `forge` (levels 0 and 1, 2 x 2 cells), `BuildModels.make("forge", level)`. The armory keeps its own look. It is no building kind of the rules: only a model for the town.
+- **On the item in the hand.** `Forged.on(company, weapon id)` reads `company.forged = {weapon id: {ability id: level}}`; `Forged.draw` shows each ability on it. Only a look.
+- **Events.** `forged` {ability, level, at}: the hammer falls once for every level. `forge` / `stun` {fid, at, t}: stars go round the creature.
+- `FORGED=bleed,burn` before test/bodies_film.gd films abilities on a weapon.

@@ -51,6 +51,7 @@ const Freight := preload("freight.gd")
 const Siege := preload("siege.gd")
 const RaidView := preload("raid.gd")
 const Moves := preload("moves.gd")
+const Forged := preload("forged.gd")
 const Pings := preload("ping.gd")
 const RIM_EDGE := 0.6                   # how bright the thin line in a player's colour round their fighter is
 const RIM_GLOW := 0.3                   # and the pool of that colour on the ground under them
@@ -264,6 +265,7 @@ var inside := false                    # you stand in the Rift
 var tells: Tells                       # elites, traits, raids, loot beams
 var freight: Freight                   # trucks and crates
 var moves: Moves                       # 5.6: drawn attacks, the class ultimates and caught shots, for every player
+var forged: Forged                     # 6.3: the forge's abilities on the item in the hand, and its hammer
 var siege: Siege                       # the lair, the Warden's hardening, anchors, shells, marks, a mate who is down
 var raid: RaidView                     # 5.12: the ore depot: walls, guns, spawners, the core and the marks on them
 var pings: Pings                       # what players point at
@@ -441,6 +443,7 @@ func _ready() -> void:
 	siege = Siege.new(self)
 	raid = RaidView.new(self)
 	moves = Moves.new(self)
+	forged = Forged.new(self)
 	pings = Pings.new(self)
 	_card.size = Vector2.ONE
 	_card.center_offset = Vector3(0, 0.5, 0)
@@ -624,6 +627,7 @@ func clear() -> void:
 	siege.clear()
 	raid.clear()
 	moves.clear()
+	forged.clear()
 	pings.clear()
 	rift = null
 	_home = null
@@ -1148,6 +1152,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 	siege.step(state, delta, real)
 	raid.step(state, delta)
 	moves.step(delta)
+	forged.step(delta)
 	pings.step(real)
 	_draw_shots(state, real)
 	_draw_zones(state)
@@ -1834,6 +1839,11 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 		shine = maxf(shine, 0.75)
 	v.hold.set_instance_shader_parameter("i_fx", Vector4(v.flash * 0.6 + v.charge * v.charge * (0.12 if solid else 0.35), 0.8 + 0.4 * shine + v.charge, 0.0, 0.3))
 	v.hold.set_instance_shader_parameter("i_edge", Color(c, maxf(maxf(shine * (0.45 + 0.15 * sin(fx.now * 3.0)), v.charge), lv * (0.22 + 0.06 * sin(fx.now * 6.0)))))
+	var firm: Dictionary = _state.get("companies", {}).get(int(Sim.look(_state, v.pid).get("cid", v.pid)), {})
+	var made := Forged.on(firm, id)
+	if not made.is_empty() and v.hold.visible and not v.down:
+		var line := 1.0 - float(item.y)
+		forged.draw(made, v.hold.transform * Vector3(float(item.x) - 0.5, line, 0), v.hold.transform * Vector3(0.5, line, 0), foot + Vector3(0, 1.2, 0.1), reload, delta)
 	if shine > 0.0 and _rng.randf() < delta * 5.0 * shine:
 		var p := v.hold.transform * Vector3(_rng.randf_range(-0.2, 0.5), 0.5, 0)
 		fx.spark(p, Vector3(0, 0.6, 0), 0.6, 0.07, c, 0, -0.5)
@@ -3494,6 +3504,7 @@ func play_event(e: Dictionary) -> void:
 	raid.event(e)
 	siege.event(e)                             # it looks for itself where things are
 	pings.event(e)
+	forged.event(e)
 	if not here_too(at) and e.get("kind", "") not in ["boss", "warp", "takeover", "won", "raid", "chapter", "item"]:
 		return                                 # it happened on the other side of the portal, or far away
 	var near := clampf(1.0 - at.distance_to(me_at) / 24.0, 0, 1)
