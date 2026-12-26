@@ -99,31 +99,18 @@ class Btn extends Button:
 
 	func _draw() -> void:
 		var w := size.x
-		var m := size.y * 0.5
 		var flat := kind.begins_with("tab") or kind.begins_with("page")
 		if flat:                          # words: a line grows under them, and stays under the chosen one (UiPanel slides it over)
 			if _k > 0.0 and not kind.ends_with("_on"):
 				var t := w * 0.6 * _k
 				UiSkin.fade_line(self, Vector2((w - t) * 0.5, size.y - 2.0), t, UiSkin.BRONZE, false)
 			return
-		if kind == "go" and _big and w >= 90.0 and alignment == HORIZONTAL_ALIGNMENT_CENTER:      # the inlay: thin gold angles that open towards the word
-			var col := Color(UiSkin.TAN, (0.34 + 0.45 * _k) if why == "" else 0.12)
-			for side: float in [-1.0, 1.0]:
-				var x := w * 0.5 + side * (w * 0.5 - 9.0)
-				for i in 3:
-					var d := side * (4.0 + i * 5.0 + _k * i * 2.0)
-					var up := m - 9.0 - i * 2.0
-					draw_polyline(PackedVector2Array([Vector2(x - d, m - up), Vector2(x - d - side * up * 0.45, m), Vector2(x - d, m + up)]), Color(col, col.a / (1.0 + i * 0.7)), 1.0)
-				UiSkin.diamond(self, Vector2(x - side * 1.0, m), 3.0, Color(UiSkin.BONE, col.a + 0.15))
 		var edge: Color = {"bad": UiSkin.RED, "warn": UiSkin.AMBER, "magic": UiSkin.VIOLET}.get(kind, UiSkin.BRONZE)
 		if why == "" and kind in ["bad", "warn", "magic"]:
 			draw_rect(Rect2(8, size.y - 3.0, w - 16.0, 1.0), Color(edge, 0.8))
 		if _k > 0.0:                      # an ember runs out along the lower edge, and the ends light up
 			var t := (w - 12.0) * _k
 			draw_rect(Rect2((w - t) * 0.5, size.y - 3.0, t, 2.0), Color(UiSkin.AMBER if kind in ["", "go", "on"] else edge, _k))
-			if kind != "go" or not _big:
-				for side: float in [-1.0, 1.0]:
-					UiSkin.diamond(self, Vector2(w * 0.5 + side * (w * 0.5 - 1.0), m), 4.0 * _k, UiSkin.BONE)
 
 
 ## A clickable table line that holds other controls.

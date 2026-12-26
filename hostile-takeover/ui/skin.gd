@@ -43,8 +43,11 @@ const FACE_HI := 0.42
 const NAME_PX := 34                    # the blackletter is never drawn smaller than this
 const ART := "res://assets/ui/"
 ## The drawn parts, made by test/ui_make.py: [corner, padding left, top, right, bottom, how far it reaches outside its box (thorns)]
-const PARTS := {"frame": [48, 24, 18, 24, 24, 10], "box": [12, 14, 11, 14, 12, 0], "note": [12, 14, 9, 14, 9, 0], "slot": [10, 7, 7, 7, 7, 0], "slot_on": [10, 7, 7, 7, 7, 0], "slot_hot": [10, 7, 7, 7, 7, 0], "key": [6, 6, 0, 6, 2, 0],
+const PARTS := {"frame": [48, 24, 18, 24, 24, 0], "box": [12, 14, 11, 14, 12, 0], "note": [12, 14, 9, 14, 9, 0], "slot": [10, 7, 7, 7, 7, 0], "slot_on": [10, 7, 7, 7, 7, 0], "slot_hot": [10, 7, 7, 7, 7, 0], "key": [6, 6, 0, 6, 2, 0],
 	"wax": [12, 20, 7, 20, 8, 0], "wax_hi": [12, 20, 7, 20, 8, 0], "wax_off": [12, 20, 7, 20, 8, 0], "btn": [12, 12, 4, 12, 4, 0], "btn_hi": [12, 12, 4, 12, 4, 0], "btn_on": [12, 12, 4, 12, 4, 0], "paper": [32, 26, 20, 26, 22, 0]}
+## The boxes that were built in 3D (assets/ui/fine): [corner in screen pixels, what is behind an open middle]
+const CUTS := {"frame": [32, Color("100c0ff8")], "box": [10, Color("17121590")], "btn": [10, Color.TRANSPARENT], "btn_hi": [10, Color.TRANSPARENT], "btn_on": [10, Color.TRANSPARENT],
+	"wax": [10, Color.TRANSPARENT], "wax_hi": [10, Color.TRANSPARENT], "wax_off": [10, Color.TRANSPARENT]}
 const SIZE := 14                       # normal text
 
 static var _fonts := {}
@@ -81,12 +84,69 @@ static func part(file: String) -> Texture2D:
 	return _ui_tex[file]
 
 
+## A box cut from a fine part: its corners stay as they are, its sides and its middle repeat, every second piece turned round.
+class Cut extends StyleBox:
+	@export var kind := ""                # exported, so that duplicate() takes them along
+	@export var tint := Color.WHITE
+	@export var open := false                     # only its edge
+
+	func _draw(to: RID, r: Rect2) -> void:
+		var t := UiSkin.fine(kind)
+		if t == null or not r.has_area():
+			return
+		var q := UiSkin.FINE
+		var z := t.get_size() / q
+		var n: float = CUTS[kind][0]
+		var k := minf(1.0, minf(r.size.x, r.size.y) / (n * 2.0))      # a box smaller than its corners gets smaller corners
+		var m := n * k
+		var back: Color = CUTS[kind][1]
+		if back.a > 0.0 and not open:
+			RenderingServer.canvas_item_add_rect(to, r.grow(-2.0 * k), back * Color(1, 1, 1, tint.a))
+		var xs := _spans(r.size.x, m, (z.x - n * 2.0) * k)
+		var ys := _spans(r.size.y, m, (z.y - n * 2.0) * k)
+		for y: Array in ys:
+			for x: Array in xs:
+				if x[2] == 1 and y[2] == 1 and back.a > 0.0:
+					continue              # the middle of an open box is empty in the picture too
+				var src := Rect2(_from(x, n, z.x, k), _from(y, n, z.y, k), x[1] / k, y[1] / k)
+				var at := Rect2(r.position + Vector2(x[0], y[0]), Vector2(-x[1] if x[3] else x[1], -y[1] if y[3] else y[1]))
+				RenderingServer.canvas_item_add_texture_rect_region(to, at, t.get_rid(), Rect2(src.position * q, src.size * q), tint, false, false)
+
+	## [where, how long, 0 first corner / 1 between / 2 last corner, turned round?]
+	static func _spans(long: float, m: float, step: float) -> Array:
+		var out := [[0.0, m, 0, false]]
+		var x := m
+		var back := false
+		while x < long - m - 0.01:
+			var w := minf(step, long - m - x)
+			out.append([x, w, 1, back])
+			x += w
+			back = not back
+		out.append([long - m, m, 2, false])
+		return out
+
+	static func _from(s: Array, n: float, whole: float, k: float) -> float:
+		if s[2] == 0:
+			return 0.0
+		if s[2] == 2:
+			return whole - n
+		return whole - n - s[1] / k if s[3] else n
+
+
 ## One of the drawn boxes: "frame" for a window, "box" for a small one, "paper" for a letter, "wax" for the main button, "slot" for a picture.
 ## Each call gives a fresh copy, so one caller's padding never moves another's.
 static func art(kind: String, pad_x := -1, pad_y := -1) -> StyleBox:
 	var k: Array = PARTS[kind]
 	if part(kind) == null:
 		return box(PANEL, LINE, k[1], k[2])
+	if CUTS.has(kind) and fine(kind) != null:
+		var f := Cut.new()
+		f.kind = kind
+		f.content_margin_left = k[1] if pad_x < 0 else pad_x
+		f.content_margin_right = k[3] if pad_x < 0 else pad_x
+		f.content_margin_top = k[2] if pad_y < 0 else pad_y
+		f.content_margin_bottom = k[4] if pad_y < 0 else pad_y
+		return f
 	if not _parts.has(kind):
 		var s := StyleBoxTexture.new()
 		s.texture = part(kind)
@@ -112,6 +172,13 @@ static func art(kind: String, pad_x := -1, pad_y := -1) -> StyleBox:
 ## The same boxes for code that draws by hand.
 static func draw_art(c: CanvasItem, r: Rect2, kind: String, tint := Color.WHITE) -> void:
 	var k: Array = PARTS[kind]
+	if CUTS.has(kind) and fine(kind) != null:
+		if not _parts.has(kind):
+			_parts[kind] = art(kind)
+		(_parts[kind] as Cut).tint = tint
+		c.draw_style_box(_parts[kind], r)
+		(_parts[kind] as Cut).tint = Color.WHITE
+		return
 	if part(kind) == null or r.size.x < float(k[0]) * 2.0 or r.size.y < float(k[0]) * 2.0:
 		c.draw_rect(r, Color(PANEL, tint.a))
 		c.draw_rect(r, Color(LINE, tint.a), false, 2.0)
@@ -132,53 +199,91 @@ static func note(col: Color, pad_x := -1, pad_y := -1) -> StyleBox:
 	return sb
 
 
-## A bar in its iron: spikes at both ends, hammered metal inside. r is the bar itself: the iron stands round it, reach() px at each end.
-## ghost: what was there a moment ago, still shown in bone. Bars lower than 6 px, or shorter than their two ends, get a plain edge.
+const FINE := 3.0                     # the fine parts have 3 px for every pixel of the 1280 x 720 screen
+static var _fine_tex := {}
+
+
+## A part built and lit in 3D by test/ui_forge.py. Unlike the pixel parts it is drawn smooth, whatever draws it.
+static func fine(file: String) -> Texture2D:
+	if not _fine_tex.has(file):
+		var path := ART + "fine/" + file + ".png"
+		var out: CanvasTexture = null
+		if ResourceLoader.exists(path):
+			var img: Image = (load(path) as Texture2D).get_image()
+			if img.is_compressed():
+				img.decompress()
+			img.generate_mipmaps()
+			out = CanvasTexture.new()
+			out.diffuse_texture = ImageTexture.create_from_image(img)
+			out.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		_fine_tex[file] = out
+	return _fine_tex[file]
+
+
+## A fine part with its top left corner at at.
+static func draw_fine(c: CanvasItem, at: Vector2, file: String, tint := Color.WHITE) -> void:
+	var t := fine(file)
+	if t != null:
+		c.draw_texture_rect(t, Rect2(at, t.get_size() / FINE), false, tint)
+
+
+## A piece x0..x1 of a fine part, repeated from x to end. Every second one is turned round, so no seam shows.
+static func _run(c: CanvasItem, t: Texture2D, x: float, end: float, y: float, h: float, x0: float, x1: float, k: float, tint: Color) -> void:
+	var step := (x1 - x0) * k
+	var back := false
+	while x < end - 0.01:
+		var w := minf(step, end - x)
+		var src := Rect2((x1 - w / k if back else x0) * FINE, 0, w / k * FINE, t.get_height())
+		c.draw_texture_rect_region(t, Rect2(x, y, -w if back else w, h), src, tint)
+		x += w
+		back = not back
+
+
+## A bar: a plain steel channel with what is in it. r is the bar itself: the steel stands round it, reach() px at each end.
+## v and ghost are 0 to 1; ghost is what was there a moment ago, shown in bone.
 static func tube(c: CanvasItem, r: Rect2, v: float, col: Color, ghost := -1.0, alpha := 1.0) -> void:
 	r = Rect2(r.position.round(), r.size.round())
-	var kind := "tube" if r.size.y >= 12.0 else "tube_thin"
-	var t := part(kind)
-	var iron: bool = t != null and r.size.y >= 6.0 and r.size.x >= 48.0
-	if not iron:
+	var thick := r.size.y >= 12.0
+	var t := fine("tube" if thick else "tube_thin")
+	var steel: bool = t != null and r.size.y >= 6.0 and r.size.x >= 48.0
+	if not steel:
 		c.draw_rect(r.grow(1), Color(LINE, alpha))
-	c.draw_rect(r, Color(Color("120b0d"), alpha))
+	c.draw_rect(r, Color(Color("0d090b"), alpha))
 	if ghost > v:
 		c.draw_rect(Rect2(r.position, Vector2(roundf(r.size.x * clampf(ghost, 0.0, 1.0)), r.size.y)), Color(BONE, alpha))
 	pour(c, r, v, col, alpha)
-	if not iron:
+	if not steel:
 		return
-	var cap := (t.get_width() - 8.0) * 0.5
-	var k := r.size.y / (t.get_height() - 14.0)      # the ends grow with the bar
-	var hole := cap - 1.0                 # where the hole begins in the picture
-	var y := r.position.y - 7.0 * k
-	var h := t.get_height() * k
+	var end := 9.0 if thick else 6.0      # where the hole begins in the picture, and how thick its rim is
+	var rim := 4.0 if thick else 3.0
+	var cap := 18.0
+	var wide := t.get_width() / FINE
+	var k := r.size.y / (t.get_height() / FINE - rim * 2.0)
+	var y := r.position.y - rim * k
+	var h := t.get_height() / FINE * k
 	var tint := Color(1, 1, 1, alpha)
-	c.draw_texture_rect_region(t, Rect2(r.position.x - hole * k, y, cap * k, h), Rect2(0, 0, cap, t.get_height()), tint)
-	c.draw_texture_rect_region(t, Rect2(r.position.x + (cap - hole) * k, y, r.size.x - (cap - hole) * k * 2.0, h), Rect2(cap, 0, 8, t.get_height()), tint)
-	c.draw_texture_rect_region(t, Rect2(r.end.x - (cap - hole) * k, y, cap * k, h), Rect2(cap + 8, 0, cap, t.get_height()), tint)
+	var a := r.position.x - end * k
+	var b := r.end.x + end * k
+	c.draw_texture_rect_region(t, Rect2(a, y, cap * k, h), Rect2(0, 0, cap * FINE, t.get_height()), tint)
+	_run(c, t, a + cap * k, b - cap * k, y, h, cap, wide - cap, k, tint)
+	c.draw_texture_rect_region(t, Rect2(b - cap * k, y, cap * k, h), Rect2((wide - cap) * FINE, 0, cap * FINE, t.get_height()), tint)
 
 
-## How far the iron of a bar h px high stands out at each end.
+## How far the steel of a bar h px high stands out at each end.
 static func reach(h: float) -> float:
-	return 25.0 * h / 14.0 if h >= 12.0 else 19.0 * h / 7.0
+	return 9.0 * h / 14.0 if h >= 12.0 else 6.0 * h / 7.0
 
 
-## The metal in a bar, without its iron.
+## What fills a bar: thick and lit from above, in any colour.
 static func pour(c: CanvasItem, r: Rect2, v: float, col: Color, alpha := 1.0) -> void:
 	var w := roundf(r.size.x * clampf(v, 0.0, 1.0))
 	if w <= 0.0:
 		return
-	var t := part("fill")
+	var t := fine("fill")
 	if t == null:
 		c.draw_rect(Rect2(r.position, Vector2(w, r.size.y)), Color(col, alpha))
 		return
-	var tint := Color(col.r * 1.35, col.g * 1.35, col.b * 1.35, alpha)
-	var z := t.get_size()
-	var x := 0.0
-	while x < w:
-		var n := minf(z.x, w - x)
-		c.draw_texture_rect_region(t, Rect2(r.position + Vector2(x, 0), Vector2(n, r.size.y)), Rect2(0, 0, n, z.y), tint)
-		x += n
+	_run(c, t, r.position.x, r.position.x + w, r.position.y, r.size.y, 0.0, t.get_width() / FINE, 1.0, Color(col.r * 1.75, col.g * 1.75, col.b * 1.75, alpha))
 	if w > 3.0 and v < 0.999:            # the edge that moves is the brightest thing in it
 		c.draw_rect(Rect2(r.position + Vector2(w - 2.0, 0), Vector2(2, r.size.y)), Color(col.lightened(0.45), alpha))
 
@@ -266,17 +371,15 @@ static func plate(c: CanvasItem, r: Rect2, bg: Color, line := Color.TRANSPARENT,
 		return
 	pts.append(pts[0])
 	c.draw_polyline(pts, line, maxf(w, 1.0))
-	if k >= 5.0 and bg.a > 0.0:
-		var hi := Color(line.lerp(Color("efd9b2"), 0.55), line.a)
-		for q: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
-			var at := a + r.size * q
-			var d := Vector2(1.0 - q.x * 2.0, 1.0 - q.y * 2.0)
-			c.draw_line(at + Vector2(d.x * k, 0), at + Vector2(0, d.y * k), hi, maxf(w, 1.0) + 0.5)
-			c.draw_line(at + Vector2(d.x * k, 0), at + Vector2(d.x * (k + 6.0), 0), hi, maxf(w, 1.0))
 
 
 ## Only the edge of a drawn box, over whatever is there already: its corners, and between them the outer px of its sides.
 static func draw_frame(c: CanvasItem, r: Rect2, kind := "frame", px := 2.0) -> void:
+	if CUTS.has(kind) and fine(kind) != null:
+		var f: Cut = art(kind)
+		f.open = true
+		c.draw_style_box(f, r)
+		return
 	var t := part(kind)
 	if t == null:
 		c.draw_rect(r, LINE, false, 2.0)

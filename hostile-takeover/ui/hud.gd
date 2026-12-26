@@ -536,11 +536,10 @@ func _draw_top() -> void:
 	var st := ui.state
 	var w := size.x
 	var slim := w < 1160.0
-	var lip := UiSkin.part("lip")
-	if lip != null:
-		c.draw_texture_rect(lip, Rect2(0, 0, w, lip.get_height()), true)
-	else:
-		c.draw_rect(Rect2(0, 0, w, BAR), UiSkin.PANEL)
+	c.draw_rect(Rect2(0, 0, w, BAR), UiSkin.PANEL)
+	var rail := UiSkin.fine("rail")
+	if rail != null:
+		UiSkin._run(c, rail, 0.0, w, BAR - 2.0, 8.0, 0.0, rail.get_width() / UiSkin.FINE, 1.0, Color.WHITE)
 	c.draw_rect(Rect2(0, 0, 5, BAR - 4.0), UiSkin.co_color(st, ui.cid))
 	_menu_x.position = Vector2(w - 42, 7)
 	var race := not ui.together()         # anger, worth and rank belong to the game against other companies
@@ -1034,9 +1033,6 @@ func _draw_banner(c: Control) -> void:
 	var tall := 92.0 if _banner_sub != "" else 66.0
 	var open_ := minf(age * 4.0, 1.0)
 	UiSkin.band(c, Rect2(w * 0.5 - w * 0.42 * open_, y - 46, w * 0.84 * open_, tall), 0.86 * al, Color(_banner_col, al * 0.8))
-	var top := UiSkin.part("crest")
-	if top != null:
-		c.draw_texture(top, Vector2(roundf((w - top.get_width()) * 0.5), y - 46.0 - 19.0), Color(1, 1, 1, al))
 	_t(c, Vector2(0, y + 2), _banner.capitalize(), Color(_banner_col, al), 46 if w >= size.x and w > 1100.0 else 36, "n", w, HORIZONTAL_ALIGNMENT_CENTER)
 	if _banner_sub != "":
 		_t(c, Vector2(0, y + 28), _banner_sub, Color(UiSkin.TEXT, al), 16, "b", w, HORIZONTAL_ALIGNMENT_CENTER)
@@ -1152,14 +1148,15 @@ func _draw_tabs(c: Control, top: float, up: float, n := {}) -> void:
 
 
 ## Power in the weapon: three marks, the next one fills as hits land. All red at the top level
-func pips(c: Control, n: Dictionary, at: Vector2, step: float) -> void:
+func pips(c: Control, n: Dictionary, at: Vector2, step: float, set_ := false) -> void:
 	var pw := clampf(float(n.get("power", 0.0)), 0.0, float(Fighter.POWER_MAX))
 	var top := int(pw + 0.001) >= Fighter.POWER_MAX
 	for i in Fighter.POWER_MAX:
 		var p := at + Vector2(i * step, 0)
-		UiSkin.diamond(c, p, 7.0, UiSkin.BG)
-		UiSkin.diamond(c, p, 6.0, UiSkin.BRONZE)
-		UiSkin.diamond(c, p, 4.5, Color("1d1614"))
+		if not set_:                      # the console has its own settings for them
+			UiSkin.diamond(c, p, 7.0, UiSkin.BG)
+			UiSkin.diamond(c, p, 6.0, UiSkin.BRONZE)
+			UiSkin.diamond(c, p, 4.5, Color("1d1614"))
 		var part := clampf(pw - i, 0.0, 1.0)
 		if part >= 0.999:
 			UiSkin.diamond(c, p, 4.5 + (0.8 * sin(_now() * 9.0) if top else 0.0), UiSkin.TITLE_RED if top else UiSkin.BONE)
@@ -1345,9 +1342,6 @@ func _draw_ult(c: Control, at: Vector2, rad: float, ult: float, klass := "", wid
 			c.draw_arc(at, rad - 3.0, from - ULT_GAP, from, 6, Color("1d1614"), 7.0, true)
 		if part > 0.0 and not full:
 			c.draw_arc(at, rad - 3.0, from, from + (TAU / bars - ULT_GAP) * part, 20, UiSkin.BONE if part >= 1.0 else UiSkin.TAN, 6.0, true)
-	if wide and UiSkin.part("medal") != null:
-		var md := UiSkin.part("medal")
-		c.draw_texture(md, at - md.get_size() * 0.5)
 	_t(c, at + Vector2(-rad, 8), "%d%%" % int(ult), UiSkin.BONE if full else UiSkin.DIM, 18 if full else 16, "b", rad * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
 	if wide:                              # side by side over the stamina bar: left the drawn attack, right the ultimate
 		var y := size.y - Console.TOP - Console.RISE - 28.0
@@ -1558,10 +1552,10 @@ func boss_head(c: Control, x: float, y: float, w: float, name_: String, hp: floa
 	var ny := by + 52.0 if big else y + 27.0
 	if big:
 		UiSkin.band(c, Rect2(x - 12.0, by + 26.0, w + 24.0, 34.0), 0.86, Color.TRANSPARENT)
-		var t := UiSkin.part("skull")
+		var t := UiSkin.fine("skull")
 		if t != null:
-			var at := Vector2(roundf(x + (w - t.get_width()) * 0.5), by - 77.0) + Vector2(sin(now * 70.0) * 2.0, 1.5) * hit
-			c.draw_texture_rect_region(t, Rect2(at, Vector2(t.get_width(), 90)), Rect2(0, 0, t.get_width(), 90), Color.WHITE.lerp(Color(1.5, 1.2, 1.15), hit))
+			var at := Vector2(roundf(x + (w - 256.0) * 0.5), by - 77.0) + Vector2(sin(now * 70.0) * 2.0, 1.5) * hit
+			c.draw_texture_rect_region(t, Rect2(at, Vector2(256, 90)), Rect2(0, 0, 768, 270), Color.WHITE.lerp(Color(1.5, 1.2, 1.15), hit))
 			var hot: Color = [UiSkin.AMBER, Color("f0692c"), Color("ff3a2e")][clampi(phase - 1, 0, 2)]
 			if stag:
 				hot = Color("fff1d6")

@@ -183,13 +183,6 @@ class Mark extends Control:
 		UiSkin.diamond(self, Vector2(x, y), 3.5 if big else 2.5, UiSkin.BLOOD)
 
 
-## The iron flower on the top edge of the window.
-func _draw() -> void:
-	var t := UiSkin.part("crest")
-	if t != null and size.x >= 260.0:
-		draw_texture(t, Vector2(roundf((size.x - t.get_width()) * 0.5), -17.0))
-
-
 ## The menu comes in from its own side of the screen.
 func come_in() -> void:
 	UiSkin.enter(self, Vector2(-28 if anchor_left < 0.5 else 28, 0))

@@ -111,6 +111,7 @@ func game_pages() -> void:
 	var what := OS.get_cmdline_user_args()[2]
 	if what == "bars":                    # the other HUD: spiked bars at the left
 		Settings.put("hud_orbs", false)
+	n = int(OS.get_cmdline_user_args()[3]) if OS.get_cmdline_user_args().size() > 3 else 0      # the number of the first picture
 	if what in ["fight", "bars"]:
 		await fight()
 	else:
@@ -164,6 +165,8 @@ func menus() -> void:
 	await glide(on(pages_of(co)[1]))
 	await tap()
 	await roll(9)
+	if OS.get_cmdline_user_args()[2] == "menu":
+		return
 	await glide(on(ui._nav_btns["market"]), 8)
 	await tap()
 	await roll(9)
