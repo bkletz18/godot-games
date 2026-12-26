@@ -164,10 +164,7 @@ static func hit(h: Foes, pid: int, id: String, fid: int, n: float, posture: floa
 				f.open = maxf(f.get("open", 0.0), 1.0)
 	var dealt := h.damage(fid, n, pid, posture, how, info)
 	if dealt > 0.0 and not info.has("blocked") and not info.has("plain"):
-		var due: Dictionary = h.mv.own.n
-		if due.has("feed%d" % pid) and not is_gun(id):
-			Arsenal.feed_blow(h, pid, id, due["feed%d" % pid])      # 5.10: what hits up close loads the gun, once for each attack
-			due.erase("feed%d" % pid)
+		_fed(h, pid, id)
 	if info.has("lvl") and not is_gun(id) and dealt > 0.0:
 		var perks: Dictionary = Gear.held(h.company(pid)).traits
 		if not perks.is_empty() and h.st.foes.has(fid):
@@ -528,6 +525,7 @@ static func shot_hit(h: Foes, s: Dictionary, info: Dictionary, fid: int, n: floa
 	var at := Vector2(s.x, s.y)
 	var there := place(h, fid)
 	var live := alive(h, fid)
+	_fed(h, pid, id)
 	match id + "/" + what:
 		"cards/light":
 			cling(h, fid, id, 12.0, 1.0, T.cards_most)
@@ -828,12 +826,21 @@ static func use(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dictionary) -
 			_feeds(h, pid)
 			_light(h, pid, id, me, at, dir, to)
 	else:
+		_feeds(h, pid)
 		_heavy(h, pid, id, me, at, dir, to, lvl, "", 0.0)
 
 
 ## A light attack is on its way: the first creature it hurts puts a bullet in the gun
 static func _feeds(h: Foes, pid: int) -> void:
 	h.mv.own.n["feed%d" % pid] = -int(h.t * 1000.0) - 1
+
+
+## 5.10: what the second hand hits loads the gun, once for each attack
+static func _fed(h: Foes, pid: int, id: String) -> void:
+	var due: Dictionary = h.mv.own.n
+	if due.has("feed%d" % pid) and not is_gun(id):
+		Arsenal.feed_blow(h, pid, id, due["feed%d" % pid])
+		due.erase("feed%d" % pid)
 
 
 ## A guest may send anything
