@@ -636,10 +636,13 @@ func _revive() -> void:
 	sim.state.companies[cid].orders.supply = false
 	var cash: float = sim.state.companies[cid].cash
 	_begin(sim, ann)
-	# a team mate holds for 3 seconds
+	# a team mate holds the use key for 3 seconds. Standing there is not enough
 	_stand(sim, bo, lair + Vector2(7, 0), true)
 	sim.fighter_event(bo, {"kind": "down"})
-	var seen := _run(sim, 2.0)
+	var seen := _run(sim, 4.0)
+	ok(_events(seen, "revive").is_empty() and sim.state.siege.down[bo].hold == 0.0 and SimSiege.can_help(sim.state, ann) == bo, "Ann only stands there: nothing, but she could help")
+	sim.state.fighters[ann].help = true
+	seen = _run(sim, 2.0)
 	ok(_events(seen, "revive").is_empty() and sim.state.siege.down.has(bo) and sim.state.siege.down[bo].hold > 0.4, "the ring fills while Ann stands by Bo")
 	seen = _run(sim, 1.5)
 	var up := _events(seen, "revive")
@@ -654,16 +657,17 @@ func _revive() -> void:
 	var warp := _events(seen, "warp")
 	var rations: int = sim.state.builds[camp].store.ration
 	ok(warp.size() == 1 and warp[0].pid == bo and warp[0].at.distance_to(Sim.build_pos(sim.state.builds[camp])) < 5.0 and rations <= 7, "woken at the camp for 5 rations (%d left)" % rations)
-	# no food: at headquarters after 15
+	sim.state.fighters[ann].help = false
+	# no food: at headquarters after 20 as well
 	sim.state.builds[camp].store.ration = 2
 	_stand(sim, bo, lair + Vector2(-9, 4))
 	_run(sim, 0.3)
 	_stand(sim, bo, lair + Vector2(-9, 4), true)
-	seen = _run(sim, 14.0)
-	ok(_events(seen, "warp").is_empty(), "14 seconds: still down")
+	seen = _run(sim, 19.0)
+	ok(_events(seen, "warp").is_empty(), "19 seconds: still down")
 	seen = _run(sim, 2.0)
 	warp = _events(seen, "warp")
-	ok(warp.size() == 1 and warp[0].at.distance_to(sim.hq_pos(cid)) < 6.0, "without rations: at headquarters after 15")
+	ok(warp.size() == 1 and warp[0].at.distance_to(sim.hq_pos(cid)) < 6.0, "without rations: at headquarters after 20")
 	# the camp mends who stands by it
 	sim.state.builds[camp].store.ration = 3
 	_stand(sim, bo, Sim.build_pos(sim.state.builds[camp]) + Vector2(4, 0))
@@ -675,6 +679,33 @@ func _revive() -> void:
 	ok(sim.command(ann, "orders", {"key": "escort", "on": "road"}) == "" and sim.state.companies[cid].orders.escort == "road", "guards to the road")
 	ok(sim.command(ann, "orders", {"key": "escort", "on": "moon"}) != "" and sim.command(ann, "orders", {"key": "escort", "on": true}) != "", "only camp, road or me")
 	ok(sim.command(ann, "orders", {"key": "auto_shells", "on": false}) == "" and sim.state.companies[cid].orders.auto_shells == false, "auto shells off")
+	# outside a siege: the same key, 20 seconds, and only while somebody is near enough to come
+	a = _fresh()
+	sim = a[0]
+	ann = a[2]
+	bo = a[3]
+	var yard: Vector2 = sim.hq_pos(a[1]) + Vector2(6, 6)
+	_stand(sim, ann, yard)
+	_stand(sim, bo, yard + Vector2(1, 0), true)
+	seen = _run(sim, 1.0)
+	ok(sim.state.get("fallen", {}).has(bo) and SimSiege.can_help(sim.state, ann) == bo, "outside a siege Bo waits for Ann too")
+	sim.state.fighters[ann].help = true
+	seen = _run(sim, 3.5)
+	ok(_events(seen, "revive").size() == 1 and _events(seen, "revive")[0].pid == bo, "and she gets him up in 3 seconds")
+	_stand(sim, bo, yard)
+	_run(sim, 0.3)
+	_stand(sim, ann, yard + Vector2(9, 0))
+	_stand(sim, bo, yard, true)
+	_run(sim, 19.0)
+	ok(sim.state.get("fallen", {}).has(bo), "19 seconds: he still waits")
+	_run(sim, 1.5)
+	ok(not sim.state.has("fallen"), "after 20 nobody waits any more: he gets up at headquarters by himself")
+	_stand(sim, bo, yard)
+	_run(sim, 0.3)
+	_stand(sim, ann, yard + Vector2(9, 0), true)
+	_stand(sim, bo, yard, true)
+	_run(sim, 1.0)
+	ok(not sim.state.has("fallen"), "both down: nobody waits for anybody")
 
 
 ## The robots switch a factory to shells when he hardens against anything but blasts. And a siege survives saving.

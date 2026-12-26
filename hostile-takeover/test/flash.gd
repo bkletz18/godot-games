@@ -266,7 +266,7 @@ func strike() -> void:
 	run(g, 0.4)
 	var d: float = g.f.pos.distance_to(at(g, far))
 	ok(d < 1.6 and g.f.pos.x > at(g, far).x, "you land beside it, just past it (%.2f m from its middle)" % d)
-	ok(absf(lost(g, far) / basic - Fighter.FLASH_DMG) < 0.02, "one strike, %.2f times a basic blow" % (lost(g, far) / basic))
+	ok(absf(lost(g, far) / basic - Fighter.FLASH_KILL) < 0.02, "one strike after a kill, %.2f times a basic blow" % (lost(g, far) / basic))
 	var hits := said(g, "foe_hit").filter(func(e: Dictionary) -> bool: return e.fid == far)
 	ok(hits.size() == 1 and hits[0].get("flash", false) and hits[0].how == "melee", "it is one hit, a blade's, and says it was a flash")
 	ok(g.f.built > 0.3 and g.f.chain >= 2, "it builds power and the chain like a blow")
