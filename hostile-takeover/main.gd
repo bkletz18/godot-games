@@ -223,21 +223,16 @@ func _at_mortar() -> bool:
 	return not _practice and fighter != null and not fighter.down and Sim.Raid.can_aim(session.state, session.my_pid) == ""
 
 
-## Where the ride goes from here: "hq" beside the camp, "camp" beside headquarters, "" anywhere else.
-func _ride_to() -> String:
-	var st: Dictionary = session.state
-	if _practice or fighter == null or fighter.down or not Sim.together(st):
+## Where fast travel goes from here: "hq" beside the warp pad, "camp" beside headquarters while a pad stands, "" anywhere else.
+func _travel_to() -> String:
+	if _practice or fighter == null or fighter.down:
 		return ""
-	for to: String in ["hq", "camp"]:
-		if SimSiege.can_ride(st, session.my_pid, to) == "":
-			return to
-	return ""
+	return Sim.Warp.way(session.state, session.my_pid)
 
 
-## {} or my ride as the host keeps it: {"to", "at": when it arrives}
-func _riding() -> Dictionary:
-	var r: Variant = session.state.get("rides", {}).get(session.my_pid)
-	return r if r is Dictionary else {}
+## {} or my trip as the host keeps it: {"to", "at": when it arrives}
+func _travelling() -> Dictionary:
+	return Sim.Warp.going(session.state, session.my_pid)
 
 
 ## Changes whenever something the fighter carries or knows changes. c: Sim.look
@@ -332,8 +327,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif _at_mortar():
 			ui.open_cannon("mortar")
 	elif event.is_action_pressed(&"ride"):
-		if _ride_to() != "" and not _riding():
-			session.command("ride", {"to": _ride_to()})
+		if fighter.act != "ride" and _travel_to() != "" and _travelling().is_empty():
+			session.command("travel", {"to": _travel_to()})
 	elif event.is_action_pressed(&"ping"):
 		_ping_down()
 	elif event.is_action_released(&"ping"):
@@ -501,13 +496,13 @@ func _show_prompt() -> void:
 	var text := ""
 	if not fighter.down and fighter.stage.is_empty() and not ui.is_building() and not _panel_open and not ui.covers_prompt() and not ui.pause_menu().visible:
 		var at_portal: Array = ui.prompt()
-		var ride := _riding()
+		var trip := _travelling()
 		if fighter.act == "ride":
 			text = "%s   Leap out and burst it   %d" % [UiSkin.key("use"), ceili(maxf(0.0, Fighter.TAKE_TIME - fighter.act_t))]
 		elif fighter.take_target() != 0:
 			text = "%s   Take over the %s" % [UiSkin.key("use"), String(state_foe(fighter.take_target()).get("kind", "brute"))]
-		elif not ride.is_empty():
-			text = "Riding to %s in %d   Move to stay" % ["headquarters" if ride.get("to", "") == "hq" else "the camp", ceili(maxf(0.0, float(ride.get("at", 0.0)) - float(session.state.t)))]
+		elif not trip.is_empty():
+			text = "Travelling to %s in %d   Move to stay" % ["headquarters" if trip.get("to", "") == "hq" else "the camp", ceili(maxf(0.0, float(trip.get("at", 0.0)) - float(session.state.t)))]
 		elif not at_portal.is_empty():
 			text = "%s   %s" % [UiSkin.key(at_portal[0]), at_portal[1]]
 		else:
@@ -516,15 +511,18 @@ func _show_prompt() -> void:
 				text = "%s   Wake the Warden and start the siege" % UiSkin.key("use")
 			elif bid > 0:
 				text = "%s   %s" % [UiSkin.key("use"), Defs.BUILDS[session.state.builds[bid].kind].title]
-			# E is taken by the building's own menu, so the cannon and the ride have keys of their own
+			# E is taken by the building's own menu, so the cannon and fast travel have keys of their own
 			if _at_cannon():
 				var wanted := SimSiege.calls(session.state).size()      # 5.14: shots your friends have called
 				text += ("\n" if text != "" else "") + "%s   Man the cannon%s" % [UiSkin.key("cannon"), "" if wanted == 0 else "   %d shot%s called" % [wanted, "" if wanted == 1 else "s"]]
 			elif _at_mortar():
 				text += ("\n" if text != "" else "") + "%s   Aim the mortar" % UiSkin.key("cannon")
-			var to := _ride_to()
+			var to := _travel_to()
 			if to != "":
-				text += ("\n" if text != "" else "") + "%s   %s" % [UiSkin.key("ride"), "Ride back to headquarters" if to == "hq" else "Ride to the camp"]
+				var wait: String = Sim.Warp.held(session.state, session.my_pid, to)
+				text += ("\n" if text != "" else "") + ("%s   %s" % [UiSkin.key("ride"), "Travel to headquarters" if to == "hq" else "Travel to the camp"] if wait == "" else wait)
+			elif bid > 0 and session.state.builds[bid].kind == "camp" and int(session.state.builds[bid].cid) == session.my_cid and Sim.Warp.pad_of(session.state, session.my_cid) == 0:
+				text += "\nBuild a warp pad here to travel home and back"
 	_prompt.visible = text != ""
 	if text != "":
 		_prompt_text.text = text
