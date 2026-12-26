@@ -55,6 +55,7 @@ func _go() -> void:
 	host = _session("host")
 	ok(host.play({"name": "Acme", "me": "Ann", "seed": 5, "ceo": "mage", "klass": "blade"}, true) == "", "hosting")
 	host._practice = true
+	host.state.guide_done = true            # 5.19: the first pack waits for the end of the start guide
 	guest = _session("guest")
 	guest.join("127.0.0.1", {"me": "Bob", "ceo": "mage", "klass": "blade"})
 	guest.reply.connect(func(t: String) -> void: said.append(t))
