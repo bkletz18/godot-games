@@ -370,6 +370,7 @@ void fragment() {
 	}
 	col *= 1.0 + way * 0.55;
 	ALBEDO = col * mix(0.60, 0.52, calm) * mix(OUTPUT_IS_SRGB ? pow(tint, vec3(0.4)) : tint, vec3(1.0), step(0.75, pd.a));
+	if (OUTPUT_IS_SRGB) ALBEDO = ALBEDO * 1.35 + 0.012 * (1.0 - gone);           // its dark ends in black much sooner, and dark figures must not stand on black
 	EMISSION = em;
 	ROUGHNESS = max(rough, 0.42 * (1.0 - water));
 	SPECULAR = mix(0.2, mix(0.10, 0.5, water), max(wet, water));

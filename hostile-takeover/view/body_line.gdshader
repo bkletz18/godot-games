@@ -6,7 +6,7 @@ uniform bool tall = false;
 
 void vertex() {
 	float far = -(VIEW_MATRIX * MODEL_MATRIX[3]).z;
-	float thick = far * 1.4 / PROJECTION_MATRIX[1][1] / 720.0;      // as thick on any screen
+	float thick = far * 1.9 / PROJECTION_MATRIX[1][1] / 720.0;      // as thick on any screen
 	vec3 v = VERTEX;
 	vec3 n = NORMAL;
 	float foot_z;

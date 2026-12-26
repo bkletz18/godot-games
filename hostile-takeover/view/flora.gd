@@ -488,12 +488,12 @@ func _iron_ore(_k: int, nr: int) -> void:
 	for i in 6:
 		var a := i * 2.399 + nr * 1.3
 		var s := r.randf_range(0.30, 0.46) * (1.35 if i == 0 else 1.0)
-		_stone(Vector3(cos(a), 0, sin(a) * 0.85) * (0.0 if i == 0 else 0.55) + Vector3(0, s * (1.15 if i == 0 else 0.5), 0), Vector3(s, s * 1.15, s), Color(0.115, 0.10, 0.10, 0.5), 2 if i < 3 else 1, 10, rust)
+		_stone(Vector3(cos(a), 0, sin(a) * 0.85) * (0.0 if i == 0 else 0.55) + Vector3(0, s * (1.15 if i == 0 else 0.5), 0), Vector3(s, s * 1.15, s), Color(0.085, 0.072, 0.072, 0.18), 2 if i < 3 else 1, 10, rust)
 	for i in 5:                               # bare iron breaks out of it
 		var a := i * 2.399 + 0.8 + nr
 		var foot := Vector3(cos(a), 0.12, sin(a) * 0.8) * 0.48
 		_shard(foot, foot * 1.5 + Vector3(0, r.randf_range(0.45, 0.95), 0), r.randf_range(0.055, 0.10), STEEL, 0.0)
-	_rubble_round(0.85, 7, 0.13, Color(0.115, 0.10, 0.10, 0.5), rust)
+	_rubble_round(0.85, 7, 0.13, Color(0.085, 0.072, 0.072, 0.18), rust)
 
 
 func _coal(_k: int, nr: int) -> void:

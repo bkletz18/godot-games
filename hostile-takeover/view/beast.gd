@@ -58,7 +58,7 @@ static func material(kind: String) -> ShaderMaterial:
 	m.set_shader_parameter("pal", ImageTexture.create_from_image(im))
 	m.set_shader_parameter("frame", Vector2(d.wide, d.tall))
 	m.set_shader_parameter("lamp", 1.0)
-	m.set_shader_parameter("lift", 0.16)
+	m.set_shader_parameter("lift", 0.26)
 	m.set_shader_parameter("dip", true)
 	return m
 

@@ -138,6 +138,8 @@ func build(w: Object, mats: Dictionary) -> void:
 	_sheets.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_sheets.custom_aabb = _land.custom_aabb
 	add_child(_sheets)
+	var plain := ShaderMaterial.new()
+	plain.shader = preload("flora_shade.gdshader")
 	for id: String in Flora.SHAPES:
 		if id == "grass":                     # grows in world_view.gd
 			continue
@@ -170,7 +172,7 @@ func build(w: Object, mats: Dictionary) -> void:
 			_shades["%s:%d" % [id, nr]] = sg
 			var sn := MultiMeshInstance3D.new()
 			sn.multimesh = sg
-			sn.material_override = m
+			sn.material_override = plain
 			sn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			sn.layers = SHADE_LAYER
 			ViewFx.wide(sn)
@@ -179,7 +181,7 @@ func build(w: Object, mats: Dictionary) -> void:
 
 ## How much of it the graphics setting allows (0 low to 3 ultra). Low: plants and stones without thorns and rubble, no hair cracks in the ground.
 func set_level(level: int) -> void:
-	ground.set_shader_parameter("crisp", level >= 2)
+	ground.set_shader_parameter("crisp", level >= 2 and Settings.plus())
 	if (level == 0) != _plain or _level < 0:
 		_plain = level == 0
 		for id: String in _groups:

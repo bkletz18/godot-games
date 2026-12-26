@@ -51,7 +51,7 @@ static func material(tone: Color) -> ShaderMaterial:
 	m.shader = preload("hero.gdshader")
 	m.set_shader_parameter("tex", _tex)
 	m.set_shader_parameter("pal", ImageTexture.create_from_image(im))
-	m.set_shader_parameter("lift", 0.26)
+	m.set_shader_parameter("lift", 0.55)
 	m.set_shader_parameter("dip", true)
 	return m
 

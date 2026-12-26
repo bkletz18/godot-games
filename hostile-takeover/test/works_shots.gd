@@ -46,11 +46,14 @@ func _ready() -> void:
 			n += 1
 		if n > 0: at = Vector2(hq.x + 6, hq.y + 11.2) * Defs.CELL
 		if page == "foes":                  # every ordinary creature in a row beside the hero
-			at = home + Vector2(2, 9)
+			at = home + Vector2(4, 6)
 			var k := 0
 			for kind: String in FOES:
-				main.session.sim.foes.spawn(kind, at + Vector2(-9.0 + (k % 5) * 4.5, -3.2 + (k / 5) * 6.0), 0)
+				main.session.sim.foes.spawn(kind, at + Vector2(-10.0 + (k % 5) * 4.4 + (2.2 if k > 4 else 0.0), -2.5 + (k / 5) * 5.0), 0)
 				k += 1
+			for f: Dictionary in main.session.sim.state.foes.values():      # past their arrival
+				f.act = "idle"
+				f.act_t = 1.0
 			state = main.session.sim.state
 		net.x = at.x
 		net.y = at.y

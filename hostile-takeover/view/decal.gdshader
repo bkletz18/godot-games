@@ -58,6 +58,7 @@ void fragment() {
 		float k = smoothstep(1.0, 0.0, abs(wob)) * smoothstep(1.0, -0.2, UV.y) * smoothstep(0.0, 0.08, UV.y);
 		rgb = co.rgb * k * k * co.a * mix(0.35, 1.0, smoothstep(-0.7, 0.9, rip));
 	}
+	if (OUTPUT_IS_SRGB) rgb *= 2.2;           // the simple renderer adds light darker
 	ALBEDO = rgb * dim;
 	ALPHA = a;
 }

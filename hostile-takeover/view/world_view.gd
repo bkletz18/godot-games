@@ -71,8 +71,8 @@ const Spells := preload("spells.gd")
 const Forged := preload("forged.gd")
 const Owns := preload("own.gd")
 const Pings := preload("ping.gd")
-const RIM_EDGE := 0.6                   # how bright the thin line in a player's colour round their fighter is
-const RIM_GLOW := 0.3                   # and the pool of that colour on the ground under them
+const RIM_EDGE := 1.15                  # how bright the thin line in a player's colour round their fighter is
+const RIM_GLOW := 0.9                   # and the pool of that colour on the ground under them
 const HEAVY: Array[String] = ["heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush", "light"]
 const BIG: Array[String] = ["warden", "foreman", "repo", "board"]
 const BULKY: Array[String] = ["brute", "bulwark", "warden", "foreman", "repo", "board", "mech"]
@@ -453,7 +453,7 @@ func _ready() -> void:
 	_moon.directional_shadow_fade_start = 0.95
 	_moon.shadow_bias = 0.04
 	_moon.shadow_normal_bias = 1.2
-	_moon.shadow_opacity = 0.97
+	_moon.shadow_opacity = 0.84                 # a shadow is dark, never a hole: whoever stands in it can be seen
 	add_child(_moon)
 	_hand.light_color = Color("ffd0a0")
 	_hand.light_energy = 2.1
@@ -557,7 +557,7 @@ func _dress_up() -> void:
 		if i >= _lamp_n:
 			_lamp_of[i] = {}
 			_lamps[i].visible = false
-	env.ambient_light_energy = 0.46 if Settings.plus() else 0.7      # the simple renderer mixes light darker
+	env.ambient_light_energy = 0.52 if Settings.plus() else 1.15      # the simple renderer mixes light darker
 	env.adjustment_contrast = 1.1 if Settings.plus() else 1.0
 	var ao: int = Settings.look("ao") if Settings.plus() else 0
 	env.ssao_enabled = ao > 0
@@ -730,10 +730,11 @@ func _mat(id: String) -> ShaderMaterial:
 		elif kind.begins_with("hero"):
 			m.set_shader_parameter("company", Color(Defs.COLORS[int(id.right(1))], 1.0))
 			m.set_shader_parameter("bright", 1.25)
-			m.set_shader_parameter("lift", 0.22)
+			m.set_shader_parameter("lift", 0.42)
 			m.set_shader_parameter("shine", 0.7)       # the slits of the masks
 		else:
 			m.set_shader_parameter("shine", 1.6)
+			m.set_shader_parameter("lift", 0.20)
 			m.set_shader_parameter("tall", kind in BULKY)
 			(m.next_pass as ShaderMaterial).set_shader_parameter("tall", kind in BULKY)
 		_mats[id] = m
@@ -1714,7 +1715,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 		v.node.position = Vector3(q.x, lift, q.y + 0.02)
 		v.node.set_instance_shader_parameter("i_flip", v.flip)
 		v.foot = Vector3(q.x, lift + (Hero.TALL - Hero.FEET) * Hero.PER, q.y + 0.02)
-	v.node.set_instance_shader_parameter("i_fx", Vector4(v.flash, 1.1, 0.0, 0.3))
+	v.node.set_instance_shader_parameter("i_fx", Vector4(v.flash, 1.1, 0.0, 0.75))
 	if act == "flash" and v.t < Fighter.FLASH_TIME and not v.down:
 		moves.ghosts(v)
 	_draw_held(v, net, pose, v.foot, tilt, sq, delta)
@@ -1741,7 +1742,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	var lit := rim * (0.45 if v.down else 1.0)      # their colour on them: a thin line round the figure and a soft pool under it
 	v.node.set_instance_shader_parameter("i_edge", Color(v.color.lightened(0.15), RIM_EDGE * lit))
 	if lit > 0.0:
-		fx.decal(q, Vector2(3.4, 2.6), Color(v.color, RIM_GLOW * 0.4 * lit), 1)
+		fx.decal(q, Vector2(5.4, 4.2), Color(v.color.lerp(Color(0.80, 0.84, 0.92), 0.55), RIM_GLOW * 0.36 * lit), 1)      # pale, so a dark figure has something light behind it wherever it goes
 	fx.foot(q + Vector2(0.05, 0.02), Vector2(1.25, 0.55) if not v.down else Vector2(2.2, 0.9), 0.85 * clampf(1.0 - lift - (Hero.TALL - Hero.FEET) * Hero.PER, 0.0, 1.0))
 	if cid != me:
 		_wants.append({"id": "f%d" % cid, "at": v.at, "h": 1.8, "c": v.color.lerp(Color.WHITE, 0.5), "e": 0.9, "r": 6.0, "w": 0.7})
@@ -2332,7 +2333,8 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 	var push := Vector2.ZERO
 	var lift := 0.0
 	var hot: Color = HOT.get(v.kind, VIOLET)
-	var edge := Color(1.0, 0.25, 0.42, 0.5) if not v.friend else Color(_color(v.cid), 0.4)     # an outline keeps dark creatures off the dark ground
+	var hired: bool = v.kind in ["guard", "thug", "enforcer"]
+	var edge := Color(_color(v.cid), 0.8) if v.friend else (Color(1.0, 0.86, 0.68, 0.75) if hired else Color(0.74, 0.46, 1.0, 0.95))     # an outline keeps dark creatures off the dark ground: violet the Land's, bone white hired people. Red and orange only ever mean "it strikes now"
 	if v.from:
 		edge = Color(_color(v.from), 0.85)
 	elif v.elite:
@@ -2515,7 +2517,7 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 	if _bleeding(f) and _rng.randf() < delta * 16.0:
 		fx.spark(Vector3(v.at.x + _rng.randf_range(-0.25, 0.25) * v.top, v.top * _rng.randf_range(0.3, 0.7), v.at.y + 0.15), Vector3(0, 0.3, 0), 0.7, 0.13, Color(0.9, 0.05, 0.1), 0, 8.0)
 	v.node.set_instance_shader_parameter("i_flip", v.flip)
-	v.node.set_instance_shader_parameter("i_fx", Vector4(flash, glow, melt, 0.35))
+	v.node.set_instance_shader_parameter("i_fx", Vector4(flash, glow, melt, 0.70))
 	v.node.set_instance_shader_parameter("i_tint", tint)
 	v.node.set_instance_shader_parameter("i_edge", edge)
 	var w := v.top * (0.62 if v.kind != "crawler" else 1.6)
@@ -2537,7 +2539,9 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 		fx.decal(v.at, Vector2(1.2, 1.2) * (1.0 if v.kind != "enforcer" else 1.5), Color(_color(v.from if v.from else v.cid), 0.6 if v.friend else 0.9), 4, 0.0, 0.06)
 	else:
 		if v.kind not in ["guard", "thug", "enforcer"]:      # violet is the Land's: hired people have no part in it
-			fx.decal(v.at + Vector2(0, 0.6), Vector2(3.2, 2.6), Color(0.55, 0.2, 1.0, 0.07 * glow), 1)
+			fx.decal(v.at + Vector2(0, 0.3), Vector2(2.6 + w, 2.0 + w * 0.8), Color(0.55, 0.3, 1.0, 0.13 * glow), 1)
+		else:
+			fx.decal(v.at, Vector2(3.6, 2.8), Color(1.0, 0.86, 0.70, 0.12), 1)
 
 
 func w_of(v: FoeView) -> float:            # half its width on the ground, roughly
