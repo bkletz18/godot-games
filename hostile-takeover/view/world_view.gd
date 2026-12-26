@@ -322,6 +322,7 @@ var _pitch := 45.0
 var _push := 0.0                       # 1 = the low, close picture of a boss fight
 var _stretch := 1.414
 var _shake := 0.0
+var _held_at := -9.0                   # and when it last stood still in it
 var _ult_till := -9.0                  # until then my own ultimate is on, on the clock of fx
 const WARM_FOR := 20                       # pictures it stands there
 var _warm := WARM_FOR
@@ -3537,6 +3538,9 @@ func hitstop(seconds: float) -> void:
 	if not Settings.v("hitstop"):
 		return
 	if fx.now < _ult_till:                # 5.17: an ultimate hits so much that the picture would stand still again and again
+		if fx.now - _held_at < 0.2:
+			return
+		_held_at = fx.now
 		seconds = minf(seconds, 0.03)
 	_stop = maxf(_stop, seconds)
 
