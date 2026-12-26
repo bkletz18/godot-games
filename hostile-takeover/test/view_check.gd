@@ -251,7 +251,7 @@ func _initialize() -> void:
 	view.show_state(state, 0.02)
 	_ok("one that just vanishes still dissolves from the start", view.foes.has(71) and (view.foes[71].node.get_instance_shader_parameter("i_fx") as Vector4).z < 0.2)
 	for i in 20: view.show_state(state, 0.1)
-	for kind: String in ["guard", "thug", "enforcer", "repo", "board", "foreman"]:      # people with a body of their own: every blow they know has a move, and it lands on time
+	for kind: String in ["guard", "thug", "enforcer", "repo", "board", "foreman", "bulwark", "needler", "spitter", "stalker"]:      # everybody with a body of their own: every blow they know has a move, and it lands on time
 		var good: bool = WorldView.Body.has(kind) and WorldView.Beast.has(kind)
 		var moves: Array = Attacks.FOES[kind].moves.duplicate()
 		for m: String in moves:                  # a list that grows while it is read: what follows a blow counts too
@@ -264,7 +264,7 @@ func _initialize() -> void:
 			a.name = m
 			var got: Array = WorldView.Beast.blow(kind, a.windup - 0.0001, a)
 			good = good and WorldView.Body._all[kind].clips.has(got[0]) and absf(float(got[1]) - WorldView.Beast._all[kind].hits[got[0]]) < 0.1
-		for clip: String in ["idle", "walk", "stagger", "down", "roar" if kind in WorldView.BIG else "hurt"]:
+		for clip: String in ["idle", "walk", "stagger", "down", "roar" if kind in WorldView.BIG else "hurt" if kind != "bulwark" else "run"]:      # nothing makes the Bulwark flinch
 			good = good and WorldView.Beast.count(kind, "f_" + clip) == int(WorldView.Body._all[kind].clips[clip][1])
 		_ok("the %s's body has a move for each of %d blows, landing on time" % [kind, moves.size()], good)
 	var plain: Mesh = WorldView.Body._all.hero.mesh
