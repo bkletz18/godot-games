@@ -115,7 +115,17 @@ func build(w: Object, sprite_shader: Shader, mats: Dictionary) -> void:
 	_land.mesh = _land_mesh()
 	_land.material_override = ground
 	_land.custom_aabb = AABB(Vector3(-150, -5, -150), Vector3(300, 30, 300))
+	_land.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # its shadow comes from the plain copy below
 	add_child(_land)
+	var shade := MeshInstance3D.new()
+	shade.name = "Shade"
+	shade.mesh = _land.mesh
+	var plain := ShaderMaterial.new()
+	plain.shader = preload("ground_shade.gdshader")
+	shade.material_override = plain
+	shade.custom_aabb = _land.custom_aabb
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	_land.add_child(shade)
 	var sheet := PlaneMesh.new()
 	sheet.size = Vector2.ONE * 224.0
 	sheet.subdivide_width = 55

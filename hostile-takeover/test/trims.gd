@@ -21,7 +21,7 @@ func _initialize() -> void:
 func _look(what: String, change := func() -> void: pass) -> void:
 	v._dress_up()
 	mat.shader = whole
-	v.terrain._land.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	v.terrain._land.get_node("Shade").visible = true
 	mat.set_shader_parameter("steps", 10)
 	mat.set_shader_parameter("moon_steps", 5)
 	change.call()
@@ -74,7 +74,7 @@ func _block() -> void:
 		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW))
 	await _look("thin, land throws no shadow", func() -> void:
 		_thin()
-		land.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+		land.get_node("Shade").visible = false)
 	await _look("thin, no lamp shadows", func() -> void:
 		_thin()
 		for l: Light3D in v.find_children("*", "OmniLight3D", true, false):
@@ -110,7 +110,7 @@ func _block() -> void:
 	# the rest of the world, by what draws it
 	var kinds := {}
 	for n: GeometryInstance3D in v.find_children("*", "GeometryInstance3D", true, false):
-		if n == land or not n.is_visible_in_tree():
+		if n == land or n.name == "Shade" or not n.is_visible_in_tree():
 			continue
 		var m: Material = n.material_override
 		if m == null and n is MultiMeshInstance3D and n.multimesh != null and n.multimesh.mesh != null:
