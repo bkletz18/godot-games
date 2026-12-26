@@ -1,6 +1,7 @@
 extends SceneTree
 ## Merger ultimates (6.4): every pair of classes, how strong they are next to the two ultimates apart, who may join and who may not, and what a merger costs.
-## XDG_DATA_HOME=/tmp/mergers godot --headless --path . -s test/mergers.gd
+## XDG_DATA_HOME=/tmp/mergers godot --headless --path . -s test/mergers.gd            everything
+## ... -s test/mergers.gd -- rules | warden | brute                              one part, so the three can run side by side
 
 const DT := 1.0 / 60.0
 const Mergers := preload("res://combat/mergers.gd")
@@ -38,7 +39,9 @@ func game(klasses: Array) -> Dictionary:
 	sim.foes = Foes.new(sim)
 	for i in klasses.size():
 		var pid := i + 1
-		var p := {"cid": 1, "klass": klasses[i], "weapon": "sabre", "armor": "suit", "ceo": "", "gun": "pistol", "kit": Gear.start(klasses[i]).kit if klasses[i] != "" else []}
+		var p := {"cid": 1, "klass": klasses[i], "weapon": "sabre", "armor": "suit", "ceo": "", "gun": "pistol", "kit": []}
+		if Gear.STARTERS.has(klasses[i]):
+			p.merge({"weapon": Gear.STARTERS[klasses[i]].weapon, "gun": Gear.STARTERS[klasses[i]].gun, "kit": Gear.STARTERS[klasses[i]].kit.duplicate()}, true)
 		sim.state.players[pid] = p
 		var f := Fighter.new(1, Sim.look(sim.state, pid))
 		f.pid = pid
@@ -115,6 +118,8 @@ func fire(g: Dictionary, pid: int) -> void:
 ## Plays on to the end, with the clicks a good player makes
 func play(g: Dictionary) -> void:
 	for k in roundi(16.0 / DT):
+		if k > 60 and k % 30 == 0 and g.f.values().all(func(f: Fighter) -> bool: return f._free() and f._carpet_left <= 0.0) and _calm(g):
+			return
 		var i := {}
 		for pid: int in g.f:
 			var f: Fighter = g.f[pid]
@@ -123,52 +128,73 @@ func play(g: Dictionary) -> void:
 		tick(g, i)
 
 
+## Nothing of an ultimate or a merger is left running
+func _calm(g: Dictionary) -> bool:
+	var mv: Dictionary = g.sim.foes.mv
+	return mv.mergers.is_empty() and mv.nobody.is_empty() and mv.dragons.is_empty() and mv.drops.is_empty() and mv.carpets.is_empty() and g.sim.state.zones.is_empty() and not g.sim.state.foes.values().any(func(f: Dictionary) -> bool: return f.has("mech"))
+
+
 func _init() -> void:
-	pairs()
-	joining()
-	refusals()
-	cost()
+	var part: String = OS.get_cmdline_user_args()[0] if not OS.get_cmdline_user_args().is_empty() else ""
+	for kind: String in ["warden", "brute"]:
+		if part in ["", kind]:
+			strength(kind)
+	if part in ["", "rules"]:
+		names()
+		joining()
+		refusals()
+		cost()
 	print("mergers: ", "all fine" if bad == 0 else "%d wrong" % bad)
 	quit(1 if bad else 0)
 
 
-func alone(k: String) -> float:
-	var g := game([k])
-	var fid := still(g, "warden", Vector2(57, 50), {"phase": 99})
+func names() -> void:
+	var all := {}
+	for a: String in Mergers.ORDER:
+		for b: String in Mergers.ORDER:
+			all[Mergers.title(a, b)] = true
+	ok(all.size() == 21 and not all.has("Merger"), "21 pairs have a name of their own")
+
+
+## The same two players with the same keys, once merged and once not: what one creature loses
+func duel(a: String, b: String, kind: String, merged: bool) -> float:
+	var g := game([a, b])
+	g.sim.state.mode = ""                 # nobody walks home in the middle of it
+	var fid := still(g, kind, Vector2(55, 50), {"phase": 99})
 	fire(g, 1)
-	play(g)
+	run(g, 0.4)
+	if merged:
+		var can: bool = g.f[2].can_join() == 1
+		tick(g, {2: {"ult_hit": true}})
+		var act: String = g.f[2].act
+		play(g)
+		if not can or act != "merge" or said(g, "merger").size() != 1 or said(g, "pulse").size() != Mergers.PULSES or not g.sim.foes.mv.mergers.is_empty() or g.f[2].act == "merge" or said(g, "refuse").size() > 0:
+			ok(false, "%s + %s: can join %s, act %s, mergers %d, pulses %d" % [a, b, can, act, said(g, "merger").size(), said(g, "pulse").size()])
+	else:
+		g.sim.foes.mv.offers.clear()
+		g.f[2].join_left = 0.0
+		fire(g, 2)
+		play(g)
+		if not said(g, "merger").is_empty():
+			ok(false, "%s and %s apart: they merged all the same" % [a, b])
 	return lost(g, fid)
 
 
-func pairs() -> void:
-	var one := {}
-	for k: String in Mergers.ORDER:
-		one[k] = alone(k)
-	print("     alone on a boss: ", one)
-	var names := {}
+func strength(kind: String) -> void:
 	var most := 0.0
 	var least := 9.0
+	var sum := 0.0
 	for a: String in Mergers.ORDER:
 		var row := []
 		for b: String in Mergers.ORDER:
-			var g := game([a, b])
-			var fid := still(g, "warden", Vector2(57, 50), {"phase": 99})
-			fire(g, 1)
-			run(g, 0.4)
-			var can: bool = g.f[2].can_join() == 1
-			tick(g, {2: {"ult_hit": true}})
-			var act: String = g.f[2].act
-			play(g)
-			var part := lost(g, fid) / (one[a] + one[b])
+			var part := duel(a, b, kind, true) / maxf(1.0, duel(a, b, kind, false))
 			most = maxf(most, part)
 			least = minf(least, part)
+			sum += part / 36.0
 			row.append("%.2f" % part)
-			names[Mergers.title(a, b)] = true
-			if not can or act != "merge" or said(g, "merger").size() != 1 or said(g, "pulse").size() != Mergers.PULSES or not g.sim.foes.mv.mergers.is_empty() or g.f[2].act == "merge" or said(g, "refuse").size() > 0:
-				ok(false, "%s + %s: can join %s, act %s, mergers %d, pulses %d" % [a, b, can, act, said(g, "merger").size(), said(g, "pulse").size()])
 		print("     %s with each: %s" % [a, " ".join(row)])
-	ok(names.size() == 21 and not names.has("Merger"), "21 pairs have a name of their own")
-	ok(most <= 1.25 and least >= 1.0, "a merger does %.2f to %.2f times what the two do apart" % [least, most])
+	# a boss is the fair measure. Whether a brute loses its balance in the middle of it, and takes more then, is luck: there only the middle counts
+	ok(sum >= 1.0 and sum <= 1.25 and (kind != "warden" or most <= 1.3 and least >= 0.9), "on a %s a merger does %.2f times what the two do at once without merging (%.2f to %.2f)" % [kind, sum, least, most])
 
 
 func joining() -> void:
@@ -222,7 +248,7 @@ func joining() -> void:
 	for e: Dictionary in g.sim.seen:
 		if e.kind == "foe_hit" and e.get("merger", false):
 			each = maxf(each, e.n)
-	ok(each > 0.0 and each < Mergers.worth(g.sim.foes, 2, "mage") * Mergers.WORTH / Mergers.PULSES * 0.5, "twelve in it share the partner's part: %.0f each" % each)
+	ok(each > 0.0 and each < Mergers.worth(g.sim.foes, 2, "mage") * Mergers.WORTH.mage / Mergers.PULSES * 0.5, "twelve in it share the partner's part: %.0f each" % each)
 	# the first one falls: what the friend gave still comes
 	g = game(["gun", "blade"])
 	still(g, "brute", Vector2(55, 50))
@@ -293,9 +319,14 @@ func cost() -> void:
 	fire(g, 1)
 	tick(g, {2: {"ult_hit": true}})
 	var worst := 0
-	for k in 200:
+	var n := 0
+	while not g.sim.foes.mv.mergers.is_empty() and n < 2000:
+		n += 1
+		g.sim.foes.mv.mergers[0].next = 0.0      # every pulse comes here, and none in the tick
+		g.sim.foes.mv.mergers[0].gap = 1e6
 		var t0 := Time.get_ticks_usec()
 		Mergers.step(g.sim.foes)
 		worst = maxi(worst, Time.get_ticks_usec() - t0)
 		tick(g)
+	ok(n == Mergers.PULSES, "%d pulses timed" % n)
 	ok(worst < 4000, "forty creatures in it: the dearest pulse takes %.2f ms on the host" % (worst / 1000.0))

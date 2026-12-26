@@ -10,7 +10,8 @@ const FAR := 15.0                      # metres between the two
 const SAFE := 1.2                      # seconds nothing can hurt the partner
 const STANCE := 0.7                    # seconds the partner stands and gives. After that they fight on
 const PULSES := 8
-const WORTH := 1.2                     # what the partner's ultimate is worth in a merger, times what it is worth alone (test/mergers.gd measures the sum)
+## The partner's part, times worth(). Set so that a merger does a little more than the same two ultimates fired at once and not merged (test/mergers.gd)
+const WORTH := {"blade": 1.55, "gun": 1.12, "blast": 1.95, "engineer": 1.15, "medic": 1.4, "mage": 2.1}
 const CROWD := 3.0                     # so many creatures get all of a pulse. More of them share it
 const CROWD_CUTS := 1.5                # Thousand Cuts is made for one or two, alone and here
 const SWEEP := 1.8                     # seconds the pulses take along a line (Carpet Bomb, Storm Dragon)
@@ -21,7 +22,7 @@ const LINES := ["blast", "mage"]       # shapes that run along a drawn line
 const LINE_HITS := 2                   # pulses of a line that can count on one creature
 const STARTS := {"cuts": "blade", "storm": "gun", "carpet": "blast", "mech": "engineer", "nobody": "medic", "dragon": "mage"}
 const HOW := {"blade": "ult", "gun": "gun", "blast": "blast", "engineer": "turret", "medic": "ult", "mage": "spell"}
-const POSTURE := {"blade": 12.0, "gun": 5.0, "blast": 8.0, "engineer": 6.0, "medic": 4.0, "mage": 4.0}
+const POSTURE := {"blade": 12.0, "gun": 8.0, "blast": 12.0, "engineer": 10.0, "medic": 8.0, "mage": 6.0}
 const BOMBS := 2.4                     # bombs of a Carpet Bomb that reach one creature
 const STRIKES := 3.2                   # and strikes of a Storm Dragon
 const MECH_BLOWS := 150.0              # what a mech's fists do on one creature in its time
@@ -80,13 +81,14 @@ static func join(h: Foes, pid: int, at: Vector2) -> bool:
 	h.mv.offers.erase(best)
 	h.ult_end[pid] = h.t
 	var time := maxf(LEAST, _left(a, h.t - float(a.t)))
-	var m := {"a": best, "b": pid, "ka": a.klass, "kb": k, "at": a.at, "gap": time / PULSES, "next": h.t + 0.25, "n": 0, "got": {}, "pool": worth(h, pid, k) * WORTH}
+	var m := {"a": best, "b": pid, "ka": a.klass, "kb": k, "at": a.at, "gap": time / PULSES, "next": h.t + 0.25, "n": 0, "got": {}, "pool": worth(h, pid, k) * WORTH[k]}
 	if a.has("pts"):
 		m.pts = a.pts
 	h.mv.mergers.append(m)
 	var said := {"kind": "move", "what": "merger", "cid": best, "with": pid, "a": a.klass, "b": k, "at": _spot(h, m), "to": at, "t": time, "for": [best, pid]}
 	h.emit(said)
-	if k == "medic":
+	if k == "medic":                       # as in Nobody Dies the company hits harder meanwhile (Fighter.NOBODY_MORE), and both get a shield
+		h.mv.saved[h.firm(pid)] = maxf(float(h.mv.saved.get(h.firm(pid), -9.0)), h.t + time)
 		for whom: int in [best, pid]:
 			var p: Dictionary = h.st.fighters[whom]
 			h.Moves.Six.cover(h, pid, whom, Vector2(p.x, p.y), true)
@@ -176,7 +178,7 @@ static func _pulse(h: Foes, m: Dictionary) -> void:
 	var part: float = m.pool / (LINE_HITS if m.has("pts") else PULSES) * minf(1.0, (CROWD_CUTS if m.kb == "blade" else CROWD) / maxf(1.0, fids.size()))
 	for fid: int in fids:
 		m.got[fid] = int(m.got.get(fid, 0)) + 1
-		h.damage(fid, part, m.b, POSTURE[m.kb], HOW[m.kb], {"plain": true, "merger": true})
+		h.damage(fid, part, m.b, POSTURE[m.kb] * (float(PULSES) / LINE_HITS if m.has("pts") else 1.0), HOW[m.kb], {"plain": true, "merger": true})
 		_touch(h, m, fid, at)
 	if m.kb == "medic":
 		var whom := []
@@ -197,7 +199,7 @@ static func _touch(h: Foes, m: Dictionary, fid: int, at: Vector2) -> void:
 		"gun":
 			h.brand(fid, "pin", m.b)
 		"blast":
-			if m.n == PULSES - 1 or m.has("pts"):
+			if m.n == PULSES - 1:              # not before: it would throw them out of the first one's ultimate
 				var way := Vector2(f.x, f.y) - at
 				h.launch(fid, (way.normalized() if way.length() > 0.1 else Vector2.RIGHT) * THROW, m.b, at, true)
 		"engineer":
