@@ -1424,7 +1424,7 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 			_pointer(c, from, me, "people", "They come from here", String(call["low"]).to_lower(), UiSkin.RED)
 	elif ui.together() and not ui.school.on() and (ui.goals.to_hills() or ui.venture.step()["id"] in ["depot", "camp"]) and not ui.venture.on() and not ui.venture.depot().is_empty() and not ui.venture.depot().get("free", false) and ui.venture.camp_id() == 0:
 		var to := Sim.Raid.middle(ui.state)      # 5.12: the depot comes before the lair
-		if to.distance_to(me) > 24.0 and not (ui.mark is Vector2 and to.distance_to(ui.mark) < 4.0):
+		if World.side(me) != 2 and to.distance_to(me) > 24.0 and not (ui.mark is Vector2 and to.distance_to(ui.mark) < 4.0):
 			_pointer(c, to, me, "defend", "The ore depot", "%d m, %s" % [roundi(to.distance_to(me)), UiFacts.walk(to.distance_to(me))], UiSkin.AMBER)
 	elif ui.together() and not ui.school.on() and (ui.goals.to_hills() or ui.venture.step()["id"] in ["camp", "mortar", "start"]) and not ui.venture.on():
 		var hills := ui.venture.hills_at()

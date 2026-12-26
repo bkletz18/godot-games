@@ -273,7 +273,9 @@ var fx: ViewFx
 var overlay: ViewOverlay
 var terrain: ViewTerrain
 var rift: ViewRift
-var inside := false                    # you stand in the Rift
+var inside := false                    # you stand in the Rift or in the ore depot: the land is hidden
+var hall := false                      # and this says it is the ore depot (halls.gd)
+var halls: ViewHalls
 var tells: Tells                       # elites, traits, raids, loot beams
 var freight: Freight                   # trucks and crates
 var moves: Moves                       # 5.6: drawn attacks, the class ultimates and caught shots, for every player
@@ -566,6 +568,9 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 	rift = ViewRift.new()
 	_root.add_child(rift)
 	rift.build(self, terrain.noise)
+	halls = ViewHalls.new()
+	_root.add_child(halls)
+	halls.build(self)
 	_see_through = [terrain.ground, terrain.cliff]
 	for id: String in _mats:
 		if id.begins_with("rock_") or id.begins_with("tree_") or id.begins_with("deposit_") or id.begins_with("r:rift"):
@@ -640,6 +645,8 @@ func clear() -> void:
 	moves.clear()
 	pings.clear()
 	rift = null
+	halls = null
+	hall = false
 	_home = null
 	inside = false
 	lock = 0
@@ -782,7 +789,7 @@ func mouse_ground(screen: Vector2) -> Vector2:
 
 ## Metres the ground lies above y = 0 at a place on the map. Only for drawing: the rules are flat.
 func ground_y(at: Vector2) -> float:
-	return 0.0 if terrain == null or World.in_rift(at) else terrain.height_at(at)
+	return 0.0 if terrain == null or World.off_land(at) else terrain.height_at(at)
 
 
 ## The place on the ground at (x, z) in the 3D scene
@@ -1138,15 +1145,17 @@ func show_state(state: Dictionary, delta: float) -> void:
 	elif (_tick <= 0.0 or _scan_i >= 0) and not inside:
 		_scan_builds(state)
 	_draw_fighters(state, delta, real)
-	if World.in_rift(me_at) != inside:
+	if World.side(me_at) != _place():
 		_change_place()
-	elif inside and world.rift_key != rift.key:
+	elif inside and not hall and world.rift_key != rift.key:
 		_lay_rift()
 	_move_camera(real)
 	if _pads_key == 0 and not inside:          # just arrived: the camera has only now got here
 		_scan_i = -1
 		_scan_builds(state, true)
-	if inside:
+	if hall:
+		halls.step(Sim.Raid.base(state), delta)
+	elif inside:
 		rift.step(state, delta)
 	else:
 		_draw_builds(delta)
@@ -1177,7 +1186,12 @@ func show_state(state: Dictionary, delta: float) -> void:
 
 ## Is this place on the side of the world you can see, and near enough to matter?
 func here_too(p: Vector2) -> bool:
-	return World.in_rift(p) == inside and (inside or p.distance_squared_to(me_at) < FAR * FAR or _seen.has_point(p))
+	return World.side(p) == _place() and (inside or p.distance_squared_to(me_at) < FAR * FAR or _seen.has_point(p))
+
+
+## World.side of where you are, as it is drawn
+func _place() -> int:
+	return 2 if hall else 1 if inside else 0
 
 
 static func rift_places() -> Dictionary:
@@ -1186,9 +1200,11 @@ static func rift_places() -> Dictionary:
 
 ## Through the portal, or back. The flash covers the cut.
 func _change_place() -> void:
-	inside = World.in_rift(me_at)
+	inside = World.off_land(me_at)
+	hall = World.side(me_at) == 2
 	_home.visible = not inside
-	rift.visible = inside
+	rift.visible = inside and not hall
+	halls.visible = hall
 	RenderingServer.global_shader_parameter_set("height_map", _flat if inside else terrain.height_tex)
 	near_builds.clear()
 	_flashes.clear()
@@ -1203,7 +1219,9 @@ func _change_place() -> void:
 	for i in LAMPS:
 		_lamp_of[i] = {}
 		_lamps[i].light_energy = 0.0
-	if inside:
+	if hall:
+		fx.set_still([])
+	elif inside:
 		_lay_rift()
 	else:
 		_pads_key = 0
@@ -1267,12 +1285,12 @@ func _mood(delta: float) -> void:
 	env.adjustment_brightness = lerpf(1.0, 0.85, _down)
 	var heat := _anger * 0.6                # only the old anger turns the air violet: a boss takes the light away instead
 	if inside:
-		var m := rift.mood()
+		var m := halls.mood() if hall else rift.mood()
 		env.background_color = m.back
 		env.fog_light_color = m.fog
 		env.ambient_light_color = m.air
 		_moon.light_color = m.light
-		_moon.light_energy = 1.7
+		_moon.light_energy = 0.55 if hall else 1.7
 	else:
 		_burn += delta
 		_moon.light_energy = MOON_E * lerpf(1.0, WAKE_AIR, wake)
@@ -1291,7 +1309,7 @@ func _mood(delta: float) -> void:
 			_moon.light_color = _moon.light_color.lerp(his[3], _boss)
 		_sky.set_shader_parameter("haze", haze)
 	Audio.ear = me_at
-	Audio.rift = rift.depth if inside else 0
+	Audio.rift = rift.depth if inside and not hall else 0
 	Audio.boss = _boss_kind() if _boss > 0.0 else ""
 
 
@@ -2114,7 +2132,7 @@ func _draw_foes(state: Dictionary, delta: float) -> void:
 	for fid: int in all:
 		var f: Dictionary = all[fid]
 		var v: FoeView = foes.get(fid)
-		if not here_too(Vector2(f.x, f.y)) and (World.in_rift(Vector2(f.x, f.y)) != inside or fid != boss) or raid.hides(Vector2(f.x, f.y)):
+		if not here_too(Vector2(f.x, f.y)) and (World.side(Vector2(f.x, f.y)) != _place() or fid != boss) or raid.hides(Vector2(f.x, f.y)):
 			if v:
 				v.node.queue_free()
 				foes.erase(fid)

@@ -108,7 +108,7 @@ func _hold() -> void:
 	ok(fired.size() == 1 and fired[0].to == gun and int(fired[0].pid) == ann and _shells(sim) == 80 - SimSiege.CANNON_SHELLS and SimSiege.calls(sim.state).is_empty(), "with nobody at the cannon it fires at once by itself, for 4 shells, and the call is answered")
 	seen = _run(sim, SimSiege.CANNON_FLIGHT + 0.3)
 	ok(_of(seen, "land").size() == 1 and is_equal_approx(b.hp[15], Raid.HP.gun - SimSiege.CANNON_DMG), "five seconds later the gun has %.0f of %.0f" % [b.hp[15], Raid.HP.gun])
-	ok(Raid.HP.wall == 900.0 and Raid.HP.gun == 480.0 and Raid.HP.spawner == 720.0 and Raid.WALL_BY_HAND == 0.4, "the design's health: 4 shots a wall, 2 a gun, 3 a spawner")
+	ok(Raid.HP.wall == 900.0 and Raid.HP.gun == 480.0 and Raid.HP.spawner == 720.0 and Raid.BY_HAND.wall == 0.4, "the design's health: 4 shots a wall, 2 a gun, 3 a spawner")
 	for k: Array in [["wall", 4], ["gun", 2], ["spawner", 3]]:
 		ok(ceili(Raid.HP[k[0]] / SimSiege.CANNON_DMG) == k[1], "%s: %d shots" % k)
 	sim.command(ann, "call", {"at": Raid.at_of(b, Raid.CORE)})
@@ -159,7 +159,7 @@ func _reach() -> void:
 	ok(lair.distance_to(home) > 300.0 and not SimSiege.in_reach(sim.state, cid, lair), "the lair is out of reach (%.0f m)" % lair.distance_to(home))
 	var b := Raid.base(sim.state)
 	for i in Raid.PARTS.size():
-		ok(SimSiege.in_reach(sim.state, cid, Raid.at_of(b, i)), "part %d of the depot is in reach" % i)
+		ok(SimSiege.in_reach(sim.state, cid, Raid.at_of(b, i)) != Raid.inner(i), "part %d of the depot is in reach" % i)
 	var out := home + way * 250.0
 	var beast: int = sim.foes.spawn("brute", out, 0) if sim.need_foes() else 0
 	_stand(sim, ann, out + Vector2(0, 5))
@@ -252,7 +252,7 @@ func _auto() -> void:
 	b.hp[16] = 0.0
 	ok(_of(_run(sim, 20.0), "fire").is_empty() and SimSiege.calls(sim.state).is_empty(), "that falls before its turn is dropped")
 	_run(sim, 5.0)
-	ok(sim.command(ann, "call", {"at": Raid.at_of(b, 17)}) == "", "one more")
+	ok(sim.command(ann, "call", {"at": Raid.at_of(b, 1)}) == "", "one more")
 	sim.state.fighters.erase(ann)
 	_run(sim, SimSiege.CALL_TIME + 1.0)
 	ok(SimSiege.calls(sim.state).is_empty(), "a call nobody can answer runs out")

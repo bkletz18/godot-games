@@ -272,7 +272,7 @@ func friends() -> Array:
 	var all: Dictionary = ui.state.get("fighters", {})
 	for c: int in all:
 		var f: Dictionary = all[c]
-		if c != ui.pid and f.has("x") and Sim.firm(ui.state, c) != 0 and not World.in_rift(spot(f)):
+		if c != ui.pid and f.has("x") and Sim.firm(ui.state, c) != 0 and not World.off_land(spot(f)):
 			out.append({"pid": c, "cid": Sim.firm(ui.state, c), "name": UiSkin.pl_name(ui.state, c), "color": UiSkin.pl_color(ui.state, c),
 				"at": spot(f), "dir": float(f.get("dir", 0.0)), "down": bool(f.get("down", false))})
 	return out

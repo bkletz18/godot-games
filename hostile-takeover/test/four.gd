@@ -200,7 +200,8 @@ func _depot() -> bool:
 	await go(Sim.Raid.at_of(b, 14) + Sim.Raid.out_way(b) * 12.0)
 	await wait(2.0)
 	act = ["swing1", "shoot", "idle", "swing1"]
-	for i in Sim.Raid.PARTS.size():
+	var halls := Sim.Raid.Halls            # 6.2: the yard first, then inside, with everybody beside each part in turn
+	for i: int in [14, 15, 16, Sim.Raid.FRONT, 12, 26, 29, 31, 11, 13, 27, 30, 32, 17, 18, 19, 20, Sim.Raid.CRATE]:
 		var tries := 0
 		while Sim.Raid.alive(b, i) and Sim.Raid.kind(i) != "core" and tries < 40:
 			Sim.Raid.hurt(sim, i, 400.0, 1 + tries % 4, "melee")

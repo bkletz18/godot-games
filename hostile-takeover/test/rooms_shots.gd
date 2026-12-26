@@ -1,9 +1,12 @@
 extends Node
-## Pictures of the rooms of the ore depot (5.17) from the game's own camera: 1 the building from the yard, 2 the hall with the vault shut, 3 the hatchery,
-## 4 the stores, 5 the power room and 6 the vault.
+## Pictures of the inside of the ore depot (6.2) from the game's own camera, on one way through it: 1 the building from the yard, 2 the entrance hall, 3 the barracks,
+## 4 the hatchery, 5 the library, 6 the stores, 7 the boiler room, 8 the treasury, 9 the music room, 10 to 12 the ballroom, the Foreman and his armour, 13 and 14 the core.
 ## xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 --resolution 1600x900 --fixed-fps 60 res://test/rooms_shots.tscn -- <folder> [which, like 1,3] [seed, 7]
 const Raid := preload("res://sim/raid.gd")
+const Halls := Raid.Halls
 var main: Node
+var sim: Sim
+var me := 0
 var out := ""
 var only := PackedStringArray()
 
@@ -25,27 +28,59 @@ func _ready() -> void:
 	st.guide_done = true
 	st["work"] = {"offer": [], "pick": "none"}      # no work order card in the pictures
 	var b := Raid.base(st)
-	var way := Raid.out_way(b)
+	sim = main.session.sim
+	me = main.session.my_pid
+	st.companies[1].stock["shell"] = 24
 	b.hp[14] = 0.0
 	b.v += 1
-	await _shot("1", Raid.at_of(b, Raid.FRONT) + way * 4.5, 70)
-	await _open(b, Raid.FRONT)
-	await _shot("2", Raid.at_of(b, Raid.VAULT) + way * 4.5, 60)
-	await _open(b, 29)
-	await _open(b, 31)
-	await _shot("3", Raid.room(b, 2).get_center() + way * 2.0, 60)
-	await _open(b, 30)
-	await _shot("4", Raid.room(b, 3).get_center(), 60)
-	await _open(b, 32)
-	await _shot("5", Raid.room(b, 4).get_center() + way * 2.0, 60)
-	for i: int in [34, 35]:
-		Raid._lose(main.session.sim, b, i, 9999.0, main.session.my_pid, "melee")
-	await _shot("6", Raid.at_of(b, Raid.CORE) + way * 4.0, 90)
+	await _shot("1", Raid.at_of(b, Raid.FRONT) + Raid.out_way(b) * 4.5, 420)
+	_open(b, Raid.FRONT)
+	await _frames(5)
+	main.fighter.pos = Raid.at_of(b, Raid.FRONT)      # and in through the door, as a player goes
+	await _frames(20)
+	print("inside: ", Halls.has(main.fighter.pos))
+	await _shot("2", Halls.door() + Vector2(0, -4), 60)
+	for i: int in [12, 26, 29]:
+		_open(b, i)
+	await _shot("3", Halls.spot(Vector2(17.0, 47.6)), 60)
+	await _shot("4", Raid.at_of(b, 18) + Vector2(-3, 4), 60)
+	await _shot("5", Halls.spot(Vector2(7.5, 9.8)), 60)
+	for i: int in [13, 27, 30]:
+		_open(b, i)
+	await _shot("6", Halls.spot(Vector2(50.0, 47.2)), 60)
+	await _shot("7", Halls.spot(Vector2(55.5, 32.6)), 60)
+	await _shot("8", Halls.spot(Vector2(56.5, 12.0)), 60)
+	_open(b, 11)
+	main.fighter.pos = Halls.spot(Vector2(32.0, 36.0))
+	await _frames(20)
+	for k in 2:
+		sim.hurt_part(Raid.BELL + int(b.order[k]), 10.0, me, "gun")
+	await _shot("9", Halls.spot(Vector2(32.0, 34.6)), 30)
+	for k in 2:
+		sim.hurt_part(Raid.BELL + int(b.order[k + 2]), 10.0, me, "gun")
+	print("ballroom open: ", not Raid.alive(b, Raid.VAULT))
+	await _shot("10", Halls.spot(Vector2(32.0, 25.0)), 330)
+	var f := Raid.boss_of(st)
+	print("boss: ", f.get("kind"), " ", f.get("hp"))
+	sim.foes.damage(int(b.bfid), f.hp - f.max * 0.6, me, 0.0, "melee")
+	await _shot("11", Vector2(f.x, f.y) + Vector2(0, 5), 200)
+	print("ward ", f.get("ward"), " call: ", sim.command(me, "call", {"at": Vector2(f.x, f.y), "id": int(b.bfid)}))
+	await _shot("12", Vector2(f.x, f.y) + Vector2(-9, 5), 210)
+	await _frames(170)
+	print("ward ", f.get("ward"), " act ", f.act)
+	sim.foes.damage(int(b.bfid), 99999.0, me, 0.0, "melee")
+	await _shot("13", Raid.at_of(b, Raid.CORE) + Vector2(0, 5), 160)
+	print("boss ", b.boss)
+	sim.hurt_part(Raid.CORE, 9999.0, me, "melee")
+	await _shot("14", Raid.at_of(b, Raid.CORE) + Vector2(0, 5), 30)
+	main.fighter.pos = Halls.spot(Halls.DOOR.get_center())
+	await _frames(20)
+	print("out: ", not Halls.has(main.fighter.pos), " ours: ", Raid.ours(st))
 	get_tree().quit()
 
 
 func _open(b: Dictionary, i: int) -> void:
-	Raid._lose(main.session.sim, b, i, 9999.0, main.session.my_pid, "melee")
+	Raid._lose(sim, b, i, 9999.0, main.session.my_pid, "melee")
 
 
 ## Nothing is drawn while the game only plays: there is no graphics card where this runs. Needs --fixed-fps.
