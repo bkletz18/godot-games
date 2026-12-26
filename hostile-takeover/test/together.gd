@@ -527,6 +527,7 @@ func _net() -> void:
 	await _wait(2.0)
 	ok(again.my_pid == 2 and host.state.players[2].on and host.state.players[2].weapon == "sabre" and again.state.players[2].weapon == "sabre", "the same name comes back as the same player, sabre and all")
 	var third := _session("D")
+	third.ticket = "another machine"
 	third.join("127.0.0.1", {"me": "Bob", "ceo": "banker"})
 	await _wait(2.0)
 	ok(third.my_pid == 3 and host.state.players[3].name != "Bob" and host.state.players[2].on, "a second Bob gets a seat and a name of his own: " + String(host.state.players.get(3, {}).get("name", "")))

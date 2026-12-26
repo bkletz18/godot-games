@@ -1076,7 +1076,7 @@ func spells() -> void:
 	g.f.mana = 40.0
 	for k in 60:
 		tick(g, {"flask_hit": k == 0})
-	ok(absf(g.f.hp - 68.5) < 0.1 and absf(g.f.mana - 43.3) < 0.1, "better flasks and mana: %.1f hp, %.1f mana" % [g.f.hp, g.f.mana])
+	ok(absf(g.f.hp - 68.5) < 0.1 and absf(g.f.mana - 40.0 - Fighter.MANA_TIME - 0.9) < 0.1, "better flasks and mana: %.1f hp, %.1f mana" % [g.f.hp, g.f.mana])
 
 ## Guard pressed at different moments around one blow: which words come back
 func timing() -> void:
@@ -1638,7 +1638,7 @@ func trait_units() -> void:
 	pass_time(g, 1)
 	hit_for(g, true)
 	pass_time(g, 2)
-	said.renewable = [1.0 if g.f.mana >= 50.0 else g.f.mana, 1.0]
+	said.renewable = [g.f.mana, 10.0 + Fighter.MANA_HIT + Fighter.MANA_HEAVY + Gear.TUNE.mana]
 	g = bout(["leveraged"])
 	g.f._harm(20, 0, {}, [])
 	said.leveraged = [hit_for(g) + g.f.hp, plain * 1.35 + 73.0]
@@ -2290,7 +2290,7 @@ func kits() -> void:
 	var left: int = g.c.stock.ammo
 	var fired: int = g.f.mag_max - g.f.mag
 	tick(g, {"roll_hit": true, "move": Vector2.UP})
-	ok(fired == 3 and g.f.mag == g.f.mag_max and g.c.stock.ammo == left - 3, "four gun items: a roll reloads, out of the company's ammo")
+	ok(fired == 3 and g.f.mag == g.f.mag_max and g.c.stock.ammo == left - (0 if Gear.free_ammo(g.c) else 3), "four gun items: a roll reloads, and a main gun does it for nothing")
 	for j in 60:
 		tick(g)
 	g.f._gun_wait = 0.0
@@ -2325,7 +2325,7 @@ func kits() -> void:
 	g.d.crack = 0.0
 	base = took(g, fid, "melee", 2)
 	g.d.crack = 5.0
-	ok(is_equal_approx(took(g, fid, "melee", 2), base * 1.25) and is_equal_approx(took(g, fid, "heavy", 2), base * 1.25) and is_equal_approx(took(g, fid, "gun", 2), base), "cracked: +25% from another player's blade")
+	ok(is_equal_approx(took(g, fid, "melee", 2), base * 1.25) and is_equal_approx(took(g, fid, "heavy", 2), base * 1.25) and is_equal_approx(took(g, fid, "gun", 2), base * 1.25), "cracked: +25% from everything another player does")
 	booms = g.sim.log.get("boom", 0)
 	for k in g.f.mag_max:
 		g.f._gun_wait = 0.0

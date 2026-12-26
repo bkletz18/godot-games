@@ -20,6 +20,10 @@ const SAVE := "user://hostile-takeover-5.json"      # slot 1: the one save older
 const SLOTS := 3
 const SLOT_FILES := ["hostile-takeover-5.json", "hostile-takeover-5-slot2.json", "hostile-takeover-5-slot3.json"]
 const RUNS := "runs"                     # folder of the run summaries
+const PATIENCE := 30000                  # ms the other side may be silent before it counts as gone. ENet's own 5 s threw out friends whose computer froze while the world loads
+const ANSWER := 45.0                     # seconds a guest waits for a seat once connected
+const TICKET := "seat-ticket.txt"        # who this machine is, so a friend whose game crashed gets the seat back while the host still thinks they are there
+const LOST := "The host closed the game, or the connection was lost"
 const SAVE_EVERY := 30.0                 # seconds between autosaves, into the slot in use only
 
 static var folder := "user://"           # tests keep their saves somewhere else
@@ -38,6 +42,7 @@ var my_pid := 0                           # me as a fighter
 var my_cid := 0                           # the company I work for
 
 var _seats := {}                         # peer id -> player
+var _tickets := {}                       # player -> the ticket of the machine that sits there. Never part of the state: guests don't see it
 var _told := {}                          # peer id -> what it last got of the rare things
 var _left := 0.0
 var _fast := 0.0
@@ -55,14 +60,20 @@ var _opened: UPNP                        # the router whose door we opened, so w
 var _tries: Array[String] = []           # addresses still to try when joining
 var _try_port := PORT
 var _trying := 0.0
+var _asking := 0.0                       # connected, and still no seat
+var version := String(ProjectSettings.get_setting("application/config/version", ""))      # tests change it
+var ticket := ""                         # read from the disk at the first join. Tests give each session its own
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS      # it stops its own clock while paused, see set_paused
 	multiplayer.peer_disconnected.connect(_on_guest_left)
-	multiplayer.connected_to_server.connect(func() -> void: _join.rpc_id(1, String(_hello.get("me", _hello.get("name", ""))), String(_hello.get("ceo", "engineer")), String(_hello.get("klass", ""))))
+	multiplayer.peer_connected.connect(_be_patient)
+	multiplayer.connected_to_server.connect(func() -> void:
+		_asking = ANSWER
+		_join.rpc_id(1, String(_hello.get("me", _hello.get("name", ""))), String(_hello.get("ceo", "engineer")), String(_hello.get("klass", "")), version, _my_ticket()))
 	multiplayer.connection_failed.connect(_next_try)
-	multiplayer.server_disconnected.connect(func() -> void: stop("The host closed the game"))
+	multiplayer.server_disconnected.connect(func() -> void: stop(LOST))
 
 
 # ---------------------------------------------------------------- starting and stopping
@@ -152,7 +163,34 @@ func _next_try() -> void:
 	stop("Couldn't reach that game. The host's firewall or router may be blocking it")
 
 
+## Both sides: a computer that stands still for a few seconds is not gone
+func _be_patient(peer: int) -> void:
+	var net := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if net == null or role == Role.GUEST and peer != 1:
+		return
+	var to := net.get_peer(peer)
+	if to:
+		to.set_timeout(0, PATIENCE, PATIENCE)
+
+
+func _my_ticket() -> String:
+	if ticket == "":
+		var file := folder + TICKET
+		ticket = FileAccess.get_file_as_string(file).strip_edges() if FileAccess.file_exists(file) else ""
+		if ticket == "":
+			ticket = Crypto.new().generate_random_bytes(16).hex_encode()
+			var f := FileAccess.open(file, FileAccess.WRITE)
+			if f:
+				f.store_string(ticket)
+	return ticket
+
+
 func _process(delta: float) -> void:
+	if _asking > 0.0 and role == Role.GUEST and my_pid == 0:
+		_asking -= delta
+		if _asking <= 0.0:
+			stop("The host didn't answer. Check that you both have version %s" % version)
+			return
 	if _trying > 0.0 and role == Role.GUEST:
 		if multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
 			_trying = 0.0
@@ -230,6 +268,8 @@ func stop(why := "") -> void:
 	sim = null
 	state = {}
 	_seats.clear()
+	_tickets.clear()
+	_asking = 0.0
 	_told.clear()
 	_tries.clear()
 	my_pid = 0
@@ -439,22 +479,54 @@ func _on_guest_left(peer: int) -> void:
 # ---------------------------------------------------------------- messages between machines
 
 @rpc("any_peer", "call_remote", "reliable")
-func _join(player_name: String, look: String, klass := "") -> void:
+func _join(player_name: String, look: String, klass := "", their_version := "", their_ticket := "") -> void:
 	## A guest sits down in the host's company. The same name as before gets the same seat back.
+	## Don't add or rename an @rpc function without need: they are numbered by name, and two versions would call the wrong ones instead of getting this answer.
 	var peer := multiplayer.get_remote_sender_id()
 	if role != Role.HOST or _seats.has(peer):
+		return
+	if their_version != version:
+		_refuse(peer, their_version)
 		return
 	player_name = player_name.strip_edges().left(20)
 	if player_name == "":
 		player_name = "Guest %d" % (state.players.size() + 1)
+	_leave_old_seat(player_name, their_ticket)
 	var pid := sim.add_player(my_cid, player_name, look, klass)
 	if pid == 0:
 		_full.rpc_id(peer)
 		return
 	_seats[peer] = pid
+	_tickets[pid] = their_ticket
 	_told.erase(peer)
 	sim.news("%s has joined %s" % [state.players[pid].name, state.companies[my_cid].name])
 	_welcome.rpc_id(peer, pid, int(state.seed), _pack(state))
+
+
+## Their game crashed or their internet went, and they are back before we noticed: the same machine under the same name takes its own seat back.
+func _leave_old_seat(player_name: String, their_ticket: String) -> void:
+	if their_ticket == "":
+		return
+	for old: int in _seats.keys():
+		var pid: int = _seats[old]
+		if _tickets.get(pid, "") == their_ticket and state.players[pid].name == Sim._clean(player_name, ""):
+			_seats.erase(old)
+			_told.erase(old)
+			sim.drop_player(pid)
+			(multiplayer as SceneMultiplayer).disconnect_peer(old)      # not the peer's own call: that leaves it on the list, and every message to it fails
+
+
+## Another version of the game: say so on both screens. Up to 5.18 a guest sends no version and knows no reason but "full", so it gets the words as an answer first.
+func _refuse(peer: int, theirs: String) -> void:
+	var why := "The host has version %s and you have %s. Everybody needs the same version" % [version, theirs if theirs != "" else "an older one"]
+	reply.emit("A friend tried to join with %s. You have version %s, and everybody needs the same" % ["version " + theirs if theirs != "" else "an older version", version])
+	if theirs != "":
+		_full.rpc_id(peer, why)
+		return
+	_reply.rpc_id(peer, why)
+	await get_tree().create_timer(8.0, true, false, true).timeout
+	if role == Role.HOST and peer in multiplayer.get_peers() and not _seats.has(peer):
+		(multiplayer as SceneMultiplayer).disconnect_peer(peer)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -473,8 +545,8 @@ func _own_players() -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _full() -> void:
-	stop("That game is full")
+func _full(why := "That game is full") -> void:
+	stop(why)
 
 
 @rpc("any_peer", "call_remote", "reliable")

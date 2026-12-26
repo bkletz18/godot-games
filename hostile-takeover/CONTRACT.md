@@ -992,3 +992,9 @@ Only pictures again: no rule, time, reach or save changed.
 - **The enemy's yard** (`Keep.yard`) stands full of the land's own graves, bones and trees, darkened by `tint`.
 - **Cost** on high at 1600x900, against 1b70c6d: Iron Hills 2.17 million triangles and 236 draws (was 2.14 and 239), the Warden's floor 0.82 and 184 (was 0.76 and 184). The shaders of the cliffs and the Rift's floor read more pictures than before. Not timed on a graphics card yet.
 - **Pictures**: `test/relic_shots.tscn` shows every single thing side by side, `test/view_colour.tscn -- <folder> things,portal` shows them in the game, `test/land_shots.tscn` now prints triangles and draws.
+
+## Joining notes (after 5.18)
+- **Patience.** `Session.PATIENCE` 30 s without a sign before the other side counts as gone, on both sides (`_be_patient`). ENet's own limit was about 5 s, and a friend whose computer froze while the world loaded was thrown out.
+- **Ticket.** Each machine has a random ticket in `user://seat-ticket.txt` and sends it with `_join`. The same ticket under the same name takes its own seat back even while the host still thinks it is taken (`_leave_old_seat`). It is kept in `Session._tickets`, never in the state, because guests see the state. Two copies on one PC share a ticket: give them different names.
+- **Versions.** `_join` also sends `application/config/version`, and the host refuses any other one with a sentence for both sides (`_refuse`). So every build that friends get needs its own number. Don't add or rename `@rpc` functions in Session without need: they are numbered by name, and old builds would call the wrong ones.
+- **Test.** test/rejoin.gd.
