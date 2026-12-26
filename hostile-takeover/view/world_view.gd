@@ -737,7 +737,7 @@ func _mat(id: String) -> ShaderMaterial:
 			m.set_shader_parameter("shine", 0.7)       # the slits of the masks
 		else:
 			m.set_shader_parameter("shine", 1.6)
-			m.set_shader_parameter("lift", 0.09 if kind in BIG else 0.20)
+			m.set_shader_parameter("lift", 0.09 if kind in BIG else 0.13)
 			m.set_shader_parameter("tall", kind in BULKY)
 			(m.next_pass as ShaderMaterial).set_shader_parameter("tall", kind in BULKY)
 		_mats[id] = m
@@ -2529,7 +2529,7 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 	if _bleeding(f) and _rng.randf() < delta * 16.0:
 		fx.spark(Vector3(v.at.x + _rng.randf_range(-0.25, 0.25) * v.top, v.top * _rng.randf_range(0.3, 0.7), v.at.y + 0.15), Vector3(0, 0.3, 0), 0.7, 0.13, Color(0.9, 0.05, 0.1), 0, 8.0)
 	v.node.set_instance_shader_parameter("i_flip", v.flip)
-	v.node.set_instance_shader_parameter("i_fx", Vector4(flash, glow, melt, 0.35 if v.kind in BIG else 0.70))
+	v.node.set_instance_shader_parameter("i_fx", Vector4(flash, glow, melt, 0.35 if v.kind in BIG else 0.48))
 	v.node.set_instance_shader_parameter("i_tint", tint)
 	v.node.set_instance_shader_parameter("i_edge", edge)
 	var w := v.top * (0.62 if v.kind != "crawler" else 1.6)
