@@ -6,11 +6,11 @@ uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform vec2 mid = vec2(400.0, 472.0);
 uniform vec2 wide = vec2(26.0, 18.0);         // half the size of the pavement: Town.WIDE
 uniform vec2 spots[7];                        // where the paths lead: the people and the gate, metres from the middle
-uniform vec3 white : source_color = vec3(0.80, 0.79, 0.77);
-uniform vec3 grey : source_color = vec3(0.55, 0.60, 0.70);
-uniform vec3 path : source_color = vec3(0.90, 0.83, 0.70);
-uniform vec3 gold : source_color = vec3(0.86, 0.62, 0.26);
-uniform vec3 lawn : source_color = vec3(0.27, 0.44, 0.19);
+uniform vec3 white : source_color = vec3(0.77, 0.71, 0.61);
+uniform vec3 grey : source_color = vec3(0.60, 0.57, 0.54);
+uniform vec3 path : source_color = vec3(0.80, 0.68, 0.50);
+uniform vec3 gold : source_color = vec3(0.72, 0.48, 0.17);
+uniform vec3 lawn : source_color = vec3(0.20, 0.29, 0.13);
 varying vec3 wp;
 
 void vertex() { wp = VERTEX; }
@@ -55,13 +55,15 @@ void fragment() {
 			float ray = abs(fract(a / 6.28318 * 16.0) - 0.5) * 2.0;
 			float star = step(r, mix(7.4, 4.2, ray)) * step(3.0, r);
 			trim = line(r - 8.5, 0.07) + line(r - 7.9, 0.035);
-			col = mix(white, mix(grey, vec3(0.42, 0.52, 0.74), 0.55), star);
+			col = mix(white, vec3(0.27, 0.30, 0.38), star);
 			trim += star * step(mix(7.4, 4.2, ray) - 0.16, r);
 		} else {
 			at = q / 1.9;
 			size = vec2(1.9);
 			col = mix(white, grey, 0.55 * mod(floor(at.x) + floor(at.y), 2.0));
 		}
+		float cut = step(abs(fract((p.y + n1.g * 3.0 + n2.r * 5.0) * 4.0) - 0.5), 0.10) * step(0.5, n1.b);      // fine engraved lines
+		col *= 1.0 - 0.09 * cut;
 		vec2 id = floor(at);
 		vec2 f = fract(at) * size;
 		float seam = min(min(f.x, size.x - f.x), min(f.y, size.y - f.y));
@@ -94,9 +96,9 @@ void fragment() {
 		vec2 flow = vec2(TIME * 0.02, TIME * 0.013);
 		float w = 1.0 - abs(texture(noise_tex, p * 0.16 + flow).r + texture(noise_tex, p * 0.21 - flow.yx).g - 1.0) * 7.0;
 		w = floor(clamp(w, 0.0, 1.0) * 4.0) / 4.0;
-		col = mix(vec3(0.02, 0.24, 0.34), vec3(0.06, 0.55, 0.60), clamp(1.1 - pool + n1.r * 0.3, 0.0, 1.0));
-		col = mix(col, vec3(0.80, 0.98, 1.0), w * 0.75);
-		em = vec3(0.02, 0.16, 0.18) + vec3(0.5, 0.6, 0.6) * step(0.996, hash(floor(p * 6.0) + floor(TIME * 2.0)));
+		col = mix(vec3(0.01, 0.10, 0.20), vec3(0.03, 0.29, 0.38), clamp(1.1 - pool + n1.r * 0.3, 0.0, 1.0));
+		col = mix(col, vec3(0.80, 0.98, 1.0), w * 0.55);
+		em = vec3(0.01, 0.05, 0.07) + vec3(0.5, 0.6, 0.6) * step(0.996, hash(floor(p * 6.0) + floor(TIME * 2.0)));
 		rough = 0.12;
 	} else if (pool < 1.22) {
 		col = white * (1.0 - vein);
@@ -108,7 +110,7 @@ void fragment() {
 		vec2 g = floor(p * 5.5);
 		float bed = smoothstep(0.50, 0.60, n1.g * 0.55 + n2.b * 0.45);
 		float leaf = step(1.0 - mix(0.03, 0.55, bed), hash(g)) * step(length(fract(p * 5.5) - 0.5), 0.36);
-		col = mix(col, mix(vec3(0.90, 0.36, 0.50), vec3(1.0, 0.74, 0.80), hash(g + 9.0)) * (0.75 + 0.35 * blade), leaf);
+		col = mix(col, mix(vec3(0.74, 0.27, 0.38), vec3(0.88, 0.60, 0.66), hash(g + 9.0)) * (0.75 + 0.35 * blade), leaf);
 		col *= mix(0.6, 1.0, smoothstep(1.03, 1.045, s));
 		rough = 0.95;
 	}

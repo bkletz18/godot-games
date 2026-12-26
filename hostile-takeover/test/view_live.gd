@@ -43,7 +43,7 @@ func _initialize() -> void:
 	rng.seed = 4
 	sim.world = World.new(7)
 	var c := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 0, "robots": false, "weapon": weapon, "armor": "plate", "gun": "", "stock": {"ammo": 500}, "cash": 900.0,
-		"spells": ["bolt", "spikes", "meteor", "void"], "known_spells": ["bolt", "spikes", "meteor", "void"], "hone": {}, "skills": {"mana": 5, "stamina": 5, "health": 5}, "pow_made": 10, "pow_used": 2, "owned_gear": [weapon], "items": [], "item": 0, "gun_item": 0, "feud": {}, "color2": 0}
+		"spells": ["bolt", "spikes", "meteor", "void"], "known_spells": ["bolt", "spikes", "meteor", "void"], "skills": {"mana": 5, "stamina": 5, "health": 5}, "pow_made": 10, "pow_used": 2, "owned_gear": [weapon], "items": [], "item": 0, "gun_item": 0, "feud": {}, "color2": 0}
 	if scene == "guns": c.gun = "shotgun"
 	sim.state = {"t": 0.0, "seed": 7, "anger": 40.0, "companies": {1: c, 2: {"name": "Vantage", "color": 1, "feud": {}}}, "claims": {}, "left": {}, "builds": {}, "foes": {}, "shots": [], "zones": [], "fighters": {}, "boss": 0, "graves": {}}
 	sim.foes = Foes.new(sim)

@@ -25,6 +25,10 @@ const PEOPLE := {
 const GATE := Vector2(0.0, -14.0)      # the portal home
 const DOOR := Vector2(0.0, -8.5)       # where you arrive
 const PILLAR := Vector2(0.0, 0.0)      # the monument in the middle
+## What else stands on the square and can't be walked through: [kind, shape, cells from the middle]. Two metres a cell
+const BLOCKS := [["town_bed", 0, Rect2i(-7, -1, 2, 2)], ["town_bed", 0, Rect2i(5, -1, 2, 2)], ["town_bed", 1, Rect2i(-11, -5, 2, 2)], ["town_bed", 1, Rect2i(9, -5, 2, 2)], ["town_bed", 2, Rect2i(-4, 6, 2, 2)],
+	["town_bed", 3, Rect2i(-4, -6, 1, 1)], ["town_bed", 3, Rect2i(3, -6, 1, 1)],
+	["town_booth", 0, Rect2i(-7, 4, 2, 1)], ["town_booth", 1, Rect2i(-9, 6, 2, 1)], ["town_booth", 2, Rect2i(8, 5, 2, 1)], ["town_booth", 3, Rect2i(0, 6, 2, 1)]]
 const WIDE := Vector2(26.0, 18.0)      # half the size of the ground you can walk on
 const FALLS := [Vector2(-10.0, 19.0), Vector2(12.0, 19.0), Vector2(-31.0, 4.0), Vector2(31.0, 4.0)]      # where water leaves the island (looks only)
 
@@ -129,6 +133,10 @@ static func ground() -> Array[Vector2i]:
 	for x in [-1, 0]:
 		for y in [-1, 0]:
 			solid[middle + Vector2i(x, y)] = true
+	for b: Array in BLOCKS:
+		for y in b[2].size.y:
+			for x in b[2].size.x:
+				solid[middle + b[2].position + Vector2i(x, y)] = true
 	for x in range(-3, 3):                 # the steps of the gate
 		for y in [-10, -9]:
 			solid[middle + Vector2i(x, y)] = true

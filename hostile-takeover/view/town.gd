@@ -5,20 +5,36 @@ extends Node3D
 ## The ground is town.gdshader, the clouds town_sky.gdshader, everything that stands is a model from town_shapes.gd.
 
 const Body := preload("body.gd")
-const DAY := {"back": Color("3f6fc4"), "fog": Color("86a9e0"), "air": Color("7d9be0"), "light": Color("ffe9c4"), "sun": 1.2, "near": 62.0, "far": 330.0}
+const DAY := {"back": Color("3f6fc4"), "fog": Color("86a9e0"), "air": Color("7d9be0"), "light": Color("ffe0ae"), "sun": 1.2, "near": 62.0, "far": 330.0}
 const GATE := Color(1.0, 0.80, 0.46)
-const LAMPS := [Vector2(-7.5, -10.5), Vector2(7.5, -10.5), Vector2(-9.0, 5.0), Vector2(8.0, 3.6), Vector2(-14.0, 12.0), Vector2(17.0, 12.0), Vector2(-23.0, -7.0), Vector2(23.0, -7.0)]
-## [place, shape]: where the townspeople live, off the pavement
-const HOUSES := [[Vector2(-10.4, -20.6), 2], [Vector2(10.4, -20.6), 2], [Vector2(-17.0, -19.0), 0], [Vector2(17.4, -19.0), 1], [Vector2(-28.0, -8.0), 2], [Vector2(28.0, -8.0), 2]]
+const LAMPS := [Vector2(-9.6, -6.6), Vector2(9.6, -6.6), Vector2(-9.0, 4.4), Vector2(8.2, 4.4), Vector2(-20.4, 11.0), Vector2(14.4, 13.4), Vector2(-24.0, -3.4), Vector2(24.0, -3.4)]
+## [place, shape]: what stands in the garden round the square, off the pavement
+const HOUSES := [[Vector2(0.0, -23.0), 1], [Vector2(-7.4, -21.0), 4], [Vector2(7.4, -21.0), 4], [Vector2(-14.6, -20.4), 3], [Vector2(14.6, -20.4), 3], [Vector2(-23.4, -17.6), 0], [Vector2(23.4, -17.6), 0],
+	[Vector2(-28.4, -11.4), 5], [Vector2(28.4, -11.4), 5], [Vector2(-28.8, -5.4), 2], [Vector2(28.8, -5.4), 2]]
 ## [kind, shape, place]: the garden, and statues on the square
-const GARDEN := [["town_statue", 0, Vector2(-5.6, -13.4)], ["town_statue", 1, Vector2(5.6, -13.4)], ["town_statue", 1, Vector2(-23.0, 11.0)], ["town_statue", 0, Vector2(23.0, 11.0)],
-	["town_tree", 0, Vector2(-6.4, -20.6)], ["town_tree", 0, Vector2(6.4, -20.6)], ["town_tree", 1, Vector2(-13.4, -20.4)], ["town_tree", 1, Vector2(13.2, -20.6)], ["town_tree", 0, Vector2(-22.4, -17.6)], ["town_tree", 0, Vector2(22.4, -17.6)], ["town_tree", 2, Vector2(-25.4, -13.6)], ["town_tree", 2, Vector2(25.4, -13.6)],
-	["town_tree", 2, Vector2(-28.3, -3.0)], ["town_tree", 2, Vector2(28.3, -3.0)], ["town_tree", 1, Vector2(-28.6, 10.2)], ["town_tree", 1, Vector2(28.6, 10.2)], ["town_tree", 0, Vector2(-26.8, 13.0)], ["town_tree", 0, Vector2(26.8, 13.0)],
-	["town_urn", 0, Vector2(-3.0, -22.4)], ["town_urn", 0, Vector2(3.0, -22.4)],
-	["town_urn", 0, Vector2(-3.6, 17.3)], ["town_urn", 0, Vector2(3.6, 17.3)], ["town_urn", 0, Vector2(-17.0, 16.3)], ["town_urn", 0, Vector2(20.0, 15.2)], ["town_urn", 0, Vector2(-25.6, -2.0)], ["town_urn", 0, Vector2(25.6, -2.0)]]
-## [shape, place, metres below the square, size]: the rest of the city, standing in the clouds
-const SPIRES := [[0, Vector2(-22.0, -58.0), 46.0, 1.0], [2, Vector2(14.0, -66.0), 48.0, 1.05], [1, Vector2(-4.0, -50.0), 42.0, 0.9], [0, Vector2(40.0, -74.0), 52.0, 1.1], [1, Vector2(34.0, -46.0), 44.0, 0.9], [2, Vector2(-46.0, -72.0), 50.0, 1.05], [1, Vector2(-50.0, -34.0), 46.0, 1.0],
-	[0, Vector2(62.0, -40.0), 52.0, 0.9], [0, Vector2(-66.0, -14.0), 52.0, 0.9], [1, Vector2(52.0, 14.0), 48.0, 0.9], [2, Vector2(-50.0, 24.0), 56.0, 0.8], [2, Vector2(2.0, -104.0), 50.0, 1.1], [0, Vector2(-30.0, -112.0), 50.0, 1.1], [1, Vector2(30.0, -108.0), 46.0, 1.2]]
+const GARDEN := [["town_statue", 0, Vector2(-5.6, -13.4)], ["town_statue", 1, Vector2(5.6, -13.4)], ["town_statue", 1, Vector2(-23.6, 8.6)], ["town_statue", 0, Vector2(23.6, 8.6)],
+	["town_tree", 0, Vector2(-20.2, -19.2)], ["town_tree", 0, Vector2(20.2, -19.2)], ["town_tree", 0, Vector2(-10.4, -19.6)], ["town_tree", 0, Vector2(10.4, -19.6)],
+	["town_tree", 2, Vector2(-26.8, -14.0)], ["town_tree", 2, Vector2(26.8, -14.0)], ["town_tree", 1, Vector2(-27.4, -1.8)], ["town_tree", 1, Vector2(27.4, -1.8)], ["town_tree", 0, Vector2(-25.4, 14.6)], ["town_tree", 0, Vector2(25.4, 14.6)],
+	["town_tree", 2, Vector2(-23.0, 15.8)], ["town_tree", 2, Vector2(23.0, 15.8)], ["town_urn", 0, Vector2(-9.6, 17.2)], ["town_urn", 0, Vector2(-1.0, 17.3)], ["town_urn", 0, Vector2(6.0, 17.3)], ["town_urn", 0, Vector2(13.0, 16.6)],
+	["town_tree", 1, Vector2(-28.2, 10.6)], ["town_tree", 1, Vector2(28.2, 10.6)],
+	["town_wing", 0, Vector2(-20.0, -14.6)], ["town_wing", 0, Vector2(20.0, -14.6)]]
+## [shape, place, metres below the square]: the rest of the city, on rocks of its own
+const QUARTERS := [[0, Vector2(-17.0, -39.0), 9.0], [1, Vector2(17.0, -40.0), 10.0], [2, Vector2(0.0, -46.0), 13.0], [2, Vector2(-37.0, -36.0), 12.0], [0, Vector2(38.0, -37.0), 12.0], [1, Vector2(-52.0, -19.0), 14.0], [2, Vector2(52.0, -20.0), 14.0],
+	[0, Vector2(-58.0, 14.0), 20.0], [1, Vector2(58.0, 14.0), 20.0], [1, Vector2(-22.0, -64.0), 16.0], [0, Vector2(20.0, -66.0), 17.0], [1, Vector2(-62.0, -42.0), 15.0], [1, Vector2(62.0, -44.0), 15.0], [0, Vector2(-66.0, -4.0), 15.0], [2, Vector2(66.0, -2.0), 15.0], [2, Vector2(-2.0, -86.0), 19.0]]
+## [shape, place, metres below the square, size]: towers beyond that, standing in the clouds
+const SPIRES := [[0, Vector2(-44.0, -84.0), 46.0, 1.0], [2, Vector2(44.0, -88.0), 48.0, 1.05], [0, Vector2(80.0, -74.0), 50.0, 1.1], [2, Vector2(-84.0, -66.0), 50.0, 1.05], [1, Vector2(-62.0, 26.0), 50.0, 0.9], [2, Vector2(24.0, -124.0), 50.0, 1.1], [0, Vector2(-28.0, -126.0), 50.0, 1.1]]
+
+## Who is out for a walk. They go from one of these places to another, stop there and look at something: [where they stand, what they look at]
+const SIGHTS := [[Vector2(-12.0, 11.2), Vector2(-12.0, 9.0)], [Vector2(-10.6, 11.2), Vector2(-11.0, 9.0)], [Vector2(-16.0, 15.2), Vector2(-16.0, 13.0)], [Vector2(17.4, 13.2), Vector2(18.0, 11.0)], [Vector2(1.2, 15.2), Vector2(1.4, 13.0)], [Vector2(3.0, 15.2), Vector2(2.6, 13.0)],
+	[Vector2(-10.6, -6.8), Vector2(-14.0, -11.0)], [Vector2(15.6, -6.6), Vector2(14.0, -11.0)], [Vector2(-15.4, 3.0), Vector2(-20.0, 0.0)], [Vector2(15.4, 3.0), Vector2(20.0, 0.0)], [Vector2(12.6, 11.4), Vector2(11.0, 9.0)],
+	[Vector2(-3.4, 3.6), Vector2.ZERO], [Vector2(3.8, 3.2), Vector2.ZERO], [Vector2(-4.4, -2.0), Vector2.ZERO], [Vector2(4.6, -1.8), Vector2.ZERO], [Vector2(-2.6, -12.4), Vector2(0.0, -18.0)], [Vector2(2.8, -12.0), Vector2(0.0, -18.0)],
+	[Vector2(-24.0, 5.0), Vector2(-29.0, 4.0)], [Vector2(24.0, 4.4), Vector2(29.0, 4.0)], [Vector2(-9.0, 16.4), Vector2(-9.0, 24.0)], [Vector2(8.6, 16.4), Vector2(9.0, 24.0)], [Vector2(-17.0, -8.2), Vector2(-20.0, -8.0)], [Vector2(17.0, -7.0), Vector2(20.0, -8.0)], [Vector2(-14.8, 1.0), Vector2(-12.0, 0.0)], [Vector2(9.2, 1.0), Vector2(12.0, 0.0)]]
+## People who stand together and talk: [place, how many]
+const TALKS := [[Vector2(-7.0, -4.4), 3], [Vector2(7.6, -4.0), 2], [Vector2(-20.4, 9.0), 2], [Vector2(21.6, -3.0), 2], [Vector2(8.0, 16.0), 2], [Vector2(-6.4, 9.6), 2]]
+## What they say to somebody who walks by
+const SMALL_TALK := ["They let me go. Best thing that ever happened to me.", "I still wake up at six. There is no six here.", "My severance came with a view.", "Do you know if this counts as remote work?", "I used to be a vice president. Now I like bread.", "Nobody has scheduled a meeting here in years.",
+	"The statue? That's the one who signed my letter.", "Try the soup. Per Diem won't say what's in it.", "I kept the stapler.", "You look employed. I'm sorry.", "Ms. Clause reads the small print for fun.", "Don't lean on the railing. Legal says so.", "Uncle Lien gave me four dollars for my watch.", "Out of office. Forever.", "I came for the exit interview and stayed.", "If the Warden calls, I'm not here."]
+const PACE := 1.15                    # metres a second
 
 var view: Node3D
 var spots: Array[Dictionary] = []      # lights, for the view
@@ -30,6 +46,9 @@ var _things: Array[Node3D] = []        # buildings
 var _puffs: Array = []                 # [place, kind, seconds to the next]
 var _folk := {}                        # who -> {"node","body","face"}
 var _gate: MeshInstance3D
+var _crowd: Array[Dictionary] = []     # {"node","at","way","look","wait","face","slow","say"}: only for the eye, every machine has its own
+var _ways := AStarGrid2D.new()
+var said := {}                         # {"at","text"}: what the nearest of them says, for the overlay
 var _rng := RandomNumberGenerator.new()
 
 
@@ -75,6 +94,10 @@ func lay() -> void:
 		c.position = Vector3(mid.x, -deep, mid.y - 120.0)
 		add_child(c)
 	_raise("town_isle", 0, Vector2.ZERO)
+	for q: Array in QUARTERS:
+		var n := _raise("town_quarter", q[0], q[1])
+		n.position.y = -q[2]
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for q: Array in SPIRES:
 		var n := _raise("town_spire", q[0], q[1])
 		n.position.y = -q[2]
@@ -86,6 +109,9 @@ func lay() -> void:
 	for q: Array in GARDEN:
 		_raise(q[0], q[1], q[2])
 	_raise("town_stamp", 0, Town.PILLAR)
+	for b: Array in Town.BLOCKS:
+		_raise(b[0], b[1], (Vector2(b[2].position) + Vector2(b[2].size) * 0.5) * Defs.CELL)
+	_people()
 	for at: Vector2 in LAMPS:
 		_raise("town_lamp", 0, at)
 	for h: Array in HOUSES:
@@ -163,6 +189,7 @@ func step(state: Dictionary, delta: float) -> void:
 		Body.show(n, p.body, "idle", fposmod(fx.now / 2.1 + at.x * 0.13, 1.0) * Body.count(p.body, "idle"), delta)
 		n.transform = Body.frame(Vector3(at.x, 0, at.y), Body.yaw(p.face), Body.size(p.body))
 		fx.foot(at + Vector2(0.05, 0.02), Vector2(1.5, 0.7), 0.85)
+	_walk(delta)
 	for q: Array in _puffs:
 		q[2] -= delta
 		if q[2] <= 0.0:
@@ -178,3 +205,77 @@ func step(state: Dictionary, delta: float) -> void:
 	if _rng.randf() < delta * 2.5:              # petals blow across the square
 		var q: Vector2 = view.me_at + Vector2(-16.0, _rng.randf_range(-10.0, 9.0))
 		fx.spark(Vector3(q.x, _rng.randf_range(0.5, 3.0), q.y), Vector3(_rng.randf_range(3.0, 5.0), _rng.randf_range(-0.2, 0.3), _rng.randf_range(-0.5, 0.5)), 6.0, 0.2, Color(1.0, 0.66, 0.70, 0.9), 0, 0.0)
+
+
+# ---------------------------------------------------------------- the townspeople. Nobody can bump into them or hit them
+
+func _people() -> void:
+	_ways.region = Defs.TOWN
+	_ways.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_ways.update()
+	_ways.fill_solid_region(Defs.TOWN, true)
+	for c in Town.ground():
+		_ways.set_point_solid(c, false)
+	_rng.seed = 11
+	for i in 12 + 5 * Settings.level():
+		var s: Array = SIGHTS[(i * 7) % SIGHTS.size()]
+		_crowd.append(_somebody(Town.mid() + s[0] + Vector2(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.4, 0.4)), Town.mid() + s[1], _rng.randf_range(0.5, 9.0)))
+	for t: Array in TALKS:
+		var turn := _rng.randf() * TAU
+		for i: int in t[1]:
+			_crowd.append(_somebody(Town.mid() + t[0] + Vector2.from_angle(turn + TAU * i / t[1]) * 0.85, Town.mid() + t[0], INF))
+
+
+func _somebody(at: Vector2, look: Vector2, wait: float) -> Dictionary:
+	var i := _crowd.size()
+	var n := BuildModels.make("town_folk", i % 8, GATE)
+	n.scale = Vector3.ONE * _rng.randf_range(1.14, 1.3)
+	add_child(n)
+	return {"node": n, "at": at, "way": PackedVector2Array(), "look": look, "wait": wait, "face": (look - at).angle(), "slow": 0.0, "say": i % SMALL_TALK.size(), "beat": _rng.randf() * TAU}
+
+
+func _go(p: Dictionary) -> void:
+	var s: Array = SIGHTS[_rng.randi() % SIGHTS.size()]
+	var to: Vector2 = Town.mid() + s[0] + Vector2(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.4, 0.4))
+	var way := PackedVector2Array()
+	var cells := _ways.get_id_path(Vector2i((p.at / Defs.CELL).floor()), Vector2i((to / Defs.CELL).floor()))
+	for i in range(1, cells.size() - 1):   # corners only, each cut by a little of its own
+		if cells[i] - cells[i - 1] != cells[i + 1] - cells[i]:
+			way.append((Vector2(cells[i]) + Vector2.ONE * 0.5) * Defs.CELL + Vector2(_rng.randf_range(-0.6, 0.6), _rng.randf_range(-0.6, 0.6)))
+	if not cells.is_empty():
+		way.append(to)
+		p.look = Town.mid() + s[1]
+	p.way = way
+	p.wait = _rng.randf_range(3.0, 11.0)
+
+
+func _walk(delta: float) -> void:
+	var fx: ViewFx = view.fx
+	said = {}
+	var best := 3.2
+	for p: Dictionary in _crowd:
+		var off: Vector2 = view.me_at - p.at
+		var near := off.length()
+		var goes: bool = not p.way.is_empty() and near > 1.5      # they stop for somebody in their way
+		p.slow = move_toward(p.slow, 1.0 if goes else 0.0, delta * 3.0)
+		var to: float = (p.look - p.at).angle()
+		if not p.way.is_empty():
+			to = (p.way[0] - p.at).angle()
+			p.at = p.at.move_toward(p.way[0], PACE * p.slow * delta)
+			if p.at.distance_to(p.way[0]) < 0.12:
+				p.way.remove_at(0)
+		else:
+			p.wait -= delta
+			if p.wait <= 0.0:
+				_go(p)
+		if near < 2.4 and p.slow < 0.5 and near > 0.05:
+			to = off.angle()
+		if near < best:
+			best = near
+			said = {"at": p.at, "text": SMALL_TALK[p.say]}
+		p.face = lerp_angle(p.face, to, 1.0 - exp(-delta * 5.0))
+		p.beat += delta * lerpf(1.6, 8.5, p.slow)
+		var n: Node3D = p.node
+		n.position = Vector3(p.at.x, absf(sin(p.beat)) * 0.06 * p.slow, p.at.y)
+		n.rotation = Vector3(0.0, PI * 0.5 - p.face, sin(p.beat) * lerpf(0.012, 0.045, p.slow))
+		fx.foot(p.at + Vector2(0.05, 0.02), Vector2(1.1, 0.55), 0.7)

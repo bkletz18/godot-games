@@ -337,11 +337,11 @@ func table(most := 12, only := "", guns_only := false) -> void:
 	for boss: String in ["repo", "board"]:
 		if only == "" or only == boss:
 			new_boss(boss, most, guns_only)
-	var strong := {"hone": {"sabre": 2, "daggers": 2, "spear": 2, "hammer": 2, "ripper": 2, "edge": 2, "glaive": 2, "pistol": 2, "rail": 2, "shotgun": 2, "cannon": 2}, "skills": {"stamina": 3, "health": 3, "blade": 2, "roll": 1, "riposte": 1}}
+	var strong := {"forged": forged(2), "skills": {"stamina": 3, "health": 3, "blade": 2, "roll": 1, "riposte": 1}}
 	for boss: String in ["warden", "foreman"]:
 		if only != "" and boss != only:
 			continue
-		print("%s%s" % [boss, ", vest, no skills" if boss == "warden" else ", plate, honed twice, 10 skill points"])
+		print("%s%s" % [boss, ", vest, no skills" if boss == "warden" else ", plate, two abilities at level 2, 10 skill points"])
 		for weapon: String in Gear.WEAPONS if not guns_only else {}:
 			if boss == "foreman" and weapon == "pipe":
 				continue
@@ -821,7 +821,7 @@ func soak() -> void:
 
 # ---- version 2 ----
 
-const COMPANY := {"weapon": "sabre", "armor": "suit", "gun": "", "ceo": "", "hone": {}, "skills": {}, "spells": ["bolt", "frost", "chain", "heal"], "known_spells": ["bolt", "frost", "chain", "heal"]}
+const COMPANY := {"weapon": "sabre", "armor": "suit", "gun": "", "ceo": "", "skills": {}, "spells": ["bolt", "frost", "chain", "heal"], "known_spells": ["bolt", "frost", "chain", "heal"]}
 
 ## A fighter at (50,50) facing right, its company and a host. gear changes the company
 func ring(gear := {}, ammo := 100) -> Dictionary:
@@ -904,7 +904,7 @@ func weapons() -> void:
 		ok(Fighter.reaches(Fighter.swing_of(c[1], c[0]), Vector2.ZERO, 0.0, c[2], 0.5) == c[3], "%s %s at %s: %s" % [c[0], c[1], c[2], c[3]])
 	ok(Fighter.is_heavy("saw") and Fighter.is_heavy("heavy") and not Fighter.is_heavy("swing3"), "is_heavy")
 	# honing, skills, host clamp and bleed
-	var g := ring({"weapon": "daggers", "hone": {"daggers": 3}, "skills": {"blade": 2, "stamina": 2, "health": 1, "mana": 1, "roll": 3, "leech": 2}})
+	var g := ring({"weapon": "daggers", "forged": {"daggers": {"knock": 3, "drain": 3}}, "skills": {"blade": 2, "stamina": 2, "health": 1, "mana": 1, "roll": 3, "leech": 2}})
 	ok(g.f.max_stamina == 124.0 and g.f.max_hp == 112.0 and g.f.max_mana == 112.0, "skills raise stamina, health and mana")
 	var d := dummy(g, "warden", Vector2(52.4, 50))
 	d.act = "stagger"
@@ -915,7 +915,7 @@ func weapons() -> void:
 		d.act_t = 0.0
 		tick(g, {"attack_hit": k == 0})
 	var took: float = d.max - d.hp
-	ok(absf(took - Gear.WEAPONS.daggers.dmg * 1.3 * 1.14) < 0.2 and g.f.hp > 50.5, "honed and skilled hit: %.1f, leech to %.1f" % [took, g.f.hp])
+	ok(absf(took - Gear.WEAPONS.daggers.dmg * 1.3 * 1.14) < 0.2 and g.f.hp > 50.5, "forged and skilled hit: %.1f, leech to %.1f" % [took, g.f.hp])
 	ok(d.get("bleed", 0.0) > 3.0, "bleeding %.1f" % d.get("bleed", 0.0))
 	d.act = "held"
 	g.sim.foes.ults[9] = {"fid": 1, "t": 99.0, "idle": 0.0}
@@ -1164,7 +1164,7 @@ func ultimate() -> void:
 	ok(absf(worth.perfect - want) < 1.0 and absf(worth.guest - want) < 1.0, "a flawless one deals %.0f, as host and as guest" % want)
 	ok(worth.good < want * 0.6 and worth.good > want * 0.3 and worth.mash == 0.0 and worth.miss == 0.0 and worth["wrong place"] == 0.0, "good beats are worth less, mashing and missing nothing")
 	# phases and death
-	var g := ring({"weapon": "edge", "hone": {"edge": 5}, "skills": {"finale": 3, "blade": 4}})
+	var g := ring({"weapon": "edge", "forged": {"edge": {"knock": 3, "drain": 3, "reach": 3}}, "skills": {"finale": 3, "blade": 4}})
 	var b := dummy(g, "warden", Vector2(54, 50))
 	b.act = "idle"
 	b.hp = b.max * 0.66
@@ -1389,10 +1389,11 @@ func fences() -> void:
 
 const LATE_SKILLS := {"stamina": 4, "health": 4, "blade": 3, "roll": 2, "riposte": 2, "aim": 3}
 
-func honed(n: int) -> Dictionary:
+## Two abilities of this level on everything, as somebody has them who went to the blacksmith
+func forged(n: int) -> Dictionary:
 	var out := {}
 	for id: String in Gear.WEAPONS.keys() + Gear.GUNS.keys():
-		out[id] = n
+		out[id] = {"bleed": n, "burn": n}
 	return out
 
 ## A company with these items in hand
@@ -1404,8 +1405,8 @@ func kit(boss: String) -> Dictionary:
 	match boss:
 		"repo": return {"boss": boss, "armor": "suit"}
 		"warden": return {"boss": boss, "armor": "vest"}
-		"foreman": return {"boss": boss, "armor": "plate", "hone": honed(2), "skills": {"stamina": 3, "health": 3, "blade": 2, "roll": 1, "riposte": 1}}
-	return {"boss": boss, "armor": "plate", "hone": honed(3), "skills": LATE_SKILLS}
+		"foreman": return {"boss": boss, "armor": "plate", "forged": forged(2), "skills": {"stamina": 3, "health": 3, "blade": 2, "roll": 1, "riposte": 1}}
+	return {"boss": boss, "armor": "plate", "forged": forged(3), "skills": LATE_SKILLS}
 
 func many(who: String, boss: String, n: int, more: Dictionary, heavy := false) -> Dictionary:
 	var wins := 0
@@ -1431,7 +1432,7 @@ func many(who: String, boss: String, n: int, more: Dictionary, heavy := false) -
 
 ## Prints wins, mean length and the boss health left on average
 func new_boss(boss: String, most: int, guns_only: bool) -> void:
-	print("%s, %s" % [boss, "suit, no skills" if boss == "repo" else "plate, honed three times, 18 skill points"])
+	print("%s, %s" % [boss, "suit, no skills" if boss == "repo" else "plate, two abilities at level 3, 18 skill points"])
 	var both := {}
 	for weapon: String in ([] if guns_only else ["pipe", "sabre"] if boss == "repo" else ["edge", "glaive", "hammer", "ripper"]):
 		var line := "  %-8s" % weapon

@@ -67,6 +67,7 @@ const Siege := preload("siege.gd")
 const RaidView := preload("raid.gd")
 const BoxView := preload("box.gd")
 const Moves := preload("moves.gd")
+const Forged := preload("forged.gd")
 const Pings := preload("ping.gd")
 const RIM_EDGE := 0.6                   # how bright the thin line in a player's colour round their fighter is
 const RIM_GLOW := 0.3                   # and the pool of that colour on the ground under them
@@ -93,6 +94,7 @@ const POWDER := {"rail": Color(0.35, 1.0, 0.95), "cannon": Color(0.75, 0.4, 1.0)
 	"shard": Color(0.8, 0.9, 1.0), "icicle": Color(0.8, 0.9, 1.0), "returner": Color(1.0, 0.94, 0.82)}
 ## What a hit feels like by "how": number size and colour, seconds of hitstop, shake
 const FEEL := {
+	"spark": [15, Color("c9b6ff"), 0.0, 0.0],
 	"melee": [20, Color(1, 0.97, 0.92), 0.05, 0.1], "heavy": [28, Color(1, 0.9, 0.7), 0.06, 0.3], "gun": [18, Color(1.0, 0.85, 0.45), 0.012, 0.0], "spell": [22, Color(0.72, 0.82, 1.0), 0.02, 0.1],
 	"ult": [26, Color(1.0, 0.72, 0.95), 0.0, 0.0], "tower": [14, Color(0.45, 0.95, 0.85), 0.0, 0.0], "fence": [14, Color(0.5, 0.85, 1.0), 0.0, 0.0], "bleed": [13, Color(0.95, 0.25, 0.28), 0.0, 0.0], "burn": [13, Color(1.0, 0.55, 0.18), 0.0, 0.0]}
 
@@ -282,6 +284,7 @@ var in_town := false
 var tells: Tells                       # elites, traits, raids, loot beams
 var freight: Freight                   # trucks and crates
 var moves: Moves                       # 5.6: drawn attacks, the class ultimates and caught shots, for every player
+var forged: Forged                     # 6.3: the forge's abilities on the item in the hand, and its hammer
 var siege: Siege                       # the lair, the Warden's hardening, anchors, shells, marks, a mate who is down
 var raid: RaidView                     # 5.12: the ore depot: walls, guns, spawners, the core and the marks on them
 var boxes: BoxView                    # the severance package a beaten boss leaves, and the light that climbs out of it
@@ -328,6 +331,10 @@ var _pitch := 45.0
 var _push := 0.0                       # 1 = the low, close picture of a boss fight
 var _stretch := 1.414
 var _shake := 0.0
+var _ult_till := -9.0                  # until then my own ultimate is on, on the clock of fx
+const WARM_FOR := 20                       # pictures it stands there
+var _warm := WARM_FOR
+var _warm_node: Node3D
 var _stop := 0.0                       # hitstop left
 var _hurt := 0.0
 var _down := 0.0
@@ -461,6 +468,7 @@ func _ready() -> void:
 	raid = RaidView.new(self)
 	boxes = BoxView.new(self)
 	moves = Moves.new(self)
+	forged = Forged.new(self)
 	pings = Pings.new(self)
 	_card.size = Vector2.ONE
 	_card.center_offset = Vector3(0, 0.5, 0)
@@ -637,6 +645,8 @@ func clear() -> void:
 	near_builds.clear()
 	_around.clear()
 	_flashes.clear()
+	_warm = WARM_FOR
+	_warm_node = null
 	_blades.clear()                        # they went with the root
 	_blades_n = 0
 	_coming.clear()
@@ -650,6 +660,7 @@ func clear() -> void:
 	raid.clear()
 	boxes.clear()
 	moves.clear()
+	forged.clear()
 	pings.clear()
 	rift = null
 	town = null
@@ -1176,11 +1187,13 @@ func show_state(state: Dictionary, delta: float) -> void:
 		_draw_nests(state, delta)
 		_draw_ghost()
 		help.step(real)
+	_warm_up()
 	_draw_foes(state, delta)
 	siege.step(state, delta, real)
 	raid.step(state, delta)
 	boxes.step(state, delta)
 	moves.step(delta)
+	forged.step(delta)
 	pings.step(real)
 	_draw_shots(state, real)
 	_draw_zones(state)
@@ -1288,7 +1301,7 @@ func _mood(delta: float) -> void:
 	_grade.set_shader_parameter("white", _white)
 	if v:
 		_grade.set_shader_parameter("tone", v.color)
-	env.adjustment_saturation = lerpf(1.08 if inside else 1.12, 0.0, _down)
+	env.adjustment_saturation = lerpf(0.94 if in_town else 1.08 if inside else 1.12, 0.0, _down)
 	env.adjustment_brightness = lerpf(1.0, 0.85, _down)
 	var heat := _anger * 0.6                # only the old anger turns the air violet: a boss takes the light away instead
 	if inside:
@@ -1697,7 +1710,7 @@ func _trail_color(v: FighterView) -> Color:
 
 ## The pose for this moment of a blow. Also sets where the weapon points and plays the cut once it lands.
 func _swing_pose(v: FighterView, act: String, delta: float) -> String:
-	var s := _swing(act, v.weapon, v.shape)
+	var s := Fighter.longer(_swing(act, v.weapon, v.shape), Gear.Forge.num(Sim.look(_state, v.pid), v.weapon, "reach"))
 	var w: float = s.w
 	var a: float = s.a
 	var heavy := act in HEAVY
@@ -1879,8 +1892,7 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 		if v.gun != "":
 			_fired(v, v.fire, v.hold.transform * Vector3(0.5, 1.0 - float(item.y), 0) if shooting else foot + Vector3(cos(v.fire), 1.1, sin(v.fire)))
 		v.fire = INF
-	var hone := int(Sim.look(_state, v.pid).get("hone", {}).get(id, 0))
-	var shine := clampf((hone - 2) / 3.0, 0, 1)
+	var shine := clampf((Gear.Forge.sharp(Sim.look(_state, v.pid), id) - 1.1) / 0.2, 0, 1)
 	var c := _trail_color(v) if not gun else v.color
 	var lv := clampi(int(v.power), 0, 3)       # built power glows on what he holds
 	if lv > 0:
@@ -1891,6 +1903,10 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 		shine = maxf(shine, 0.75)
 	v.hold.set_instance_shader_parameter("i_fx", Vector4(v.flash * 0.6 + v.charge * v.charge * (0.12 if solid else 0.35), 0.8 + 0.4 * shine + v.charge, 0.0, 0.3))
 	v.hold.set_instance_shader_parameter("i_edge", Color(c, maxf(maxf(shine * (0.45 + 0.15 * sin(fx.now * 3.0)), v.charge), lv * (0.22 + 0.06 * sin(fx.now * 6.0)))))
+	var made := Gear.Forge.on(Sim.look(_state, v.pid), id)
+	if not made.is_empty() and v.hold.visible and not v.down:
+		var line := 1.0 - float(item.y)
+		forged.draw(made, v.hold.transform * Vector3(float(item.x) - 0.5, line, 0), v.hold.transform * Vector3(0.5, line, 0), foot + Vector3(0, 1.2, 0.1), reload, delta)
 	if shine > 0.0 and _rng.randf() < delta * 5.0 * shine:
 		var p := v.hold.transform * Vector3(_rng.randf_range(-0.2, 0.5), 0.5, 0)
 		fx.spark(p, Vector3(0, 0.6, 0), 0.6, 0.07, c, 0, -0.5)
@@ -2641,6 +2657,11 @@ func _draw_shots(state: Dictionary, delta: float) -> void:
 		var from: String = m.get_meta("gun", "")
 		if s.kind in ["bullet", "pellet", "rail", "shell"]:
 			c = POWDER.get(from, POWDER.get(Attacks.GUN_SHOT.find_key(s.kind), c))
+		if s.has("heavy"):                     # 5.17: a heavy shot is thick and leaves a trail
+			var hc := c.lerp(Color.WHITE, 0.3)
+			fx.line(11, here3 - g * 3.2, here3 + g * 0.3, 0.55 + 0.12 * int(s.heavy), hc)
+			fx.glow(2, here3, 1.1, 1.1, hc)
+			fx.spark(here3 - g * 0.6, Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0, 1.2), _rng.randf_range(-1, 1)), 0.4, 0.13, c, 0, 3.0)
 		match s.kind:
 			"bullet", "pellet" when from == "returner":      # the blade itself, turning
 				_spin_blade(m.at, int(m.get_meta("pid")), c)
@@ -3531,10 +3552,45 @@ func _look_lamps(delta: float, most: int) -> void:
 
 # ---------------------------------------------------------------- events
 
+## 5.17: what only a move of yours needs (the storm dragon's ice, the light a flash leaves, the mech) stands for a moment under your feet, too small to see,
+## when a game begins. Otherwise the graphics card gets it ready in the middle of the first ultimate, and the picture hangs
+func _warm_up() -> void:
+	if _warm == 0 or _root == null:
+		return
+	_warm -= 1
+	if _warm == WARM_FOR - 1:
+		_warm_node = Node3D.new()
+		_warm_node.add_child(Moves.Six._body_of_ice())
+		for id: String in (["ghost_hero", "body_foreman"] if Body.has("hero") and Body.has("foreman") else []):
+			var n := _stand(id, _warm_node)
+			n.mesh = Body._all[id.trim_prefix("ghost_").trim_prefix("body_")].mesh
+		_warm_node.scale = Vector3.ONE * 0.001
+		_root.add_child(_warm_node)
+	if is_instance_valid(_warm_node):
+		_warm_node.position = Vector3(me_at.x, 0.05, me_at.y)
+		if _warm == 0:
+			_warm_node.queue_free()
+
+
 func hitstop(seconds: float) -> void:
 	if not Settings.v("hitstop"):
 		return
+	if fx.now < _ult_till:                # 5.17: an ultimate hits so much that the picture would stand still again and again
+		seconds = minf(seconds, 0.03)
 	_stop = maxf(_stop, seconds)
+
+
+## A heavy shot leaves the gun: a cone of fire, smoke, and a ring behind it
+func _heavy_muzzle(at: Vector2, dir: float, lvl: int) -> void:
+	var d := Vector2.from_angle(dir)
+	var tip := at + d * 0.9
+	var c := POWER_COL[clampi(lvl, 1, 3)] if lvl > 0 else LIGHT_COL
+	fx.spark(Vector3(tip.x, 1.1, tip.y + 0.1), Vector3.ZERO, 0.1, 2.0 + lvl * 0.5, c, 3)
+	fx.burst(tip, 1.1, 14 + lvl * 6, 9.0, 0.3, 0.13, c, 2, 4.0, d)
+	fx.ring(at - d * 0.5, 1.8 + 0.4 * lvl, 0.22, Color(c, 0.7))
+	fx.dust(at - d * 0.6, 6, 1.2)
+	flash(tip, 1.2, c, 5.0, 7.0, 0.16)
+	Audio.cue("shell_fire", at)
 
 
 func _at(e: Dictionary) -> Vector2:
@@ -3552,6 +3608,7 @@ func play_event(e: Dictionary) -> void:
 	raid.event(e)
 	siege.event(e)                             # it looks for itself where things are
 	pings.event(e)
+	forged.event(e)
 	if not here_too(at) and e.get("kind", "") not in ["boss", "warp", "takeover", "won", "raid", "chapter", "item"]:
 		return                                 # it happened on the other side of the portal, or far away
 	var near := clampf(1.0 - at.distance_to(me_at) / 24.0, 0, 1)
@@ -3568,6 +3625,8 @@ func play_event(e: Dictionary) -> void:
 				overlay.number(at, 3.0, ("+" if e.n > 0 else "") + Defs.fmt(e.n), Color(0.45, 1.0, 0.75) if e.n > 0 else Color(1, 0.45, 0.4), 18, 1.4)
 		"shot":
 			if _who(e) != me and fighters.has(_who(e)):
+				if e.has("heavy"):
+					_heavy_muzzle(at, float(e.get("dir", 0.0)), int(e.heavy))
 				fighters[_who(e)].fire = e.get("dir", 0.0)
 				_say(fighters[_who(e)], String(e.get("special", "heavy" if int(e.get("heavy", 0)) > 0 else "")))
 		"launch":                              # 5.4: a creature sent flying, and what it met
@@ -3730,6 +3789,15 @@ func play_event(e: Dictionary) -> void:
 			fx.burst(at, 0.9, 26 if not gone or not gone.elite else 50, 6.0, 0.9, 0.13, ash, 0, 8.0)
 			shake(0.25 * near)
 			flash(at, 1.2, ash, 3.0, 7.0, 0.35)
+		"forge":                          # an ability took hold (combat/forged.gd)
+			if foes.has(e.get("fid", -1)):
+				var v: FoeView = foes[e.fid]
+				if e.get("what", "") == "echo":
+					v.flash = 0.5
+					fx.ring(v.at, 0.9, 0.3, Gear.Forge.ABILITIES.echo.color)
+					return
+				v.flash = 0.8             # the stars are in view/forged.gd
+				overlay.number(v.at, v.top + 0.4, "STUNNED" if float(e.get("t", 0.0)) > 0.0 else "SHAKEN", Color("ffe08a"), 20, 0.9)
 		"stagger":
 			if foes.has(e.get("fid", -1)):
 				var v: FoeView = foes[e.fid]
@@ -3746,6 +3814,8 @@ func play_event(e: Dictionary) -> void:
 			var pts: Array = e.pts
 			for i in pts.size() - 1:
 				fx.bolt(pts[i], pts[i + 1], Color(0.75, 0.55, 1.0))
+			if e.get("small", false):         # a Chain spark from the forge: several a second
+				return
 			flash(at, 1.4, Color(0.75, 0.55, 1.0), 6.0, 11.0, 0.25)
 			shake(0.3 * near)
 		"tower":
@@ -3784,6 +3854,9 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 		"shoot":
 			if fighters.has(me):
 				fighters[me].fire = float(e.get("dir", fighters[me].dir))
+				if e.has("heavy"):         # 5.17: every heavy shot is big, power or not
+					_heavy_muzzle(at, float(e.get("dir", 0.0)), int(e.heavy))
+					shake(0.35 + 0.15 * int(e.heavy))
 				if int(e.get("heavy", 0)) > 0:
 					_say(fighters[me], "ricochet" if int(e.heavy) >= Fighter.Specials.FROM_POWER and _local.get("special", "") == "ricochet" else "heavy")
 		"dry":
@@ -3798,6 +3871,8 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 			fx.ring(at, 2.4, 0.3, Color(1.0, 0.9, 0.7))
 		"reloaded":
 			fx.burst(at, 1.2, 5, 2.0, 0.3, 0.1, GOLD, 2)
+		"ult_go":
+			_ult_till = fx.now + 6.0
 		"ult_ready":
 			fx.ring(at, 4.5, 0.6, Color(1.0, 0.55, 0.95))
 			fx.burst(at, 0.4, 24, 4.0, 1.1, 0.12, Color(1.0, 0.6, 0.95), 0, -2.0)

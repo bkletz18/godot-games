@@ -231,7 +231,7 @@ func _pawn() -> void:
 	var it := ui.facts.item(int(pick["pawn"]))
 	var id := int(it.id)
 	var pays := SimTown.pawn_price(it)
-	foot.add_child(UiSkin.card([UiSkin.row([UiSkin.icon("gear_" + String(it.base), 48), words(ui.facts.title(it), "He pays %s, and you won't see it again" % Defs.fmt(pays))], 10),
+	foot.add_child(UiSkin.card([UiSkin.row([UiSkin.icon("gear_" + String(it.base), 48), words(ui.facts.title(it), "He pays %s, and you won't see it again%s" % [Defs.fmt(pays), "" if Gear.Forge.of({}, it.base, it).is_empty() else ". What is forged on it is lost: Ingot gives half of that back if you break it up"])], 10),
 		act("Sell it" if _sure != id else "Yes, sell it", func() -> void:
 			if _sure == id:
 				_sure = 0

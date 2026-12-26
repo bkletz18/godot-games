@@ -70,6 +70,10 @@ func _folk(screen: Rect2) -> void:
 		var sign_ := "?" if not due.is_empty() else "!" if not SimTown.offers(me, who).is_empty() and (known or who == SimTown.FIRST) else ""
 		if sign_ != "":
 			_text(p - Vector2(0, 24 + 3.0 * sin(view.fx.now * 3.0)), sign_, 34, Color("ffc04a"), bold)
+	if not view.town.said.is_empty():
+		var p := view.world_to_screen(view.town.said.at, 2.3)
+		_plate(p, view.town.said.text, 15, 23.0)
+		_text(p, view.town.said.text, 15, Color("f2e6d2"))
 	var g := view.world_to_screen(Town.spot("gate"), 0.2)
 	if screen.has_point(g):
 		_plate(g + Vector2(0, 26), "Home", 15, 23.0)
@@ -78,7 +82,7 @@ func _folk(screen: Rect2) -> void:
 
 ## A dark ground for a name: letters alone get lost on white marble
 func _plate(p: Vector2, t: String, px: int, high: float) -> void:
-	var w := maxf(bold.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x, 50.0) + 22.0
+	var w := maxf((font if high < 40.0 and t.length() > 6 else bold).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x, 50.0) + 22.0
 	draw_rect(Rect2(p.x - w * 0.5, p.y - px - 1.0, w, high), Color(0.05, 0.045, 0.06, 0.74))
 
 

@@ -547,22 +547,13 @@ func _grown() -> void:
 	var had: int = c.points
 	ok(sim.command(a, "respec", {}) == "" and c.skills.is_empty() and c.points == had + n and is_equal_approx(cash - c.cash, 2000 + 500 * c.level), "respec")
 	ok(sim.command(a, "respec", {}) != "", "nothing to give back")
-	# guns and honing
+	# guns
 	c.stock = {"steel": 150, "parts": 100, "crystal": 200}
 	ok(_put(sim, a, "armory") == 0 and Checks.can_build(sim.state, sim.world, a, "armory", 0, 0).contains("chapter 2"), "no armory in chapter 1")
 	c.chapter = 2
 	ok(sim.command(a, "gear", {"id": "pistol"}) == "" and c.gun == "pistol" and "pistol" in c.owned_gear and c.weapon == "pipe", "buy a gun")
 	ok(sim.command(a, "equip", {"id": "pistol"}) == "" and c.gun == "" and sim.command(a, "equip", {"id": "pistol"}) == "" and c.gun == "pistol", "put a gun away and back")
-	ok(sim.command(a, "hone", {"id": "sabre"}) != "" and sim.command(a, "hone", {"id": "suit"}) != "", "hone only what you own")
-	for i in 2:
-		var cost := Gear.hone_cost("pistol", i)
-		cash = c.cash
-		ok(sim.command(a, "hone", {"id": "pistol"}) == "" and c.hone.pistol == i + 1 and is_equal_approx(cash - c.cash, cost.cash), "hone step %d" % (i + 1))
-	ok(sim.command(a, "hone", {"id": "pistol"}).contains("armory"), "step 3 needs an armory")
-	ok(_put(sim, a, "armory") != 0, "armory")
-	for i in 3:
-		ok(sim.command(a, "hone", {"id": "pistol"}) == "", "hone with an armory")
-	ok(sim.command(a, "hone", {"id": "pistol"}) != "" and c.hone.pistol == 5, "five steps at most")
+	ok(sim.command(a, "hone", {"id": "pistol"}) != "" and not c.has("hone") and _put(sim, a, "armory") != 0, "honing is gone (6.3: the forge, test/forge.gd), the armory stays")
 	# spells
 	ok(sim.command(a, "spell_set", {"slot": 0, "id": "lance"}) != "", "unknown spell")
 	ok(sim.command(a, "spell_learn", {"id": "lance"}) == "" and sim.command(a, "spell_learn", {"id": "lance"}) != "", "learn a spell once")
@@ -959,9 +950,9 @@ func _old_save() -> void:
 
 
 const COMMANDS := ["claim", "build", "demolish", "upgrade", "make", "toggle", "sell", "buy", "auto", "machine", "robots", "research", "hq", "gear", "equip", "orders",
-	"loan", "repay", "insure", "lend", "accept_loan", "shares_buy", "shares_sell", "short", "cover", "buyout_free", "bid", "deliver", "propose", "vote", "name", "gift", "wake", "hone", "learn", "respec", "spell_learn", "spell_set", "nonsense",
-	"rift", "raid", "truce", "item_equip", "item_scrap", "item_reroll", "trucks", "mail_read", "mail_choose"]
-const KEYS := ["cx", "cy", "kind", "x", "y", "bid", "good", "n", "floor", "id", "key", "on", "amount", "to", "rate", "of", "i", "effect", "yes", "text", "practice", "slot", "boss", "cells", "do", "enter", "deeper", "leave", "squad", "with", "choice", "buy", "upgrade"]
+	"loan", "repay", "insure", "lend", "accept_loan", "shares_buy", "shares_sell", "short", "cover", "buyout_free", "bid", "deliver", "propose", "vote", "name", "gift", "wake", "forge", "forge_off", "learn", "respec", "spell_learn", "spell_set", "nonsense",
+	"rift", "raid", "truce", "item_equip", "item_scrap", "trucks", "mail_read", "mail_choose"]
+const KEYS := ["cx", "cy", "kind", "x", "y", "bid", "good", "n", "floor", "id", "key", "on", "amount", "to", "rate", "of", "i", "effect", "yes", "text", "practice", "slot", "boss", "cells", "do", "enter", "deeper", "leave", "squad", "with", "choice", "buy", "upgrade", "ability", "item", "over"]
 
 
 func _fuzz() -> void:
@@ -1248,11 +1239,6 @@ func _items() -> void:
 	ok(sim.command(a, "item_equip", {"id": sword.id}) == "" and Gear.held(c).weapon == sword.base and sim.command(a, "item_equip", {"id": gun.id}) == "" and Gear.held(c).gun == gun.base, "in hand")
 	ok(sim.command(a, "equip", {"id": "pipe"}) == "" and c.item == 0 and Gear.held(c).weapon == "pipe" and c.gun_item == gun.id, "a plain weapon again")
 	ok(sim.command(a, "item_scrap", {"id": gun.id}) == "" and c.gun_item == 0 and c.items.size() == 23 and sim.command(a, "item_scrap", {"id": gun.id}) != "", "scrapped once")
-	c.stock = {}
-	ok(sim.command(a, "item_reroll", {"id": sword.id, "slot": 0}).contains("essence"), "a reroll takes essence")
-	c.stock = {"essence": 99, "voidglass": 9}
-	var was: String = sword.traits[0]
-	ok(sim.command(a, "item_reroll", {"id": sword.id, "slot": 0}) == "" and sword.traits[0] != was and c.stock.essence < 99 and sim.command(a, "item_reroll", {"id": sword.id, "slot": 7}) != "", "a new trait")
 
 
 func _chapters() -> void:

@@ -17,7 +17,7 @@ func _initialize() -> void:
 	root.add_child(audio)
 	await process_frame
 	var world := World.new(7)
-	var c := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 0, "robots": false, "cash": 9000.0, "research": [], "pow_made": 10, "pow_used": 2, "hone": {"sabre": 4}, "hq_level": 0, "policy": {}, "insured": false, "stock": {}, "chapter": 1, "items": [{"id": 1, "base": "sabre", "traits": ["inflammatory", "coldcalling"], "tier": 2}], "item": 1, "gun_item": 0, "feud": {2: 999.0}}
+	var c := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 0, "robots": false, "cash": 9000.0, "research": [], "pow_made": 10, "pow_used": 2, "forged": {"sabre": {"bleed": 3, "reach": 3}}, "hq_level": 0, "policy": {}, "insured": false, "stock": {}, "chapter": 1, "items": [{"id": 1, "base": "sabre", "traits": ["inflammatory", "coldcalling"], "tier": 2}], "item": 1, "gun_item": 0, "feud": {2: 999.0}}
 	var net := {"x": 27.0, "y": 27.5, "dir": 0.3, "hp": 100.0, "max": 100.0, "act": "idle", "act_t": 0.0, "down": false, "weapon": "sabre", "armor": "suit", "gun": "pistol"}
 	var brute := {"kind": "brute", "x": 30.0, "y": 27.0, "dir": 3.1, "hp": 100.0, "max": 190.0, "posture": 10.0, "cid": 0, "act": "attack", "act_t": 0.1, "atk": Attacks.make("swipe", Vector2(30, 27), 3.1, 1), "stag": 0.0, "slow": 0.0, "phase": 1}
 	var state := {"policy": {}, "market": {}, "t": 0.0, "seed": 7, "anger": 30.0, "companies": {1: c}, "claims": {"1,1": 1, "2,1": 1, "0,1": 1}, "left": {}, "builds": {}, "foes": {1: brute}, "shots": [], "zones": [], "fighters": {}, "boss": 0}

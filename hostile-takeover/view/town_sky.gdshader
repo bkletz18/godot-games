@@ -5,9 +5,9 @@ render_mode unshaded, shadows_disabled;
 uniform sampler2D cloud_tex : filter_nearest_mipmap, repeat_enable;
 uniform vec2 mid;
 uniform bool whole = true;
-uniform vec3 lit : source_color = vec3(1.0, 0.985, 0.95);
-uniform vec3 dark : source_color = vec3(0.20, 0.32, 0.64);
-uniform vec3 deep : source_color = vec3(0.075, 0.19, 0.48);
+uniform vec3 lit : source_color = vec3(1.0, 0.95, 0.86);
+uniform vec3 dark : source_color = vec3(0.17, 0.25, 0.46);
+uniform vec3 deep : source_color = vec3(0.05, 0.12, 0.30);
 varying vec3 wp;
 
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }

@@ -35,7 +35,7 @@ func game(rounds := 2, mode := "together", weapon := "sabre", more := {}) -> Dic
 	var sim := FakeSim.new()
 	sim.state.mode = mode
 	sim.foes = Foes.new(sim)
-	var c := {"weapon": weapon, "armor": "suit", "ceo": "", "gun": "pistol", "stock": {"ammo": 50}, "skills": {}, "hone": {}, "kit": [], "klass": "blade"}
+	var c := {"weapon": weapon, "armor": "suit", "ceo": "", "gun": "pistol", "stock": {"ammo": 50}, "skills": {}, "kit": [], "klass": "blade"}
 	c.merge(more, true)
 	var f := Fighter.new(1, c)
 	f.pos = Vector2(50, 50)

@@ -77,6 +77,8 @@ func _ground() -> void:
 		for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			todo.append(c + d)
 	ok(seen.size() == free.size() and free.size() > 250, "all %d cells of the town can be walked to from the gate" % free.size())
+	var blocked := (ViewTown.SIGHTS + ViewTown.TALKS).filter(func(q: Array) -> bool: return not free.has(Vector2i(((Town.mid() + q[0]) / Defs.CELL).floor())))
+	ok(blocked.is_empty(), "and so can the places where the townspeople stand: %s" % [blocked])
 	var fine := true
 	for who: String in Town.PEOPLE.keys() + ["gate", "door"]:
 		var c := Vector2i((Town.spot(who) / Defs.CELL).floor())

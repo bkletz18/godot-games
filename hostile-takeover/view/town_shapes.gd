@@ -9,7 +9,7 @@ const WARM := Color(1.0, 0.72, 0.36)
 const MINT := Color(0.45, 1.0, 0.7)
 const GOLD := Color(1.0, 0.82, 0.48)
 const TURNED := {"town_forge": 20.0, "town_stall": -20.0, "town_clinic": 24.0, "town_pawn": -24.0, "town_canteen": -14.0, "town_stamp": 0.0, "town_lamp": 0.0, "town_desk": 14.0, "town_house": 0.0,
-	"town_statue": 0.0, "town_gate": 0.0, "town_isle": 0.0, "town_spire": 0.0, "town_bridge": 0.0, "town_tree": 0.0, "town_urn": 0.0}
+	"town_statue": 0.0, "town_gate": 0.0, "town_isle": 0.0, "town_spire": 0.0, "town_bridge": 0.0, "town_tree": 0.0, "town_urn": 0.0, "town_folk": 0.0, "town_booth": 0.0, "town_bed": 0.0, "town_quarter": 0.0, "town_wing": 0.0}
 
 
 static func build(k: Kit, kind: String, level: int, real: Array) -> void:
@@ -30,6 +30,11 @@ static func build(k: Kit, kind: String, level: int, real: Array) -> void:
 		"town_bridge": _bridge(k)
 		"town_tree": _tree(k, level)
 		"town_urn": _urn(k)
+		"town_folk": _folk(k, level)
+		"town_booth": _booth(k, level, real)
+		"town_bed": _bed(k, level)
+		"town_quarter": _quarter(k, level)
+		"town_wing": _wing(k)
 
 
 # ---------------------------------------------------------------- the parts temples are made of
@@ -183,7 +188,16 @@ static func _forge(k: Kit, real: Array) -> void:
 	for x: float in [-2.5, -1.35, 1.35, 2.5]:
 		_column(k, Vector3(x, 0.36, 1.5), 2.5, 0.2)
 	_beam(k, Vector3(0, 2.86, -0.1), 5.8, 3.7, 0.36)
-	_roof(k, Vector3(0, 3.3, -0.1), 6.1, 3.9, 1.1)
+	_roof(k, Vector3(0, 3.3, -0.1), 6.1, 3.9, 1.1, "terra")
+	k.box(Vector3(0, 2.8, -2.5), Vector3(2.6, 3.6, 1.8), "ashlar", "marble")          # the chimney is a tower
+	k.box(Vector3(0, 3.6, -1.58), Vector3(1.3, 2.3, 0.05), "gothic", "", {"fit": true})
+	_beam(k, Vector3(0, 6.4, -2.5), 2.8, 2.0, 0.3)
+	_fire(k, Vector3(0, 6.8, -2.5), 2.6)
+	k.puff(Vector3(0, 8.2, -2.5), "smoke")
+	for q: Vector2 in [Vector2(-1.2, -1.7), Vector2(1.2, -1.7)]:
+		_needle(k, Vector3(q.x, 6.79, q.y), 0.2, 1.7)
+	for x: float in [-2.8, 2.8]:
+		_needle(k, Vector3(x, 3.3, 1.6), 0.2, 1.7)
 	# the hearth, seen between the two middle columns
 	k.box(Vector3(0, 0.36, -0.7), Vector3(1.9, 0.85, 1.2), "ashlar", "dark")
 	k.box(Vector3(0, 0.5, -0.09), Vector3(1.2, 0.5, 0.05), "amber", "", {"noshade": 1})
@@ -220,6 +234,8 @@ static func _stall(k: Kit, real: Array) -> void:
 	_dome(k, Vector3(0, 3.75, -0.5), 1.2, 1.05, "domeblue")
 	for x: float in [-2.4, 2.4]:
 		_dome(k, Vector3(x, 3.25, -0.2), 0.42, 0.42, "domegold", 9)
+	for x: float in [-3.0, -1.0, 1.0, 3.0]:
+		_needle(k, Vector3(x, 3.2, 0.75), 0.17, 1.4)
 	for y: float in [0.95, 1.5]:          # wares on shelves behind the arches
 		k.box(Vector3(0, y, -0.6), Vector3(5.2, 0.07, 0.35), "wood", "wood", {"noshade": 1})
 		for i in 11:
@@ -253,11 +269,13 @@ static func _clinic(k: Kit, real: Array) -> void:
 		_column(k, Vector3(sin(a) * 1.75, 0.36, cos(a) * 1.75), 2.2, 0.15)
 	k.can(Vector3(0, 2.56, 0), 2.0, 0.34, "marble", "marble", 18)
 	k.can(Vector3(0, 2.66, 0), 2.03, 0.08, "gold", "", 18)
-	k.can(Vector3(0, 2.9, 0), 1.4, 0.75, "silk", "", 16)
+	k.can(Vector3(0, 2.9, 0), 1.4, 0.75, "domewhite", "", 16)
 	k.can(Vector3(0, 3.18, 0), 1.44, 0.12, "gold", "", 16)
-	k.can(Vector3(0, 3.65, 0), 1.4, 0.3, "red", "", 16)
-	k.dome(Vector3(0, 3.95, 0), 1.4, 1.1, "red", 16, 5)
-	k.quad(Vector3(-0.6, 4.7, 1.05), Vector3(-0.35, 4.75, 1.02), Vector3(-0.55, 4.05, 1.38), Vector3(-0.8, 4.0, 1.3), "silk", false, false)      # its shine
+	k.can(Vector3(0, 3.65, 0), 1.4, 0.3, "domered", "", 16)
+	k.dome(Vector3(0, 3.95, 0), 1.4, 1.1, "domered", 16, 5)
+	for i in 10:
+		var a := TAU * i / 10.0
+		_needle(k, Vector3(sin(a) * 1.85, 2.9, cos(a) * 1.85), 0.12, 0.75)
 	var keep := k.at
 	k.at = Transform3D(Basis(), k.at.origin)      # the door and the window look at you
 	k.box(Vector3(-0.1, 0.36, 1.2), Vector3(0.95, 1.5, 0.12), "gothic", "marble", {"fit": true})
@@ -285,7 +303,15 @@ static func _pawn(k: Kit, real: Array) -> void:
 	for x: float in [-1.95, -0.2, 0.0 + 1.95]:
 		_column(k, Vector3(x, 0.36, 1.45), 2.5, 0.2)
 	_beam(k, Vector3(0, 2.86, 0.1), 4.6, 3.3, 0.36)
-	_roof(k, Vector3(0, 3.3, 0.1), 4.9, 3.5, 1.0, "marble")
+	_roof(k, Vector3(0, 3.3, 0.1), 4.9, 3.5, 1.0, "slate")
+	k.box(Vector3(0, 2.8, -1.7), Vector3(2.2, 4.2, 1.6), "ashlar", "marble")          # a tower with a clock that is always late
+	_beam(k, Vector3(0, 7.0, -1.7), 2.4, 1.8, 0.28)
+	k.quad(Vector3(-0.8, 6.8, -0.88), Vector3(0.8, 6.8, -0.88), Vector3(0.8, 5.2, -0.88), Vector3(-0.8, 5.2, -0.88), "rosewin", true, false)
+	k.can(Vector3(0, 7.35, -1.7), 1.0, 2.6, "domeblue", "", 8, 0.03)
+	for x: float in [-1.05, 1.05]:
+		_needle(k, Vector3(x, 7.35, -1.0), 0.17, 1.4)
+	for x: float in [-2.2, 2.2]:
+		_needle(k, Vector3(x, 3.3, 1.65), 0.18, 1.5)
 	k.bar(Vector3(0.9, 3.0, 1.75), Vector3(0.9, 3.0, 2.35), 0.09, "gold")
 	k.bar(Vector3(0.35, 2.85, 2.3), Vector3(1.45, 2.85, 2.3), 0.07, "gold")
 	for q: Vector3 in [Vector3(0.4, 2.3, 2.3), Vector3(1.4, 2.3, 2.3), Vector3(0.9, 2.05, 2.35)]:
@@ -451,7 +477,7 @@ static func _gate(k: Kit, real: Array) -> void:
 		_arch(k, Vector3(0, 0.52, -0.5 - 0.5 * i), half * 2 + 1.1, 4.7 - 0.35 * i, 0.5, half, 2.0, "marble", "marble", 14)
 		_band(k, Vector3(0, 0.52, -0.47 - 0.5 * i), half, 2.0, 0.12, "gold" if i != 2 else "amber", 16)
 	_beam(k, Vector3(0, 5.22, -0.75), 6.9, 1.0, 0.36)
-	_roof(k, Vector3(0, 5.67, -0.75), 7.2, 1.2, 1.15)
+	_roof(k, Vector3(0, 5.67, -0.75), 7.2, 1.2, 1.15, "slate")
 	for s: float in [-1.0, 1.0]:
 		_column(k, Vector3(3.75 * s, 0.26, 0.3), 4.2, 0.27)
 		k.can(Vector3(3.75 * s, 4.46, 0.3), 0.3, 0.12, "marble", "marble", 9)
@@ -460,57 +486,303 @@ static func _gate(k: Kit, real: Array) -> void:
 	real.append([Vector3(0, 1.8, 2.4), GOLD, 2.0, 11.0])
 
 
-static func _tree(k: Kit, level: int) -> void:
+static func _tree(k: Kit, level: int, p := Vector3.ZERO, s := 1.0) -> void:
 	match level:
 		0, 1:                             # a cypress
-			var h: float = [4.2, 3.2][level]
-			k.can(Vector3.ZERO, 0.1, 0.4, "wood", "", 6)
-			k.can(Vector3(0, 0.3, 0), 0.34, h * 0.3, "cypress", "", 9, 0.5)
-			k.can(Vector3(0, 0.3 + h * 0.3, 0), 0.5, h * 0.35, "cypress", "", 9, 0.36)
-			k.can(Vector3(0, 0.3 + h * 0.65, 0), 0.36, h * 0.4, "cypress", "", 9, 0.02)
-		2:                                # a tree in pink flower
-			k.pipe([Vector3(0, 0, 0), Vector3(0.1, 0.8, 0), Vector3(-0.1, 1.5, 0.05)], 0.13, "wood", 6)
+			var h: float = [4.2, 3.2][level] * s
+			k.can(p, 0.1 * s, 0.4 * s, "wood", "", 6)
+			k.can(p + Vector3(0, 0.3 * s, 0), 0.34 * s, h * 0.3, "cypress", "", 9, 0.5 * s)
+			k.can(p + Vector3(0, 0.3 * s + h * 0.3, 0), 0.5 * s, h * 0.35, "cypress", "", 9, 0.36 * s)
+			k.can(p + Vector3(0, 0.3 * s + h * 0.65, 0), 0.36 * s, h * 0.4, "cypress", "", 9, 0.02)
+		_:                                # a tree in pink flower
+			k.pipe([p, p + Vector3(0.1, 0.8, 0) * s, p + Vector3(-0.1, 1.5, 0.05) * s], 0.13 * s, "wood", 6)
 			for q: Array in [[Vector3(-0.1, 1.4, 0), 1.0], [Vector3(-0.85, 1.25, 0.2), 0.65], [Vector3(0.7, 1.3, 0.15), 0.72], [Vector3(0.1, 1.9, -0.1), 0.7]]:
-				k.dome(q[0], q[1], q[1] * 0.75, "bloom", 10, 3)
-				k.can(q[0] - Vector3(0, 0.22, 0), q[1] * 0.6, 0.24, "bush", "", 10, q[1])
+				k.dome(p + q[0] * s, q[1] * s, q[1] * 0.75 * s, "bloom", 10, 3)
+				k.can(p + (q[0] - Vector3(0, 0.22, 0)) * s, q[1] * 0.6 * s, 0.24 * s, "bush", "", 10, q[1] * s)
 
 
-## Where they live. A house with a gold dome, a long one with arches, a bell tower
+## A pinnacle: a small square post under a long point with a gold tip
+static func _needle(k: Kit, p: Vector3, r: float, h: float) -> void:
+	k.box(p, Vector3(r * 2, h * 0.32, r * 2), "marble", "", {"noshade": 1, "smooth": 1})
+	k.box(p + Vector3(0, h * 0.32, 0), Vector3(r * 2.5, h * 0.05, r * 2.5), "gold", "gold", {"noshade": 1, "smooth": 1})
+	k.can(p + Vector3(0, h * 0.37, 0), r * 1.1, h * 0.6, "domewhite", "", 6, 0.02)
+	k.can(p + Vector3(0, h * 0.95, 0), 0.03, h * 0.1, "gold", "", 4, 0.01)
+
+
+## A tower with tall windows, w wide, crowned with a point (h: to the foot of the point)
+static func _tower(k: Kit, p: Vector3, w: float, h: float, tip: float, roof := "domeblue", tile := "gothic") -> void:
+	var n := maxi(1, roundi(h / 3.4))
+	for i in n:
+		var y := p.y + h * i / n
+		k.box(Vector3(p.x, y, p.z), Vector3(w, h / n, w), "ashlar", "")
+		k.box(Vector3(p.x, y + h / n * 0.1, p.z + w * 0.5), Vector3(w * 0.62, h / n * 0.78, 0.05), tile, "", {"fit": true, "noshade": 1})
+		k.box(Vector3(p.x, y + h / n - 0.18, p.z), Vector3(w + 0.22, 0.2, w + 0.22), "cornice", "marble", {"noshade": 1})
+	k.can(Vector3(p.x, p.y + h, p.z), w * 0.5, tip, roof, "", 8, 0.03)
+	k.can(Vector3(p.x, p.y + h + tip * 0.96, p.z), 0.05, 0.6, "gold", "", 5, 0.01)
+	for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		_needle(k, Vector3(p.x + q.x * w * 0.46, p.y + h, p.z + q.y * w * 0.46), w * 0.075, tip * 0.5)
+
+
+## What stands round the square. 0 a cathedral front, 1 a basilica with a great dome, 2 a bell tower, 3 a palace of arches, 4 a tower that is mostly height, 5 a narrow house
 static func _house(k: Kit, level: int, real: Array) -> void:
 	match level:
 		0:
-			_steps(k, 4.2, 3.6, 0.24, 2)
-			k.box(Vector3(0, 0.24, 0), Vector3(3.8, 2.7, 3.2), "ashlar", "marble")
-			for x: float in [-1.1, 1.1]:
-				k.box(Vector3(x, 0.6, 1.61), Vector3(0.75, 1.9, 0.04), "gothic", "", {"fit": true})
-			k.box(Vector3(0, 0.24, 1.62), Vector3(0.95, 2.1, 0.06), "arcade", "", {"fit": true})
-			_beam(k, Vector3(0, 2.94, 0), 4.0, 3.4, 0.3)
-			k.can(Vector3(0, 3.33, 0), 1.5, 0.95, "arcade", "marble", 14)
-			_dome(k, Vector3(0, 4.28, 0), 1.45, 1.35)
-			for x: float in [-1.7, 1.7]:
-				_pot(k, Vector3(x, 3.33, 1.4), 0.7)
+			_steps(k, 9.0, 4.4, 0.36, 3)
+			k.box(Vector3(0, 0.36, -0.6), Vector3(4.6, 6.6, 2.6), "ashlar", "marble")
+			_roof(k, Vector3(0, 6.96, -0.6), 4.8, 2.7, 2.0, "slate")
+			k.quad(Vector3(-1.35, 6.5, 0.74), Vector3(1.35, 6.5, 0.74), Vector3(1.35, 3.9, 0.74), Vector3(-1.35, 3.9, 0.74), "rosewin", true, false)
+			k.box(Vector3(0, 3.5, 0.75), Vector3(4.6, 0.26, 0.3), "cornice", "marble", {"noshade": 1})
+			for i in 3:
+				var x := (i - 1) * 1.5
+				var big := 1.25 if i == 1 else 1.0
+				_arch(k, Vector3(x, 0.36, 1.25), 1.5, 2.7, 0.55, 0.52 * big, 1.25 * big, "marble", "gold")
+				_band(k, Vector3(x, 0.36, 1.28), 0.52 * big, 1.25 * big, 0.1)
+				k.box(Vector3(x, 0.36, 0.72), Vector3(1.2, 2.2, 0.04), "gothic", "", {"fit": true, "noshade": 1})
+			for x: float in [-3.4, 3.4]:
+				_tower(k, Vector3(x, 0.36, -0.3), 2.3, 8.6, 5.0)
 		1:
-			_steps(k, 6.0, 2.8, 0.24, 2)
-			k.box(Vector3(0, 0.24, -0.6), Vector3(5.6, 2.5, 1.2), "dark", "marble")
-			for i in 4:
-				_arch(k, Vector3(-2.1 + 1.4 * i, 0.24, 0.9), 1.4, 2.5, 0.4, 0.5, 1.4)
-				_band(k, Vector3(-2.1 + 1.4 * i, 0.24, 0.92), 0.5, 1.4, 0.07)
-			_beam(k, Vector3(0, 2.74, 0), 5.8, 2.2, 0.3)
-			for x: float in [-2.2, 0.0, 2.2]:
-				_dome(k, Vector3(x, 3.13, 0), 0.75, 0.62, "domewhite" if x == 0.0 else "domegold", 11)
+			_steps(k, 8.6, 4.6, 0.36, 3)
+			k.box(Vector3(0, 0.36, -0.4), Vector3(8.0, 3.4, 3.4), "ashlar", "marble")
+			for i in 5:
+				k.box(Vector3(-3.2 + 1.6 * i, 0.5, 1.31), Vector3(1.4, 2.9, 0.05), "arcade", "", {"fit": true, "noshade": 1})
+				_column(k, Vector3(-4.0 + 2.0 * i, 0.36, 1.65), 3.3, 0.16)
+			_beam(k, Vector3(0, 3.76, 0.1), 8.4, 4.2, 0.4)
+			k.can(Vector3(0, 4.25, -0.3), 2.5, 1.9, "arcade", "marble", 18)
+			for i in 9:
+				var a := TAU * i / 9.0
+				_needle(k, Vector3(sin(a) * 2.6, 6.1, -0.3 + cos(a) * 2.6), 0.13, 1.1)
+			_dome(k, Vector3(0, 6.15, -0.3), 2.4, 2.5, "domegold", 20)
+			for x: float in [-3.4, 3.4]:
+				k.can(Vector3(x, 4.25, 0.9), 0.75, 0.9, "arcade", "marble", 11)
+				_dome(k, Vector3(x, 5.15, 0.9), 0.72, 0.75, "domeblue", 11)
 		2:
-			_steps(k, 3.0, 3.0, 0.24, 2)
-			k.box(Vector3(0, 0.24, 0), Vector3(2.5, 3.4, 2.5), "ashlar", "marble")
-			k.box(Vector3(0, 0.7, 1.27), Vector3(0.9, 2.4, 0.04), "gothic", "", {"fit": true})
-			_beam(k, Vector3(0, 3.64, 0), 2.7, 2.7, 0.3)
+			_steps(k, 3.2, 3.2, 0.24, 2)
+			k.box(Vector3(0, 0.24, 0), Vector3(2.6, 5.4, 2.6), "ashlar", "marble")
+			k.box(Vector3(0, 0.5, 1.32), Vector3(1.0, 2.5, 0.04), "arcade", "", {"fit": true})
+			k.box(Vector3(0, 3.2, 1.32), Vector3(0.9, 2.2, 0.04), "gothic", "", {"fit": true})
+			_beam(k, Vector3(0, 5.64, 0), 2.8, 2.8, 0.3)
 			for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-				_column(k, Vector3(q.x * 0.9, 4.03, q.y * 0.9), 1.6, 0.15)
-			k.can(Vector3(0, 4.7, 0), 0.38, 0.42, "domegold", "", 9, 0.16)          # the bell
-			_beam(k, Vector3(0, 5.63, 0), 2.4, 2.4, 0.22)
-			k.can(Vector3(0, 5.94, 0), 0.85, 2.6, "domeblue", "", 10, 0.03)
-			k.can(Vector3(0, 8.4, 0), 0.04, 0.6, "gold", "", 5, 0.01)
-	k.lamp(Vector3(0, 1.4, 2.0), WARM, 0.8, 2.4)
-	real.append([Vector3(0.0, 1.2, 2.4), WARM, 0.8, 6.0])
+				_column(k, Vector3(q.x * 0.95, 6.03, q.y * 0.95), 1.8, 0.16)
+				_needle(k, Vector3(q.x * 1.1, 8.15, q.y * 1.1), 0.15, 1.5)
+			k.can(Vector3(0, 6.8, 0), 0.42, 0.5, "domegold", "", 9, 0.16)          # the bell
+			_beam(k, Vector3(0, 7.83, 0), 2.6, 2.6, 0.24)
+			k.can(Vector3(0, 8.15, 0), 0.95, 4.0, "domeblue", "", 10, 0.03)
+			k.can(Vector3(0, 12.0, 0), 0.04, 0.6, "gold", "", 5, 0.01)
+		3:
+			_steps(k, 10.2, 3.2, 0.24, 2)
+			k.box(Vector3(0, 0.24, -0.8), Vector3(9.8, 5.4, 1.4), "arcade", "terra")
+			for i in 6:
+				var x := -4.1 + 1.64 * i
+				_arch(k, Vector3(x, 0.24, 1.0), 1.64, 2.8, 0.45, 0.6, 1.5)
+				_band(k, Vector3(x, 0.24, 1.02), 0.6, 1.5, 0.08)
+				k.box(Vector3(x, 3.55, 0.36), Vector3(1.0, 1.95, 0.05), "gothic", "", {"fit": true, "noshade": 1})
+			_beam(k, Vector3(0, 3.04, 0.35), 10.0, 1.6, 0.34)
+			k.both(Vector3(-4.95, 4.0, 1.05), Vector3(4.95, 4.0, 1.05), Vector3(4.95, 3.47, 1.05), Vector3(-4.95, 3.47, 1.05), "baluster")
+			_beam(k, Vector3(0, 5.64, -0.6), 10.2, 2.1, 0.36)
+			for i in 7:
+				var x := -4.92 + 1.64 * i
+				if i % 2 == 0:
+					_needle(k, Vector3(x, 6.08, 0.3), 0.17, 1.6)
+				else:
+					_figure(k, Vector3(x, 6.08, 0.25), 0.62, ["book", "cup"][i / 2 % 2])
+			_dome(k, Vector3(0, 6.08, -0.7), 1.2, 1.2, "domegold", 14)
+		4:
+			_steps(k, 4.4, 4.0, 0.24, 2)
+			for i in 4:
+				var w: float = [3.8, 3.1, 2.3, 1.4][i]
+				var y: float = [0.24, 6.2, 10.4, 13.4][i]
+				var h: float = [6.0, 4.2, 3.0, 2.4][i]
+				k.box(Vector3(0, y, 0), Vector3(w, h, w * 0.85), "ribs", "marble", {"smooth": 1})
+				for q: Vector2 in [Vector2(-1, 1), Vector2(1, 1)]:
+					_needle(k, Vector3(q.x * w * 0.48, y + h, q.y * w * 0.4), 0.15, 1.5)
+			k.box(Vector3(0, 0.24, 1.65), Vector3(1.6, 2.6, 0.1), "arcade", "marble", {"fit": true})
+			k.can(Vector3(0, 15.8, 0), 0.3, 4.0, "gold", "", 7, 0.02)
+		_:
+			_steps(k, 3.4, 2.8, 0.24, 2)
+			k.box(Vector3(0, 0.24, 0), Vector3(3.0, 4.6, 2.4), "ashlar", "marble")
+			_arch(k, Vector3(0, 0.24, 1.5), 1.8, 2.4, 0.4, 0.55, 1.2)
+			_band(k, Vector3(0, 0.24, 1.53), 0.55, 1.2, 0.09)
+			k.box(Vector3(0, 0.24, 1.21), Vector3(1.1, 1.9, 0.03), "arcade", "", {"fit": true, "noshade": 1})
+			for x: float in [-0.85, 0.0, 0.85]:
+				k.box(Vector3(x, 2.85, 1.22), Vector3(0.62, 1.8, 0.04), "gothic", "", {"fit": true, "noshade": 1})
+			_roof(k, Vector3(0, 4.84, 0), 3.3, 2.7, 2.1, "terra")
+			for x: float in [-1.5, 1.5]:
+				_needle(k, Vector3(x, 4.84, 1.2), 0.16, 1.7)
+	k.lamp(Vector3(0, 1.4, 2.4), WARM, 0.8, 2.6)
+	real.append([Vector3(0.0, 1.2, 2.6), WARM, 0.8, 6.0])
+
+
+## A length of colonnade, 6 m long: double columns, a beam and somebody in stone on top of every second one
+static func _wing(k: Kit) -> void:
+	_steps(k, 6.0, 1.5, 0.2, 1)
+	for i in 4:
+		for z: float in [-0.4, 0.4]:
+			_column(k, Vector3(-2.25 + 1.5 * i, 0.2, z), 3.2, 0.17)
+	_beam(k, Vector3(0, 3.4, 0), 6.0, 1.3, 0.4)
+	_figure(k, Vector3(-1.5, 3.89, 0.1), 0.6, "book")
+	_needle(k, Vector3(0, 3.89, 0.2), 0.17, 1.5)
+	_figure(k, Vector3(1.5, 3.89, 0.1), 0.6, "cup")
+	_needle(k, Vector3(3.0, 3.89, 0.2), 0.17, 1.5)
+
+
+## A stall on the square: 0 fruit, 1 books and scrolls, 2 lamps and jars, 3 cloth
+static func _booth(k: Kit, level: int, real: Array) -> void:
+	var cloths: Array = [["silkred", "silk"], ["silkblue", "silk"], ["silkgold", "silk"], ["silk", "silkgold"]][level]
+	for x: float in [-1.6, 1.6]:
+		k.can(Vector3(x, 0, -0.7), 0.07, 2.35, "gold", "", 6)
+		k.can(Vector3(x, 0, 0.75), 0.07, 1.75, "gold", "", 6)
+	_awning(k, Vector3(-1.85, 2.4, -0.85), 3.7, 1.85, 0.6, cloths, 9)
+	k.box(Vector3(0, 0, 0.15), Vector3(3.0, 0.66, 0.95), "ashlar", "marble")
+	k.box(Vector3(0, 0.66, 0.15), Vector3(3.2, 0.08, 1.1), "wood", "wood", {"low": true})
+	for i in 7:
+		var x := -1.32 + 0.44 * i
+		for z: float in [-0.1, 0.4]:
+			match level:
+				0:
+					k.can(Vector3(x, 0.74, z), 0.16, 0.12, "wood", "wood", 7, 0.19)
+					for j in 3:
+						k.dome(Vector3(x + 0.08 * (j - 1), 0.85, z + 0.05 * (j % 2)), 0.09, 0.1, ["orange", "red", "bush", "amber"][(i + int(z * 10)) % 4], 6)
+				1:
+					for j in 1 + (i * 5 + int(z * 10)) % 4:
+						k.box(Vector3(x, 0.74 + 0.08 * j, z), Vector3(0.3, 0.07, 0.22), ["silkred", "silkblue", "clothgreen", "wood"][(i + j) % 4], "silk", {"noshade": 1})
+				2:
+					if i % 2 == 0:
+						_bottle(k, Vector3(x, 0.74, z), ["amber", "domeblue", "domered"][i / 2 % 3], 0.42)
+					else:
+						k.box(Vector3(x, 0.74, z), Vector3(0.16, 0.26, 0.16), "amber", "gold", {"noshade": 1})
+				_:
+					k.box(Vector3(x, 0.74, z), Vector3(0.36, 0.1 + 0.08 * (i % 3), 0.4), ["silkred", "silkblue", "silkgold", "rose"][i % 4], ["silkred", "silkblue", "silkgold", "rose"][i % 4], {"noshade": 1})
+	_crate(k, Vector3(1.85, 0, 1.0), 0.42, 0.3)
+	k.can(Vector3(-1.95, 0, 0.7), 0.2, 0.45, "wood", "wood", 8)
+	k.lamp(Vector3(0, 1.5, 0.6), WARM, 1.0, 2.4)
+	real.append([Vector3(0, 1.6, 1.2), WARM, 0.7, 5.0])
+
+
+## A raised garden on the square, 4 m by 4: 0 a tree in flower with benches, 1 a small fountain, 2 clipped hedges round somebody in stone, 3 (2 m by 2) one tree
+static func _bed(k: Kit, level: int) -> void:
+	var w: float = 1.7 if level == 3 else 3.7
+	k.box(Vector3.ZERO, Vector3(w, 0.42, w), "ashlar", "marble")
+	k.box(Vector3(0, 0.42, 0), Vector3(w - 0.3, 0.05, w - 0.3), "gold", "bush", {"noshade": 1})
+	match level:
+		0:
+			_tree(k, 2, Vector3(0, 0.4, -0.3), 1.35)
+			for i in 6:
+				_bush(k, Vector3(-1.4 + 0.56 * i, 0.46, 1.35), 0.27, "bloom" if i % 2 else "bush")
+			for x: float in [-1.45, 1.45]:
+				_bush(k, Vector3(x, 0.46, -0.9), 0.34)
+				_bush(k, Vector3(x, 0.46, 0.2), 0.3, "bush")
+		1:
+			k.can(Vector3(0, 0.42, 0), 1.3, 0.3, "marble", "marble", 16)
+			k.disc(Vector3(0, 0.74, 0), 1.15, "water", 16)
+			k.can(Vector3(0, 0.6, 0), 0.24, 0.9, "flute", "", 8, 0.18)
+			k.can(Vector3(0, 1.5, 0), 0.2, 0.2, "marble", "water", 12, 0.7)
+			k.move = Kit.RISE
+			k.speed = 0.8
+			for i in 5:
+				var a := (i - 2) * 0.62
+				var p := Vector3(sin(a) * 0.7, 1.68, cos(a) * 0.7)
+				var q := Vector3(sin(a + 0.34) * 0.7, 1.68, cos(a + 0.34) * 0.7)
+				k.quad(p, q, q * Vector3(1.25, 0, 1.25) + Vector3(0, 0.74, 0), p * Vector3(1.25, 0, 1.25) + Vector3(0, 0.74, 0), "fall", false, false)
+			k.move = Kit.STILL
+			k.speed = 0.0
+			for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+				_bush(k, Vector3(q.x * 1.45, 0.46, q.y * 1.4), 0.33)
+		2:
+			for i in 5:
+				k.can(Vector3(-1.45 + 0.72 * i, 0.44, 1.35), 0.2, 0.5, "cypress", "cypress", 7, 0.12)
+				k.can(Vector3(-1.45 + 0.72 * i, 0.44, -1.35), 0.2, 0.5, "cypress", "cypress", 7, 0.12)
+			for x: float in [-1.45, 1.45]:
+				_tree(k, 1, Vector3(x, 0.4, 0), 0.75)
+			k.box(Vector3(0, 0.42, 0), Vector3(1.0, 0.9, 1.0), "ashlar", "marble")
+			k.box(Vector3(0, 1.25, 0), Vector3(1.05, 0.07, 1.05), "gold", "", {"noshade": 1})
+			_figure(k, Vector3(0, 1.32, 0), 1.0, "cup")
+			for x: float in [-0.75, 0.75]:
+				_bush(k, Vector3(x, 0.46, 0.75), 0.28)
+		_:
+			_tree(k, 0, Vector3(0, 0.4, 0), 0.8)
+			for q: Vector2 in [Vector2(-0.5, 0.5), Vector2(0.5, 0.5), Vector2(-0.5, -0.4), Vector2(0.5, -0.4)]:
+				_bush(k, Vector3(q.x, 0.44, q.y), 0.24)
+	if level < 3:                          # a bench at the front
+		for x: float in [-0.8, 0.8]:
+			k.box(Vector3(x, 0, 2.0), Vector3(0.18, 0.3, 0.34), "marble", "")
+		k.box(Vector3(0, 0.3, 2.0), Vector3(2.1, 0.09, 0.42), "marble", "marble", {"low": true})
+
+
+## Whoever lives here. A robe, a hood or hair, and something to carry. They turn round, so nothing of them is left out
+static func _folk(k: Kit, level: int) -> void:
+	k.whole = true
+	var cloth: String = ["robe", "clothblue", "clothred", "clothink", "clothgold", "clothgrey", "clothgreen", "robe"][level]
+	var over: String = ["silkgold", "silk", "gold", "gold", "silk", "silkblue", "silkgold", "silkred"][level]
+	k.can(Vector3.ZERO, 0.30, 0.5, cloth, "", 9, 0.23)
+	k.can(Vector3(0, 0.5, 0), 0.23, 0.22, cloth, "", 9, 0.19)
+	k.can(Vector3(0, 0.71, 0), 0.2, 0.05, over, "", 9)          # the belt
+	k.can(Vector3(0, 0.75, 0), 0.19, 0.26, cloth, "", 9, 0.25)
+	k.dome(Vector3(0, 1.01, 0), 0.25, 0.1, cloth, 9, 2)
+	k.box(Vector3(0, 0.12, 0.235), Vector3(0.13, 0.86, 0.03), over, over, {"noshade": 1, "smooth": 1, "in": Vector2(0.0, 0.0)})
+	k.can(Vector3(0, 1.07, 0.02), 0.075, 0.07, "skin", "", 6)
+	k.can(Vector3(0, 1.12, 0.02), 0.09, 0.1, "skin", "", 8, 0.115)
+	k.dome(Vector3(0, 1.22, 0.02), 0.115, 0.1, "skin", 8, 2)
+	match level % 4:
+		0:                                # hair and a wreath
+			k.dome(Vector3(0, 1.2, -0.01), 0.128, 0.135, "ink", 8, 2)
+			k.can(Vector3(0, 1.21, 0.01), 0.135, 0.03, "gold", "", 8)
+		1:                                # a hood
+			k.can(Vector3(0, 1.04, -0.05), 0.17, 0.16, cloth, "", 8, 0.155)
+			k.dome(Vector3(0, 1.2, -0.05), 0.155, 0.19, cloth, 8, 2)
+		2:                                # a wide hat
+			k.can(Vector3(0, 1.25, 0.01), 0.27, 0.03, over, over, 10, 0.24)
+			k.dome(Vector3(0, 1.28, 0.01), 0.13, 0.13, over, 8, 2)
+		_:                                # a tall one, for somebody who was a director
+			k.can(Vector3(0, 1.24, 0.0), 0.125, 0.26, "ink", "gold", 8, 0.15)
+	k.bar(Vector3(-0.23, 0.98, 0.03), Vector3(-0.17, 0.72, 0.22), 0.1, cloth)
+	k.bar(Vector3(0.23, 0.98, 0.03), Vector3(0.17, 0.72, 0.22), 0.1, cloth)
+	match level:
+		0, 5: k.box(Vector3(0, 0.68, 0.28), Vector3(0.3, 0.06, 0.2), "silk", "silk", {"noshade": 1})          # papers
+		1, 6:                             # a basket
+			k.can(Vector3(0, 0.6, 0.3), 0.14, 0.14, "wood", "bush", 7, 0.17)
+			k.dome(Vector3(0.03, 0.73, 0.3), 0.08, 0.08, "orange", 6)
+		2, 7: k.can(Vector3(0.22, 0.0, 0.26), 0.025, 1.45, "gold", "gold", 5)          # a staff
+		3: k.box(Vector3(0.24, 0.42, 0.16), Vector3(0.1, 0.26, 0.36), "wood", "gold", {"noshade": 1})          # a briefcase
+		4: _bottle(k, Vector3(0.0, 0.7, 0.28), "domered", 0.3)
+
+
+## More of the city on a rock of its own, further down: towers, domes and roofs close together
+static func _quarter(k: Kit, level: int) -> void:
+	k.seg = 6.0
+	var r := RandomNumberGenerator.new()
+	r.seed = 40 + level
+	k.can(Vector3(0, -7.0, 0), 9.6, 7.0, "arcade", "marble", 26, -1.0, 7.0)
+	k.can(Vector3(0, -0.3, 0), 9.9, 0.35, "cornice", "marble", 26)
+	k.can(Vector3(0, -24.0, 0), 11.0, 17.0, "ashlar", "marble", 22, 10.4, 2.0)
+	var big: int = level
+	match big:
+		0:
+			k.can(Vector3(0, 0, -1.0), 3.4, 5.0, "arcade", "marble", 18)
+			_dome(k, Vector3(0, 5.0, -1.0), 3.2, 3.2, "domegold", 20)
+		1:
+			_tower(k, Vector3(-1.8, 0, -1.0), 3.0, 11.0, 7.0)
+			_tower(k, Vector3(2.4, 0, -0.6), 2.4, 8.0, 5.0)
+		2:
+			for i in 3:
+				k.box(Vector3(0, [0.0, 8.0, 13.0][i], -1.0), Vector3([4.4, 3.4, 2.2][i], [8.0, 5.0, 4.0][i], [4.0, 3.0, 2.0][i]), "ribs", "marble", {"smooth": 1})
+			k.can(Vector3(0, 17.0, -1.0), 0.4, 4.0, "gold", "", 7, 0.02)
+	for ring in 2:
+		var n: int = [9, 13][ring]
+		for i in n:
+			var a := TAU * (i + 0.5 * ring) / n
+			var far: float = [5.2, 8.0][ring]
+			var p := Vector3(sin(a) * far, 0, cos(a) * far)
+			var w := r.randf_range(1.5, 2.5)
+			var h := r.randf_range(2.2, 4.6) * (1.2 if ring == 0 else 0.85)
+			k.box(p, Vector3(w, h, w), ["arcade", "gothic", "ashlar"][r.randi() % 3], "marble", {"smooth": 1, "noshade": 1})
+			match r.randi() % 5:
+				0: _dome(k, p + Vector3(0, h, 0), w * 0.46, w * 0.45, ["domegold", "domeblue"][r.randi() % 2], 9)
+				1, 2: k.can(p + Vector3(0, h, 0), w * 0.52, w * 1.2, ["domeblue", "domered", "domewhite"][r.randi() % 3], "", 7, 0.02)
+				3: _roof(k, p + Vector3(0, h, 0), w * 1.1, w * 1.1, w * 0.55, ["terra", "slate"][r.randi() % 2])
+				_: _bush(k, p + Vector3(0, h, 0), w * 0.3)
+	for i in 7:
+		var a := r.randf() * TAU
+		_tree(k, i % 2, Vector3(sin(a) * 9.0, 0, cos(a) * 9.0), 0.8)
 
 
 # ---------------------------------------------------------------- what the town stands on, and what stands far below

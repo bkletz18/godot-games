@@ -2,6 +2,8 @@ class_name Gear
 extends RefCounted
 ## Everything a fighter can hold, cast or learn. Owned by the combat agent. Defs passes WEAPONS, ARMOR and SPELLS on.
 
+const Forge := preload("res://data/forge.gd")      # 6.3: abilities a player puts on a weapon
+
 ## needs = goods taken from your own stock, so your industry arms you. relic = a boss drop money can't buy.
 ## heavy: what the held attack does. "swing" wide blow, "thrust" long narrow stab, "flurry" three quick cuts, "slam" circle in front, "spin" all round you, "saw" keeps cutting while held
 const WEAPONS := {
@@ -30,7 +32,16 @@ const WEAPONS := {
 	"crutch": {"title": "Crutch", "klass": "medic", "like": "sabre", "dmg": 25, "posture": 13, "speed": 1.08, "reach": 2.7, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 1600, "needs": {"steel": 14}, "relic": 0, "about": "Quick and even. The patient won't need it back"},
 	"paddles": {"title": "Defibrillator", "klass": "medic", "like": "hammer", "dmg": 40, "posture": 32, "speed": 0.78, "reach": 2.4, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 5200, "needs": {"parts": 8, "crystal": 12}, "relic": 1, "about": "Clear! Slow, and stops almost anything"},
 	"fan": {"title": "Frost fan", "klass": "mage", "like": "daggers", "dmg": 19, "posture": 6, "speed": 1.55, "reach": 2.0, "half": 0.9, "heavy": "flurry", "bleed": 0, "cost": 1600, "needs": {"steel": 8, "crystal": 6}, "relic": 0, "about": "Very fast, so the third blow is never far away"},
-	"mace": {"title": "Crystal mace", "klass": "mage", "like": "hammer", "dmg": 41, "posture": 30, "speed": 0.75, "reach": 2.7, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 4200, "needs": {"steel": 15, "crystal": 15}, "relic": 0, "about": "Slow. Made for breaking ice"}}
+	"mace": {"title": "Crystal mace", "klass": "mage", "like": "hammer", "dmg": 41, "posture": 30, "speed": 0.75, "reach": 2.7, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 4200, "needs": {"steel": 15, "crystal": 15}, "relic": 0, "about": "Slow. Made for breaking ice"},
+	# 6.3: magic items for the second hand of the classes that shoot. "magic": no swing, combat/own.gd holds what they do
+	"ball": {"title": "Crystal ball", "klass": "gun", "magic": true, "like": "daggers", "dmg": 15, "posture": 6, "speed": 1.0, "reach": 2.5, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 900, "needs": {"crystal": 6}, "relic": 0, "about": "Marks an enemy. Your next shot at it hits twice as hard"},
+	"ledger": {"title": "Golden ledger", "klass": "gun", "magic": true, "like": "daggers", "dmg": 17, "posture": 7, "speed": 1.0, "reach": 2.5, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 4800, "needs": {"parts": 6, "crystal": 14}, "relic": 0, "about": "Its pages note debts. Collect them all at once"},
+	"case": {"title": "Cursed briefcase", "klass": "blast", "magic": true, "like": "pipe", "dmg": 25, "posture": 14, "speed": 1.0, "reach": 2.5, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 900, "needs": {"crystal": 6}, "relic": 0, "about": "Something in there grabs and slaps. Open it wide and it eats"},
+	"skull": {"title": "Ember skull", "klass": "blast", "magic": true, "like": "pipe", "dmg": 22, "posture": 8, "speed": 1.0, "reach": 2.5, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 4800, "needs": {"fuel": 20, "crystal": 14}, "relic": 0, "about": "Spits fire ghosts. Its scream blows up whatever burns"},
+	"vials": {"title": "Mixed vials", "klass": "medic", "magic": true, "like": "daggers", "dmg": 19, "posture": 8, "speed": 1.0, "reach": 2.5, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 900, "needs": {"crystal": 6}, "relic": 0, "about": "Acid, ice, fire, one after the other. Or all at once"},
+	"heart": {"title": "Beating heart", "klass": "medic", "magic": true, "like": "daggers", "dmg": 13, "posture": 6, "speed": 1.0, "reach": 2.5, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 4800, "needs": {"parts": 6, "crystal": 14}, "relic": 0, "about": "A pulse all round you. In time with the beat it hits double"},
+	"globe": {"title": "Snow globe", "klass": "mage", "magic": true, "like": "sabre", "dmg": 20, "posture": 8, "speed": 1.0, "reach": 2.5, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 900, "needs": {"crystal": 6}, "relic": 0, "about": "Shake it and a snowstorm travels with you"},
+	"stormorb": {"title": "Storm orb", "klass": "mage", "magic": true, "like": "sabre", "dmg": 20, "posture": 7, "speed": 1.0, "reach": 2.5, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 4800, "needs": {"parts": 6, "crystal": 14}, "relic": 0, "about": "Floats where you send it and zaps. You can swap places with it"}}
 ## Fired with the shoot key while any melee weapon is in hand. Every shot uses "ammo" from the magazine; a reload takes "ammo" goods from your own stock.
 ## Guns are support: they finish, interrupt and pull, but a player who never parries should still lose to a boss.
 const GUNS := {
@@ -50,7 +61,7 @@ const GUNS := {
 	"cards": {"title": "Paper cuts", "klass": "blade", "like": "shotgun", "dmg": 7, "posture": 5, "shots": 6, "spread": 0.38, "wait": 0.7, "mag": 3, "reload": 1.7, "range": 8.0, "speed": 24.0, "pierce": 0, "cost": 2400, "needs": {"steel": 12, "crystal": 4}, "relic": 0, "about": "A fan of business cards. Very sharp ones"},
 	"writ": {"title": "Subpoena", "klass": "blade", "like": "rail", "dmg": 66, "posture": 20, "shots": 1, "spread": 0.0, "wait": 1.5, "mag": 1, "reload": 1.9, "range": 24.0, "speed": 55.0, "pierce": 4, "cost": 5000, "needs": {"arms": 4, "crystal": 12}, "relic": 0, "about": "A javelin that is served to everybody in line"},
 	"gavel": {"title": "Thrown gavel", "klass": "blade", "like": "cannon", "dmg": 46, "posture": 34, "shots": 1, "spread": 0.0, "wait": 1.0, "mag": 2, "reload": 2.4, "range": 12.0, "speed": 18.0, "pierce": 0, "blast": 1.8, "cost": 8000, "needs": {"arms": 8, "crystal": 15}, "relic": 1, "about": "Order! Lands hard on everything near it"},
-	"ticker": {"title": "Money counter", "klass": "gun", "like": "pistol", "dmg": 7, "posture": 1.5, "shots": 1, "spread": 0.1, "wait": 0.11, "mag": 30, "reload": 2.2, "range": 13.0, "speed": 30.0, "pierce": 0, "cost": 2600, "needs": {"steel": 20, "parts": 4}, "relic": 0, "about": "Hold it down and it counts. Very fast, small bullets"},
+	"ticker": {"title": "Money counter", "klass": "gun", "like": "pistol", "dmg": 7, "posture": 1.5, "shots": 1, "spread": 0.1, "wait": 0.21, "fast": 0.075, "mag": 30, "reload": 2.2, "range": 13.0, "speed": 30.0, "pierce": 0, "cost": 2600, "needs": {"steel": 20, "parts": 4}, "relic": 0, "about": "Hold it down and it counts. Very fast, small bullets"},
 	"magnum": {"title": "Gold standard", "klass": "gun", "like": "pistol", "dmg": 36, "posture": 14, "shots": 1, "spread": 0.01, "wait": 0.62, "mag": 6, "reload": 2.0, "range": 18.0, "speed": 38.0, "pierce": 1, "cost": 6000, "needs": {"arms": 6, "crystal": 15}, "relic": 1, "about": "Six slow, heavy shots that go through one body"},
 	"flamer": {"title": "Fire sale", "klass": "blast", "like": "shotgun", "dmg": 2.5, "posture": 1, "shots": 4, "spread": 0.35, "wait": 0.13, "mag": 24, "reload": 2.4, "range": 5.5, "speed": 16.0, "pierce": 2, "burn": 1.2, "cost": 3000, "needs": {"steel": 15, "fuel": 20}, "relic": 0, "about": "Everything must go. Sets what it touches on fire"},
 	"cluster": {"title": "Mass layoff", "klass": "blast", "like": "shotgun", "dmg": 12, "posture": 8, "shots": 3, "spread": 0.4, "wait": 0.9, "mag": 3, "reload": 2.4, "range": 10.0, "speed": 17.0, "pierce": 0, "blast": 1.5, "shell": true, "cost": 4200, "needs": {"parts": 8, "fuel": 15}, "relic": 0, "about": "Three grenades side by side"},
@@ -59,7 +70,12 @@ const GUNS := {
 	"flushot": {"title": "Flu shot", "klass": "medic", "like": "shotgun", "dmg": 10, "posture": 6, "shots": 6, "spread": 0.3, "wait": 0.85, "mag": 3, "reload": 1.9, "range": 8.5, "speed": 26.0, "pierce": 0, "cost": 2400, "needs": {"steel": 18, "parts": 3}, "relic": 0, "about": "Six needles at once. Best up close"},
 	"sprayer": {"title": "Ether sprayer", "klass": "medic", "like": "pistol", "dmg": 5, "posture": 1.5, "shots": 1, "spread": 0.16, "wait": 0.1, "mag": 28, "reload": 2.1, "range": 8.0, "speed": 18.0, "pierce": 1, "slow": 1.0, "cost": 3200, "needs": {"steel": 15, "fuel": 15}, "relic": 0, "about": "A cloud of sleep. Slows whoever breathes it"},
 	"wand": {"title": "Magic wand", "klass": "mage", "like": "pistol", "dmg": 15, "posture": 5, "shots": 1, "spread": 0.02, "wait": 0.36, "mag": 10, "reload": 1.1, "range": 14.0, "speed": 22.0, "pierce": 0, "seeks": true, "cost": 700, "needs": {"crystal": 4}, "relic": 0, "about": "Its sparks turn towards the enemy"},
-	"storm": {"title": "Storm staff", "klass": "mage", "like": "rail", "dmg": 40, "posture": 10, "shots": 1, "spread": 0.0, "wait": 0.9, "mag": 4, "reload": 2.0, "range": 16.0, "speed": 40.0, "pierce": 0, "jumps": 2, "cost": 5500, "needs": {"arms": 4, "crystal": 20}, "relic": 0, "about": "A bolt that jumps on to two more enemies"}}
+	"storm": {"title": "Storm staff", "klass": "mage", "like": "rail", "dmg": 40, "posture": 10, "shots": 1, "spread": 0.0, "wait": 0.9, "mag": 4, "reload": 2.0, "range": 16.0, "speed": 40.0, "pierce": 0, "jumps": 2, "cost": 5500, "needs": {"arms": 4, "crystal": 20}, "relic": 0, "about": "A bolt that jumps on to two more enemies"},
+	# 6.3: magic items for the second hand of the Lawyer and the Engineer. They fill up again out of nothing
+	"scales": {"title": "Scales of justice", "klass": "blade", "magic": true, "like": "pistol", "dmg": 20, "posture": 10, "shots": 1, "spread": 0.0, "wait": 0.6, "mag": 5, "reload": 1.6, "range": 11.0, "speed": 30.0, "pierce": 0, "cost": 900, "needs": {"crystal": 6}, "relic": 0, "about": "What an enemy did to you comes back to it"},
+	"contract": {"title": "Binding contract", "klass": "blade", "magic": true, "like": "pistol", "dmg": 18, "posture": 8, "shots": 1, "spread": 0.0, "wait": 0.6, "mag": 4, "reload": 1.8, "range": 12.0, "speed": 22.0, "pierce": 0, "cost": 4800, "needs": {"steel": 20, "crystal": 14}, "relic": 0, "about": "Ties two enemies together. Hurt one and you hurt both"},
+	"magnet": {"title": "Horseshoe magnet", "klass": "engineer", "magic": true, "like": "pistol", "dmg": 21, "posture": 12, "shots": 1, "spread": 0.0, "wait": 0.55, "mag": 6, "reload": 1.7, "range": 12.0, "speed": 19.0, "pierce": 0, "cost": 900, "needs": {"steel": 10, "crystal": 4}, "relic": 0, "about": "Throws the scrap that lies about. Turned round, it sends shots back"},
+	"watch": {"title": "Clockwork watch", "klass": "engineer", "magic": true, "like": "pistol", "dmg": 14, "posture": 6, "shots": 1, "spread": 0.0, "wait": 0.7, "mag": 4, "reload": 1.8, "range": 10.0, "speed": 30.0, "pierce": 0, "cost": 4800, "needs": {"parts": 8, "crystal": 14}, "relic": 0, "about": "Stops one enemy in time. Wound back, it takes you 3 seconds into the past"}}
 
 
 ## 6.1: the older weapon this one is held, swung, heard and (until it has a picture of its own) seen as. Itself for the first twelve
@@ -89,7 +105,7 @@ static func main_hand(f: String) -> String:
 
 ## Does the gun of this player (Sim.look or a players entry) reload without ammo?
 static func free_ammo(p: Dictionary) -> bool:
-	return main_hand(klass_of(p)) == "gun"
+	return main_hand(klass_of(p)) == "gun" or bool(GUNS.get(String(p.get("gun", "")), {}).get("magic", false))      # 6.3: magic never runs out
 
 
 ## What the two weapon pages are called for a class: [melee, guns]
@@ -169,13 +185,6 @@ static func own_spells(p: Dictionary, c: Dictionary, f: String) -> void:
 	if p.spells.size() != 4 or p.spells.any(func(id: Variant) -> bool: return String(id) != "" and not can_cast(f, String(id))):
 		p.spells = spell_keys(f, c)
 
-
-## Honing the weapon or gun in hand: +10% damage a step
-const HONE_MOST := 5
-const HONE_DMG := 0.10
-static func hone_cost(id: String, level: int) -> Dictionary:   # {"cash","needs"} for the next step
-	var d: Dictionary = WEAPONS.get(id, GUNS.get(id, {}))
-	return {"cash": roundi((600.0 + float(d.get("cost", 0)) * 0.6) * pow(1.9, level) / 50.0) * 50, "needs": {"steel": 8 * (level + 1)} if level < 2 else {"parts": 3 * level, "crystal": 6 * level}}
 
 ## branch -> skills in order. A skill opens once "after" points are spent in its branch. add: what each rank adds to fighter or company stats
 const BRANCHES := {"fight": "Fighter", "gun": "Gunner", "magic": "Mage", "trade": "Tycoon"}
@@ -363,7 +372,7 @@ static func roll_item(rng: RandomNumberGenerator, tier: int, base := "", classes
 	return {"base": base, "traits": traits, "tier": tier}
 
 
-## One trait that isn't in have. best: only from the item's own tier, as long as there is one. Also for rerolling a slot: pass all of the item's traits as have
+## One trait that isn't in have. best: only from the item's own tier, as long as there is one.
 static func roll_trait(rng: RandomNumberGenerator, tier: int, base: String, have: Array = [], best := false) -> String:
 	var pool := TRAITS.keys().filter(func(id: String) -> bool: return fits(id, base, tier) and not id in have)
 	var top := pool.filter(func(id: String) -> bool: return TRAITS[id].tier >= mini(tier, 2))      # there are few of the very best
@@ -586,17 +595,17 @@ const PICK_KEEP := "keep"              # an old save whose player chose to keep 
 ## "ceo": the character who plays it (a Defs.CEOS key). One pick gives both.
 ## "play": one line for the card. "start": what works from the first minute. "art": the hero still on the card (clip, frame).
 const STARTERS := {
-	"blade": {"ceo": "lawyer", "weapon": "sabre", "gun": "returner", "kit": ["edge", "guard"], "goods": {"ammo": START_AMMO}, "art": ["f_s2", 5],
+	"blade": {"ceo": "lawyer", "weapon": "sabre", "gun": "scales", "kit": ["edge", "guard"], "goods": {"ammo": START_AMMO}, "art": ["f_s2", 5],
 		"play": "Up close. Parry, then cut", "start": "A parry marks an enemy. Marked enemies take 25% more", "four": "A parry hits everything within 4 m"},
-	"gun": {"ceo": "banker", "weapon": "daggers", "gun": "pistol", "kit": ["sight", "spring"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
+	"gun": {"ceo": "banker", "weapon": "ball", "gun": "pistol", "kit": ["sight", "spring"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
 		"play": "From a distance. Shoot, then step away", "start": "Bullets slow an enemy. Slowed enemies take 25% more", "four": "Every parry or roll reloads your gun"},
-	"blast": {"ceo": "liquidator", "weapon": "pipe", "gun": "launcher", "kit": ["fuse", "satchel"], "goods": {"ammo": START_AMMO}, "art": ["f_sh", 4],
+	"blast": {"ceo": "liquidator", "weapon": "case", "gun": "launcher", "kit": ["fuse", "satchel"], "goods": {"ammo": START_AMMO}, "art": ["f_sh", 4],
 		"play": "In the thick of it. Roll in, hit hard", "start": "Rolls leave a charge, and heavy blows burst", "four": "Charges burst twice, and kills explode"},
-	"engineer": {"ceo": "engineer", "weapon": "wrench", "gun": "rivet", "kit": ["coil", "battery"], "goods": {"ammo": START_AMMO}, "art": ["f_s2", 5],
+	"engineer": {"ceo": "engineer", "weapon": "wrench", "gun": "magnet", "kit": ["coil", "battery"], "goods": {"ammo": START_AMMO}, "art": ["f_s2", 5],
 		"play": "Build your backup. Roll, and a turret fights beside you", "start": "Rolls set a turret. What it hits takes 25% more", "four": "Two turrets, and they fire faster"},
-	"medic": {"ceo": "intern", "weapon": "drip", "gun": "dart", "kit": ["gauze", "salts"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
+	"medic": {"ceo": "intern", "weapon": "vials", "gun": "dart", "kit": ["gauze", "salts"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
 		"play": "Keep everyone standing. Parry, and shield your team", "start": "Parries shield you and a teammate. You revive in 1 s", "four": "Parries and kills heal everyone near you"},
-	"mage": {"ceo": "consultant", "weapon": "cane", "gun": "wand", "kit": ["prism", "rime"], "goods": {"ammo": START_AMMO}, "art": ["f_sh", 4],
+	"mage": {"ceo": "consultant", "weapon": "globe", "gun": "wand", "kit": ["prism", "rime"], "goods": {"ammo": START_AMMO}, "art": ["f_sh", 4],
 		"play": "Freeze the room, then break it. Spells hit harder", "start": "Two chills freeze an enemy. Heavy blows shatter it", "four": "Freezing one enemy chills those around it"}}
 
 

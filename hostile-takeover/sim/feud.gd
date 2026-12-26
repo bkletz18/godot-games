@@ -233,7 +233,7 @@ static func hit_build(sim: Sim, pid: int, e: Dictionary) -> void:
 	if at.distance_to(at.clamp(box.position, box.end)) > w.reach + REACH:
 		return
 	# no faster than the weapon in hand can swing
-	var most: float = w.dmg * (1.0 + Checks.skill(sim.state, cid, "melee")) * (1.0 + Gear.HONE_DMG * int(c.hone.get(Gear.held(c).weapon, 0))) * 1.4
+	var most: float = w.dmg * (1.0 + Checks.skill(sim.state, cid, "melee")) * Gear.Forge.sharp(c, Gear.held(c).weapon) * 1.4
 	var arm: Dictionary = _h(sim).get_or_add("arm", {})
 	var a: Array = arm.get(pid, [sim.state.t, most * 3.0])
 	var have := minf(most * 3.0, a[1] + (sim.state.t - a[0]) * most * w.speed * 1.6)

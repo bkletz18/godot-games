@@ -992,6 +992,14 @@ func friend_down(yes: bool) -> void:
 	f.hp = 0.0 if yes else float(f.max)
 
 
+## Sam lies there for as long as you need to learn it
+func friend_waits() -> void:
+	var known: Dictionary = sim().hid.get("siege", {}).get("fallen", {})
+	if known.has(2):
+		known[2].t = sim().state.t
+		known[2].hold = minf(known[2].hold, SimSiege.REVIVE_HOLD - 0.1)
+
+
 func friend_ping(again := false) -> void:
 	friend()
 	if again and _clock - _buzz < 5.0:
@@ -1013,7 +1021,7 @@ func friend_buys() -> void:
 
 ## Whole seconds you have stood that near to your friend, without walking off.
 func held(d: float) -> float:
-	_stood = _stood + get_physics_process_delta_time() if pos().distance_to(friend_at()) < d else 0.0
+	_stood = _stood + get_physics_process_delta_time() if pos().distance_to(friend_at()) < d and fighter().helping else 0.0
 	return _stood
 
 
