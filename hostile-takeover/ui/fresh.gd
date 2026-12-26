@@ -184,7 +184,7 @@ func _people() -> Dictionary:
 
 
 func _outfits() -> Dictionary:
-	var who := {"blade": "The Swordsman is the Lawyer.", "gun": "The Gunner is the Banker.", "blast": "The Explosives expert is the Liquidator."}
+	var who := {"blade": "The Swordsman is the Lawyer.", "gun": "The Gunner is the Banker.", "blast": "The Explosives expert is the Liquidator.", "engineer": "This is the Engineer.", "medic": "The Medic is the Intern.", "mage": "The Mage is the Consultant."}
 	return {"klass": true, "start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
 		"tick": func() -> void: s.have({"ammo": 60}),
 		"lines": func() -> Array: return ["Each class has an outfit of its own. " + String(who[s.klass]), "Pick another class here and watch it change.", "Turn the mouse wheel to come closer. Walk, roll with {roll} and strike with {attack} to see it move."]}

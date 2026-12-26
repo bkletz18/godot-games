@@ -142,7 +142,7 @@ func medic() -> void:
 	var c := said(g, "move", "cover")
 	told(g, g.f)
 	told(g, m)
-	ok(c.size() == 2 and g.f.shield > 12.0 and m.shield > 25.0, "a parry shields the Medic and the nearest teammate")
+	ok(c.size() == 2 and is_equal_approx(g.f.shield, Gear.KIT_TUNE.cover_self) and m.shield > 25.0, "a parry shields the Medic and the nearest teammate")
 	var hp: float = m.hp
 	m._harm(20.0, 0, {}, [])
 	ok(m.hp == hp and m.shield < 15.0, "the shield takes the hit")
@@ -161,7 +161,7 @@ func medic() -> void:
 	g.sim.foes.damage(x, 50.0, 2, 0.0, "melee")
 	told(g, g.f)
 	told(g, m)
-	ok(g.f.hp > 42.5 and m.hp > 42.5, "rank 2: a kill nearby heals both: %.0f and %.0f" % [g.f.hp, m.hp])
+	ok(g.f.hp > 41.5 and m.hp > 41.5, "rank 2: a kill nearby heals both: %.0f and %.0f" % [g.f.hp, m.hp])
 	# the run
 	g = game("medic")
 	m = mate(g, Vector2(54, 51))
@@ -192,7 +192,7 @@ func medic() -> void:
 	var from: int = g.sim.seen.size()
 	run(g, 9.0)
 	told(g, m, from)
-	ok(m.hp >= 40.0 and g.sim.foes.mv.nobody.is_empty(), "and is mended for 8 seconds: %.0f" % m.hp)
+	ok(m.hp >= 1.0 + Fighter.NOBODY_HEAL * (Fighter.NOBODY_TIME - 1.0) and g.sim.foes.mv.nobody.is_empty(), "and is mended until it ends: %.0f" % m.hp)
 	for i in 600:
 		m.step(DT, {"aim": Vector2.ZERO}, {}, Callable(), [], [])
 	m.shield = 0.0

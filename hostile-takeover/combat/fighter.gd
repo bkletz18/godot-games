@@ -201,12 +201,12 @@ const MECH_PART := 0.8                # share of the blows it borrows from the F
 const ROUNDS_DMG := 2.2               # times the weapon's damage
 const ROUNDS_WIDE := 2.2              # team mates this close to the line are helped
 const ROUNDS_HEAL := 20.0
-const NOBODY_TIME := 8.0
+const NOBODY_TIME := 6.0
 const NOBODY_MORE := 0.35             # everybody of the company hits this much harder meanwhile
 const NOBODY_EVERY := 1.0
-const NOBODY_HEAL := 6.0
+const NOBODY_HEAL := 4.0
 const NOBODY_R := 6.0
-const NOBODY_DMG := 110.0
+const NOBODY_DMG := 80.0
 const NOBODY_POSTURE := 50.0
 ## The Mage's Ice wall (drawn) and Storm Dragon, which flies the path a bomber would
 const SPINE_GAP := 1.7

@@ -16,14 +16,14 @@ const WEAPONS := {
 	# 6.1: weapons of one class ("klass"). "like": the older weapon each is held and swung like, and looks like until it has a mesh of its own
 	"wrench": {"title": "Pipe wrench", "klass": "engineer", "like": "pipe", "dmg": 25, "posture": 14, "speed": 1.02, "reach": 2.5, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 900, "needs": {"steel": 10}, "relic": 0, "about": "Fixes machines and arguments. Hard on balance"},
 	"breaker": {"title": "Jackhammer", "klass": "engineer", "like": "hammer", "dmg": 43, "posture": 30, "speed": 0.74, "reach": 2.7, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 2600, "needs": {"parts": 6, "steel": 20}, "relic": 0, "about": "Slow. Breaks posture and shields"},
-	"drip": {"title": "Drip stand", "klass": "medic", "like": "spear", "dmg": 25, "posture": 11, "speed": 1.05, "reach": 3.6, "half": 0.45, "heavy": "thrust", "bleed": 0, "cost": 900, "needs": {"steel": 10}, "relic": 0, "about": "Long and narrow. Keeps trouble at arm's length"},
+	"drip": {"title": "Drip stand", "klass": "medic", "like": "spear", "dmg": 22, "posture": 11, "speed": 1.05, "reach": 3.6, "half": 0.45, "heavy": "thrust", "bleed": 0, "cost": 900, "needs": {"steel": 10}, "relic": 0, "about": "Long and narrow. Keeps trouble at arm's length"},
 	"bonesaw": {"title": "Bone saw", "klass": "medic", "like": "daggers", "dmg": 20, "posture": 7, "speed": 1.55, "reach": 2.0, "half": 0.9, "heavy": "flurry", "bleed": 6, "cost": 2400, "needs": {"steel": 16, "crystal": 6}, "relic": 0, "about": "Very fast. Cuts bleed. It says sterile on the box"},
 	"cane": {"title": "Crystal cane", "klass": "mage", "like": "sabre", "dmg": 24, "posture": 11, "speed": 1.1, "reach": 2.7, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 900, "needs": {"steel": 10}, "relic": 0, "about": "Quick and even, and cold to the touch"},
 	"scythe": {"title": "Ice scythe", "klass": "mage", "like": "glaive", "dmg": 35, "posture": 15, "speed": 0.98, "reach": 3.5, "half": 1.35, "heavy": "spin", "bleed": 0, "cost": 6000, "needs": {"parts": 8, "crystal": 20}, "relic": 1, "about": "Sweeps whole packs, which suits what you do to them"}}
 ## Fired with the shoot key while any melee weapon is in hand. Every shot uses "ammo" from the magazine; a reload takes "ammo" goods from your own stock.
 ## Guns are support: they finish, interrupt and pull, but a player who never parries should still lose to a boss.
 const GUNS := {
-	"pistol": {"title": "Severance pistol", "klass": "gun", "dmg": 13, "posture": 4, "shots": 1, "spread": 0.03, "wait": 0.34, "mag": 8, "reload": 1.5, "range": 15.0, "speed": 30.0, "pierce": 0, "cost": 700, "needs": {"steel": 8}, "relic": 0, "about": "Light and quick to reload"},
+	"pistol": {"title": "Severance pistol", "klass": "gun", "dmg": 14, "posture": 4, "shots": 1, "spread": 0.03, "wait": 0.34, "mag": 8, "reload": 1.5, "range": 15.0, "speed": 30.0, "pierce": 0, "cost": 700, "needs": {"steel": 8}, "relic": 0, "about": "Light and quick to reload"},
 	"shotgun": {"title": "Golden handshake", "klass": "gun", "dmg": 9, "posture": 7, "shots": 7, "spread": 0.32, "wait": 0.95, "mag": 2, "reload": 1.9, "range": 7.5, "speed": 26.0, "pierce": 0, "cost": 2400, "needs": {"steel": 20, "parts": 3}, "relic": 0, "about": "Close range. Staggers small creatures"},
 	"rail": {"title": "Rail rifle", "klass": "gun", "dmg": 78, "posture": 16, "shots": 1, "spread": 0.0, "wait": 1.6, "mag": 1, "reload": 2.1, "range": 26.0, "speed": 70.0, "pierce": 5, "cost": 5500, "needs": {"arms": 5, "crystal": 15}, "relic": 0, "about": "One shot goes through everything in line"},
 	"cannon": {"title": "Portal cannon", "klass": "blast", "dmg": 60, "posture": 30, "shots": 1, "spread": 0.0, "wait": 1.2, "mag": 2, "reload": 2.8, "range": 14.0, "speed": 15.0, "pierce": 0, "blast": 2.8, "cost": 9500, "needs": {"arms": 10, "golem": 2}, "relic": 1, "about": "Slow shot, big blast"},
@@ -381,10 +381,10 @@ const KIT_TUNE := {
 	"last": 0.6, "last_r": 2.4,                                         # the last bullet: share of a whole pull of the trigger
 	"chain_dmg": 30.0, "chain_r": 2.8, "chain_fuse": 0.3, "chain_posture": 20.0,
 	# 6.1, the Engineer's turret
-	"short_time": 4.0, "turret_wait": 7.0, "turret_least": 3.0, "turret_left": 8.0, "turret_r": 9.0, "turret_every": 0.6, "turret_dmg": 7.0, "turret_posture": 1.5, "turret_fast": 0.75,
+	"short_time": 4.0, "turret_wait": 7.0, "turret_least": 3.0, "turret_left": 8.0, "turret_r": 9.0, "turret_every": 0.6, "turret_dmg": 5.5, "turret_posture": 1.5, "turret_fast": 0.75,
 	"cannon": 0.75,                                                     # share of the big cannon's reload when an Engineer fires it
 	# the Medic
-	"dose_time": 5.0, "cover": 30.0, "cover_self": 14.0, "cover_time": 6.0, "cover_wait": 6.0, "cover_r": 12.0, "mend": 3.0, "mend_r": 8.0, "mend_wait": 0.8, "revive": 1.0,
+	"dose_time": 5.0, "cover": 30.0, "cover_self": 8.0, "cover_time": 6.0, "cover_wait": 6.0, "cover_r": 12.0, "mend": 2.0, "mend_r": 8.0, "mend_wait": 0.8, "revive": 1.0,
 	# the Mage. A boss never stands frozen: he is only slowed for a moment
 	"cold_time": 5.0, "chill_hold": 5.0, "freeze": 1.5, "freeze_elite": 0.6, "thaw": 3.0, "chill_r": 3.0, "chill_wait": 0.4,
 	"shatter": 35.0, "shatter_r": 3.0, "shatter_posture": 20.0, "shatter_more": 1.5}

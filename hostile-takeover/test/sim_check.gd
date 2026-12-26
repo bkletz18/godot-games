@@ -1134,6 +1134,13 @@ func _feuds() -> void:
 	sim.drain_events()
 	ok(sim.command(a, "raid", {"on": r, "squad": 1}) == "" and SimFeud.at_war(sim.state, a, r) and SimFeud.at_war(sim.state, r, a) and o.grudge[a] >= 40.0, "a raid starts a feud")
 	ok(_seen(sim.drain_events(), "raid", "warn").size() == 1 and sim.command(a, "raid", {"on": r, "squad": 1}) != "", "announced, one at a time")
+	# only the raid is looked at here: a wave of wild creatures at the same time could wreck the building it is after, which calls it off
+	for fid: int in sim.state.foes.keys():
+		if sim.state.foes[fid].cid == 0:
+			sim.state.foes.erase(fid)
+	sim.state.anger = 0.0
+	sim.state.wave = {}
+	sim.hid.wave_at = 1e9
 	_run(sim, 17.0)
 	ok(_seen(sim.drain_events(), "raid", "start").size() == 1 and sim.state.foes.values().filter(func(f): return f.get("from", 0) == a).size() == 2, "two thugs arrive")
 	_run(sim, 80.0)

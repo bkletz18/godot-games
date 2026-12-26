@@ -140,7 +140,7 @@ func practice_page() -> void:
 	t.page("practice")
 	await frames(5)
 	var picks := with_meta("pklass", t)
-	ok(picks.size() == 4 and picks.map(func(b: Node) -> String: return b.text) == ["Swordsman", "Gunner", "Explosives expert", "No class"], "Fight a boss: pick a class, or none: %s" % [picks.map(func(b: Node) -> String: return b.text)])
+	ok(picks.size() == 7 and picks.map(func(b: Node) -> String: return b.text) == ["Swordsman", "Gunner", "Explosives expert", "Engineer", "Medic", "Mage", "No class"], "Fight a boss: pick a class, or none: %s" % [picks.map(func(b: Node) -> String: return b.text)])
 	ok(t._box.get_global_rect().end.y <= ui.size.y + 1.0, "the page still fits the screen")
 	for b: Node in picks:
 		if b.get_meta("pklass") == "gun":

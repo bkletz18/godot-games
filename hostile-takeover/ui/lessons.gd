@@ -173,7 +173,7 @@ const ULTS := {"blade": ["fx:sheathe", "Thousand Cuts", "{ultimate} and you are 
 	"gun": ["act:storm", "Bullet Storm", "{ultimate} and your gun fires without stopping for a few seconds. Just aim. Nothing can hurt you while it lasts."],
 	"blast": ["me:move:carpet", "Carpet Bomb", "{ultimate}, then draw the bomber's path with the mouse and click. Click again when the bombs lie there and they all go off."],
 	"engineer": ["me:move:mech", "Mech Drop", "Point where it should land and press {ultimate}. It hits hard as it comes down, then fights beside you for 12 seconds."],
-	"medic": ["me:move:nobody", "Nobody Dies", "{ultimate}, and for 8 seconds nobody on your team can fall. Everybody heals and hits harder, and whoever was down gets up."],
+	"medic": ["me:move:nobody", "Nobody Dies", "{ultimate}, and for 6 seconds nobody on your team can fall. Everybody heals and hits harder, and whoever was down gets up."],
 	"mage": ["me:move:dragon", "Storm Dragon", "{ultimate}, then draw the dragon's path with the mouse and click. It freezes and strikes whatever is under it."]}
 
 
@@ -202,14 +202,14 @@ func _klass() -> Array:
 			var foes := [["crawler", {"hp": 10.0, "still": true}, 2, 5.0]]
 			out.append_array([
 				{"id": "trick", "title": "Your roll sets a turret", "text": "Roll with {roll}. A small turret stays where you started and shoots what comes near for 8 seconds. The next one is ready after a short wait.",
-					"foes": foes, "count": func() -> Array: return [s.n("me:move:turret"), 2]},
+					"foes": foes, "count": func() -> Array: return [s.n("ev:move:turret"), 2]},
 				{"id": "use", "title": "Hit what it shorts", "text": "What a turret hits takes 25% more from you and your friends for 4 seconds. Stay near your turret and hit with {attack}.",
 					"foes": foes, "count": func() -> Array: return [s.n("boost"), 5], "hint": func() -> String: return "They are shorted. Hit!" if s.marked("short") else ""}])
 		"medic":
 			var foes := [["crawler", {"hp": 10.0, "only": ["late_bite"], "eager": true}, 1, 5.0]]
 			out.append_array([
 				{"id": "trick", "title": "Your parry is a shield", "text": "Parry the bite: {guard} as the gold ring touches you. It shields you, and the teammate nearest to you.",
-					"foes": foes, "count": func() -> Array: return [mini(s.n("me:move:cover"), 1), 1], "hint": _ring_hint},
+					"foes": foes, "count": func() -> Array: return [mini(s.n("ev:move:cover"), 1), 1], "hint": _ring_hint},
 				{"id": "use", "title": "Dose it", "text": "Your bullets and the third blow of a combo dose a creature. For 5 seconds it takes 25% more from everybody. Hit three times, then go on.",
 					"foes": [["crawler", {"hp": 12.0, "still": true}, 1, 4.0]], "count": func() -> Array: return [s.n("boost"), 5], "hint": func() -> String: return "It is dosed. Hit!" if s.marked("dose") else ""}])
 		"mage":
@@ -262,10 +262,10 @@ func _klass() -> Array:
 				"count": func() -> Array: return [s.n("roll_load"), 2]})
 		"engineer":
 			out.append({"id": "rank2", "title": "Rank 2: two turrets", "text": "Now two of your turrets can stand at once, and they fire faster. Roll with {roll}, wait for the next one, and roll again.",
-				"foes": [["crawler", {"hp": 8.0, "still": true}, 3, 5.0]], "count": func() -> Array: return [s.n("me:move:turret"), 2]})
+				"foes": [["crawler", {"hp": 8.0, "still": true}, 3, 5.0]], "count": func() -> Array: return [s.n("ev:move:turret"), 2]})
 		"medic":
 			out.append({"id": "rank2", "title": "Rank 2: hits that heal", "text": "Now every parry, and every creature that falls near you, heals you and your friends close by. Beat these three.",
-				"foes": [["crawler", {"hp": 1.0}, 3, 5.0]], "count": func() -> Array: return [mini(s.n("me:move:mend"), 2), 2]})
+				"foes": [["crawler", {"hp": 1.0}, 3, 5.0]], "count": func() -> Array: return [mini(s.n("ev:move:mend"), 2), 2]})
 		"mage":
 			out.append({"id": "rank2", "title": "Rank 2: the cold spreads", "text": "Now freezing one creature chills those within 3 metres, and shatters hit harder. Freeze the pack with {spell_2} and your blade.",
 				"foes": [["crawler", {"hp": 8.0, "still": true, "apart": 1.5}, 4, 4.0]], "tick": func() -> void: s.fighter().mana = s.fighter().max_mana, "count": func() -> Array: return [s.n("ev:kit:freeze"), 3]})

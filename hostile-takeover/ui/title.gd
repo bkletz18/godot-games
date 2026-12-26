@@ -507,10 +507,8 @@ func _klass_cards(guest: bool) -> void:
 	var r := UiSkin.row([], 8)
 	for id: String in Gear.STARTERS:
 		r.add_child(_klass_card(id))
-	_box.add_child(r)
 	var s: Dictionary = Gear.STARTERS[_klass]
 	var who: Dictionary = Defs.CEOS[s.ceo]
-	var wide := (KLASS_W + 8.0) * Gear.STARTERS.size() - 8.0
 	var kids: Array = []
 	for l: Array in [["You start with", Gear.starter_line(_klass), UiSkin.TEXT], ["In a fight", String(s.start), UiSkin.TEXT], ["For the company", _perk(who.about, guest), UiSkin.BONE]]:
 		var what := UiSkin.para(l[1], l[2], 14)
@@ -519,10 +517,10 @@ func _klass_cards(guest: bool) -> void:
 	var p := PanelContainer.new()
 	p.set_meta("klass_more", _klass)
 	p.add_theme_stylebox_override("panel", UiSkin.box(UiSkin.PANEL, UiSkin.BLOOD, 12, 10, 1))
-	p.custom_minimum_size.x = wide
-	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	p.add_child(UiSkin.col(kids, 3))
-	_box.add_child(p)
+	var both := UiSkin.col([r, p], 10)     # as wide as the cards, whatever they come to
+	both.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_box.add_child(both)
 
 
 ## One card: a still of the hero with the weapon, the character, the class and how it plays.
