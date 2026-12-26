@@ -905,7 +905,7 @@ func weapons() -> void:
 		ok(Fighter.reaches(Fighter.swing_of(c[1], c[0]), Vector2.ZERO, 0.0, c[2], 0.5) == c[3], "%s %s at %s: %s" % [c[0], c[1], c[2], c[3]])
 	ok(Fighter.is_heavy("saw") and Fighter.is_heavy("heavy") and not Fighter.is_heavy("swing3"), "is_heavy")
 	# honing, skills, host clamp and bleed
-	var g := ring({"weapon": "daggers", "forged": {"daggers": {"knock": 3, "drain": 3}}, "skills": {"blade": 2, "stamina": 2, "health": 1, "mana": 1, "roll": 3, "leech": 2}})
+	var g := ring({"weapon": "daggers", "forged": {"daggers": {"stun": 3, "drain": 3}}, "skills": {"blade": 2, "stamina": 2, "health": 1, "mana": 1, "roll": 3, "leech": 2}})
 	ok(g.f.max_stamina == 124.0 and g.f.max_hp == 112.0 and g.f.max_mana == 112.0, "skills raise stamina, health and mana")
 	var d := dummy(g, "warden", Vector2(52.4, 50))
 	d.act = "stagger"

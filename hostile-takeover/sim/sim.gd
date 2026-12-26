@@ -1628,6 +1628,9 @@ func fighter_event(pid: int, event: Dictionary) -> void:
 
 
 func emit_event(e: Dictionary) -> void:
+	if e.get("kind", "") == "deed":      # 6.3: only for the book, nobody needs to hear every one
+		Smith.deed(self, e)
+		return
 	_events.append(e)
 	SimAnger.saw(self, e)
 	SimTown.saw(self, e)
@@ -1791,6 +1794,9 @@ func _catch_up() -> void:
 		var paid := Smith.unhone(c)           # 6.3: the forge took the place of honing
 		if paid > 0 and not c.ai:
 			news("The blacksmith now does all weapon work. %s got everything it spent on honing back: %s and the materials" % [c.name, Defs.fmt(paid)])
+		var back := Smith.retired(c)          # and lost some of its abilities to the weapons' own ones
+		if back > 0 and not c.ai:
+			news("Some of the blacksmith's abilities are gone: weapons earn their own now. %s got %s and the materials back" % [c.name, Defs.fmt(back)])
 		if together(state):
 			for k: String in HELD:
 				c.erase(k)

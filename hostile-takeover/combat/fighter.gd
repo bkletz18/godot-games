@@ -413,14 +413,11 @@ var _lvl := 0                         # power level of the heavy blow under way
 var _shape := ""                      # SHAPES id of the basic blow under way, "p1" or "p2" for a heavy with power
 var _cur := {}                        # the blow under way, from swing_of
 var forged := {}                      # 6.3: {weapon id: {ability: level}} of what this player holds (Gear.Forge.hand)
-var _uses := {}                       # magic item: how often it was used since the last free one (Free cast)
-var _reach := 0.0
 var _quick := 0.0
 var _cur_act := ""
 var _ride_ok := false                 # the host has said yes
 var _ride_wait := 0.0
 var _beam_t := 0.0
-var _own_free := false                # Free cast: this use costs nothing
 var own_id := ""                      # act "own": whose attack, and which
 var own_what := ""
 var _own := {}                        # its line in Own.HEAVY or Own.LIGHT
@@ -553,21 +550,18 @@ func set_gear(gear: Dictionary) -> void:
 	gun = g
 	if gun == "":
 		hand = "blade"
-	_reach = Gear.Forge.num({"forged": forged}, weapon, "reach")      # 6.3: what the forge put on them
-	_quick = Gear.Forge.num({"forged": forged}, weapon, "quick")
-	mag_max = mag_of(gun, skills, kit, forged)
+	_quick = Gear.Forge.num({"forged": forged}, weapon, "quick")      # 6.3: what the forge put on them
+	mag_max = mag_of(gun, skills, kit)
 	mag = mini(_mags.get(gun, mag_max), mag_max)
 	reload_time = Gear.GUNS[gun].reload / (1.0 + _stats.reload + Gear.Forge.num({"forged": forged}, gun, "reload")) if gun != "" else 1.0
 
 
 ## Shots before a reload: +25% a rank of the skill or a drum magazine, and at least one more for each
-## on: Gear.Forge.hand of the player, for a Big magazine
-static func mag_of(id: String, with: Dictionary, carried: Array = [], on: Dictionary = {}) -> int:
+static func mag_of(id: String, with: Dictionary, carried: Array = []) -> int:
 	if not Gear.GUNS.has(id):
 		return 0
 	var base: int = Gear.GUNS[id].mag
-	var more := Gear.Forge.num({"forged": on}, id, "mag")
-	return base + maxi(roundi(base * (Gear.stat(with, "mag") + Gear.kit_stat(carried, "mag") + more)), roundi(Gear.stat(with, "mag") / 0.29) + int(Gear.kit_stat(carried, "mag_n")) + (1 if more > 0.0 else 0))
+	return base + maxi(roundi(base * (Gear.stat(with, "mag") + Gear.kit_stat(carried, "mag"))), roundi(Gear.stat(with, "mag") / 0.29) + int(Gear.kit_stat(carried, "mag_n")))
 
 
 ## Mana a swing that lands gives back, once, however many enemies it touched
@@ -615,20 +609,6 @@ static func swing_of(a: String, with: String, shape := "") -> Dictionary:
 	return _blows[key]
 
 
-## The same swing with a Long reach from the forge: so many metres more. A circle grows by half of it on every side
-static func longer(s: Dictionary, by: float) -> Dictionary:
-	if by <= 0.0:
-		return s
-	var out := s.duplicate()
-	out.reach += by
-	if out.has("line"):
-		out.line += by
-	if out.has("ahead"):
-		out.ahead += by * 0.5
-		out.r += by * 0.5
-	return out
-
-
 ## Solo only: how much the world slows for a moment, and for how long. [1.0, 0.0] with friends, always
 static func slow_time(what: String, solo: bool) -> Array:
 	return SLOW.get(what, [1.0, 0.0]) if solo else [1.0, 0.0]
@@ -670,6 +650,8 @@ func helped(e: Dictionary) -> void:
 			heal(float(e.get("n", 0.0)))
 		"mana":                       # a crystal of the Crystal mace
 			mana = minf(max_mana, mana + float(e.get("n", 0.0)))
+		"breath":                     # Quick hands from the forge, at its best
+			stamina = minf(max_stamina, stamina + float(e.get("n", 0.0)))
 		"take":                       # the Beating heart takes from the healthier one
 			if not down:
 				hp = maxf(1.0, hp - float(e.get("n", 0.0)))
@@ -1405,7 +1387,7 @@ func _pay(cost: float, ev: Array) -> bool:
 
 ## The current swing's timings at this weapon's speed
 func _swing() -> Dictionary:
-	return _cur if _cur_act == act and not _cur.is_empty() else longer(swing_of(act, weapon), _reach)
+	return _cur if _cur_act == act and not _cur.is_empty() else swing_of(act, weapon)
 
 
 ## A blow starts: it faces the mouse at once
@@ -1416,7 +1398,7 @@ func _begin(blow: String, shape: String, input: Dictionary) -> void:
 	_struck = {}
 	_blow_n += 1
 	_shape = shape
-	_cur = longer(swing_of(blow, weapon, shape), _reach)
+	_cur = swing_of(blow, weapon, shape)
 	_cur_act = blow
 	_go(blow)
 
@@ -1662,18 +1644,6 @@ func _sharp() -> float:
 	return Gear.Forge.sharp({"forged": forged}, weapon)
 
 
-## Free cast: is the next use of this magic item the one that costs nothing?
-func _use_free(id: String) -> bool:
-	var every := int(Gear.Forge.num({"forged": forged}, id, "free")) if Own.magic(id) else 0
-	return every > 0 and int(_uses.get(id, 0)) + 1 >= every
-
-
-## Counts a use, and says whether it was free
-func _count_use(id: String) -> bool:
-	var free := _use_free(id)
-	_uses[id] = 0 if free else int(_uses.get(id, 0)) + 1
-	return free
-
 
 # ---- guns ----
 
@@ -1691,8 +1661,6 @@ func _shoot(input: Dictionary, ev: Array) -> bool:
 		return false
 	var aim_at: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
 	var free := not blood and traits.has("predatory") and at_reeling((aim_at - pos).angle())
-	if Own.magic(gun):
-		free = _count_use(gun)
 	reload_left = 0.0
 	if not free:
 		mag -= 1
@@ -1769,7 +1737,7 @@ func _begin_own(id: String, what: String, input: Dictionary, ev: Array) -> bool:
 		ev.append({"kind": "fx", "what": "not_ready", "at": pos, "left": _own_rest[id + what]})
 		return false
 	if d.has("sta"):
-		if not _use_free(id) and not _pay(d.sta, ev):
+		if not _pay(d.sta, ev):
 			return false
 		reload_left = 0.0
 	else:
@@ -1806,8 +1774,6 @@ func _own_say(step: String, input: Dictionary, ev: Array) -> void:
 	var e := {"kind": "own", "id": own_id, "what": own_what, "at": pos, "dir": dir, "to": aim, "lvl": _lvl, "held": _own_held}
 	if step != "":
 		e.step = step
-	elif _own_free:
-		e.free = true
 	ev.append(e)
 	if not Own.is_gun(own_id) and step in ["", "tick"]:      # buildings of a company we have a feud with, as any blow does
 		_struck = {}
@@ -1824,9 +1790,8 @@ func _owning(dt: float, input: Dictionary, ev: Array) -> void:
 		_done = true
 		if own_what == "heavy":
 			built = 0.0
-		_own_free = Own.magic(own_id) and _count_use(own_id)
 		if d.has("cost"):
-			mag = maxi(0, mag - (0 if _own_free else int(d.cost)))
+			mag = maxi(0, mag - int(d.cost))
 			_gun_wait = float(d.wait) + d.end - d.w
 		if d.has("cd"):
 			_own_rest[own_id + own_what] = float(d.cd)
