@@ -794,6 +794,13 @@ Chosen by the owner so the land fits the inked black, silver and rust characters
 - `SimSiege.can_help(state, pid)`: whom this player could help from where they stand, 0 for nobody. Works on a guest's state.
 - `state.shots[].heavy` (0 to 2): a heavy shot, drawn thick. Missing on every other shot.
 
+## Black ink land and boss air
+Chosen by the owner so the land fits the inked black, silver and rust characters.
+- **The light.** The open air has no blue in it: `MOON`, `AIR`, `NIGHT`, `HAZE` at the top of view/world_view.gd. The moon is stronger (`MOON_E`) and the land is dyed darker by about as much (`INK_GROUND`, `INK_CLIFF`: the `tint` of ground.gdshader and cliff.gdshader; plates of a base keep their colour), so only what stands on the land gets brighter.
+- **Boss air.** `BOSS_AIR` tints the air, distance, haze and moon while a boss fights: Warden faint violet, Foreman rust, Repo Man dirty amber, Chairman bone gold. A new boss needs a row there, or it fights in plain ink. All bosses but the Warden also dim the lamps and the portal further (`WAKE_LAMPS_HIRED`).
+- **Violet is the Land's.** No violet pool under guards, thugs and enforcers. A sprite's `tone` leaves violet pixels alone, so the seams of the lair's stones stay lit.
+- **Test.** `test/colour_shots.tscn -- <folder> <scenes> [quality]`: frozen pictures of every boss, the hired people, the depot and the first base.
+
 ## Warp pad notes
 - **Rules** in `sim/warp.gd` (`Sim.Warp`, no class_name on purpose). Together only. A building `warp_pad` ($450, 260 health, no levels) goes on the open ground within 16 m of the siege camp. One at a time; one beside a new camp takes the place of the old one. Headquarters is the other end. It works `WARMS` 20 s after it went up (`b.warm`).
 - **Command** `travel {to: "hq"|"camp"}`: "hq" within `REACH` 6 m of the pad, "camp" within 12 m of headquarters. Standing still for `TIME` 5 s (home) or 3 s (to the camp). Moving, a hit, striking somebody, going down or losing the pad call it off.
@@ -809,3 +816,4 @@ Chosen by the owner so the land fits the inked black, silver and rust characters
 - **Boss air.** `BOSS_AIR` tints the air, distance, haze and moon while a boss fights: Warden faint violet, Foreman rust, Repo Man dirty amber, Chairman bone gold. A new boss needs a row there, or it fights in plain ink. All bosses but the Warden also dim the lamps and the portal further (`WAKE_LAMPS_HIRED`).
 - **Violet is the Land's.** No violet pool under guards, thugs and enforcers. A sprite's `tone` leaves violet pixels alone, so the seams of the lair's stones stay lit.
 - **Test.** `test/colour_shots.tscn -- <folder> <scenes> [quality]`: frozen pictures of every boss, the hired people, the depot and the first base.
+
