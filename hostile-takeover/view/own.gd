@@ -250,7 +250,7 @@ func _strike(a: Vector3, b: Vector3, w: float, life: float, c: Color, wild := 0.
 
 ## A shell of ice going off: the mage's blasts burst in splinters, not in fire
 func shatter(at: Vector2, r: float, near: float) -> void:
-	var fx: RefCounted = _view.fx
+	var fx: Node3D = _view.fx
 	fx.ring(at, r + 0.8, 0.4, ICE.darkened(0.25))
 	_crack(at, r, ICE.darkened(0.5), 1.6)
 	fx.spark(v3(at, 0.9), Vector3.ZERO, 0.18, r * 1.5, ICE, 3)
@@ -1610,7 +1610,7 @@ func zone(z: Dictionary, i: int) -> void:
 			var p := v3(at, 1.7 + 0.12 * sin(t * 2.6))
 			_ball("iron", p, 0.5 * up)
 			if _rng.randf() < delta * 26.0:
-				fx.spark(p + Vector3(_r() * 0.45, _r() * 0.25, _r() * 0.3), Vector3(_r() * 0.3, 0.05, 0), 0.7, _r(0.6, 0.95), Color(0.13, 0.14, 0.19, 0.6), 1)
+				fx.spark(p + Vector3(_r() * 0.45, _r() * 0.25, _r() * 0.3), Vector3(_r() * 0.3, 0.05, 0), 0.7, _r(0.6, 0.95), Color(0.045, 0.05, 0.075, 0.7), 1)
 			fx.glow(2, p, 1.3, 1.3, Color(LIGHTNING, 0.12 + 0.5 * float(_rng.randf() < 0.12)))
 			for k in 2:
 				if _rng.randf() < 0.4:
