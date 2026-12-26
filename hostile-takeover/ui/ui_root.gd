@@ -404,6 +404,13 @@ func show_event(e: Dictionary) -> void:
 			_town(e)
 		"quest":
 			_quest(e)
+		"mastery":
+			if int(e.get("pid", 0)) == pid:
+				var at := int(e.rank)
+				_hud.banner(String(Gear.Signature.ALL[e.id].title).to_upper() + ("" if at == 1 else ", RANK 2" if at == 2 else ", MASTERED"), UiSkin.AMBER,
+					"%s: %s" % [Gear.WEAPONS.get(e.id, Gear.GUNS.get(e.id, {})).title, Gear.Signature.ALL[e.id].twist if at == 3 else Gear.Signature.say(e.id, at)])
+			elif mine:
+				_hud.say("%s learned %s" % [UiSkin.pl_name(state, int(e.get("pid", 0))), Gear.Signature.ALL[e.id].title])
 	_hud.event(e)
 	goals.event(e)
 	school.event(e)

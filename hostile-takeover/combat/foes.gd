@@ -608,7 +608,7 @@ func _nest_blow(cid: int, p: Dictionary, all: Dictionary) -> void:
 	was[1] = time
 	_blow[cid] = was
 	var weapon := owned(cid, "weapon", p.get("weapon", "pipe"))
-	var s := Fighter.longer(Fighter.swing_of(act, weapon), Gear.Forge.num(company(cid), weapon, "reach"))
+	var s := Fighter.swing_of(act, weapon)
 	if time < s.w:
 		return
 	var due := mini(s.hits, 1 + int((time - s.w) / s.gap)) if s.hits > 1 else 1
@@ -1633,6 +1633,7 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 				return 0.0
 		if t < float(mv.saved.get(firm(cid), -9.0)) and how != "bleed" and how != "burn":
 			n *= 1.0 + Fighter.NOBODY_MORE
+		Forged.before(self, fid, cid, how, more)
 	n = Arsenal.Own.before(self, fid, f, n, cid, how, more)      # 6.3: what other items left on it
 	if n < 0.0:
 		return 0.0                        # it stands still in time: this lands later
@@ -1833,6 +1834,7 @@ func _die(fid: int, f: Dictionary) -> void:
 	f.stag = 0.0
 	_act(f, "dead")
 	if _ai.has(fid):
+		Forged.died(self, fid, f, int(_ai[fid].hit_by))      # 6.3: what the weapon that did it leaves behind
 		Moves.killed(self, f, int(_ai[fid].hit_by))      # 5.8: a kill opens the killer's flash
 	if f.cid == 0 and _ai.has(fid) and _ai[fid].hit_by > 0 and kit(_ai[fid].hit_by).chain:
 		# four blast items: what you kill goes off a moment later, and whatever that kills does too
@@ -1891,7 +1893,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 					blow = Fighter.swing_of(act if act in Fighter.MOVES else Fighter.HEAVY_ACT[w.heavy], weapon, "p%d" % mini(lvl, 2))
 			else:
 				pw[0] = minf(Fighter.POWER_MAX, pw[0] + POWER_TRUST)
-			if at.distance_to(Vector2(f.x, f.y)) > maxf(w.reach, blow.reach) + Gear.Forge.num(company(cid), weapon, "reach") + Attacks.radius_of(f) + LATE:
+			if at.distance_to(Vector2(f.x, f.y)) > maxf(w.reach, blow.reach) + Attacks.radius_of(f) + LATE:
 				return
 			# what they claim is cut down to what this weapon could do in that time
 			var mult := (1.0 + Arsenal.stat(self, cid, "melee")) * Arsenal.hone(self, cid, weapon) * (1.0 + Arsenal.stat(self, cid, "riposte")) * Fighter.power_most(perks)
@@ -1955,7 +1957,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 		"parry":
 			var perks: Dictionary = Gear.held(company(cid)).traits
 			if t - parried.get(cid, -9.0) > 0.12 and perks.has("rearming") and mags.has(cid):
-				mags[cid].n = mini(mags[cid].n + 1, Fighter.mag_of(mags[cid].gun, company(cid).get("skills", {}), company(cid).get("kit", []), Gear.Forge.hand(company(cid))))
+				mags[cid].n = mini(mags[cid].n + 1, Fighter.mag_of(mags[cid].gun, company(cid).get("skills", {}), company(cid).get("kit", [])))
 			var again: bool = t - parried.get(cid, -9.0) > 0.12
 			parried[cid] = t
 			if again and e.get("perfect", false):

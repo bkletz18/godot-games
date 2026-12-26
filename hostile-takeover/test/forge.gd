@@ -12,11 +12,13 @@ func _main() -> void:
 	hits()
 	strength()
 	magic()
+	best()
 	every()
 	two()
 	buying()
 	found()
 	honed()
+	gone()
 	print("forge: ", "all fine" if bad == 0 else "%d wrong" % bad)
 	quit(1 if bad else 0)
 
@@ -26,7 +28,7 @@ func table() -> void:
 	for a: String in Forge.ABILITIES:
 		var d: Dictionary = Forge.ABILITIES[a]
 		ok(d.lv.size() == Forge.MOST and d.show.size() == Forge.MOST and Forge.say(a, 1) != Forge.say(a, 3) and Defs.GOODS.has(d.good) and not Forge.say(a, 1).contains("%s"), "%s: %s" % [d.title, Forge.say(a, 3)])
-	ok(not Forge.fits("pierce", "cannon") and Forge.fits("pierce", "rail") and not Forge.fits("reload", "sabre") and not Forge.fits("reach", "pistol") and not "echo" in Forge.choices("sabre"), "what does not fit is not offered")
+	ok(not Forge.fits("pierce", "rail") and not Forge.fits("reload", "sabre") and not Forge.fits("quick", "pistol") and not "echo" in Forge.choices("sabre"), "what does not fit is not offered")
 	ok(Forge.of({"forged": {"sabre": {"bleed": 9, "reload": 2, "junk": 1, "stun": 1, "burn": 1}}}, "sabre") == {"bleed": 3, "stun": 1}, "nonsense in a save is left out")
 	ok(Forge.on({}, "sabre") == {} and Forge.on({"forged": 3}, "x") == {}, "and so is nothing at all")
 
@@ -42,32 +44,17 @@ func forged(f: String, id: String, on: Dictionary, more := {}) -> Dictionary:
 func numbers() -> void:
 	print("-- numbers of the weapon")
 	var a := forged("gun", "pistol", {})
-	var b := forged("gun", "pistol", {"reload": 3, "mag": 3})
-	ok(is_equal_approx(b.f.reload_time * 1.35, a.f.reload_time), "Fast reload: %.2f s instead of %.2f" % [b.f.reload_time, a.f.reload_time])
-	ok(b.f.mag_max == 12 and forged("gun", "shotgun", {"mag": 1}).f.mag_max == 3 and not Forge.fits("mag", "rail"), "Big magazine: 12 instead of 8, at least one more, and not for a gun of one shot")
-	b.f.mag = 0
-	b.sim.foes.mags[1] = {"gun": "pistol", "n": 0, "t": 0.0}
-	tick(b, {"reload_hit": true})
-	run(b, 1.3)
-	ok(b.f.mag == 12 and int(b.sim.foes.mags[1].n) == 12, "the host counts the same")
-	for on: Dictionary in [{}, {"pierce": 2}]:
-		var g := forged("gun", "pistol", on)
-		var ids := [still(g, "crawler", Vector2(54, 50)), still(g, "crawler", Vector2(56, 50)), still(g, "crawler", Vector2(58, 50)), still(g, "crawler", Vector2(60, 50))]
-		tick(g, {"shoot": true, "shoot_hit": true, "aim": FAR})
-		run(g, 1.0, {"aim": FAR})
-		var n := ids.filter(func(i: int) -> bool: return lost(g, i) > 0.0).size()
-		ok(n == (3 if on.has("pierce") else 1), "one bullet goes through %d" % n)
-	var hit := []
-	for on: Dictionary in [{}, {"reach": 3}]:
-		var g := forged("blade", "sabre", on)
-		var x := still(g, "crawler", Vector2(50 + 2.6 + Attacks.FOES.crawler.rad + 0.45, 50))
-		g.f.pos = Vector2(50, 50)
-		tick(g, {"attack": true, "attack_hit": true, "aim": FAR})
-		for i in 40:
-			g.f.pos = Vector2(50, 50)
-			tick(g, {"aim": FAR})
-		hit.append(lost(g, x) > 0.0)
-	ok(hit == [false, true], "Long reach hits what the plain one misses, and the host agrees: %s" % [hit])
+	var b := forged("gun", "pistol", {"reload": 3})
+	ok(is_equal_approx(b.f.reload_time * 1.35, a.f.reload_time) and b.f.mag_max == a.f.mag_max, "Fast reload: %.2f s instead of %.2f" % [b.f.reload_time, a.f.reload_time])
+	var shots := []
+	for g: Dictionary in [a, b]:
+		var x := still(g, "crawler", Vector2(54, 50), 9999.0)
+		for i in 2:
+			var was := lost(g, x, 9999.0)
+			tick(g, {"shoot": true, "shoot_hit": true, "aim": FAR})
+			run(g, 0.6, {"aim": FAR})
+			shots.append(lost(g, x, 9999.0) - was)
+	ok(is_equal_approx(shots[0], shots[1]) and shots[2] > shots[3] * 1.4 and shots[2] < shots[3] * 1.6, "at its best the first shot of a magazine is harder: %.0f, then %.0f" % [shots[2], shots[3]])
 	var sum := []
 	for on: Dictionary in [{}, {"quick": 3}]:
 		sum.append(dealt(forged("blade", "sabre", on), 12.0, "sabre"))
@@ -121,12 +108,6 @@ func hits() -> void:
 		g.f.hp = 40.0
 		told(g, g.f)
 		ok(g.f.hp > 40.0 and g.f.hp < 52.0, "   heals %.1f" % (g.f.hp - 40.0))
-		g = forged(f, id, {"knock": 3})
-		var x := still(g, "crawler", NEAR if id == "sabre" else FAR)
-		g.pins.clear()
-		var was := at(g, x).x
-		run(g, 0.8, {"attack": id == "sabre", "attack_hit": id == "sabre", "shoot": id != "sabre", "shoot_hit": id != "sabre", "aim": FAR, "lock": x})
-		ok(at(g, x).x > was + 0.4, "   pushes %.1f m" % (at(g, x).x - was))
 	var g := forged("blade", "sabre", {"stun": 3, "frost": 3})
 	dealt(g, 8.0, "sabre", "warden")
 	var w: Dictionary = g.sim.state.foes[g.x]
@@ -147,7 +128,7 @@ func strength() -> void:
 		var plain := dealt(forged(f, id, {}), 12.0, id)
 		var out: PackedStringArray = []
 		var fine := true
-		for a: String in ["bleed", "burn", "reload", "mag", "quick"]:
+		for a: String in ["bleed", "burn", "reload", "quick"]:
 			if Forge.fits(a, id):
 				var more := dealt(forged(f, id, {a: 3}), 12.0, id) / plain
 				out.append("%s %+d%%" % [a, roundi((more - 1.0) * 100)])
@@ -227,7 +208,7 @@ func buying() -> void:
 
 func magic() -> void:
 	print("-- magic items")
-	ok(Forge.fits("free", "globe") and Forge.fits("reload", "scales") and not Forge.fits("reload", "globe") and not Forge.fits("echo", "sabre") and Forge.fits("bleed", "globe"), "what fits a magic item")
+	ok(not Forge.fits("free", "globe") and Forge.fits("reload", "scales") and not Forge.fits("reload", "globe") and not Forge.fits("echo", "sabre") and Forge.fits("bleed", "globe"), "what fits a magic item")
 	for id: String in ["ledger", "globe", "scales", "magnet"]:
 		var f := Gear.made_for(id)
 		var g := forged(f, id, {"echo": 3})
@@ -237,24 +218,49 @@ func magic() -> void:
 		run(g, 0.9)
 		var twice := lost(g, x, 99999.0)
 		ok(is_equal_approx(twice, once * 1.3), "%s: Echo hurts it once more, %.0f and then %.0f" % [id, once, twice - once])
-	# a gun-slot one: every fourth use leaves the charge in, and the host agrees
-	var g := forged("blade", "scales", {"free": 3})
-	still(g, "crawler", FAR, 99999.0)
-	for i in 4:
-		run(g, 0.05, {"shoot": true, "shoot_hit": true, "aim": FAR})
-		run(g, 0.8, {"aim": FAR})
-	ok(g.f.mag == g.f.mag_max - 3 and int(g.sim.foes.mags[1].n) == g.f.mag, "Free cast: four uses, three charges (%d of %d left, the host says %d)" % [g.f.mag, g.f.mag_max, g.sim.foes.mags[1].n])
-	# a second-hand one: no stamina
-	g = forged("gun", "ledger", {"free": 3})
-	still(g, "crawler", FAR, 99999.0)
-	var spent := []
-	for i in 5:
-		run(g, 1.5, {"aim": FAR})
-		g.f.stamina = g.f.max_stamina
-		tick(g, {"attack": true, "attack_hit": true, "aim": FAR})
-		spent.append(g.f.stamina < g.f.max_stamina)
-		run(g, 0.6, {"aim": FAR})
-	ok(spent == [true, true, true, false, true], "and four uses of the ledger, three times stamina: %s" % [spent])
+
+
+func best() -> void:
+	print("-- what the last level adds")
+	var set_ := func(id: String, on: Dictionary) -> Array:
+		var g := forged(Gear.made_for(id), id, on)
+		return [g, still(g, "crawler", NEAR, 300.0), still(g, "crawler", Vector2(52, 51.6), 300.0), still(g, "crawler", Vector2(52, 54.2), 300.0)]
+	for a: String in ["bleed", "burn"]:
+		var s: Array = set_.call("sabre", {a: 3})
+		s[0].sim.foes.damage(s[1], 200.0, 1, 0.0, "melee")
+		s[0].sim.foes.damage(s[1], 999.0, 1, 0.0, "melee")
+		ok(s[0].sim.state.foes[s[2]].get({"bleed": "bleed", "burn": "burn"}[a], 0.0) > 0.0 and s[0].sim.state.foes[s[3]].get({"bleed": "bleed", "burn": "burn"}[a], 0.0) <= 0.0, "%s goes on to who stands within 3 m" % a)
+		s = set_.call("sabre", {a: 2})
+		s[0].sim.foes.damage(s[1], 200.0, 1, 0.0, "melee")
+		s[0].sim.foes.damage(s[1], 999.0, 1, 0.0, "melee")
+		ok(s[0].sim.state.foes[s[2]].get(a, 0.0) <= 0.0, "   not at level 2")
+	var s: Array = set_.call("sabre", {"spark": 3})
+	s[0].sim.foes.damage(s[1], 100.0, 1, 0.0, "melee")
+	ok(lost(s[0], s[2], 300.0) > 0.0 and lost(s[0], s[3], 300.0) > 0.0 and lost(s[0], s[3], 300.0) < lost(s[0], s[2], 300.0), "the spark goes on once more: %.0f, %.0f" % [lost(s[0], s[2], 300.0), lost(s[0], s[3], 300.0)])
+	s = set_.call("globe", {"echo": 3})
+	s[0].sim.foes.damage(s[1], 100.0, 1, 0.0, "spell", {"item": "globe"})
+	run(s[0], 0.8)
+	ok(lost(s[0], s[2], 300.0) > 0.0 and lost(s[0], s[3], 300.0) <= 0.0, "the echo hurts who stands beside it")
+	s = set_.call("sabre", {"quick": 3})
+	s[0].f.stamina = 20.0
+	s[0].sim.foes.damage(s[1], 999.0, 1, 0.0, "melee")
+	told(s[0], s[0].f)
+	ok(is_equal_approx(s[0].f.stamina, 32.0), "a kill gives breath: %.0f" % s[0].f.stamina)
+
+
+func gone() -> void:
+	print("-- an old save with abilities there are no more")
+	var s := shop()
+	var c: Dictionary = s[3]
+	c["forged"] = {"sabre": {"reach": 2, "bleed": 1}}
+	c.items = [{"id": 50, "base": "edge", "tier": 0, "traits": [], "forged": {"knock": 1}}]
+	var cash: float = c.cash
+	var steel: int = c.stock.steel
+	var again := Sim.new(1)
+	ok(again.from_save(JSON.parse_string(JSON.stringify(s[0].to_save()))), "loads")
+	var now: Dictionary = again.state.companies[s[1]]
+	ok(now.forged == {"sabre": {"bleed": 1}} or int(now.forged.sabre.bleed) == 1 and now.forged.sabre.size() == 1, "they are gone, the others stay")
+	ok(now.cash > cash + 3000.0 and int(now.stock.steel) == steel + 8 + 14 + 8 and now.items[0].forged.is_empty(), "$%d and everything they were made of come back" % (now.cash - cash))
 
 
 ## A fighter in the town, beside the smith

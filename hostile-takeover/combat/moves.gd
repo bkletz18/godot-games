@@ -19,7 +19,7 @@ static func fresh() -> Dictionary:
 		"waves": [], "tosses": [], "stuck": 0,      # 5.9: Flying slashes and Sticky charges in the air, how many charges leaders have dropped
 		"flash": {}, "flashes": [], "mute": {}}      # 5.8: pid -> [open until, opened by], the flashes on their way, pid -> no window opens before this time
 	out.merge(Six.fresh())
-	out["own"] = {"used": {}, "queue": [], "owe": {}, "n": {}}      # 6.3: see combat/own.gd
+	out["own"] = {"used": {}, "queue": [], "owe": {}, "n": {}, "first": {}}      # 6.3: see combat/own.gd
 	return out
 
 
