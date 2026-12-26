@@ -11,6 +11,7 @@ const GATE_REACH := 6.0                # from the gate in the town, to go home
 const FOES := 18.0                     # metres round you that must be clear of enemies
 const HURT := 6.0                      # seconds since your last blow, given or taken
 const RESTOCK := 480.0
+const PACK_THERE := 0.5                 # the chance that a restock brings a pack of cards
 const SLACK := 2.0                     # metres more than the menus ask
 const MARKUP := 1.5
 const PAWN := 0.45                     # of what an item is worth
@@ -275,7 +276,7 @@ static func _deliver(sim: Sim, pid: int, id: String) -> String:
 
 # ---------------------------------------------------------------- shops
 
-## Miss Margin's table: two weapons with traits, and what comes out of the Rift. Never something a workshop makes.
+## Miss Margin's table: two weapons with traits, now and then a pack of cards, and what comes out of the Rift. Never something a workshop makes.
 static func _restock(sim: Sim) -> void:
 	var s := sim.state
 	var out := []
@@ -284,6 +285,10 @@ static func _restock(sim: Sim) -> void:
 		out.append({"id": sim.new_id(), "kind": "item", "item": it, "price": roundi(Gear.item_value(it) * MARKUP / 50.0) * 50})
 	for g: Array in GOODS:
 		out.append({"id": sim.new_id(), "kind": "good", "good": g[0], "n": g[1], "price": g[2]})
+	if Sim.together(s):
+		for kind: String in Packs.ORDER:
+			if int(Packs.KINDS[kind].price) > 0 and sim.rnd() < PACK_THERE:
+				out.append({"id": sim.new_id(), "kind": "pack", "pack": kind, "world": Packs.WORLDS[int(sim.rnd() * Packs.WORLDS.size()) % Packs.WORLDS.size()], "price": Packs.KINDS[kind].price})
 	s.town.goods = out
 	s.town.next = s.t + RESTOCK
 
@@ -304,6 +309,9 @@ static func _buy(sim: Sim, pid: int, id: int) -> String:
 	if o.kind == "item":
 		sim.pay(cid, -o.price, Gear.item_title(o.item), false)
 		SimItems.give(sim, cid, o.item)
+	elif o.kind == "pack":                # whoever buys it opens it
+		sim.pay(cid, -o.price, Packs.KINDS[o.pack].title, false)
+		SimPacks.give(sim, pid, o.pack, o.world, false, "town")
 	else:
 		sim.pay(cid, -o.price, Defs.GOODS[o.good].title, false)
 		sim.add_stock(cid, o.good, o.n)

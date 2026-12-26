@@ -985,6 +985,7 @@ func step(dt: float) -> void:
 		if _tick % 15 == 9:
 			Crew.step(self)
 			Diary.step(self)
+			SimPacks.step(self)
 	for pid in state.fighters.keys():
 		if not _sane(state.fighters[pid]) or not state.players.has(pid) or not state.players[pid].get("on", true):
 			state.fighters.erase(pid)
@@ -1530,6 +1531,10 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return SimTrucks.command(self, cid, args)
 		"box":
 			return Box.command(self, pid, args)
+		"pack":
+			return SimPacks.command(self, pid, args)
+		"deck":
+			return SimDeck.command(self, pid, args)
 		"orders":
 			var key := word(args, "key")
 			if key == "rush":                 # the emergency delivery is given like an order (the wheel), and is the "rush" command
@@ -1621,6 +1626,7 @@ func emit_event(e: Dictionary) -> void:
 		Box.saw(self, e)
 		Warp.saw(self, e)
 		Diary.saw(self, e)
+		SimPacks.saw(self, e)
 
 
 func news(text: String) -> void:
