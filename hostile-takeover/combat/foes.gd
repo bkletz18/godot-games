@@ -109,6 +109,7 @@ var _blow := {}                       # cid -> [act, its time, cuts of it that n
 var _pow := {}                        # pid -> [levels of power the host believes, when the last heavy blow began, the level that blow was allowed]
 var beams := {}                       # pid -> [when the beam began, when it last bit]
 const Moves := preload("res://combat/moves.gd")
+const Forged := preload("res://combat/forged.gd")      # 6.3: what the abilities from the forge do
 var _leashed := false                 # this step: a shared company, where creatures let go and keep out of boss fights
 var _fought := {}                     # pid -> when that fighter last traded a blow with any creature: a fight that goes on holds all of them
 var _ring := Vector2.INF              # this step: the middle of the arena of a boss that is being fought, INF when there is none
@@ -540,8 +541,8 @@ func _watch(dt: float) -> void:
 						Moves.Six.chill(self, fid, cid)
 			if _was.get(cid, "") != "roll" and perk(cid, "coldcalling"):
 				st.zones.append({"kind": "frost", "x": at.x, "y": at.y, "r": Gear.TUNE.frost_r, "left": Gear.TUNE.frost_time, "soft": true})
-		elif Fighter.is_heavy(act) and perk(cid, "acquisitive"):
-			if p.get("act_t", 9.0) < Fighter.swing_of(act, p.get("weapon", "pipe")).w:
+		elif (Fighter.is_heavy(act) or act == "own" and String(p.get("own_what", "")) == "heavy" and Gear.WEAPONS.has(String(p.get("own", "")))) and perk(cid, "acquisitive"):
+			if p.get("act_t", 9.0) < (Arsenal.Own.timing(String(p.own), "heavy").get("w", 0.0) if act == "own" else Fighter.swing_of(act, p.get("weapon", "pipe")).w):
 				if _was.get(cid, "") != act:
 					_tell("acquisitive", at, cid)
 				var spot := at + Vector2.from_angle(p.get("dir", 0.0)) * 1.6
@@ -581,12 +582,13 @@ func _nests(dt: float) -> void:
 				continue
 			info.hit["nest%s" % id] = true
 			var how: String = info.get("how", "spell")
-			if info.get("blast", 0.0) <= 0.0:      # a shell's blast does it instead
+			if info.get("blast", 0.0) <= 0.0 or how == "spell":      # a shell's blast does it instead, a magic one's doesn't reach things
 				_hurt_nest(id, info.get("dmg", Attacks.SHOTS[s.kind].dmg * info.get("power", 1.0)), s.cid, how)
 			if info.get("blast", 0.0) > 0.0 or info.hit.size() > info.get("pierce", Attacks.SHOTS[s.kind].get("pierce", 0)):
 				s.x = by.x                # it ends here, and a shell goes off
 				s.y = by.y
 				s.left = 0.0
+				info.bounces = 0          # nor does it bounce off
 				break
 	for z: Dictionary in st.zones:
 		var n := 0.0
@@ -614,7 +616,7 @@ func _nest_blow(cid: int, p: Dictionary, all: Dictionary) -> void:
 	was[1] = time
 	_blow[cid] = was
 	var weapon := owned(cid, "weapon", p.get("weapon", "pipe"))
-	var s := Fighter.swing_of(act, weapon)
+	var s := Fighter.longer(Fighter.swing_of(act, weapon), Gear.Forge.num(company(cid), weapon, "reach"))
 	if time < s.w:
 		return
 	var due := mini(s.hits, 1 + int((time - s.w) / s.gap)) if s.hits > 1 else 1
@@ -1650,7 +1652,7 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 	if how == "gun":
 		posture *= d.get("gun_sway", 1.0)
 	if cid > 0:
-		if f.get("ice", 0.0) > 0.0 and (how in ["heavy", "blast", "ult"] or how == "gun" and more.has("lvl")):      # 6.2: a heavy shot counts as a heavy blow
+		if f.get("ice", 0.0) > 0.0 and (how in ["heavy", "blast", "ult"] or how in ["gun", "spell"] and more.has("lvl")):      # 6.2: a heavy shot counts as a heavy blow
 			Moves.Six.shatter(self, fid, f, cid)      # 6.1: the ice around it bursts first
 			if not st.foes.has(fid) or f.act == "dead" or f.hp <= 0.0:
 				return 0.0
@@ -1658,11 +1660,14 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 			n *= 1.0 + Fighter.NOBODY_MORE
 	if f.get("canary", 0.0) > 0.0 and cid > 0:      # a card's mark
 		n *= DeckFx.CANARY
-	var boost := Gear.marked(f, how)
+	n = Arsenal.Own.before(self, fid, f, n, cid, how, more)      # 6.3: what other items left on it
+	if n < 0.0:
+		return 0.0                        # it stands still in time: this lands later
+	var boost := Gear.marked(f)
 	if boost > 1.0:
 		n *= boost
 		more = _with(more, "boost", true)
-	var family: String = Gear.FAMILY_OF.get(how, "")
+	var family: String = "gun" if more.has("fired") else Gear.FAMILY_OF.get(how, "")      # fired: a shell out of somebody's own gun
 	if boss and family != "" and family == hard():
 		n *= Gear.HARD
 		posture *= Gear.HARD
@@ -1705,8 +1710,11 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 			a.flinch = t
 			f.atk = {}
 			_act(f, "flinch")
+	if cid > 0:
+		Forged.after(self, fid, cid, how, n, more, f.hp > 0.0)
 	if cid > 0 and f.hp > 0.0:
 		Moves.Six.after(self, fid, cid, how, more)      # 6.1: chills and doses
+	Arsenal.Own.after(self, fid, f, n, cid, more)
 	return n
 
 
@@ -1757,7 +1765,7 @@ func ignite(fid: int, n: float, cid: int) -> void:
 
 
 ## Creatures get shoved, bosses don't. Into a wall it hurts
-func shove(fid: int, way: Vector2, cid: int) -> void:
+func shove(fid: int, way: Vector2, cid: int, hurts := true) -> void:
 	var f: Dictionary = st.foes[fid]
 	var d: Dictionary = Attacks.FOES[f.kind]
 	if d.get("boss", false) or f.act in ["held", "dead"] or f.get("elite", 0) == 2:
@@ -1767,8 +1775,8 @@ func shove(fid: int, way: Vector2, cid: int) -> void:
 	var p := _slide(here, to, d.rad, f.cid)
 	f.x = p.x
 	f.y = p.y
-	if p.distance_to(to) > way.length() * 0.5 and way.length() > 0.1 and _now_and_then("wall%d" % fid, 0.5):
-		damage(fid, Gear.TUNE.slam, cid, 25.0, "melee")
+	if hurts and p.distance_to(to) > way.length() * 0.5 and way.length() > 0.1 and _now_and_then("wall%d" % fid, 0.5):
+		damage(fid, Gear.TUNE.slam, cid, 25.0, "melee", {"plain": true})
 
 
 ## What the traits of whoever struck do to the enemy it struck. n: the damage it dealt
@@ -1914,14 +1922,14 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 					blow = Fighter.swing_of(act if act in Fighter.MOVES else Fighter.HEAVY_ACT[w.heavy], weapon, "p%d" % mini(lvl, 2))
 			else:
 				pw[0] = minf(Fighter.POWER_MAX, pw[0] + POWER_TRUST)
-			if at.distance_to(Vector2(f.x, f.y)) > maxf(w.reach, blow.reach) + Attacks.radius_of(f) + LATE:
+			if at.distance_to(Vector2(f.x, f.y)) > maxf(w.reach, blow.reach) + Gear.Forge.num(company(cid), weapon, "reach") + Attacks.radius_of(f) + LATE:
 				return
 			# what they claim is cut down to what this weapon could do in that time
 			var mult := (1.0 + Arsenal.stat(self, cid, "melee")) * Arsenal.hone(self, cid, weapon) * (1.0 + Arsenal.stat(self, cid, "riposte")) * (1.0 + Arsenal.stat(self, cid, "roll_hit")) * Fighter.power_most(perks)
 			var part := clampf(float(e.get("dmg", 0)) / (w.dmg * mult), 0.0, maxf(blow.dmg, 1.05) * 1.02 * Fighter.POWER_DMG[lvl])
 			var key := Vector2i(cid, fid)
 			var due: Array = _strikes.get(key, [t, 4.2])
-			due = [t, minf(4.2, due[1] + (t - due[0]) * w.speed * 4.5)]
+			due = [t, minf(4.2, due[1] + (t - due[0]) * w.speed * (1.0 + Gear.Forge.num(company(cid), weapon, "quick")) * 4.5)]
 			if lvl > 0:
 				due[1] = maxf(due[1], part)   # power that was really built is believed
 			_strikes[key] = due
@@ -1932,9 +1940,9 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			manas[cid] = [manas.get(cid, [150.0, t])[0] + 10.0 * part, manas.get(cid, [150.0, t])[1]]
 			var n: float = part * w.dmg * mult
 			var posture := clampf(float(e.get("posture", 0)), 0.0, w.posture * maxf(blow.posture, 1.0) * 1.02)
-			var more := {}
+			var more := {"item": weapon}
 			if lvl > 0:
-				more = {"lvl": lvl}
+				more["lvl"] = lvl
 			if act == "swing3" and not heavy:
 				more.third = true
 			posture *= Attacks.power_posture(f.kind, lvl)      # 5.8 (tune, T5): a full-power blow shakes the Warden more. lvl is the host's own count
@@ -1960,10 +1968,11 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			elif not heavy and f.kind == "brute" and f.act != "stagger" and from_front:
 				n *= 0.6              # a brute's hide turns light blows from the front. Heavies break through it
 			if w.bleed > 0 and not more.has("blocked"):
-				f.bleed = minf(w.bleed * 14.0, f.get("bleed", 0.0) + w.bleed * part)
+				f.bleed = maxf(f.get("bleed", 0.0), minf(w.bleed * 14.0, f.get("bleed", 0.0) + w.bleed * part))
 				_mind(fid, f).bleed_by = cid
 			if damage(fid, n, cid, posture, "heavy" if heavy else "melee", more) > 0.0 and not more.has("blocked"):
 				Arsenal.feed_blow(self, cid, weapon, e.get("blow"))      # 5.10: blade hits load the gun
+				Arsenal.Own.struck(self, cid, weapon, fid, n, act == "swing3", heavy, at)
 			if more.has("third"):
 				DeckFx.used(self, cid, "attack", Vector2(f.x, f.y), me.get("dir", 0.0), fid)
 			if st.foes.has(fid) and f.act != "dead" and not more.has("blocked"):
@@ -1979,7 +1988,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 		"parry":
 			var perks: Dictionary = Gear.held(company(cid)).traits
 			if t - parried.get(cid, -9.0) > 0.12 and perks.has("rearming") and mags.has(cid):
-				mags[cid].n = mini(mags[cid].n + 1, Fighter.mag_of(mags[cid].gun, company(cid).get("skills", {}), company(cid).get("kit", [])))
+				mags[cid].n = mini(mags[cid].n + 1, Fighter.mag_of(mags[cid].gun, company(cid).get("skills", {}), company(cid).get("kit", []), Gear.Forge.hand(company(cid))))
 			var again: bool = t - parried.get(cid, -9.0) > 0.12
 			parried[cid] = t
 			if again and e.get("perfect", false):
@@ -2049,6 +2058,8 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			_fought[cid] = t
 			if e.kind == "hurt":
 				DeckFx.hurt(self, cid)
+			if e.kind == "hurt" and not who.is_empty():
+				Arsenal.Own.owed(self, cid, int(e.by), float(e.get("n", 0.0)))
 			if _ai.has(int(e.get("by", 0))):
 				_ai[int(e.by)].touch = t      # it landed a blow, or had one guarded: the chase is still a fight
 			if not who.is_empty() and has(who, "clawback") and who.act != "dead" and who.hp > 0.0 and _now_and_then("claw%d" % int(e.by), 0.3):
@@ -2087,6 +2098,8 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			Arsenal.ult(self, cid, me, at, e)
 		"move":
 			Moves.from_fighter(self, cid, me, at, e)
+		"own":                            # 6.3: an item's own attack
+			Arsenal.Own.use(self, cid, me, at, e)
 		"down":
 			for a: Dictionary in _ai.values():
 				a.heat.erase(cid)
@@ -2144,7 +2157,7 @@ func _fly(fid: int, f: Dictionary, d: Dictionary, dt: float) -> void:
 	if p.distance_to(to) > v.length() * step * 0.5:
 		f.erase("fly")                # a rock or a building ends it
 		emit({"kind": "launch", "what": "wall", "fid": fid, "at": p, "cid": pid})
-		damage(fid, LAUNCH_WALL, pid, 40.0, "melee")
+		damage(fid, LAUNCH_WALL, pid, 40.0, "melee", {"plain": true})
 		return
 	for o: int in hostile:
 		if o == fid or not st.foes.has(o):
@@ -2154,8 +2167,8 @@ func _fly(fid: int, f: Dictionary, d: Dictionary, dt: float) -> void:
 			continue
 		f.erase("fly")                # into another one: both feel it, the one that stood there more
 		emit({"kind": "launch", "what": "crash", "fid": fid, "into": o, "at": p, "cid": pid})
-		damage(o, LAUNCH_HIT, pid, LAUNCH_POSTURE, "melee")
-		damage(fid, LAUNCH_HIT, pid, 20.0, "melee")
+		damage(o, LAUNCH_HIT, pid, LAUNCH_POSTURE, "melee", {"plain": true})
+		damage(fid, LAUNCH_HIT, pid, 20.0, "melee", {"plain": true})
 		return
 	if fly[2] <= 0.0:
 		f.erase("fly")
@@ -2328,7 +2341,7 @@ func _refresh_builds() -> void:
 					_built.append(c)
 	if base.get("held", "") == "them":
 		for i in Sim.Raid.PARTS.size():
-			if not Sim.Raid.kind(i) in ["wall", "gun", "core"] or not Sim.Raid.alive(base, i):
+			if not Sim.Raid.stops(Sim.Raid.kind(i)) or not Sim.Raid.alive(base, i):
 				continue
 			var r: Rect2i = Sim.Raid.cells(base, i)
 			for y in range(r.position.y, r.end.y):

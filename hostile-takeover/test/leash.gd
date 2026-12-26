@@ -681,7 +681,7 @@ func _levels() -> void:
 	var cid: int = a[1]
 	SimGrowth.add_xp(sim, cid, Gear.xp_for(1) + 1.0, "test")
 	var e := sim.drain_events()
-	ok(_seen(e, "level").size() == 1 and sim.state.companies[cid].level == 2 and sim.state.companies[cid].points == 1, "one level, one event, one point")
+	ok(_seen(e, "level").size() == 1 and sim.state.companies[cid].level == 2 and sim.state.players.values()[0].points == 1, "one level, one event, one point")
 	SimGrowth.add_xp(sim, cid, 1.0, "test")
 	ok(_seen(sim.drain_events(), "level").is_empty(), "and it is not told again")
 	var src := FileAccess.get_file_as_string("res://ui/hud.gd")

@@ -48,12 +48,18 @@ func _init() -> void:
 		print("marks at the start: done by the rules %s, lit on the row %s" % [raw.keys(), lit.keys()])
 		if lit.size() != 0 or not raw.has("skill"): fails += 1; print("FAIL the row of marks does not start empty: %s" % [lit.keys()])
 		if Guide.lit({"farm": true, "fields": true, "drill": true, "skill": true}, Guide.steps(first.state)).keys() != ["farm", "fields"]: fails += 1; print("FAIL the row of marks does not fill from the left only")
-		if Guide.steps(first.state).size() != 11 or Guide.steps(first.state)[-1] != "power" or Guide.STEPS[-1] != "boss": fails += 1; print("FAIL the steps: together ends with the generator, versus with the boss")
+		if Guide.steps(first.state).size() != 9 or Guide.steps(first.state)[-1] != "power" or Guide.STEPS[-1] != "boss": fails += 1; print("FAIL the steps: together ends with the generator, versus with the boss")
+	if not old:                       # while the refinery waits for cash: the skill point, then the class page, then nothing more
+		var km := Guide.look(first.state, first.world, fc, 1); var saving := {"id": "refinery", "cost": 9e9, "nav": "build"}
+		first.state.players[1]["points"] = 1; first.state.players[1]["skills"] = {}; var m1 := Guide.meanwhile(km, saving)
+		first.state.players[1]["points"] = 0; first.state.players[1]["klass"] = "gun"; var m2 := Guide.meanwhile(km, saving)
+		km["seen_class"] = true
+		if m1.get("id") != "skill" or m2.get("id") != "look" or not Guide.meanwhile(km, saving).is_empty() or not Guide.meanwhile(km, {"id": "refinery", "cost": 0, "nav": "build"}).is_empty(): fails += 1; print("FAIL what to do while the refinery waits: %s, %s" % [m1, m2])
 	for s in SEEDS:
 		var sim := Sim.new(s); sim.set_mode("together"); var ceo := "banker" if s == 8 else "mage"
 		var klass: String = "" if old else ["blade", "gun", "blast"][SEEDS.find(s) % 3]      # 5.7: the class picked on the title page
 		var a := sim.add_company("P", false, ceo); var me := sim.add_player(a, "P", ceo, klass)       # a: the company, me: the player. Orders go by player
-		var klass_steps := []; var klass_t := -1.0
+		var laters := []; var klass_steps := []; var klass_t := -1.0
 		var c: Dictionary = sim.state.companies[a]; var pause := 10.0; var log := []; var since := 0.0; var long := 0.0; var long_on := ""; var bad := []; var at := sim.hq_pos(a); var worth := {}
 		var waits := []; var taught := -1.0; var ready := -1.0; var free_ok := false; var events := []; var done_early := false; var hills := false; var kit_set := false; var depots := 0
 		while sim.state.t < 1800.0:
@@ -79,6 +85,17 @@ func _init() -> void:
 				what = hill_step(sim, a, old)
 				if not old and what != SimSiege.step_id(sim.state, a): bad.append("the rules name another step: %s, not %s" % [SimSiege.step_id(sim.state, a), what])
 				var ks := Guide.klass_step(sim.state, me) if what != "factory" else {}      # 5.7: after the free factory, one class item is made and taken
+				var later := Guide.later_step(sim.state, sim.world, a) if what != "factory" and not old and at.distance_to(sim.hq_pos(a)) < 40.0 else {}      # the tower and the tractor, once there is cash
+				if not later.is_empty() and (ks.is_empty() or ks.fix == "wait"):
+					var lw := String(later.get("pick", later.id))
+					if lw == "tractor": r = sim.command(me, "machine", {})
+					else:
+						var lp := best(Checks.help_cells(sim.state, sim.world, a, lw))
+						r = "no spot" if lp.is_empty() else sim.command(me, "build", {"kind": lw, "x": lp.x, "y": lp.y})
+					if r != "": bad.append(r + " on " + lw); continue
+					laters.append(lw); waits.append(roundi(sim.state.t - since)); long_on = lw if sim.state.t - since > long else long_on; long = maxf(long, sim.state.t - since)
+					since = sim.state.t; log.append("%s %d:%02d" % [lw, int(since) / 60, int(since) % 60]); pause = 5.0
+					continue
 				if not ks.is_empty():
 					if klass_t < 0.0: klass_t = sim.state.t
 					if not ks.text in klass_steps: klass_steps.append(ks.text)
@@ -114,7 +131,7 @@ func _init() -> void:
 						kit_set = what == "kit"
 						if what == "shells" and c.stock.get("shell", 0) < 4 or what == "kit": continue
 					"depot":                      # 5.12: walk there and take it. The raid itself is test/raid_wins.gd: here it counts as won on arrival
-						var mid := Sim.Raid.middle(sim.state); var gate := Sim.Raid.spot(Sim.Raid.base(sim.state), Vector2(6, 9)) + Sim.Raid.out_way(Sim.Raid.base(sim.state)) * 6.0
+						var mid := Sim.Raid.middle(sim.state); var gate := Sim.Raid.spot(Sim.Raid.base(sim.state), Sim.Raid.GATE) + Sim.Raid.out_way(Sim.Raid.base(sim.state)) * 6.0
 						if not SimSiege.next_step(sim.state, a).contains("ore depot"): bad.append("the hills line does not name the depot: " + SimSiege.next_step(sim.state, a))
 						if best(Checks.help_cells(sim.state, sim.world, a, "camp")).size() != 0: bad.append("a camp could be set before the depot is taken")
 						if at.distance_to(gate) > 4.0:
@@ -172,12 +189,13 @@ func _init() -> void:
 			if done_early: fails += 1; print("FAIL seed %d: guide_done was set while steps were still open" % s)
 			if gifts.size() != 1 or not gifts[0].gift or not String(gifts[0].text).contains("free factory"): fails += 1; print("FAIL seed %d: the end of the tutorial was not told once, with the gift: %s" % [s, gifts])
 			if int(c.pow_made) < int(c.pow_used): fails += 1; print("FAIL seed %d: power made %d does not cover power used %d" % [s, c.pow_made, c.pow_used])
+			if not "tower" in laters or not "tractor" in laters: fails += 1; print("FAIL seed %d: the tower and the tractor were not asked for after the factory: %s" % [s, laters])
 			if depots != 1: fails += 1; print("FAIL seed %d: the way to the first siege did not lead over the ore depot (%d)" % [s, depots])
 			var camp: Dictionary = sim.state.builds.get(Checks.camp_bid(sim.state, a), {})
 			if camp.is_empty() or int(camp.store.get("shell", 0)) < 1: fails += 1; print("FAIL seed %d: the first camp has no shells for the mortar: %s" % [s, camp.get("store", {})])
 			if not events.any(func(e): return e.kind == "spend"): fails += 1; print("FAIL seed %d: no purchase was ever announced" % s)
 			var mine := Gear.standing(sim.state.players[me])
-			if klass_steps.size() < 3 or int(mine.n) < Guide.KLASS_STEP_ITEMS or not Guide.klass_step(sim.state, me).is_empty():
+			if klass_steps.size() < 2 or int(mine.n) < Guide.KLASS_STEP_ITEMS or not Guide.klass_step(sim.state, me).is_empty():
 				fails += 1; print("FAIL seed %d (%s): the class step was not shown, made and taken: %s, %d items" % [s, klass, klass_steps, int(mine.n)])
 			else: print("      class step (%s): %s, carried %s" % [mine.title, klass_steps, sim.state.players[me].kit])
 		table.append("seed %2d  tutorial done %d:%02d, siege possible %d:%02d, longest wait %3d s (%s), power %d made / %d used" % [s, int(taught) / 60, int(taught) % 60, int(ready) / 60, int(ready) % 60, long, long_on, c.pow_made, c.pow_used])

@@ -283,15 +283,24 @@ func _begin_free() -> void:
 	_news = Fresh.new()
 	_news.s = self
 	var step := _news.step(Fresh.bare(id))
-	var picks: Array = step.get("picks", [])
-	if not picks.any(func(p: Array) -> bool: return p[0] == pick):
-		pick = String(picks[0][0]) if not picks.is_empty() else ""
+	_fit_pick(step)
 	_spot = step.start.call() if step.has("start") else Rules.open(sim(), home(), 14.0, 26.0)
 	fighter().warp(_spot)
 	steps = [step]
 	visible = true
 	_start(0)
 	_fill_switches()
+
+
+## The things to pick from. They may depend on the class.
+func _picks(step: Dictionary) -> Array:
+	return step.picks.call() if step.get("picks") is Callable else step.get("picks", [])
+
+
+func _fit_pick(step: Dictionary) -> void:
+	var picks := _picks(step)
+	if not picks.any(func(p: Array) -> bool: return p[0] == pick):
+		pick = String(picks[0][0]) if not picks.is_empty() else ""
 
 
 ## The class and the pick, as buttons on the card.
@@ -303,15 +312,20 @@ func _fill_switches() -> void:
 	if _step.get("klass", false):
 		rows.append(["Class", Gear.STARTERS.keys().map(func(k: String) -> Array: return [k, "Explosives" if k == "blast" else String(Gear.FAMILIES[k].title)]), klass, set_klass, "klass"])
 	if _step.has("picks"):
-		rows.append([_step.pick_name, _step.picks, pick, set_pick, "pick"])
+		rows.append([_step.pick_name, _picks(_step), pick, set_pick, "pick"])
+	var many: bool = rows.any(func(r: Array) -> bool: return r[1].size() > 8)      # a long list: smaller buttons, or the card runs into the bars at the bottom
 	for r: Array in rows:
-		_switches.add_child(UiSkin.lab(r[0], UiSkin.PAPER_INK, 14, true))
+		if not many:
+			_switches.add_child(UiSkin.lab(r[0], UiSkin.PAPER_INK, 14, true))
 		var flow := HFlowContainer.new()
 		flow.add_theme_constant_override("h_separation", 5)
 		flow.add_theme_constant_override("v_separation", 5)
 		for x: Array in r[1]:
 			var b := UiW.Btn.new(x[1], (r[3] as Callable).bind(x[0]), "on" if x[0] == r[2] else "")
 			b.set_meta(r[4], x[0])
+			if many:
+				b.custom_minimum_size.y = 24.0
+				b.add_theme_font_size_override("font_size", 12)
 			flow.add_child(b)
 		_switches.add_child(flow)
 
@@ -334,6 +348,9 @@ func set_klass(to: String) -> void:
 	sim().change_character(ui.pid, to)
 	fighter().set_gear(Sim.look(sim().state, ui.pid))
 	fighter().hand = Gear.main_hand(to)
+	if _step.get("picks") is Callable:
+		_fit_pick(_step)
+		_start(0)
 	_fill_switches.call_deferred()
 
 
@@ -509,6 +526,9 @@ func _own(e: Dictionary) -> void:
 		"shoot", "beam":
 			if what == "beam" or int(e.get("heavy", 0)) >= 1:
 				note("power_shot")
+		"own":                            # 6.3: an item's own attack
+			if e.get("own", "") == "heavy":
+				note("power_shot" if Gear.GUNS.has(e.get("id", "")) else "act:heavy")
 		"power":
 			note("power" if int(e.get("lvl", 0)) >= 1 else "weak_heavy")
 		"swap":
@@ -528,7 +548,7 @@ func _watch() -> void:
 	if f.act != _act:
 		_act = f.act
 		note("act:" + _act)
-		if _act == "heavy" and f._lvl == 0:
+		if (_act == "heavy" or _act == "own" and f.own_what == "heavy") and f._lvl == 0:
 			note("weak_heavy")
 	if int(main._lock) != _was_lock:
 		_was_lock = int(main._lock)
@@ -726,7 +746,10 @@ func have(goods: Dictionary) -> void:
 func arm(gun: String, hand := "") -> void:
 	if not Gear.can_hold(Gear.klass_of(me()), gun):
 		gun = String(Gear.STARTERS[Gear.klass_of(me())].gun)
-	if String(me().get("gun", "")) == "":
+		if Gear.GUNS[gun].get("magic", false):      # 6.3: a lesson about guns needs one that fires bullets
+			gun = {"blade": "returner", "engineer": "rivet"}.get(Gear.klass_of(me()), gun)
+	var held := String(me().get("gun", ""))
+	if held == "" or Gear.GUNS.get(held, {}).get("magic", false):
 		if not gun in company().owned_gear:
 			company().owned_gear.append(gun)
 		me()["gun"] = gun
@@ -734,6 +757,22 @@ func arm(gun: String, hand := "") -> void:
 	if hand != "":
 		fighter().set_gear(Sim.look(sim().state, ui.pid))
 		fighter().hand = hand
+
+
+## Any weapon or gun, owned and in the hand at once.
+func hold(id_: String) -> void:
+	if not id_ in company().owned_gear:
+		company().owned_gear.append(id_)
+	var gun := Gear.GUNS.has(id_)
+	me()["gun" if gun else "weapon"] = id_
+	have({"ammo": 60})
+	fighter().set_gear(Sim.look(sim().state, ui.pid))
+	fighter().hand = "gun" if gun else "blade"
+
+
+## Puts on what was just handed out.
+func wear() -> void:
+	fighter().set_gear(Sim.look(sim().state, ui.pid))
 
 
 func any_act(kind: String, act: String) -> bool:
@@ -842,6 +881,8 @@ func letter() -> void:
 ## Takes you near the closest crate or nest. A nest for a lesson falls quickly.
 func near_place(what: String, d: float) -> Dictionary:
 	var x := Rules.nearest(sim(), what, pos(), 1 if what == "nest" else 0)
+	if x.is_empty():                      # the depot can stand where the only easy nest would be
+		x = Rules.nearest(sim(), what, pos())
 	if x.is_empty():
 		return {}
 	go(Rules.open(sim(), x.at, d, d + 8.0, 3.0))
@@ -992,6 +1033,14 @@ func friend_down(yes: bool) -> void:
 	f.hp = 0.0 if yes else float(f.max)
 
 
+## Sam lies there for as long as you need to learn it
+func friend_waits() -> void:
+	var known: Dictionary = sim().hid.get("siege", {}).get("fallen", {})
+	if known.has(2):
+		known[2].t = sim().state.t
+		known[2].hold = minf(known[2].hold, SimSiege.REVIVE_HOLD - 0.1)
+
+
 func friend_ping(again := false) -> void:
 	friend()
 	if again and _clock - _buzz < 5.0:
@@ -1013,7 +1062,7 @@ func friend_buys() -> void:
 
 ## Whole seconds you have stood that near to your friend, without walking off.
 func held(d: float) -> float:
-	_stood = _stood + get_physics_process_delta_time() if pos().distance_to(friend_at()) < d else 0.0
+	_stood = _stood + get_physics_process_delta_time() if pos().distance_to(friend_at()) < d and fighter().helping else 0.0
 	return _stood
 
 

@@ -35,7 +35,7 @@ func game(rounds := 2, mode := "together", weapon := "sabre", more := {}) -> Dic
 	var sim := FakeSim.new()
 	sim.state.mode = mode
 	sim.foes = Foes.new(sim)
-	var c := {"weapon": weapon, "armor": "suit", "ceo": "", "gun": "pistol", "stock": {"ammo": 50}, "skills": {}, "hone": {}, "kit": [], "klass": "blade"}
+	var c := {"weapon": weapon, "armor": "suit", "ceo": "", "gun": "pistol", "stock": {"ammo": 50}, "skills": {}, "kit": [], "klass": "blade"}
 	c.merge(more, true)
 	var f := Fighter.new(1, c)
 	f.pos = Vector2(50, 50)
@@ -177,13 +177,17 @@ func bullets() -> void:
 		g = game(0, "together", w)
 		still(g, "brute", Vector2(51.7, 50))
 		for i in 4:
-			tick(g, {"attack": true, "attack_hit": true, "hold": true})
-			run(g, 0.7, {"attack": true, "hold": true})
+			tick(g, {"attack": true, "attack_hit": true, "hold": true, "aim": Vector2(51.7, 50)})
+			run(g, 0.7, {"attack": true, "hold": true, "aim": Vector2(51.7, 50)})
 		run(g, 1.0)
 		var seen := {}
 		for e: Dictionary in g.ev:
 			if e.kind == "strike":
 				seen[e.blow] = true
+		if Fighter.Own.LIGHT.has(w):      # 6.3: magic items and saws don't swing. Each use that hits gives one, a saw as often as a quick blade would
+			var uses: int = g.ev.filter(func(e: Dictionary) -> bool: return e.kind == "own" and e.what == "light").size()
+			ok(g.f.mag >= 2 and g.f.mag <= mini(uses, g.f.mag_max) and g.sim.foes.mags[1].n == g.f.mag, "%s: used %d times, %d bullets" % [w, uses, g.f.mag])
+			continue
 		ok(seen.size() >= 2 and g.f.mag == mini(seen.size(), g.f.mag_max) and g.sim.foes.mags[1].n == g.f.mag, "%s: %d swings that landed, %d bullets" % [w, seen.size(), g.f.mag])
 	g = game()
 	var full: int = g.f.mag_max

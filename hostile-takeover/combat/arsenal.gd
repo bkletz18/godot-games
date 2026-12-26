@@ -9,19 +9,22 @@ const FAR_LEAST := 0.12
 const BLAST_SKILL := 38.0
 const METEOR_MAX := 14.0
 const Spells := preload("res://combat/spells.gd")      # 6.2: the classes' own
+const Own := preload("res://combat/own.gd")            # 6.3: the attacks of every item
+const MAIN_GUN := 0.35                # how much of what armour keeps from a bullet gets through all the same, when guns are your main weapon
 const FEED_MOST := 2.0                # blade hits that may load a bullet at once: a guest's messages can bunch up
 const REST := 8.0                     # seconds between the end of one ultimate and the start of the next that the host accepts
 
 
-## What a company's skills and honing give. Works for a company without those fields too
+## What a company's skills give. Works for a company without those fields too
 static func stat(h: Foes, cid: int, what: String) -> float:
 	var c := h.company(cid)
 	var own := Gear.own_part(Gear.klass_of(c), String(h.owned(cid, "weapon", ""))) if what == "melee" else 0.0
 	return Gear.stat(c.get("skills", {}), what) + Gear.carried(c, what) + Boons.stat(c, what) + own      # 5.7: the items' numbers and what the class rank adds
 
 
+## What the forge adds to the damage of this weapon in this player's hand (6.3: it took the place of honing)
 static func hone(h: Foes, cid: int, id: String) -> float:
-	return 1.0 + Gear.HONE_DMG * clampi(int(h.company(cid).get("hone", {}).get(id, 0)), 0, Gear.HONE_MOST)
+	return Gear.Forge.sharp(h.company(cid), id)
 
 
 ## How hard a player's spells hit
@@ -31,29 +34,38 @@ static func spell_power(h: Foes, pid: int) -> float:
 
 # ---- guns ----
 
+## The host's own count of what is in this gun
+static func magazine(h: Foes, cid: int, id: String) -> Dictionary:
+	var m: Dictionary = h.mags.get(cid, {})
+	if m.get("gun", "") != id:
+		# every gun remembers what's in it, so swapping doesn't reload
+		var c := h.company(cid)
+		var kept: Dictionary = m.get("kept", {})
+		if m.has("gun"):
+			kept[m.gun] = m.n
+		m = {"gun": id, "n": kept.get(id, Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []), Gear.Forge.hand(c))), "t": -9.0, "kept": kept, "since": m.get("since", {})}
+		h.mags[cid] = m
+	return m
+
+
 static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) -> void:
 	var c := h.company(cid)
 	var id: String = h.owned(cid, "gun", me.get("gun", ""))
 	if not Gear.GUNS.has(id) or e.get("gun", id) != id or me.get("down", false):
 		return
 	var g: Dictionary = Gear.GUNS[id]
-	var m: Dictionary = h.mags.get(cid, {})
-	if m.get("gun", "") != id:
-		# every gun remembers what's in it, so swapping doesn't reload
-		var kept: Dictionary = m.get("kept", {})
-		if m.has("gun"):
-			kept[m.gun] = m.n
-		m = {"gun": id, "n": kept.get(id, Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))), "t": -9.0, "kept": kept, "since": m.get("since", {})}
-		h.mags[cid] = m
+	var m := magazine(h, cid, id)
 	# a guest's messages can bunch up, so shots are counted against time rather than spaced exactly
-	var wait: float = g.wait * (Spells.T.bull_wait if h.t < float(h.mv.bull.get(cid, -9.0)) + 0.3 else 1.0)
+	var wait: float = float(g.get("fast", g.wait)) * (Spells.T.bull_wait if h.t < float(h.mv.bull.get(cid, -9.0)) + 0.3 else 1.0)
 	m.t = maxf(m.t, h.t - wait * 1.5)
 	var perks: Dictionary = Gear.held(c).traits
 	var dir: float = e.get("dir", me.get("dir", 0.0))
-	var free: bool = e.get("free", false) and perks.has("predatory") and _reeling_ahead(h, cid, at, dir, g.range + 3.0)
+	var free: bool = e.get("free", false) and not g.get("magic", false) and perks.has("predatory") and _reeling_ahead(h, cid, at, dir, g.range + 3.0)
 	if (m.n <= 0 and not perks.has("overdrawn")) or m.t + wait * 0.9 > h.t + 0.05:
 		return
 	m.t += wait * 0.9
+	if g.get("magic", false):
+		free = Own.free_use(h, cid, id, e)
 	var kit := h.kit(cid)
 	# the heavy shot: as hard as the power the host has seen built allows. Level 3 is the beam, which bites by itself (see beam)
 	var heavy := -1
@@ -76,12 +88,17 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 	# the burst of the last bullet also needs a whole magazine fired since the one before: blade hits put bullets back one at a time (5.10),
 	# and a gun kept nearly empty would burst with every shot. since: {gun: rounds fired since its last burst}, missing = ready
 	var since: Dictionary = m.get_or_add("since", {})
-	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))
+	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []), Gear.Forge.hand(c))
 	var last: bool = (perks.has("final") or kit.burst) and m.n <= cost and not free and int(since.get(id, most)) + cost >= most
 	if not free:
 		since[id] = 0 if last else mini(int(since.get(id, most)) + cost, most)
 	m.n = maxi(0, m.n - (0 if free else cost))
 	at = h.near_me(at, e, 3.0)
+	if g.get("magic", false):             # 6.3: no bullet, combat/own.gd knows what it does
+		var aimed: Vector2 = e.to if e.get("to") is Vector2 and e.to.is_finite() else at + Vector2.from_angle(dir) * 6.0
+		Own._light(h, cid, id, me, at, dir, at + (aimed - at).limit_length(14.0))
+		Own.tell(h, cid, id, "light", at, {"dir": dir, "to": aimed})
+		return
 	var info := {"perks": perks, "of": g.shots}
 	var extra := 1.0
 	if m.get("hot", 0) > 0:
@@ -102,7 +119,7 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 	if perks.has("targeted"):
 		info.after = int(e.get("lock", 0))
 	var power := (1.0 + stat(h, cid, "gun")) * hone(h, cid, id) * extra
-	var pierce: int = g.pierce + int(stat(h, cid, "pierce"))
+	var pierce: int = g.pierce + int(stat(h, cid, "pierce")) + int(Gear.Forge.num(c, id, "pierce"))
 	if rico >= 0:
 		_ricochet(h, cid, id, at, dir, info, power, rico, kit.pin)
 		h.emit({"kind": "shot", "cid": cid, "gun": id, "at": at, "dir": dir, "heavy": heavy, "special": "ricochet"})
@@ -111,6 +128,10 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 		power *= float(Fighter.GUN_HEAVY[heavy].dmg)
 		pierce += int(Fighter.GUN_HEAVY[heavy].pierce)
 		info.heavy = heavy
+		info.push = float(Fighter.GUN_HEAVY[heavy].push)
+	var out_of := Own.muzzle(h, cid, id, at, dir)
+	at = out_of[0]
+	dir = out_of[1]
 	for i: int in g.shots:
 		var way: float = dir + (h.rng.randf_range(-0.5, 0.5) + (i - (g.shots - 1) * 0.5)) * g.spread / maxf(1.0, g.shots - 1) if g.shots > 1 else dir + h.rng.randf_range(-1.0, 1.0) * g.spread
 		var mine := info.duplicate()
@@ -129,8 +150,9 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 		if g.has("jumps") and heavy < 0:
 			mine.jumps = int(g.jumps)
 			mine.jump = Fighter.RICO_JUMP[0]
-		mine.merge({"spd": g.speed, "left": g.range / g.speed, "dmg": g.dmg * power, "posture": g.posture,
-			"pierce": 0 if g.has("blast") else pierce, "blast": g.get("blast", 0.0), "how": "gun"})
+		mine.merge({"spd": g.speed, "left": g.range / g.speed, "dmg": g.dmg * power, "posture": g.posture * (Fighter.GUN_HEAVY_POSTURE if heavy >= 0 else 1.0),
+			"pierce": 0 if g.has("blast") else pierce, "blast": g.get("blast", 0.0) * (Fighter.GUN_HEAVY_BLAST if heavy >= 0 else 1.0), "how": "gun"})
+		Own.shot_info(h, cid, id, m, mine, i)
 		add_shot(h, Attacks.gun_shot(id), at + Vector2.from_angle(dir) * 0.5, way, cid, 0, mine)
 	var said := {"kind": "shot", "cid": cid, "gun": id, "at": at, "dir": dir}
 	if heavy >= 0:
@@ -217,7 +239,7 @@ static func take_ammo(h: Foes, cid: int, me: Dictionary, e: Dictionary) -> void:
 	var id: String = h.owned(cid, "gun", me.get("gun", ""))
 	if not Gear.GUNS.has(id) or e.get("gun", id) != id:
 		return
-	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))
+	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []), Gear.Forge.hand(c))
 	var m: Dictionary = h.mags.get(cid, {})
 	if m.get("gun", "") != id:
 		return                        # it hasn't fired yet, so it's still full
@@ -236,7 +258,7 @@ static func feed(h: Foes, pid: int) -> void:
 	var m: Dictionary = h.mags.get(pid, {})
 	if not Foes.Moves.flash_on(h) or not Gear.GUNS.has(id) or m.is_empty():
 		return                        # (no count yet: it hasn't fired, so it's still full)
-	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))
+	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []), Gear.Forge.hand(c))
 	if m.gun == id:
 		if m.n >= most:
 			return
@@ -260,6 +282,7 @@ static func feed_blow(h: Foes, pid: int, weapon: String, blow: Variant) -> void:
 	var gap := INF
 	for a: String in ["swing1", "swing2", "swing3"]:
 		gap = minf(gap, float(Fighter.swing_of(a, weapon).end))
+	gap /= 1.0 + Gear.Forge.num(h.company(pid), weapon, "quick")
 	f[1] = minf(FEED_MOST, float(f[1]) + (h.t - float(f[2])) / (gap / Gear.TUNE.fast * 0.8))
 	f[2] = h.t
 	if f[1] < 1.0:
@@ -329,11 +352,14 @@ static func cast(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) 
 	DeckFx.used(h, cid, "spell", Vector2(h.st.foes[aim[0]].x, h.st.foes[aim[0]].y) if not aim.is_empty() else to, dir, aim[0] if not aim.is_empty() else 0)
 
 
+const CHAIN_DMG := 20.0               # 5.17: was 30, and 0.85 a jump: two casts emptied a pack
+const CHAIN_NEXT := 0.8
+
 static func _chain(h: Foes, cid: int, at: Vector2, dir: float, power: float) -> void:
 	var pts := [at]
 	var from := at + Vector2.from_angle(dir) * 3.0
 	var reach := 8.0
-	var n := 30.0 * power
+	var n := CHAIN_DMG * power
 	var hit := {}
 	while hit.size() < 5:
 		var best := 0
@@ -349,7 +375,7 @@ static func _chain(h: Foes, cid: int, at: Vector2, dir: float, power: float) -> 
 		from = Vector2(h.st.foes[best].x, h.st.foes[best].y)
 		pts.append(from)
 		h.damage(best, n, cid, 8.0, "spell")
-		n *= 0.85
+		n *= CHAIN_NEXT
 		reach = 6.0
 	h.emit({"kind": "chain", "pts": pts})
 
@@ -358,7 +384,10 @@ static func _chain(h: Foes, cid: int, at: Vector2, dir: float, power: float) -> 
 static func gun_part(h: Foes, cid: int, f: Dictionary, flown: float) -> float:
 	if f.act == "stagger" or f.act == "held":
 		return 1.0 + stat(h, cid, "gun_stagger")
-	return Attacks.FOES[f.kind].get("gun", 1.0) * (clampf(1.0 - (flown - FAR) / FAR, FAR_LEAST, 1.0) if Attacks.FOES[f.kind].get("boss", false) else 1.0)
+	var share: float = Attacks.FOES[f.kind].get("gun", 1.0)
+	if Gear.main_hand(Gear.klass_of(h.company(cid))) == "gun":
+		share = lerpf(share, 1.0, MAIN_GUN)      # 6.3: who shoots for a living gets through more armour
+	return share * (clampf(1.0 - (flown - FAR) / FAR, FAR_LEAST, 1.0) if Attacks.FOES[f.kind].get("boss", false) else 1.0)
 
 
 ## Bosses only feel the traits of a gun while its owner fights them hand to hand: for a few seconds after a parry.
@@ -371,9 +400,11 @@ static func earned(h: Foes, cid: int, f: Dictionary) -> bool:
 ## extra: how much of dmg comes from a gun's traits, as a factor
 ## how: "gun" = a blast out of a gun (bosses shrug it off like bullets), "blast" = any other explosion, "spell" = a meteor. The first two count as "blast" damage.
 ## Two blast items in the kit of whoever set it off: it cracks what it hits
-static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid: int, how: String, flown := 0.0, extra := 1.0) -> void:
-	h.emit({"kind": "boom", "at": at, "r": r})
+static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid: int, how: String, flown := 0.0, extra := 1.0, more := {}) -> void:
+	h.emit({"kind": "boom", "at": at, "r": r, "by": cid, "how": how})
 	var gun := how == "gun"
+	if gun and cid > 0 and not more.has("item"):      # the forge's abilities ask which weapon it was
+		more = more.merged({"item": h.owned(cid, "gun", "")})
 	var kind := "blast" if how in ["gun", "blast"] else how
 	var cracks: bool = kind == "blast" and h.kit(cid).burst
 	for fid: int in h.near(at, r):
@@ -383,7 +414,9 @@ static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid
 			part *= LIGHT
 		if gun and not earned(h, cid, f):
 			part /= extra
-		h.damage(fid, dmg * part, cid, posture * (Attacks.FOES[f.kind].get("gun_sway", 1.0) if gun else 1.0), kind)
+		h.damage(fid, dmg * part, cid, posture * (Attacks.FOES[f.kind].get("gun_sway", 1.0) if gun else 1.0), kind, more.duplicate())
+		if more.has("fired"):
+			h.add_power(cid, Fighter.POWER_GUN * 2.0 / float(more.fired))
 		if cracks:
 			h.brand(fid, "crack", cid)
 	if kind == "blast":
@@ -400,8 +433,17 @@ static func add_shot(h: Foes, kind: String, at: Vector2, dir: float, cid: int, f
 	h.st.shots.append({"id": h.shot_n, "kind": kind, "x": at.x, "y": at.y, "dir": dir, "cid": cid, "fid": fid, "left": info.get("left", k.left), "spd": info.get("spd", k.spd), "rad": k.rad})
 	if info.has("spd") and info.has("dmg"):
 		info.pull = h.t                # pellets of one pull share this
+	if info.has("own"):                # 6.3: whose it is and what it does, for the picture
+		h.st.shots[-1]["id_of"] = info.own[0]
+		h.st.shots[-1]["what"] = info.own[1]
+		if info.has("rad"):
+			h.st.shots[-1].rad = info.rad
+		if info.has("size"):
+			h.st.shots[-1]["size"] = info.size
 	info.hit = {}
 	info.flown = 0.0
+	if info.has("push"):
+		h.st.shots[-1].heavy = int(info.heavy)      # so everybody sees it is a big one
 	h.shot_info[h.shot_n] = info
 	h.shot_n += 1
 
@@ -428,12 +470,15 @@ static func step_shots(h: Foes, dt: float) -> void:
 		var spd: float = s.get("spd", Attacks.SHOTS[s.kind].spd)
 		if info.has("seek") and h.st.foes.has(info.seek) and h.st.foes[info.seek].act != "dead":      # a Ricochet follows whoever it jumped at
 			s.dir = (Vector2(h.st.foes[info.seek].x, h.st.foes[info.seek].y) - Vector2(s.x, s.y)).angle()
+		if info.has("own"):
+			Own.shot_step(h, s, info, dt)
 		if info.has("after"):
 			_bend(h, s, info, dt)
 		var way := Vector2.from_angle(s.dir)
 		var go := minf(spd * dt, spd * maxf(0.0, s.left))
 		var steps := maxi(1, ceili(go / 1.0))
 		var gone := false
+		var wall := false
 		for n in steps:
 			var from := Vector2(s.x, s.y)
 			var to := from + way * go / steps
@@ -444,7 +489,10 @@ static func step_shots(h: Foes, dt: float) -> void:
 				gone = _truck(h, s, to)
 				if gone:
 					break
-			gone = _touch(h, s, info, from, to) or _wall(h, s, to)
+			gone = _touch(h, s, info, from, to)
+			if not gone:
+				wall = _wall(h, s, to)
+				gone = wall
 			if gone:
 				break
 			if info.get("turned", false):
@@ -452,10 +500,12 @@ static func step_shots(h: Foes, dt: float) -> void:
 				s.left += dt              # it goes on from there in the next step
 				break
 		s.left -= dt
+		if (gone or s.left <= 0.0) and info.has("own") and Own.shot_over(h, s, info, wall, gone and not wall):
+			continue
 		if gone or s.left <= 0.0:
 			Foes.Moves.lead_shot_ends(h, s, Vector2(s.x, s.y))
 			if info.get("blast", 0.0) > 0.0:
-				boom(h, Vector2(s.x, s.y), info.blast, info.dmg, info.posture, s.cid, "gun", info.flown, info.get("extra", 1.0))
+				boom(h, Vector2(s.x, s.y), info.blast, info.dmg, info.posture, s.cid, String(info.get("how", "gun")), info.flown, info.get("extra", 1.0), _said(info, false).merged({} if info.has("heavy") or info.has("lvl") or s.cid <= 0 or s.fid != 0 or String(info.get("how", "gun")) != "gun" else {"fired": int(info.get("of", 1))}))
 			if info.has("splash"):
 				boom(h, Vector2(s.x, s.y), Spells.T.bolt_r, info.splash, 8.0, s.cid, "blast")
 			if info.has("last"):
@@ -549,6 +599,8 @@ static func _touch(h: Foes, s: Dictionary, info: Dictionary, from: Vector2, to: 
 		var how: String = info.get("how", "spell")
 		var n: float = info.get("dmg", k.dmg * info.get("power", 1.0))
 		var posture: float = info.get("posture", k.posture)
+		if info.has("push") and Attacks.FOES[f.kind].get("boss", false):
+			posture /= Fighter.GUN_HEAVY_POSTURE
 		var blocked: bool = s.cid != 0 and h.shielded(f, from - way_of(s) * 0.5)
 		if blocked:
 			var part := LIGHT if how == "gun" else MAGIC_LIGHT
@@ -564,11 +616,13 @@ static func _touch(h: Foes, s: Dictionary, info: Dictionary, from: Vector2, to: 
 			n /= info.get("extra", 1.0)
 		if how == "gun":
 			n *= gun_part(h, s.cid, f, info.flown)
-		h.damage(fid, n, s.cid if s.fid == 0 else 0, posture, how if s.cid != 0 and s.fid == 0 else "melee", {"blocked": true} if blocked else ({"lvl": int(info.heavy)} if info.has("heavy") else {}))
-		if how == "gun" and s.fid == 0 and s.cid > 0 and not blocked and not info.has("heavy"):
+		h.damage(fid, n, s.cid if s.fid == 0 else 0, posture, how if s.cid != 0 and s.fid == 0 else "melee", _said(info, blocked))
+		if how == "gun" and s.fid == 0 and s.cid > 0 and not blocked and not info.has("heavy") and not info.has("lvl"):
 			h.add_power(s.cid, Fighter.POWER_GUN * 2.0 / maxf(1.0, float(info.get("of", 1))))
 		if how == "gun" and info.has("heavy") and s.fid == 0 and s.cid > 0 and h.kit(s.cid).burst and h._now_and_then("burst%d" % s.cid, Gear.KIT_TUNE.burst_wait):      # 6.2: heavy shots burst like heavy blows
 			boom(h, p, Gear.KIT_TUNE.burst_r, n * Gear.KIT_TUNE.burst, Gear.KIT_TUNE.burst_posture, s.cid, "blast")
+		if info.has("push") and not blocked and h.st.foes.has(fid) and f.hp > 0.0 and not f.has("fly"):
+			h.launch(fid, way_of(s) * float(info.push), s.cid, from, int(info.heavy) >= 2)
 		if k.has("slow") and h.st.foes.has(fid):
 			f.slow = maxf(f.slow, k.slow)
 		if info.has("hold") and h.st.foes.has(fid):
@@ -583,6 +637,8 @@ static func _touch(h: Foes, s: Dictionary, info: Dictionary, from: Vector2, to: 
 			if info.get("pin", false):
 				h.brand(fid, "pin", s.cid)
 			_gun_traits(h, s, info, fid, f, n)
+		if info.has("own") and not blocked and s.fid == 0:
+			Own.shot_hit(h, s, info, fid, n)
 		if how == "gun" and f.hp <= 0.0 and stat(h, s.cid, "gun_blast") > 0.0:
 			boom(h, p, 2.6, BLAST_SKILL, 20.0, s.cid, "gun")
 		if info.has("jumps"):
@@ -590,6 +646,18 @@ static func _touch(h: Foes, s: Dictionary, info: Dictionary, from: Vector2, to: 
 		if blocked or info.has("last") or info.hit.size() > info.get("pierce", k.get("pierce", 0)):
 			return true
 	return false
+
+
+## What Foes.damage hears about a shot
+static func _said(info: Dictionary, blocked: bool) -> Dictionary:
+	var out := {"blocked": true} if blocked else {}
+	if info.has("own"):
+		out["item"] = info.own[0]
+	if info.has("gold"):
+		out["gold"] = true
+	if not blocked and (info.has("heavy") or info.has("lvl")):
+		out["lvl"] = int(info.get("heavy", info.get("lvl", 0)))
+	return out
 
 
 static func way_of(s: Dictionary) -> Vector2:
@@ -659,6 +727,8 @@ static func step_zones(h: Foes, dt: float) -> void:
 				Spells.step(h, z, dt)
 			"card":
 				DeckFx.step_zone(h, z, dt)
+			"own":
+				Own.step_zone(h, z, dt)
 			"turret":                     # 6.1: the Engineer's
 				h.Moves.Six.step_turret(h, z, dt)
 			"meteor":

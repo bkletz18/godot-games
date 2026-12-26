@@ -30,6 +30,7 @@ var pivot := Vector3.ZERO
 var seg := 1.3                        # faces longer than this are cut up so the baked light has something to sit on
 var lamps: Array[Dictionary] = []     # {"at","color","power","range"}: baked into the vertices
 var smoke: Array[Dictionary] = []
+var whole := false                    # keep the sides that face away: for somebody who turns round
 var turn := 0.0                       # the whole building's own turn, radians
 
 var pos := PackedVector3Array()
@@ -411,7 +412,7 @@ func bake() -> ArrayMesh:
 			continue
 		n = n.normalized()
 		var m := int(mov[i * 4 + 3])
-		if m == TURN or m == AIM or m == ROLL or n.dot(Vector3(0, 0.72, 0.6)) + absf(n.x) * 0.52 > -0.02:
+		if whole or m == TURN or m == AIM or m == ROLL or n.dot(Vector3(0, 0.72, 0.6)) + absf(n.x) * 0.52 > -0.02:
 			keep.append(i)
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)

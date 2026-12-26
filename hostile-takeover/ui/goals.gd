@@ -13,6 +13,7 @@ var hidden := false:
 var list: Array[Dictionary]
 var _now := {}
 var _wait := 0
+var seen_class := false            # the Class page has been open: the wait for the steel asks for it once
 var seen_venture := false          # the Venture panel has been open: the first steps are over
 
 
@@ -35,6 +36,7 @@ func reset() -> void:
 	_now = {}
 	_wait = 0
 	seen_venture = false
+	seen_class = false
 
 
 ## Kept for the settings screen: the words are built when they are drawn, so new keys show at once.
@@ -149,6 +151,9 @@ func tick() -> void:
 	if ui._panels["venture"].visible:
 		seen_venture = true
 	k["seen"] = seen_venture
+	if ui._panels["gear"].visible and String(ui._panels["gear"].tab) == "kit":
+		seen_class = true
+	k["seen_class"] = seen_class
 	var ids := Guide.steps(ui.state)
 	_list(ids)
 	for id in ids:
@@ -159,5 +164,8 @@ func tick() -> void:
 	_now = {}
 	for g in left():
 		_now = Guide.todo(k, g["id"])
+		var also := Guide.meanwhile(k, _now) if not _now.is_empty() else {}
+		if not also.is_empty():
+			_now = also
 		break
 	done = Guide.lit(done, ids)           # the row of marks fills from the left only

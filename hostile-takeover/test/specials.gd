@@ -42,8 +42,9 @@ func game(on := {}, klass := "blade", rocks := [], mode := "together") -> Dictio
 	for c: Vector2i in rocks:
 		sim.world.rocks[c] = true
 	sim.foes = Foes.new(sim)
-	var c := {"weapon": "sabre", "armor": "suit", "ceo": "", "gun": "pistol", "stock": {"ammo": 200}, "skills": {}, "hone": {}, "kit": KITS[klass].duplicate(), "moves": on.values(), "move_on": on.duplicate()}
+	var c := {"weapon": "sabre", "armor": "suit", "ceo": "", "gun": "pistol", "stock": {"ammo": 200}, "skills": {}, "kit": KITS[klass].duplicate(), "moves": on.values(), "move_on": on.duplicate()}
 	var f := Fighter.new(1, c)
+	f.hand = "blade"                      # 6.2: some classes start with the gun up
 	f.pos = Vector2(50, 50)
 	sim.state.companies[1] = c
 	sim.state.fighters[1] = f.to_net()
@@ -173,7 +174,8 @@ func unchanged() -> void:
 		var fid := still(g, "brute", Vector2(55, 50))
 		heavy(g, lvl, 1.6)
 		var shots: Array = g.ev.filter(func(e: Dictionary) -> bool: return e.kind == "shoot")
-		ok(shots.size() == 1 and int(shots[0].heavy) == lvl and not shots[0].has("special") and moves(g, "jump").is_empty() and lost(g, fid) > 0.0, "a gun at power %d with no won move: its heavy shot as before" % lvl)
+		var own: Array = g.ev.filter(func(e: Dictionary) -> bool: return e.kind == "own" and e.id == "pistol" and e.what == "heavy")
+		ok(shots.is_empty() and own.size() == 1 and int(own[0].lvl) == lvl and moves(g, "jump").is_empty() and lost(g, fid) > 0.0, "a gun at power %d with no won move: its own heavy" % lvl)
 	for lvl in [0, 1]:
 		var g := game({"sabre": "slash"})
 		var fid := still(g, "brute", Vector2(52.2, 50))

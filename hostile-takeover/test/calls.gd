@@ -72,7 +72,7 @@ func _of(seen: Array, what: String, kind := "cannon") -> Array:
 
 func _before(sim: Sim, far := 34.0) -> Vector2:
 	var b := Raid.base(sim.state)
-	return Raid.spot(b, Vector2(6, 9)) + Raid.out_way(b) * far
+	return Raid.spot(b, Raid.GATE) + Raid.out_way(b) * far
 
 
 func _home(sim: Sim, cid: int) -> Vector2:
@@ -288,7 +288,7 @@ func _gunner() -> void:
 	ok(sim.command(bo, "cannon", {"call": first}).begins_with("Man the cannon"), "Bo can't from out there")
 	# she leaves: the cannon takes over, 16 s after the last shot
 	sim.drain_events()                    # her last shot
-	sim.command(bo, "call", {"at": Raid.at_of(b, 17)})
+	sim.command(bo, "call", {"at": Raid.at_of(b, 2)})
 	_stand(sim, ann, _home(sim, cid) + Vector2(0, 60))
 	ok(_of(_run(sim, 15.0), "fire").is_empty() and _of(_run(sim, 1.5), "fire").size() == 1, "when Ann walks off the cannon answers by itself, 16 s after the last shot")
 	# she stands there and does nothing: after 16 s it fires all the same

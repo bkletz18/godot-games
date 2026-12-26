@@ -332,7 +332,7 @@ func game_pages() -> void:
 	await key(KEY_U)
 	ok(assets.visible and not bank.visible, "%s opens Company on Buildings" % UiSkin.key("assets"))
 	ui.right_click()
-	await key(KEY_X)
+	await key(KEY_M)
 	ok(ui.map_open(), "%s opens the map" % UiSkin.key("map"))
 	await shot("m1_map")
 	ui.right_click()

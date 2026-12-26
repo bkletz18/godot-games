@@ -63,15 +63,27 @@ func _folk(screen: Rect2) -> void:
 		var p := view.world_to_screen(Town.spot(who), ViewTown.tall(who))
 		if not screen.has_point(p):
 			continue
+		_plate(p, Town.PEOPLE[who].title, 17, 41.0)
 		_text(p, Town.PEOPLE[who].title, 17, Color("ffe2b8"), bold)
-		_text(p + Vector2(0, 17), Town.PEOPLE[who].job, 13, Color("c9a98a"))
+		_text(p + Vector2(0, 17), Town.PEOPLE[who].job, 13, Color("e2c8a8"))
 		var due := SimTown.due(me, who).filter(func(id: String) -> bool: return Town.ready(id, int(SimTown.book(me).on[id]), stock))
 		var sign_ := "?" if not due.is_empty() else "!" if not SimTown.offers(me, who).is_empty() and (known or who == SimTown.FIRST) else ""
 		if sign_ != "":
-			_text(p - Vector2(0, 20 + 3.0 * sin(view.fx.now * 3.0)), sign_, 34, Color("ffc04a"), bold)
+			_text(p - Vector2(0, 24 + 3.0 * sin(view.fx.now * 3.0)), sign_, 34, Color("ffc04a"), bold)
+	if not view.town.said.is_empty():
+		var p := view.world_to_screen(view.town.said.at, 2.3)
+		_plate(p, view.town.said.text, 15, 23.0)
+		_text(p, view.town.said.text, 15, Color("f2e6d2"))
 	var g := view.world_to_screen(Town.spot("gate"), 0.2)
 	if screen.has_point(g):
+		_plate(g + Vector2(0, 26), "Home", 15, 23.0)
 		_text(g + Vector2(0, 26), "Home", 15, Color("ffe2b8"), bold)
+
+
+## A dark ground for a name: letters alone get lost on white marble
+func _plate(p: Vector2, t: String, px: int, high: float) -> void:
+	var w := maxf((font if high < 40.0 and t.length() > 6 else bold).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x, 50.0) + 22.0
+	draw_rect(Rect2(p.x - w * 0.5, p.y - px - 1.0, w, high), Color(0.05, 0.045, 0.06, 0.74))
 
 
 const CROP_COL := {"wheat": Color(1.0, 0.84, 0.3), "tomato": Color(1.0, 0.33, 0.27), "emberroot": Color(0.74, 0.45, 1.0)}

@@ -14,7 +14,7 @@ func _initialize() -> void:
 	var acts := a[3].split(",")
 	var cols := 10
 	var out := Image.create_empty(cols * 190, acts.size() * 200, false, Image.FORMAT_RGB8)
-	var co := {"name": "Acme", "color": int(OS.get_environment("LOOK")), "ceo": "mage", "machine": 1, "robots": false, "hone": {}, "cash": 0.0, "research": [], "weapon": a[1], "armor": "suit", "hq_level": 0, "policy": {}, "stock": {}, "chapter": 4, "feud": {}, "items": [], "item": 0, "gun_item": 0}
+	var co := {"name": "Acme", "color": int(OS.get_environment("LOOK")), "ceo": "mage", "machine": 1, "robots": false, "cash": 0.0, "research": [], "weapon": a[1], "armor": "suit", "hq_level": 0, "policy": {}, "stock": {}, "chapter": 4, "feud": {}, "items": [], "item": 0, "gun_item": 0}
 	var state := {"t": 0.0, "seed": 7, "anger": 20.0, "companies": {1: co}, "claims": {}, "left": {}, "builds": {}, "foes": {}, "shots": [], "zones": [], "fighters": {}, "boss": 0}
 	var net := {"x": 27.0, "y": 27.5, "dir": float(a[2]), "hp": 100.0, "max": 100.0, "sta": 100.0, "mana": 100.0, "flasks": 3, "act": "idle", "act_t": 0.0, "combo": 0, "down": false, "weapon": a[1], "armor": "suit"}
 	view.set_mode("play")

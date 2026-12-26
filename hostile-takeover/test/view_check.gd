@@ -17,7 +17,7 @@ func _initialize() -> void:
 	root.add_child(audio)
 	await process_frame
 	var world := World.new(7)
-	var c := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 0, "robots": false, "cash": 9000.0, "research": [], "pow_made": 10, "pow_used": 2, "hone": {"sabre": 4}, "hq_level": 0, "policy": {}, "insured": false, "stock": {}, "chapter": 1, "items": [{"id": 1, "base": "sabre", "traits": ["inflammatory", "coldcalling"], "tier": 2}], "item": 1, "gun_item": 0, "feud": {2: 999.0}}
+	var c := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 0, "robots": false, "cash": 9000.0, "research": [], "pow_made": 10, "pow_used": 2, "forged": {"sabre": {"bleed": 3, "reach": 3}}, "hq_level": 0, "policy": {}, "insured": false, "stock": {}, "chapter": 1, "items": [{"id": 1, "base": "sabre", "traits": ["inflammatory", "coldcalling"], "tier": 2}], "item": 1, "gun_item": 0, "feud": {2: 999.0}}
 	var net := {"x": 27.0, "y": 27.5, "dir": 0.3, "hp": 100.0, "max": 100.0, "act": "idle", "act_t": 0.0, "down": false, "weapon": "sabre", "armor": "suit", "gun": "pistol"}
 	var brute := {"kind": "brute", "x": 30.0, "y": 27.0, "dir": 3.1, "hp": 100.0, "max": 190.0, "posture": 10.0, "cid": 0, "act": "attack", "act_t": 0.1, "atk": Attacks.make("swipe", Vector2(30, 27), 3.1, 1), "stag": 0.0, "slow": 0.0, "phase": 1}
 	var state := {"policy": {}, "market": {}, "t": 0.0, "seed": 7, "anger": 30.0, "companies": {1: c}, "claims": {"1,1": 1, "2,1": 1, "0,1": 1}, "left": {}, "builds": {}, "foes": {1: brute}, "shots": [], "zones": [], "fighters": {}, "boss": 0}
@@ -280,17 +280,18 @@ func _initialize() -> void:
 			var mesh: ArrayMesh = WorldView.Held.solid(id)
 			var mine: Color = view._mat("solid_%s_1" % id).get_shader_parameter("company")
 			_ok("%s in the hand" % id, mesh.resource_path == "res://assets/bodies/arm-%s.res" % id and mesh.get_aabb().size.x > 0.6 and mine == Color(Defs.COLORS[1], 1.0))
-	net.gun = "returner"                         # the thrown blade is seen in the air and on its way home, and then put away
+	for table: Dictionary in [Gear.WEAPONS, Gear.GUNS]:          # and every one its own light and heavy attack to look at
+		for id: String in table:
+			_ok("%s has a look for its attacks" % id, view.owns.LOOK.has(id) or id == "rail")      # the rail keeps its beam
+	net.gun = "returner"                         # a thrown blade is seen in the air and gone from the hand
 	view.set_local_fighter(net)
-	state.shots = [{"id": 9001, "kind": "bullet", "x": net.x + 6.0, "y": net.y, "dir": 0.0, "cid": 1, "fid": 0, "left": 1.0, "spd": 30.0, "rad": 0.2}]
+	state.shots = [{"id": 9001, "kind": "bullet", "id_of": "returner", "what": "light", "x": net.x + 6.0, "y": net.y, "dir": 0.0, "cid": 1, "fid": 0, "pid": 1, "left": 1.0, "spd": 30.0, "rad": 0.2}]
 	view.show_state(state, 0.016)
-	var out: bool = view._blades.size() == 1 and view._blades[0].visible
+	var shown := func() -> int: return view.owns._props.filter(func(n: Node3D) -> bool: return n.visible).size()
+	var out: int = shown.call()
 	state.shots = []
 	view.show_state(state, 0.05)
-	var back: bool = view._blades[0].visible and view._blades[0].mesh == WorldView.Held.solid("returner")
-	for i in 20:
-		view.show_state(state, 0.05)
-	_ok("Returning Customer comes back", out and back and not view._blades[0].visible)
+	_ok("Returning Customer is seen in the air, then not", out > 0 and shown.call() == 0)
 	var missing: Array = Audio.NAMES.filter(func(id: String) -> bool: return not audio._wav.has(id))
 	for i in 200:
 		if missing.is_empty(): break
@@ -298,7 +299,7 @@ func _initialize() -> void:
 		missing = Audio.NAMES.filter(func(id: String) -> bool: return not audio._wav.has(id))
 	_ok("every sound made, missing: %s" % [missing], missing.is_empty())
 	view.clear()                                 # another run or another region: the blades went with the old land
-	_ok("no thrown blade is kept from the old land", view._blades.is_empty() and view._coming.is_empty())
+	_ok("no thrown blade is kept from the old land", view.owns._props.is_empty())
 	print("FAILED %d" % bad if bad else "all good")
 	audio.queue_free()
 	await process_frame

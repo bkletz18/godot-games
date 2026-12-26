@@ -70,6 +70,7 @@ const TOP := 56.0          # panels start here
 const LOW := 72.0          # and end this far above the bottom
 const BODY_W := 404.0      # the plate with your health, bottom left: the menu buttons stay right of it
 const Wheel := preload("res://ui/wheel.gd")
+const UiForge := preload("res://ui/p_forge.gd")      # 6.3: abilities on weapons, at the forge
 var pad: Control = null               # the controller (ui/pad.gd), put here by main.gd
 var _caught_up := false               # "While you were away" has opened by itself since you sat down
 const MORE := [["chapter", KEY_J], ["mail", KEY_P]]      # menus without a button in the row, and the key each has unless the project gives it one
@@ -107,7 +108,7 @@ func _ready() -> void:
 	add_child(_notes)
 	for p: Array in [["build", UiBuild.new(self, 480)], ["market", UiMarket.new(self, 480)], ["bank", UiBank.new(self, 480)],
 			["stocks", UiStocks.new(self, 480)], ["assets", UiAssets.new(self, 480)], ["company", UiCompany.new(self, 480)], ["gear", UiGear.new(self, 480)], ["skills", UiSkills.new(self, 480)], ["cards", UiDeck.new(self, 480)], ["target", UiTarget.new(self, 340)],
-			["chapter", UiChapter.new(self, 480)], ["venture", UiVenturePanel.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)], ["town", UiTown.new(self, 480)], ["catchup", UiCatchup.new(self, 480)]]:
+			["chapter", UiChapter.new(self, 480)], ["venture", UiVenturePanel.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)], ["town", UiTown.new(self, 480)], ["forge", UiForge.new(self, 480)], ["catchup", UiCatchup.new(self, 480)]]:
 		var n: UiPanel = p[1]
 		_panels[p[0]] = n
 		add_child(n)
@@ -199,7 +200,7 @@ func _shown_nav() -> int:
 
 ## The chapter, mail and map keys, for as long as the project itself has none for them.
 static func ensure_keys() -> void:
-	for m: Array in MORE + [["map", KEY_X], ["assets", KEY_U], ["orders", KEY_T], ["cards", KEY_6]]:
+	for m: Array in MORE + [["map", KEY_M], ["assets", KEY_U], ["orders", KEY_T], ["cards", KEY_6]]:
 		if not InputMap.has_action(m[0]):
 			InputMap.add_action(m[0])
 			var e := InputEventKey.new()
@@ -561,10 +562,11 @@ func _base(e: Dictionary) -> void:
 	var text := String(e.get("text", ""))
 	match String(e.get("what", "")):
 		"wake":
-			_hud.banner("THE ORE DEPOT", UiSkin.RED, "Break the gate or shell the walls. The core only falls by hand")
+			_hud.banner("THE ORE DEPOT", UiSkin.RED, "Break in. Two power locks hold the vault with the core shut")
 		"broken":
-			if String(e.get("of", "")) != "wall" or e.get("how", "") != "shell":
+			if text != "" and (String(e.get("of", "")) != "wall" or e.get("how", "") != "shell"):
 				show_reply(text, true)
+		"room": show_reply(text)         # 5.17: what is in the room somebody has just opened
 		"wave", "shrug", "sortie": show_reply(text)
 		"mark":
 			if int(e.get("pid", 0)) == pid:
@@ -945,7 +947,7 @@ func prompt() -> Array:
 	return ["use", "The portal: %sthe Rift and the bosses" % ("the town, " if SimTown.open(state) else "")]
 
 
-## Opens a panel by name: build market bank stocks company gear skills chapter mail portal town, or the map.
+## Opens a panel by name: build market bank stocks company gear skills chapter mail portal town forge, or the map.
 func open(id: String, tab := "") -> void:
 	if id == "map":
 		open_map()
@@ -1061,6 +1063,8 @@ func _process(dt: float) -> void:
 			set_target(0)
 		if _panels["portal"].visible and not facts.at_portal():
 			close_panel(_panels["portal"])      # you walked away, or went in
+		if _panels["forge"].visible and Sim.Smith.at_forge(state, pid, practice) != "":
+			close_panel(_panels["forge"])
 		if _panels["town"].visible and facts.folk() != _panels["town"].who:
 			close_panel(_panels["town"])
 		goals.tick()

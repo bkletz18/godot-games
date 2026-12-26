@@ -11,7 +11,7 @@ const MOST := 3                        # quests a player may carry at once
 
 ## Places are metres from the middle of the town. at: where they stand, house: what stands behind them, room: cells of it that can't be walked on.
 const PEOPLE := {
-	"smith": {"title": "Ingot", "job": "Blacksmith", "at": Vector2(-13.0, -5.5), "house": "armory", "house_at": Vector2(-14.0, -11.0), "room": Vector2i(3, 2), "body": "enforcer",
+	"smith": {"title": "Ingot", "job": "Blacksmith", "at": Vector2(-13.0, -5.5), "house": "town_forge", "house_at": Vector2(-14.0, -11.0), "room": Vector2i(3, 2), "body": "enforcer",
 		"line": "Bring me a weapon and I'll teach it manners."},
 	"merchant": {"title": "Miss Margin", "job": "Merchant", "at": Vector2(13.0, -5.5), "house": "town_stall", "house_at": Vector2(14.0, -11.0), "room": Vector2i(3, 2), "body": "hero-gun",
 		"line": "Everything is for sale. Nothing is returnable."},
@@ -26,7 +26,12 @@ const PEOPLE := {
 const GATE := Vector2(0.0, -14.0)      # the portal home
 const DOOR := Vector2(0.0, -8.5)       # where you arrive
 const PILLAR := Vector2(0.0, 0.0)      # the monument in the middle
+## What else stands on the square and can't be walked through: [kind, shape, cells from the middle]. Two metres a cell
+const BLOCKS := [["town_bed", 0, Rect2i(-7, -1, 2, 2)], ["town_bed", 0, Rect2i(5, -1, 2, 2)], ["town_bed", 1, Rect2i(-11, -5, 2, 2)], ["town_bed", 1, Rect2i(9, -5, 2, 2)], ["town_bed", 2, Rect2i(-4, 6, 2, 2)],
+	["town_bed", 3, Rect2i(-4, -6, 1, 1)], ["town_bed", 3, Rect2i(3, -6, 1, 1)],
+	["town_booth", 0, Rect2i(-7, 4, 2, 1)], ["town_booth", 1, Rect2i(-9, 6, 2, 1)], ["town_booth", 2, Rect2i(8, 5, 2, 1)], ["town_booth", 3, Rect2i(0, 6, 2, 1)]]
 const WIDE := Vector2(26.0, 18.0)      # half the size of the ground you can walk on
+const FALLS := [Vector2(-10.0, 19.0), Vector2(12.0, 19.0), Vector2(-31.0, 4.0), Vector2(31.0, 4.0)]      # where water leaves the island (looks only)
 
 ## One weapon and one spell of each class are made by nobody: only a quest gives them (shared games)
 const WEAPON := {"blade": "gavel", "gun": "bar", "blast": "wrecker", "engineer": "tube", "medic": "paddles", "mage": "scythe"}
@@ -125,9 +130,17 @@ static func ground() -> Array[Vector2i]:
 		for y in p.room.y:
 			for x in p.room.x:
 				solid[from + Vector2i(x, y)] = true
+	var middle := Vector2i((mid() / Defs.CELL).round())
 	for x in [-1, 0]:
 		for y in [-1, 0]:
-			solid[Vector2i((mid() / Defs.CELL).round()) + Vector2i(x, y)] = true
+			solid[middle + Vector2i(x, y)] = true
+	for b: Array in BLOCKS:
+		for y in b[2].size.y:
+			for x in b[2].size.x:
+				solid[middle + b[2].position + Vector2i(x, y)] = true
+	for x in range(-3, 3):                 # the steps of the gate
+		for y in [-10, -9]:
+			solid[middle + Vector2i(x, y)] = true
 	var out: Array[Vector2i] = []
 	for y in range(Defs.TOWN.position.y + 1, Defs.TOWN.end.y - 1):
 		for x in range(Defs.TOWN.position.x + 1, Defs.TOWN.end.x - 1):
