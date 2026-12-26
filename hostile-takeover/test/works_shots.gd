@@ -93,6 +93,7 @@ func _weigh() -> void:
 	var all := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
 	var line := ""
 	for what: String in sets:
+		sets[what] = sets[what].filter(func(one: Node3D) -> bool: return one.visible)
 		for one in sets[what]: one.visible = false
 		for i in 2: await get_tree().process_frame
 		await RenderingServer.frame_post_draw

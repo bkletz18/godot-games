@@ -29,6 +29,7 @@ var rough := false                      # only what throws a shadow worth seeing
 
 ## How finely a thing is made. SHADE: only for its shadow. PLAIN: for the low setting. GOOD: medium and high. FULL: ultra
 enum {SHADE, PLAIN, GOOD, FULL}
+var bare := false                       # only the shadow
 var fine_most := 2                      # stones are cut from a ball of 20 faces (0), 80 (1) or 320 (2)
 var sides_most := 99
 
@@ -38,6 +39,7 @@ static func mesh(id: String, nr: int = 0, look := FULL) -> ArrayMesh:
 	if not _made.has(key):
 		var f := new()
 		f.rough = look <= PLAIN
+		f.bare = look == SHADE
 		f.fine_most = [0, 1, 1, 2][look]
 		f.sides_most = 7 if look == GOOD else 99
 		f.r.seed = hash("%s:%d" % [id, nr]) + 11
@@ -384,7 +386,7 @@ func _tree(kind: int, nr: int) -> void:
 
 ## A mushroom's cap: a wide bell with a flared, uneven brim. Nearly black on top, the light shines through towards the brim and drips from it
 func _cap(at: Vector3, rad: float, high: float) -> void:
-	var cols := 10 if rough else (20 if sides_most < 99 else 30)
+	var cols := 10 if bare else (18 if rough else (20 if sides_most < 99 else 30))
 	if rad < 0.2:
 		cols = mini(cols, 9)
 	var skin := Color(0.030, 0.010, 0.075, 0.30)
@@ -560,6 +562,8 @@ func _oil(_k: int, nr: int) -> void:
 # ---------------------------------------------------------------- what others left behind
 
 func _skull(at: Transform3D, s: float) -> void:
+	var was := rough                          # a skull without a skull is nothing: whole, however plain the rest
+	rough = bare
 	var o := at.origin
 	_ball(o + at.basis * Vector3(0, 0.12, -0.02) * s, Vector3(0.105, 0.105, 0.125) * s, BONE, 0.0, 6, 9)
 	_block(at * Transform3D(Basis(), Vector3(0, -0.02, 0.055) * s), Vector3(0.115, 0.075, 0.09) * s, BONE * Color(0.85, 0.83, 0.8, 1), 0.1)
@@ -568,6 +572,7 @@ func _skull(at: Transform3D, s: float) -> void:
 	_ball(o + at.basis * Vector3(0, 0.065, 0.105) * s, Vector3(0.012, 0.018, 0.012) * s, Color(0.008, 0.006, 0.008, 0), 0.0, 3, 5)
 	for i in 5:
 		_block(at * Transform3D(Basis(), Vector3((i - 2) * 0.021, -0.025, 0.103) * s), Vector3(0.015, 0.03, 0.01) * s, BONE)
+	rough = was
 
 
 func _bones(_k: int, nr: int) -> void:

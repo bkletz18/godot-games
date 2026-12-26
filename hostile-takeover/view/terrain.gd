@@ -41,6 +41,7 @@ var height_tex: ImageTexture
 var highest := 0.0                     # metres, of the whole map
 const SHADE_LAYER := 1 << 17              # what only throws shadows: the moon asks for it, a lamp does not (it would draw every tree of the land six times)
 var _made_as: int = Flora.GOOD
+var _dark_nodes: Array[MultiMeshInstance3D] = []      # what throws the plants' shadows
 var _main := Rect2i()                 # the pieces whose plants are drawn, and those whose plants throw a shadow you may see
 var _dark := Rect2i()
 var glows := 0                         # goes up when pieces with glowing crystals came or went
@@ -184,14 +185,17 @@ func build(w: Object, mats: Dictionary) -> void:
 			sn.material_override = dark
 			sn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			sn.layers = SHADE_LAYER
+			_dark_nodes.append(sn)
 			ViewFx.wide(sn)
 			add_child(sn)
 
 
-## How much of it the graphics setting allows (0 low to 3 ultra). Low: plants and stones without thorns and rubble. Ultra: stones cut four times finer. Hair cracks in the ground from high up.
+## How much of it the graphics setting allows (0 low to 3 ultra). Up to high: plants and stones without thorns and rubble, and without shadows. Ultra: all of it. Hair cracks in the ground from high up.
 func set_level(level: int) -> void:
 	ground.set_shader_parameter("crisp", level >= 2 and Settings.plus())
-	var look: int = [Flora.PLAIN, Flora.GOOD, Flora.GOOD, Flora.FULL][level]
+	var look: int = Flora.FULL if level >= 3 else Flora.PLAIN      # careful until it has been timed on a real card: then GOOD and shadows for high
+	for n in _dark_nodes:
+		n.visible = level >= 3
 	if look != _made_as:
 		_made_as = look
 		for id: String in _groups:
