@@ -459,6 +459,57 @@ func awake() -> Array:
 	return ui.state.foes.values().filter(func(x: Dictionary) -> bool: return x.act != "dead" and Attacks.FOES[x.kind].get("boss", false))
 
 
+func _chains() -> void:
+	await until(func() -> bool: return foes().size() == 6, 8.0, func() -> void: f.hp = f.max_hp)
+	ok(foes().size() == 6 and foes().all(func(x: Dictionary) -> bool: return x.max >= 45.0), "six whole crawlers")
+	ok(await until(func() -> bool: return school.n("ev:chain") >= 1, 12.0, func() -> void:
+		point(spot(near(foes())))
+		if every(30):
+			press("spell_3")), "Chain lightning jumps")
+	ok(await until(func() -> bool: return school.n("me:move:flash") >= 1, 40.0, func() -> void:
+		f.hp = f.max_hp
+		f.stamina = f.max_stamina
+		hit(near(foes()))), "and a kill still opens the flash")
+	card("chains")
+
+
+func _heavies() -> void:
+	for k: String in Gear.STARTERS:
+		if school.klass != k:
+			await switch("klass", k)
+		await wait(0.3)
+		await until(func() -> bool: return foes().size() >= 3 and awake(), 8.0)
+		ok(Gear.made_for(f.gun) == k and f.hand == "gun", "%s holds %s" % [k, f.gun])
+		var before: int = school.n("ev:shot")
+		ok(await until(func() -> bool: return school.n("ev:shot") > before, 8.0, func() -> void:
+			point(spot(near(foes())))
+			if every(40):
+				press("heavy")), "and a heavy shot leaves it")
+	card("heavies")
+
+
+func _signs() -> void:
+	ok(f.ult < 20.0, "the meter starts empty")
+	ok(await until(func() -> bool: return f.ult >= 100.0, 20.0, func() -> void: f.hp = f.max_hp), "and fills by itself")
+	press("ultimate")
+	ok(await until(func() -> bool: return f.ult < 50.0, 3.0), "the ultimate goes off")
+	ok(Engine.time_scale == 1.0, "at full speed")
+	card("signs")
+
+
+func _helpup() -> void:
+	ok(ui.state.fighters[2].down, "Sam is down")
+	await until(func() -> bool: return f.pos.distance_to(school.friend_at()) < 1.5, 15.0, func() -> void: walk(school.friend_at(), 1.0))
+	hands_off()
+	await wait(3.5)
+	ok(ui.state.fighters[2].down and SimSiege.can_help(ui.state, ui.pid) == 2, "standing there is not enough")
+	Input.action_press("use")
+	ok(await until(func() -> bool: return not ui.state.fighters[2].down, 5.0), "three seconds with the key held get Sam up")
+	Input.action_release("use")
+	ok(await until(func() -> bool: return ui.state.fighters[2].down, 8.0), "and a little later Sam falls again")
+	card("helpup")
+
+
 func _engineer() -> void:
 	await klass_card("engineer", func() -> bool: return ui.state.zones.any(func(z: Dictionary) -> bool: return z.kind == "turret"), func() -> void:
 		if every(40):

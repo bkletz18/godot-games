@@ -786,3 +786,9 @@ Chosen by the owner so the land fits the inked black, silver and rust characters
 - **Drawn** by `view/six.gd`.
 - **Strength.** `test/sim_wins.gd`, class start and one mortar, of 24: Swordsman 14, Gunner 10, Explosives 8, Engineer 16, Medic 16, Mage 12. The scripted player hardly uses the second weapon and is alone, so this says little about help for others. `test/sim_party.gd` with 3 and 6 mixed players won 6 of 6.
 - **Tests.** `test/new_classes.gd` (headless), `test/new_shots.tscn` (pictures), `test/school.tscn -- <folder> klass:medic` and so on.
+
+## 5.17: a fallen friend, outside a siege too
+- `state.fallen` `{pid: {"hold" 0..1, "by", "until"}}`: who still waits for a friend. Missing when nobody does. In a siege `state.siege.down` does this.
+- `fighters[pid].help` (bool): the use key is held for a fallen friend. Without it nobody is helped up, however near.
+- `SimSiege.can_help(state, pid)`: whom this player could help from where they stand, 0 for nobody. Works on a guest's state.
+- `state.shots[].heavy` (0 to 2): a heavy shot, drawn thick. Missing on every other shot.
