@@ -295,11 +295,11 @@ func game_pages() -> void:
 	ok(bank.visible, "the Company button comes back to the page it was left on")
 	ui.right_click()
 
-	# Character: Class, Gear with its tabs, Skills
+	# Character: Class, Gear with its tabs, Skills, Cards
 	ui.open("gear", "kit")
 	await frames(8)
 	var gear: UiPanel = ui._panels["gear"]
-	ok(gear.title.text == "Character" and pages_of(gear).map(func(b: Node) -> String: return b.text) == ["Class", "Gear", "Skills"], "Character has the pages %s" % [pages_of(gear).map(func(b: Node) -> String: return b.text)])
+	ok(gear.title.text == "Character" and pages_of(gear).map(func(b: Node) -> String: return b.text) == ["Class", "Gear", "Skills", "Cards"], "Character has the pages %s" % [pages_of(gear).map(func(b: Node) -> String: return b.text)])
 	ok(ui.page_open("character") == "kit" and tabs_of(gear).is_empty(), "Class is a page of its own")
 	whole("Character, Class", gear)
 	await shot("p1_class")
@@ -318,6 +318,11 @@ func game_pages() -> void:
 	ok(skills.visible and not gear.visible and skills.title.text == "Character", "Skills is a page of Character")
 	whole("Character, Skills", skills)
 	await shot("p3_skills")
+	for tb: String in ["build", "all", "trade"]:
+		ui.open("cards", tb)
+		await frames(8)
+		whole("Character, Cards, %s" % tb, ui._panels["cards"])
+		await shot("p4_cards_%s" % tb)
 	ui.right_click()
 
 	# the old keys still open their pages
