@@ -1,7 +1,7 @@
 shader_type spatial;
 // Flat marks on the ground, one draw for all: 0 soft shadow, 1 light pool, 4 company ring, 5 flickering glow, 6 wet reflection running towards the camera, 7 headlights running along x
 // They follow the land, and are pulled a little towards the camera so no bump swallows them.
-render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, world_vertex_coords;
+render_mode unshaded, fog_disabled, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, world_vertex_coords;
 #include "height.gdshaderinc"
 uniform float dim = 1.0;                  // what is left of the light (not of the shadows) when a boss has woken
 varying flat vec4 cu;
