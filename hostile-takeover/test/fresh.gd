@@ -184,7 +184,7 @@ func photo(id: String) -> void:
 			await wait(0.6)
 			await shot("outfits_" + k)
 		return
-	var picks: Array = school._step.get("picks", [])
+	var picks: Array = school._picks(school._step)
 	if picks.is_empty():
 		await shot(id)
 	for p: Array in picks:
