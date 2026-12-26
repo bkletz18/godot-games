@@ -65,6 +65,7 @@ const Siege := preload("siege.gd")
 const RaidView := preload("raid.gd")
 const Moves := preload("moves.gd")
 const Forged := preload("forged.gd")
+const Spells := preload("spells.gd")
 const Pings := preload("ping.gd")
 const RIM_EDGE := 0.6                   # how bright the thin line in a player's colour round their fighter is
 const RIM_GLOW := 0.3                   # and the pool of that colour on the ground under them
@@ -277,6 +278,7 @@ var rift: ViewRift
 var inside := false                    # you stand in the Rift
 var tells: Tells                       # elites, traits, raids, loot beams
 var freight: Freight                   # trucks and crates
+var spells: Spells                     # 6.2: what every spell looks like
 var moves: Moves                       # 5.6: drawn attacks, the class ultimates and caught shots, for every player
 var forged: Forged                     # 6.3: the forge's abilities on the item in the hand, and its hammer
 var siege: Siege                       # the lair, the Warden's hardening, anchors, shells, marks, a mate who is down
@@ -467,6 +469,8 @@ func _ready() -> void:
 	_card.custom_aabb = AABB(Vector3(-0.6, -0.1, -0.6), Vector3(1.2, 2.6, 1.2))
 	fx = ViewFx.new()
 	add_child(fx)
+	spells = Spells.new(self)
+	add_child(spells)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = QuadMesh.new()
@@ -648,6 +652,7 @@ func clear() -> void:
 	raid.clear()
 	moves.clear()
 	forged.clear()
+	spells.clear()
 	pings.clear()
 	rift = null
 	_home = null
@@ -1036,6 +1041,7 @@ func _move_camera(delta: float) -> void:
 		for id: String in _mats:
 			Body.set_stretch(_mats[id], s)
 		fx.set_stretch(s)
+		spells.set_stretch(s)
 	_shake = maxf(0.0, _shake - delta * 1.9)
 	var q := _shake * _shake * 0.55 * float(Settings.v("shake"))
 	var j := Vector3(_rng.randf_range(-q, q), _rng.randf_range(-q, q), 0)
@@ -1139,6 +1145,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 		if lock != 0:
 			Audio.cue("lock")
 	fx.begin()
+	spells.begin()
 	_wants.clear()
 	world.follow(state)
 	_tick -= real
@@ -1176,12 +1183,13 @@ func show_state(state: Dictionary, delta: float) -> void:
 	forged.step(delta)
 	pings.step(real)
 	_draw_shots(state, real)
-	_draw_zones(state)
+	_draw_zones(state, delta)
 	_draw_cues(real)
 	tells.step(state, delta, real)
 	_light(real)
 	_show_prints(delta)
 	fx.finish(delta)
+	spells.finish(delta)
 	_mood(real)
 	overlay.step(real)
 	frame_ms = (Time.get_ticks_usec() - t0) / 1000.0
@@ -1205,6 +1213,7 @@ func _change_place() -> void:
 	near_builds.clear()
 	_flashes.clear()
 	fx.calm()
+	spells.clear()
 	overlay.wipe()
 	fx.set_wires([])
 	_shots.clear()
@@ -1627,9 +1636,10 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 		moves.ghosts(v)
 	_draw_held(v, net, pose, v.foot, tilt, sq, delta)
 	_trace(v, act, side, tilt)
+	spells.fighter(v, net, delta)
 	if float(net.get("shield", 0.0)) > 0.0:                    # the ward
 		var left := clampf(float(net.shield) / 40.0, 0, 1)
-		fx.glow(1, Vector3(q.x, 1.3, q.y + 0.5), 2.7, 2.6, Color(0.45, 0.72, 1.0, 0.65 + 0.35 * left), left)
+		spells.shell(cid, q, left, delta)
 	if float(net.get("ult", 0.0)) >= 100.0 and not v.down and act != "ult":
 		fx.mark(v.at, 1.5, 0.0, 0.07, {"shape": 11, "r": 1.05, "col": Color(1.0, 0.55, 0.95), "fade": 0.7 + 0.3 * sin(fx.now * 5.0)})
 		if _rng.randf() < delta * 14.0:
@@ -2183,6 +2193,8 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 		v.at = v.move.at
 	v.dir = lerp_angle(v.dir, f.dir, 1.0 - exp(-delta * 20.0))
 	v.slow = f.get("slow", 0.0)
+	if float(f.get("halt", 0.0)) > 0.0 and f.act != "dead":
+		spells.held(fid, v, float(f.halt))
 	v.cid = f.cid
 	v.from = int(f.get("from", 0))
 	v.friend = v.cid != 0 and v.from == 0 and v.kind not in PEOPLE
@@ -2633,6 +2645,9 @@ func _draw_shots(state: Dictionary, delta: float) -> void:
 			fx.line(11, here3 - g * 3.2, here3 + g * 0.3, 0.55 + 0.12 * int(s.heavy), hc)
 			fx.glow(2, here3, 1.1, 1.1, hc)
 			fx.spark(here3 - g * 0.6, Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0, 1.2), _rng.randf_range(-1, 1)), 0.4, 0.13, c, 0, 3.0)
+		m.set_meta("kind", s.kind)
+		if mine and spells.shot(s, m.at, delta):
+			continue
 		match s.kind:
 			"bullet", "pellet" when from == "returner":      # the blade itself, turning
 				_spin_blade(m.at, int(m.get_meta("pid")), c)
@@ -2688,11 +2703,6 @@ func _draw_shots(state: Dictionary, delta: float) -> void:
 				fx.line(11, here3 - g * 1.8, here3 + g * 0.2, 0.55, c)
 				fx.spark(here3, Vector3(-d.x * 2.0, _rng.randf_range(0, 2.0), -d.y * 2.0), 0.4, 0.13, c, 0, 6.0)
 				fx.decal(m.at, Vector2(3.0, 2.4), Color(c, 0.6), 1)
-			"lance":
-				c = Color(0.55, 0.88, 1.0)
-				fx.line(11, here3 - g * 2.4, here3 + g * 0.6, 0.7, c)
-				fx.spark(here3, Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0, 1.5), _rng.randf_range(-1, 1)), 0.5, 0.13, c, 0, 5.0)
-				fx.decal(m.at, Vector2(3.4, 2.4), Color(c, 0.6), 1)
 			"shell" when from == "icicle":           # a spear of ice
 				fx.line(11, here3 - g * 2.2, here3 + g * 0.9, 0.8, c)
 				fx.line(12, here3 - g * 0.6, here3 + g * 1.0, 0.3, Color.WHITE)
@@ -2713,7 +2723,8 @@ func _draw_shots(state: Dictionary, delta: float) -> void:
 		_wants.append({"id": "s%d" % s.id, "at": m.at, "h": 1.2, "c": c, "e": 2.2, "r": 6.0, "w": 2.2})
 	for id: int in _shots.keys():
 		if not here.has(id):
-			fx.burst(_shots[id].at, 1.0, 6, 5.0, 0.3, 0.1, Color(1, 0.8, 0.5), 2)
+			if not spells.shot_ends(_shots[id].get_meta("kind", ""), _shots[id].at):
+				fx.burst(_shots[id].at, 1.0, 6, 5.0, 0.3, 0.1, Color(1, 0.8, 0.5), 2)
 			if _shots[id].get_meta("gun", "") == "returner":
 				_coming.append([_shots[id].at, _shots[id].get_meta("pid")])
 			_shots.erase(id)
@@ -2755,11 +2766,13 @@ static func k_of(s: Dictionary) -> Dictionary:
 	return Attacks.SHOTS.get(s.kind, Attacks.SHOTS.spit)
 
 
-func _draw_zones(state: Dictionary) -> void:
+func _draw_zones(state: Dictionary, delta: float) -> void:
 	var i := 0
 	for z: Dictionary in state.get("zones", []):
 		var at := Vector2(z.x, z.y)
 		if not here_too(at):
+			continue
+		if spells.zone(z, delta):
 			continue
 		var c: Color = {"heal": Color(0.15, 1.0, 0.5), "frost": Color(0.3, 0.75, 1.0), "fire": Color(1.0, 0.33, 0.05), "void": Color(0.62, 0.25, 1.0), "meteor": Color(1.0, 0.5, 0.15), "spikes": Color(0.85, 0.75, 0.6)}.get(z.kind, Color.WHITE)
 		if z.kind == "stuck" or z.kind == "charge" and z.get("special", false):      # 5.9: a leader's charge (red: get out) and a player's Sticky charge
@@ -2769,17 +2782,6 @@ func _draw_zones(state: Dictionary) -> void:
 			continue
 		if z.kind == "turret":                 # 6.1: an Engineer's
 			moves.six.turret(z, _color_of(int(z.get("cid", 0))))
-			continue
-		if z.kind == "void":
-			fx.mark(at, z.r + 0.4, 0.0, 0.08, {"shape": 13, "r": z.r, "col": c, "fade": clampf(z.left * 3.0, 0, 1)})
-			fx.glow(2, Vector3(at.x, 1.0, at.y), 1.8, 1.8, c)
-			for k in 2:
-				var a := _rng.randf() * TAU
-				var o: Vector2 = Vector2.from_angle(a) * float(z.r)
-				var inward: Vector2 = -o * 1.6 + o.orthogonal() * 0.9
-				fx.spark(Vector3(at.x + o.x, 0.3, at.y + o.y), Vector3(inward.x, 0.6, inward.y), 0.55, 0.14, c.lightened(0.2), 0)
-			_wants.append({"id": "z%d" % i, "at": at, "h": 1.5, "c": c, "e": 2.6, "r": z.r + 4.0, "w": 2.6})
-			i += 1
 			continue
 		if z.kind == "spikes":                 # the ground cracks, then they burst out
 			var key := "%d,%.1f,%.1f" % [int(z.get("n", 0)), z.x, z.y]
@@ -2792,19 +2794,6 @@ func _draw_zones(state: Dictionary) -> void:
 					moves.six.ice(at, Vector2.from_angle(z.get("dir", 0.0)))
 				else:
 					_spike(at, Vector2.from_angle(z.get("dir", 0.0)))
-			continue
-		if z.kind == "meteor":                  # it falls for as long as the zone has left
-			var fall: float = z.get("life", z.get("max", 1.0))
-			var k := clampf(1.0 - z.left / maxf(fall, 0.05), 0, 1)
-			fx.mark(at, z.r * 2.0 + 0.4, 0.0, 0.09, {"shape": 14, "r": z.r, "col": Color(0.45, 0.8, 1.0), "p": k})      # blue: this one is yours
-			var up := (1.0 - k) * 15.0
-			var rock := Vector3(at.x + up * 0.55, up + 0.6, at.y + 0.1)
-			fx.glow(3, rock, 2.6, 2.6, c)
-			fx.line(11, rock + Vector3(3.3, 6.0, 0), rock, 2.6, c)
-			fx.spark(rock, Vector3(_rng.randf_range(0, 2), _rng.randf_range(1, 4), 0), 0.6, 0.22, c, 0)
-			fx.decal(at, Vector2.ONE * (3.0 + 6.0 * k), Color(c, 0.8 * k), 1)
-			_wants.append({"id": "z%d" % i, "at": at, "h": 2.0, "c": c, "e": 3.5 * k, "r": 11.0, "w": 3.0})
-			i += 1
 			continue
 		if z.kind in ["tar", "smoke"]:         # laid by the company's shells, sim/spoils.gd
 			raid.cloud(at, z)
@@ -3638,6 +3627,8 @@ func play_event(e: Dictionary) -> void:
 				Audio.cue("gun_rail", at)
 		"boom":
 			var r: float = e.get("r", 2.5)
+			if spells.boom(at, r, near):
+				return
 			fx.ring(at, r + 1.0, 0.4, Color(1.0, 0.6, 0.25))
 			fx.play(at, r + 0.6, _rng.randf() * TAU, 0.06, 1.6, {"shape": 16, "r": r, "col": Color(1.0, 0.4, 0.1)})
 			fx.spark(Vector3(at.x, 0.9, at.y + 0.3), Vector3.ZERO, 0.22, r * 2.6, Color(1.0, 0.8, 0.5), 3)
@@ -3740,13 +3731,16 @@ func play_event(e: Dictionary) -> void:
 				hitstop(0.09)
 				shake(0.5)
 		"cast":
-			if not _mine(e) or e.get("spell", "") not in ["blink", "ward"]:      # those two have shown themselves already
-				_cast(e.get("spell", ""), at, e.get("dir", 0.0), e.get("to", at))
+			var id := String(e.get("spell", ""))
+			if not id in ["blink", "ward"]:
+				spells.cast(id, _who(e), at, e.get("dir", 0.0), e.get("to", at), _who(e) == me, near)
+			elif not _mine(e):                 # your own have shown themselves already
+				if id == "ward":
+					spells.ward(_who(e), at)
+				elif e.get("to", at) != at:
+					spells.blink(at, e.to)
 		"chain":
-			var pts: Array = e.pts
-			for i in pts.size() - 1:
-				fx.bolt(pts[i], pts[i + 1], Color(0.75, 0.55, 1.0))
-			flash(at, 1.4, Color(0.75, 0.55, 1.0), 6.0, 11.0, 0.25)
+			spells.chain(e.pts)
 			shake(0.3 * near)
 		"tower":
 			for v: BuildView in near_builds:
@@ -3808,10 +3802,7 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 			fx.burst(at, 0.4, 24, 4.0, 1.1, 0.12, Color(1.0, 0.6, 0.95), 0, -2.0)
 		"blink":
 			var from: Vector2 = e.get("from", at)
-			for p: Vector2 in ([from, at] if from != at else [at]):
-				fx.ring(p, 1.8, 0.3, Color(0.6, 0.5, 1.0))
-				fx.burst(p, 0.9, 14, 5.0, 0.4, 0.13, Color(0.7, 0.6, 1.0), 2)
-			fx.cut(11, Vector3(from.x, 1.0, from.y), Vector3(at.x, 1.0, at.y), 1.4, 0.2, Color(0.6, 0.5, 1.0))
+			spells.blink(from, at)
 		"trait":
 			tells.trait_shown(String(e.get("id", "")), at, true)
 		"no_room":
@@ -3829,11 +3820,9 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 			Audio.cue("foe_draw", at)
 		"ward":
 			if e.has("n"):                     # it took a hit
-				fx.burst(at, 1.2, 10, 5.0, 0.35, 0.1, Color(0.6, 0.85, 1.0), 2)
-				fx.ring(at, 1.8, 0.2, Color(0.45, 0.72, 1.0))
+				spells.ward_hit(me, at)
 				return
-			fx.ring(at, 2.6, 0.45, Color(0.45, 0.72, 1.0))
-			fx.burst(at, 1.0, 14, 3.5, 0.6, 0.1, Color(0.6, 0.85, 1.0), 0, -1.0)
+			spells.ward(me, at)
 		"block":
 			fx.burst(at, 1.2, 9, 5.0, 0.35, 0.1, Color(1, 0.7, 0.35), 2)
 			shake(0.24)
@@ -4024,36 +4013,6 @@ func _ult_cut(weapon: String, mid: Vector3, top: float, c: Color, k: float, n: i
 		_:
 			fx.cut(12, mid - d, mid + d, (0.5 if weapon != "edge" else 0.8) * k, 0.2, c, wait)
 	fx.burst(Vector2(mid.x, mid.z), mid.y, int(8 * k), 8.0, 0.4, 0.12, c, 2)
-
-
-func _cast(spell: String, at: Vector2, dir: float, to: Vector2) -> void:
-	match spell:
-		"bolt":
-			fx.burst(at, 1.1, 12, 6.0, 0.35, 0.14, Color(1, 0.55, 0.15), 0, 4.0, Vector2.from_angle(dir))
-			shake(0.15)
-		"frost":
-			fx.ring(at, 5.0, 0.45, Color(0.45, 0.85, 1.0))
-			fx.burst(at, 0.6, 34, 8.0, 0.7, 0.14, Color(0.65, 0.92, 1.0), 0, 6.0)
-			flash(at, 1.4, Color(0.45, 0.8, 1.0), 6.0, 12.0, 0.5)
-			shake(0.25)
-		"chain":
-			fx.burst(at, 1.2, 12, 5.0, 0.3, 0.12, Color(0.75, 0.55, 1.0), 2)
-		"heal":
-			fx.ring(at, 3.2, 0.5, Color(0.2, 1.0, 0.55))
-			flash(at, 1.4, Color(0.25, 1.0, 0.5), 4.0, 9.0, 0.6)
-		"lance":
-			fx.burst(at, 1.1, 12, 7.0, 0.4, 0.13, Color(0.6, 0.9, 1.0), 0, 4.0, Vector2.from_angle(dir))
-			shake(0.15)
-		"spikes":
-			fx.dust(at + Vector2.from_angle(dir), 8, 1.2)
-			shake(0.35)
-		"void":
-			fx.ring(to, 5.0, 0.5, VIOLET)
-		"blink":
-			if to != at:
-				_play_fx("blink", to, {"from": at})
-		"ward":
-			fx.ring(at, 2.6, 0.45, Color(0.45, 0.72, 1.0))
 
 
 func _spike(p: Vector2, d: Vector2) -> void:

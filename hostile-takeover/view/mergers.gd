@@ -4,6 +4,7 @@ extends RefCounted
 ## (combat/mergers.gd) and, for yourself, "join" and "join_left" of your own fighter.
 
 const Mergers := preload("res://combat/mergers.gd")
+const Spells := preload("spells.gd")
 const RING := 1.7                      # metres, where the ring of the offer has closed when the time is up
 const RING_FROM := 3.4
 const DRAWN := 10                      # creatures one pulse is drawn on at most. The damage reaches all of them
@@ -101,43 +102,44 @@ func _pulse(e: Dictionary, at: Vector2, near: float) -> void:
 	var last := int(e.get("n", 0)) == Mergers.PULSES - 1
 	if String(e.get("a", "")) != "gun":        # the storm is a fan, not a circle
 		fx.ring(at, float(e.get("r", 5.0)) * (1.0 if last else 0.7), 0.35, Color(c, 0.8))
+	var sp: Spells = _view.spells
 	var high := Vector3(at.x, 1.4, at.y + 0.1)
 	var i := 0
 	for fid: Variant in e.get("fids", []):
 		var f: RefCounted = _view.foes.get(fid)
 		if f == null or i >= DRAWN:
 			continue
-		var mid := Vector3(f.at.x, f.top * 0.5, f.at.y + 0.2)
+		var mid := Vector3(f.at.x, f.top * 0.5, f.at.y + 0.3)
+		var big: float = clampf(f.top * 0.45, 0.6, 1.8)
 		var wait := i * 0.02
 		i += 1
 		match k:
-			"blade":                           # two cuts across
+			"blade":                           # two strokes of the brush across it
 				for s: float in [-1.0, 1.0]:
-					var way := Vector3(1.3, 0.8 * s, 0.0).rotated(Vector3.BACK, _rng.randf_range(-0.5, 0.5))
-					fx.cut(12, mid - way, mid + way, 0.3, 0.2, Color.WHITE if s > 0.0 else c, wait)
-			"gun":                             # rounds out of the middle
+					var way := Vector3(1.5 * big, 0.9 * big * s, 0.0).rotated(Vector3.BACK, _rng.randf_range(-0.4, 0.4))
+					sp.streak(Spells.BRUSH_K, mid - way, mid + way, 0.7 * big, 0.24, c, wait + (0.05 if s > 0.0 else 0.0))
+			"gun":                             # rounds out of the middle, and gold that falls
 				for n in 3:
 					var off := Vector3(_rng.randf_range(-0.4, 0.4), _rng.randf_range(-0.4, 0.4), 0.0)
-					fx.cut(11, high + off, mid + off, 0.14, 0.1, c, wait + n * 0.04)
-				fx.burst(f.at, f.top * 0.5, 4, 4.0, 0.25, 0.08, c, 2)
-			"blast":
-				fx.burst(f.at, f.top * 0.4, 14, 7.0, 0.6, 0.18, c, 0, 9.0)
-				fx.spark(mid, Vector3.ZERO, 0.16, 2.2, Color(1.0, 0.8, 0.5), 3)
-				fx.dust(f.at, 4, 1.2)
-			"engineer":                        # a bolt with a bend in it
-				var knee := high.lerp(mid, 0.5) + Vector3(_rng.randf_range(-0.7, 0.7), _rng.randf_range(0.2, 0.9), 0.0)
-				for seg: Array in [[high, knee], [knee, mid]]:
-					fx.cut(13, seg[0], seg[1], 0.3, 0.16, c, wait)
-					fx.cut(12, seg[0], seg[1], 0.09, 0.14, Color.WHITE, wait)
-				fx.burst(f.at, f.top * 0.5, 5, 4.0, 0.3, 0.09, c, 2)
-			"medic":
-				for d: Vector3 in [Vector3(0.45, 0, 0), Vector3(0, 0.45, 0)]:
-					fx.cut(12, mid - d, mid + d, 0.3, 0.3, c, wait)
+					sp.streak(Spells.STREAK_K, high + off, mid + off, 0.3, 0.14, c, wait + n * 0.04)
+				sp.puff(Spells.STAR_K, mid, Vector3.ZERO, 0.5, 1.3 * big, 0.14, c, wait)
+				if i <= 4:
+					sp.chunk("coin", mid, Vector3(_rng.randf_range(-2.5, 2.5), 5.0, _rng.randf_range(-1.5, 1.5)), 0.22, 0.8, c, Spells.GILT, 0.4)
+			"blast":                           # the big one comes last
+				if last and i <= 3:
+					sp.blast(f.at, 1.6 * big, c)
+				elif not last:
+					sp.puff(Spells.BLAST_K, mid, Vector3(0, 1.5, 0), 0.7 * big, 1.9 * big, 0.36, c, wait)
+					sp.puff(Spells.SMOKE_K, mid, Vector3(0, 1.8, 0), 0.6 * big, 1.6 * big, 0.7, Color(Spells.SMOKE.darkened(0.35), 0.6), wait + 0.06)
+			"engineer":
+				sp.streak(Spells.BOLT_K, high, mid, 1.0, 0.2, c, wait)
+				sp.puff(Spells.STAR_K, mid, Vector3.ZERO, 0.4, 1.4 * big, 0.14, c, wait)
+			"medic":                           # a cross of light on it
+				sp.puff(Spells.CROSS_K, mid, Vector3(0, 1.2, 0), 0.6 * big, 1.5 * big, 0.4, c, wait)
 			_:                                 # ice out of the ground
-				for q: float in [-0.4, 0.0, 0.4]:
-					var foot := Vector3(f.at.x + q, 0.0, f.at.y + 0.1)
-					fx.cut(12, foot, foot + Vector3(q * 0.6, f.top * (0.9 - absf(q)), 0.0), 0.22, 0.4, c, wait)
-				fx.burst(f.at, 0.4, 6, 4.5, 0.5, 0.11, c, 2, 8.0)
+				for q: float in [-0.5, 0.0, 0.5]:
+					sp.grow(f.at + Vector2(q * big, 0.15), Vector2(q * 0.7, 0.1), f.top * (0.95 - absf(q) * 0.6), 0.34 * big, 0.7, c, wait)
+				sp.leave(Spells.FROST, f.at, 1.2 * big, 1.2, c, wait)
 	if i > 0:
 		Audio.cue({"blade": "thrust", "gun": "gun_pistol", "blast": "boom", "engineer": "tower", "medic": "heal"}.get(k, "frost"), at)
 		_view.shake((0.45 if last else 0.15) * near)

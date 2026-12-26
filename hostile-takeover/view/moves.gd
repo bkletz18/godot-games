@@ -312,6 +312,8 @@ func event(e: Dictionary, at: Vector2, c: Color, own: bool, near: float) -> void
 			Audio.cue("thrust", at)
 			if own:
 				_view.shake(0.3)
+		"barrier":                             # 6.2: the Engineer's firewall stops a shot
+			_view.spells.wall_hit(at)
 		"volley":
 			Audio.cue("lock", at)
 		"slash":                               # 5.9

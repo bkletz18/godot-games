@@ -14,6 +14,11 @@ const NAMES: Array[String] = ["swing", "heavy", "charge", "clash", "block", "bro
 	"lance", "blink", "ward", "spikes", "void", "meteor", "level", "coins", "grave", "lock", "foe_draw", "foe_shot",
 	"warp", "gate", "chest", "pickup", "item_0", "item_1", "item_2", "item_3", "truck", "truck_lost", "crate", "raid", "wall_hit", "elite_die", "chain_slam", "phase", "chapter", "mail", "rift_wave",
 	"siege_start", "harden_warn", "hardened", "blocked", "shell_fire", "shell_land", "anchor_break", "siege_lost", "siege_won", "revive"]
+## 6.2: the newer spells are put together out of sounds that are there: [[sound, pitch]]
+const SPELL_CUES := {"injunction": [["thrust", 1.2]], "blades": [["equip", 0.8], ["thrust", 0.8]], "verdict": [["charge", 0.7], ["ult_beat", 0.8]], "coins": [["coins", 1.2], ["swing", 1.3]],
+	"smoke": [["roll", 0.7], ["spit", 0.6]], "bull": [["coins", 0.8], ["roar", 1.5]], "crash": [["gun_shotgun", 1.2], ["meteor", 1.3]], "mines": [["roll", 0.9], ["reload", 0.8]],
+	"shock": [["boom", 1.15], ["swing", 0.6]], "coil": [["slam", 1.1], ["fence", 0.8]], "barrier": [["ward", 0.75], ["fence", 1.0]], "transfuse": [["heal", 0.75], ["void", 1.7]],
+	"quarantine": [["spit", 0.6], ["void", 1.4]], "orb": [["frost", 0.8]], "blizzard": [["frost", 0.65], ["void", 1.5]], "void": [["void", 1.25], ["fence", 0.7]]}
 const LOUD := {"clash": 2.0, "cue": -1.0, "cue_red": -1.5, "step": -22.0, "swing": -8.0, "cash": -17.0, "tower": -13.0, "roar": 3.0, "no": -12.0, "spawn": -8.0, "roll": -8.0, "hit": -5.0, "stomp": -5.0,
 	"charge": -13.0, "foe_swing": -7.0, "flask": -7.0, "heal": -7.0, "build": -6.0, "spit": -7.0, "alarm": -7.0,
 	"perfect": 0.0, "early": -9.0, "equip": -8.0, "thrust": -7.0, "saw": -12.0, "clang": -8.0, "gun_pistol": -5.0, "gun_shotgun": -1.0, "gun_rail": -1.0, "gun_cannon": 0.0, "dry": -9.0, "reload": -9.0, "reloaded": -7.0,
@@ -148,7 +153,9 @@ func on_event(e: Dictionary, my_cid: int = 0, my_pid: int = -1) -> void:
 		"stagger": play("stagger", at)
 		"cast":
 			if not Sim.mine(e, my_pid, my_cid) or e.get("spell", "bolt") not in ["blink", "ward"]:      # your own were fx already
-				play(e.get("spell", "bolt"), at)
+				var id := String(e.get("spell", "bolt"))
+				for c: Array in SPELL_CUES.get(id, [[id, 0.0]]):
+					play(c[0], at, c[1])
 		"boom": play("boom", at)
 		"zap": play("zap", at)
 		"ult":

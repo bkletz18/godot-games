@@ -811,3 +811,11 @@ Chosen by the owner so the land fits the inked black, silver and rust characters
 - **On the item in the hand.** `Forged.on(company, weapon id)` reads `company.forged = {weapon id: {ability id: level}}`; `Forged.draw` shows each ability on it. Only a look.
 - **Events.** `forged` {ability, level, at}: the hammer falls once for every level. `forge` / `stun` {fid, at, t}: stars go round the creature.
 - `FORGED=bleed,burn` before test/bodies_film.gd films abilities on a weapon.
+
+## Spell looks notes
+- **Files.** `view/spells.gd` (`view.spells`, a node of its own) draws every spell of 6.2 for every player: from the `cast`, `chain`, `boom` and `move` (`zap`, `barrier`) events, from zones and shots, and from `f.halt`, `shield` and `bull` in the state. `view/spell_shapes.gd` makes the solid shapes, `spell_chrome`, `spell_ink` and `spell_ground.gdshader` paint them. Rules are in `combat/spells.gd`; nothing here changes them.
+- **Parts for others.** For this frame only, between `begin()` and `finish()` of the frame: `card` (upright), `line` (a to b), `flat` (on the ground), `solid` (sword, shard, splinter, coin, rock, mine, coil, magnet, bullet, horns, canopy, stamp, plate, ball). That play by themselves, from an event: `puff`, `streak`, `leave`, `chunk`, `grow`, `blast`, each with a `wait`. The kinds are the enums at the top.
+- **Colours.** `OF_CLASS`: bone and wax red Lawyer, gold Banker, fire Liquidator, lime Engineer, green Medic (blood red for Transfusion), ice Mage. Solid orange on the ground stays the creatures' warning, so no spell of a player marks its place with it.
+- **Cost.** One draw for the ground, one for the air, one for each shape in use; fixed pools (`INKS`, `FLATS`, `SOLIDS`, `MOST`), what does not fit is left out. Nothing is loaded or made while playing. `test/spells_cost.gd` measures script time and fails above 4 ms in a frame for one spell, 16 for all 24 together.
+- **Two renderers.** Forward+ mixes light and Compatibility mixes screen colours; the last lines of the shaders even that out. Look at both when you change a colour.
+- **Looking.** `test/spells_film.tscn -- <folder> <ids or all>` casts them by the real rules and saves pictures. Icons: `tools/spell_icons.py`.
