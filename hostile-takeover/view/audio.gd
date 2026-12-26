@@ -113,7 +113,7 @@ func play(id: String, at: Variant = null, pitch: float = 0.0) -> void:
 	var db: float = LOUD.get(id, 0.0)
 	if at is Vector2:
 		var d: float = ear.distance_to(at)
-		if d > 45.0 or World.in_rift(at) != World.in_rift(ear):      # the other side of the portal is out of earshot
+		if d > 45.0 or World.side(at) != World.side(ear):      # the other side of the portal is out of earshot
 			return
 		db -= maxf(0.0, d - 6.0) * 0.75
 	_last[id] = now

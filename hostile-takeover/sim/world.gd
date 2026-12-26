@@ -3,6 +3,7 @@ extends RefCounted
 ## The land. A pure function of the seed, so every player's machine builds the same map.
 ## All arguments are cells unless a name says metres.
 
+const Halls := preload("res://sim/halls.gd")
 const LAND := 2                       # goes up when a seed gives another land than before: Sim._new_hills mends older saves
 const OLD := Vector2i(96, 72)         # cells of one region. The Lowlands are laid out on their own
 const TILT := 0.33                    # metres the ground may rise across one claim
@@ -41,6 +42,8 @@ func _init(world_seed: int) -> void:
 	_hills = hills
 	nests = hills.nests
 	caches = hills.caches
+	for c: Vector2i in Halls.open_cells():      # the inside of the ore depot is the same for every seed
+		_block[c.y * Defs.MAP.x + c.x] = 0
 	_hide_caches()
 
 
@@ -292,7 +295,17 @@ static func open_land() -> Rect2i:
 
 ## Is this place (metres) in the Rift?
 static func in_rift(at: Vector2) -> bool:
+	return at.y > Defs.LAND.y * Defs.CELL and not Halls.has(at)
+
+
+## Is it on neither the land nor the map: in the Rift, or inside the ore depot?
+static func off_land(at: Vector2) -> bool:
 	return at.y > Defs.LAND.y * Defs.CELL
+
+
+## Which of the places that never see each other: 0 the land, 1 the Rift, 2 the inside of the ore depot.
+static func side(at: Vector2) -> int:
+	return 0 if not off_land(at) else 2 if Halls.has(at) else 1
 
 
 static func inside(x: int, y: int) -> bool:

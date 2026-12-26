@@ -32,7 +32,7 @@ func _ready() -> void:
 
 ## About five times a second: is there room for it, and does anybody want it?
 func slow() -> void:
-	var on: bool = bool(Settings.v("minimap")) and not ui.practice and not ui.facts.inside() and not ui.on_stage() and not ui.map_open() and ui.free_right() >= ui.size.x and not ui._cards.visible and not World.in_rift(ui.facts.me_at())
+	var on: bool = bool(Settings.v("minimap")) and not ui.practice and not ui.facts.inside() and not ui.on_stage() and not ui.map_open() and ui.free_right() >= ui.size.x and not ui._cards.visible and not World.off_land(ui.facts.me_at())
 	if on:
 		var px := 176.0 if ui.size.x >= 1160.0 else 138.0
 		size = Vector2(px, px + STRIP)

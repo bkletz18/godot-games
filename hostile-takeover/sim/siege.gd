@@ -1661,7 +1661,11 @@ static func _spot(v: Variant) -> Vector2:
 	elif v is Array and v.size() == 2 and (v[0] is float or v[0] is int) and (v[1] is float or v[1] is int):
 		at = Vector2(float(v[0]), float(v[1]))
 	var land := Vector2(Defs.LAND) * Defs.CELL
-	if not is_finite(at.x) or not is_finite(at.y) or at.x < 0.0 or at.y < 0.0 or at.x > land.x or at.y > land.y:
+	if not is_finite(at.x) or not is_finite(at.y):
+		return Vector2.INF
+	if World.Halls.room_at(at) >= 0:      # 6.2: inside the ore depot, where can_hit has the last word
+		return at
+	if at.x < 0.0 or at.y < 0.0 or at.x > land.x or at.y > land.y:
 		return Vector2.INF
 	return at
 
@@ -1697,6 +1701,8 @@ static func hq_at(state: Dictionary, cid: int) -> Variant:
 ## Does the cannon reach this spot: near enough to headquarters, or to the siege camp or a captured base? Works on a guest's state.
 static func in_reach(state: Dictionary, cid: int, at: Vector2) -> bool:
 	var home: Variant = hq_at(state, cid)
+	if World.off_land(at):                # 6.2: into the ore depot, through the glass over its ballroom
+		return home != null and Sim.Raid.glass(state, at)
 	var camp := Checks.camp_at(state, cid)
 	return home != null and at.distance_to(home) <= CANNON_FAR or camp != Vector2.INF and at.distance_to(camp) <= CANNON_CAMP \
 		or Sim.Raid.ours(state) and not Sim.Spoils.shut(state) and at.distance_to(Sim.Raid.middle(state)) <= CANNON_CAMP
@@ -1717,6 +1723,8 @@ static func seen(state: Dictionary, cid: int, at: Vector2) -> bool:
 
 ## "" = the cannon may fire at this spot. Works on a guest's state.
 static func can_hit(state: Dictionary, cid: int, at: Vector2) -> String:
+	if World.off_land(at) and not in_reach(state, cid, at):
+		return "The roof stops shells. Only the ballroom has a glass one"
 	if not in_reach(state, cid, at):
 		return "Too far for the cannon. It reaches %d m from headquarters and %d m round your camp" % [int(CANNON_FAR), int(CANNON_CAMP)]
 	return "" if seen(state, cid, at) else "Nobody sees that spot. Somebody has to stand within %d m of it" % int(CANNON_EYES)
@@ -1805,6 +1813,8 @@ static func call_target(state: Dictionary, at: Vector2, fid := 0) -> Dictionary:
 			if a.hp > 0.0 and Vector2(a.x, a.y).distance_to(at) <= CALL_SNAP:
 				out = {"of": "anchor", "tid": int(a.id), "name": "Anchor"}
 		var b := Sim.Raid.base(state)
+		if Sim.Raid.boss_of(state).has("ward") and Sim.Raid.glass(state, at):      # 6.2: a shot into the ballroom means its boss while he is armoured
+			out = {"of": "foe", "tid": int(b.bfid), "name": String(Sim.Raid.boss_of(state).kind).capitalize()}
 		var i := Sim.Raid.part_at(b, at) if out.is_empty() and Sim.Raid.stands(state) else -1
 		if i >= 0:
 			out = {"of": "part", "tid": i, "name": Sim.Raid.NAMES[Sim.Raid.kind(i)]}
@@ -1919,7 +1929,7 @@ static func _cannon(sim: Sim) -> void:
 				if Vector2(o.x, o.y).distance_to(at) <= r + float(SimAnger.SIZE.get(o.kind, 0.5)):
 					_blast(sim, fid, CANNON_DMG, who)
 					hit = true
-		hit = Sim.Raid.shell(sim, at, r, CANNON_DMG, cid) or hit
+		hit = Sim.Raid.shell(sim, at, r, CANNON_DMG, cid, true) or hit
 		Sim.Spoils.landed(sim, at, r, true)
 		sim.emit_event({"kind": "cannon", "what": "land", "id": int(x.get("id", 0)), "at": at, "r": r, "hit": hit, "pid": pid, "cid": cid})
 		if hit:

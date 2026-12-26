@@ -310,6 +310,8 @@ func _depot() -> void:
 		var at := Sim.build_pos(st.builds[m])
 		var far := 0.0
 		for i in Raid.PARTS.size():
+			if Raid.inner(i):
+				continue
 			far = maxf(far, at.distance_to(Raid.at_of(b, i)))
 		ok(far <= SimSiege.MORTAR_RANGE, "every part of the depot is in its range, the furthest %d m" % far)
 		ok(at.distance_to(f.pos) < 14.0, "and it is %d m from you" % at.distance_to(f.pos))
@@ -353,7 +355,8 @@ func _depot() -> void:
 	b.hp[14] = 0.0
 	b.hp[Raid.VAULT] = 0.0
 	b.v = int(b.v) + 1
-	f.pos = Raid.at_of(b, Raid.CORE) + Raid.out_way(b) * 3.6
+	b.boss = "dead"
+	f.pos = Raid.at_of(b, Raid.CORE) + Vector2(0, 3.6)
 	await until(func() -> bool: return b.hp[Raid.CORE] < core, 10.0, func() -> void:
 		f.hp = f.max_hp
 		point(Raid.at_of(b, Raid.CORE))

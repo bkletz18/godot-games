@@ -465,12 +465,16 @@ func _base(e: Dictionary) -> void:
 	var text := String(e.get("text", ""))
 	match String(e.get("what", "")):
 		"wake":
-			_hud.banner("THE ORE DEPOT", UiSkin.RED, "Break in. Two power locks hold the vault with the core shut")
+			_hud.banner("THE ORE DEPOT", UiSkin.RED, "Break into the yard, then shell the front door")
 		"broken":
 			if text != "" and (String(e.get("of", "")) != "wall" or e.get("how", "") != "shell"):
 				show_reply(text, true)
 		"room": show_reply(text)         # 5.17: what is in the room somebody has just opened
-		"wave", "shrug", "sortie": show_reply(text)
+		"shrug", "sortie", "ward": show_reply(text)
+		"clue", "unward", "beaten": show_reply(text, true)
+		"ring":
+			if text != "":
+				show_reply(text)
 		"mark":
 			if int(e.get("pid", 0)) == pid:
 				show_reply(text, e.get("fires", false))
@@ -970,7 +974,7 @@ func _process(dt: float) -> void:
 ## About five times a second: the marker goes when you reach it, and a new region says its name once you are well inside.
 func _walk() -> void:
 	var at := facts.me_at()
-	if at.x < 0.0 or World.in_rift(at):
+	if at.x < 0.0 or World.off_land(at):
 		return
 	if mark is Vector2 and at.distance_to(mark) < 5.0:
 		set_mark(null)

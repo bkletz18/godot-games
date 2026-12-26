@@ -56,7 +56,7 @@ static func step(sim: Sim) -> void:
 ## Where a company's packs gather: by its headquarters, or round its boss when that one is out in wilder country.
 static func _base(sim: Sim, cid: int) -> Vector2:
 	var at := sim.ceo_pos(cid)
-	return at if at != Vector2.INF and not World.in_rift(at) and _region(at) != Checks.HOME and _region(at) != "" else sim.hq_pos(cid)
+	return at if at != Vector2.INF and not World.off_land(at) and _region(at) != Checks.HOME and _region(at) != "" else sim.hq_pos(cid)
 
 
 static func _region(at: Vector2) -> String:
