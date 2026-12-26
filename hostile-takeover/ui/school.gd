@@ -313,14 +313,19 @@ func _fill_switches() -> void:
 		rows.append(["Class", Gear.STARTERS.keys().map(func(k: String) -> Array: return [k, "Explosives" if k == "blast" else String(Gear.FAMILIES[k].title)]), klass, set_klass, "klass"])
 	if _step.has("picks"):
 		rows.append([_step.pick_name, _picks(_step), pick, set_pick, "pick"])
+	var many: bool = rows.any(func(r: Array) -> bool: return r[1].size() > 8)      # a long list: smaller buttons, or the card runs into the bars at the bottom
 	for r: Array in rows:
-		_switches.add_child(UiSkin.lab(r[0], UiSkin.PAPER_INK, 14, true))
+		if not many:
+			_switches.add_child(UiSkin.lab(r[0], UiSkin.PAPER_INK, 14, true))
 		var flow := HFlowContainer.new()
 		flow.add_theme_constant_override("h_separation", 5)
 		flow.add_theme_constant_override("v_separation", 5)
 		for x: Array in r[1]:
 			var b := UiW.Btn.new(x[1], (r[3] as Callable).bind(x[0]), "on" if x[0] == r[2] else "")
 			b.set_meta(r[4], x[0])
+			if many:
+				b.custom_minimum_size.y = 24.0
+				b.add_theme_font_size_override("font_size", 12)
 			flow.add_child(b)
 		_switches.add_child(flow)
 
@@ -876,6 +881,8 @@ func letter() -> void:
 ## Takes you near the closest crate or nest. A nest for a lesson falls quickly.
 func near_place(what: String, d: float) -> Dictionary:
 	var x := Rules.nearest(sim(), what, pos(), 1 if what == "nest" else 0)
+	if x.is_empty():                      # the depot can stand where the only easy nest would be
+		x = Rules.nearest(sim(), what, pos())
 	if x.is_empty():
 		return {}
 	go(Rules.open(sim(), x.at, d, d + 8.0, 3.0))

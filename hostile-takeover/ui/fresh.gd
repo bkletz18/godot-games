@@ -22,7 +22,6 @@ const LIST := [
 		{"id": "easier", "title": "Easier to learn", "icon": "map", "about": "Charge, new map key, calmer start"}]},
 	{"version": "5.17", "things": [
 		{"id": "chains", "title": "Weaker chains", "icon": "melee", "about": "Flash strikes and Chain lightning"},
-		{"id": "heavies", "title": "Light and heavy shots", "icon": "wave", "about": "Heavy shots pierce, throw and kick"},
 		{"id": "signs", "title": "What is ready", "icon": "people", "about": "Shift and V, and a smoother ultimate"},
 		{"id": "helpup", "title": "Help a friend up", "icon": "people", "about": "Hold a key within 20 seconds"},
 		{"id": "pad", "title": "Warp pad", "icon": "map", "about": "The new way home and back"},
@@ -104,18 +103,7 @@ func _chains() -> Dictionary:
 			if not f.down and f.hp < f.max_hp * 0.6:
 				f.hp = f.max_hp,
 		"lines": func() -> Array: return ["A kill still lets you flash to the next one with {attack}. That strike does half of what it did: it finishes the hurt ones.",
-			"{spell_3} is Chain lightning. It takes a third less from the first enemy, and less with every jump.", "Too weak now, or still too strong?"]}
-
-
-func _heavies() -> Dictionary:
-	return {"klass": true, "pick_name": "Gun",
-		"picks": func() -> Array: return Gear.GUNS.keys().filter(func(id: String) -> bool: return Gear.made_for(id) == s.klass).map(func(id: String) -> Array: return [id, _name(id)]),
-		"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
-		"foes": [["crawler", {"hp": 4.0, "still": true, "apart": 2.2}, 4, 7.0]],
-		"enter": func() -> void: s.hold(s.pick),
-		"tick": func() -> void: s.have({"ammo": 60}),
-		"lines": func() -> Array: return ["{attack} is the light shot: quick, one bullet, one enemy.",
-			"{heavy} is the heavy shot: two bullets, twice the damage. It goes through, throws them back and kicks you too."]}
+			"Pick the Engineer for Chain lightning on {spell_1}. It takes a third less from the first enemy, and less with every jump.", "Too weak now, or still too strong?"]}
 
 
 func _signs() -> Dictionary:

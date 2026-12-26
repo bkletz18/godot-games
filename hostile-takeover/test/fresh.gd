@@ -461,32 +461,18 @@ func awake() -> Array:
 
 
 func _chains() -> void:
+	await switch("klass", "engineer")
 	await until(func() -> bool: return foes().size() == 6, 8.0, func() -> void: f.hp = f.max_hp)
 	ok(foes().size() == 6 and foes().all(func(x: Dictionary) -> bool: return x.max >= 45.0), "six whole crawlers")
 	ok(await until(func() -> bool: return school.n("ev:chain") >= 1, 12.0, func() -> void:
 		point(spot(near(foes())))
 		if every(30):
-			press("spell_3")), "Chain lightning jumps")
+			press("spell_1")), "Chain lightning jumps")
 	ok(await until(func() -> bool: return school.n("me:move:flash") >= 1, 40.0, func() -> void:
 		f.hp = f.max_hp
 		f.stamina = f.max_stamina
 		hit(near(foes()))), "and a kill still opens the flash")
 	card("chains")
-
-
-func _heavies() -> void:
-	for k: String in Gear.STARTERS:
-		if school.klass != k:
-			await switch("klass", k)
-		await wait(0.3)
-		await until(func() -> bool: return foes().size() >= 3 and awake(), 8.0)
-		ok(Gear.made_for(f.gun) == k and f.hand == "gun", "%s holds %s" % [k, f.gun])
-		var before: int = school.n("ev:shot")
-		ok(await until(func() -> bool: return school.n("ev:shot") > before, 8.0, func() -> void:
-			point(spot(near(foes())))
-			if every(40):
-				press("heavy")), "and a heavy shot leaves it")
-	card("heavies")
 
 
 func _signs() -> void:
