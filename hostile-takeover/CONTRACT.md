@@ -780,3 +780,10 @@ A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", nex
 - **Drawn** by `view/six.gd`.
 - **Strength.** `test/sim_wins.gd`, class start and one mortar, of 24: Swordsman 14, Gunner 10, Explosives 8, Engineer 16, Medic 16, Mage 12. The scripted player hardly uses the second weapon and is alone, so this says little about help for others. `test/sim_party.gd` with 3 and 6 mixed players won 6 of 6.
 - **Tests.** `test/new_classes.gd` (headless), `test/new_shots.tscn` (pictures), `test/school.tscn -- <folder> klass:medic` and so on.
+
+## Black ink land and boss air
+Chosen by the owner so the land fits the inked black, silver and rust characters.
+- **The light.** The open air has no blue in it: `MOON`, `AIR`, `NIGHT`, `HAZE` at the top of view/world_view.gd. The moon is stronger (`MOON_E`) and the land is dyed darker by about as much (`INK_GROUND`, `INK_CLIFF`: the `tint` of ground.gdshader and cliff.gdshader; plates of a base keep their colour), so only what stands on the land gets brighter.
+- **Boss air.** `BOSS_AIR` tints the air, distance, haze and moon while a boss fights: Warden faint violet, Foreman rust, Repo Man dirty amber, Chairman bone gold. A new boss needs a row there, or it fights in plain ink. All bosses but the Warden also dim the lamps and the portal further (`WAKE_LAMPS_HIRED`).
+- **Violet is the Land's.** No violet pool under guards, thugs and enforcers. A sprite's `tone` leaves violet pixels alone, so the seams of the lair's stones stay lit.
+- **Test.** `test/colour_shots.tscn -- <folder> <scenes> [quality]`: frozen pictures of every boss, the hired people, the depot and the first base.
