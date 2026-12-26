@@ -576,7 +576,7 @@ func _rest() -> void:
 	t.call(await _one("gear", "guns", "Make it"), "gear")
 	if c.gun == "":
 		t.call(await _one("gear", "guns", "Use it"), "equip")
-	t.call(await _one("gear", "guns", "Put the gun away"), "equip")
+	t.call(await _one("gear", "guns", "Put away"), "equip")
 	ok(c.gun == "", "the gun is away")
 	t.call(await _one("gear", "spells", "Learn it"), "spell_learn")
 	gear.slot = 2
