@@ -390,9 +390,9 @@ func show_event(e: Dictionary) -> void:
 					show_reply("%s calls a shot on the %s%s" % [UiSkin.pl_name(state, int(e.get("pid", 0))), String(e.get("name", "target")).to_lower(), "" if _map.visible else ". %s: man the cannon" % UiSkin.key("cannon")], true)
 			elif e.get("what", "") == "shrug" and int(e.get("pid", 0)) == pid:
 				show_reply(String(e.get("text", "")))
-		"ride":
+		"travel":
 			if int(e.get("pid", 0)) == pid and e.get("what", "") == "cancel":
-				show_reply({"moved": "The ride is off: you moved", "hurt": "The ride is off: you were hit", "gone": "The ride is off: the camp is gone"}.get(String(e.get("why", "")), "The ride is off"))
+				show_reply({"moved": "Travel stopped: you moved", "hurt": "Travel stopped: you were hit", "fought": "Travel stopped: you are fighting", "gone": "Travel stopped: the warp pad is gone"}.get(String(e.get("why", "")), "Travel stopped"))
 		"rift":
 			if mine or facts.inside():
 				match String(e.get("what", "")):

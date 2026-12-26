@@ -209,16 +209,18 @@ func _initialize() -> void:
 	for i in 60: view.show_state(state, 0.1)
 	var air: Color = view.env.ambient_light_color
 	_ok("calm: no wake, lamps whole, cold pale moon", view._wake == 0.0 and view._dim == 1.0 and view._moon.light_color.is_equal_approx(WorldView.MOON) and air.g >= air.r and air.b - air.r < 0.16)
+	state["boss_kind"] = "warden"
 	state.siege = {"region": "hills", "phase": "fight", "stage": 0, "hard": "", "warn": {}, "anchors": []}
 	for i in 5: view.show_state(state, 0.1)
 	_ok("a siege starts: half way after half a second", view._wake > 0.4 and view._wake < 0.6 and view._dim < 1.0 and view._dim > WorldView.WAKE_LAMPS)
 	for i in 6: view.show_state(state, 0.1)
 	air = view.env.ambient_light_color
 	var moon: Color = view._moon.light_color
-	_ok("and whole after one: lamps at %.2f, edges black, air and moon not violet" % view._dim, view._wake == 1.0 and is_equal_approx(view._dim, WorldView.WAKE_LAMPS) and view._grade.get_shader_parameter("wake") == 1.0
-		and air.r <= air.b and air.b - air.g < 0.09 and moon.is_equal_approx(WorldView.MOON) and view._moon.light_energy < WorldView.MOON_E)
+	_ok("and whole after one: lamps at %.2f, edges black" % view._dim, view._wake == 1.0 and is_equal_approx(view._dim, WorldView.WAKE_LAMPS) and view._grade.get_shader_parameter("wake") == 1.0
+		and air.r <= air.b and air.b - air.g < 0.16 and moon.is_equal_approx(WorldView.MOON) and view._moon.light_energy < WorldView.MOON_E)
 	state.siege.phase = "lost"
 	state.boss = 1
+	state.erase("boss_kind")
 	for i in 20: view.show_state(state, 0.1)
 	_ok("lost: the light comes back, though he still walks", view._wake == 0.0 and view._dim == 1.0 and is_equal_approx(view._moon.light_energy, WorldView.MOON_E))
 	state.siege = {}

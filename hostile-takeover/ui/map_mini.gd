@@ -77,6 +77,8 @@ func _draw_top() -> void:
 	if home != null:
 		_dot(c, home, "home", UiSkin.co_color(st, ui.cid), true)
 	_dot(c, UiFacts.portal() + Vector2(0, 8), "portal", UiSkin.VIOLET, false)
+	if ui.together() and Sim.Warp.pad_at(st, ui.cid) != Vector2.INF:
+		_dot(c, Sim.Warp.pad_at(st, ui.cid), "warp_pad", UiSkin.co_color(st, ui.cid), false)
 	for n: Dictionary in ui.facts.nests():
 		_dot(c, UiFacts.spot(n), "nest", UiSkin.RED, false)
 	if ui.together() and Sim.Raid.stands(st):      # 5.12: the ore depot and what was pinged there

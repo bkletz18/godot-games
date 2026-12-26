@@ -149,7 +149,7 @@ void fragment() {
 		c.rgb = mix(c.rgb, (i_edge.a > 0.0 ? i_edge.rgb : vec3(0.6, 0.25, 1.0)) * 1.3, smoothstep(0.18, 0.0, h - i_fx.z));
 	}
 	if (violet.a > 0.0 && c.b > c.g * 1.2 && c.r > c.g * 1.05) c.rgb = mix(c.rgb, c.b * 1.15 * mix(violet.rgb, vec3(1.0), smoothstep(0.55, 1.0, c.g)), violet.a);
-	if (tone.a > 0.0) c.rgb = mix(c.rgb, max(c.r, max(c.g, c.b)) * mix(tone.rgb, vec3(1.0), smoothstep(0.75, 1.0, max(c.r, max(c.g, c.b))) * 0.5), tone.a);
+	if (tone.a > 0.0 && !(c.b > c.g * 1.6 && c.r > c.g * 1.2)) c.rgb = mix(c.rgb, max(c.r, max(c.g, c.b)) * mix(tone.rgb, vec3(1.0), smoothstep(0.75, 1.0, max(c.r, max(c.g, c.b))) * 0.5), tone.a);
 	float much = i_tone.a;
 	float front = 0.0;
 	if (much >= 2.0) {                                    // plates growing over it from the feet up: 2 + how far (0..100) + the amount
