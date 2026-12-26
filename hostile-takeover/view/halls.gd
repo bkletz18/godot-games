@@ -37,6 +37,8 @@ const LOOKS := [
 ## Rooms with roses in the corners and at the feet of columns, for the eye alone
 const ROSES := {0: "b3142c", 2: "d8d2e4", 5: "b3142c", 6: "8f8b90", 8: "c01830"}
 
+const HOLES := preload("halls.gdshader")          # the dear one: only for what fades when you stand behind it, or has cut edges
+const SOLID := preload("halls_solid.gdshader")    # the same look without holes
 var view: Node3D
 var _rooms: Array[Dictionary] = []     # {"node","lit","mats": [ShaderMaterial],"lamps": [Vector2],"pools": where light falls in,"wins": the windows' middles}
 var _mats := {}
@@ -59,7 +61,7 @@ static func grain() -> void:
 		for x in 256:
 			img.set_pixel(x, y, Color(rng.randf(), 0, 0))
 	var tex := ImageTexture.create_from_image(img)
-	for s: Shader in [preload("halls.gdshader"), preload("halls_mist.gdshader")]:
+	for s: Shader in [HOLES, SOLID, preload("halls_mist.gdshader")]:
 		s.set_default_texture_parameter("grain", tex)
 
 
@@ -72,7 +74,7 @@ func build(v: Node3D) -> void:
 	_tube.radial_segments = 20
 	_ball.radial_segments = 12
 	_ball.rings = 8
-	_iron.shader = preload("halls.gdshader")
+	_iron.shader = SOLID
 	_iron.set_shader_parameter("a", Color("1d181b"))
 	for n in Halls.ROOMS.size():
 		_rooms.append({"node": Node3D.new(), "lit": 0.0, "mats": [], "lamps": [], "pools": [], "wins": _windows(n)})
@@ -155,7 +157,8 @@ func _mat(n: int, look: int, a: Color, b: Color, glow := 0.0) -> ShaderMaterial:
 	var key := "%d,%d%s%s%.2f" % [n, look, a.to_html(), b.to_html(), glow]
 	if not _mats.has(key):
 		var m := ShaderMaterial.new()
-		m.shader = preload("halls.gdshader")
+		var tall: bool = look in [4, 5, 7] or look == 0 and a == PIPES
+		m.shader = HOLES if tall or look in [8, 12, 13, 14] else SOLID
 		m.set_shader_parameter("look", look)
 		m.set_shader_parameter("a", a)
 		m.set_shader_parameter("b", b)
@@ -177,7 +180,7 @@ func _mat(n: int, look: int, a: Color, b: Color, glow := 0.0) -> ShaderMaterial:
 		if SIGILS.has(n):
 			var q := Halls.spot(SIGILS[n][0])
 			m.set_shader_parameter("sigil", Vector3(q.x, q.y, SIGILS[n][1]))
-		m.set_shader_parameter("tall", look in [4, 5, 7] or look == 0 and a == PIPES)
+		m.set_shader_parameter("tall", tall)
 		m.set_shader_parameter("lit", 0.0)
 		_rooms[n].mats.append(m)
 		_mats[key] = m
@@ -317,7 +320,7 @@ func _petals(n: int) -> void:
 ## A door of black oak with a star of glass in it, for view/raid.gd. size: metres along x and z. Its material is in the meta "mat"
 func gate(at: Vector2, size: Vector2, high: float, tone: Color) -> Node3D:
 	var m := ShaderMaterial.new()          # one for each, so that it can flash by itself
-	m.shader = preload("halls.gdshader")
+	m.shader = SOLID
 	m.set_shader_parameter("look", 11)
 	m.set_shader_parameter("a", Color("3a2d29"))
 	m.set_shader_parameter("b", Color("261c1a"))
@@ -1073,6 +1076,7 @@ func _hanging(n: int, col: Color, glow: float) -> ShaderMaterial:
 	var key := "over%d%s%.1f" % [n, col.to_html(), glow]
 	if not _mats.has(key):
 		var o: ShaderMaterial = _mat(n, 0, col, GOLD, glow).duplicate()
+		o.shader = HOLES
 		o.set_shader_parameter("hang", true)
 		_rooms[n].mats.append(o)
 		_mats[key] = o
@@ -1166,6 +1170,7 @@ func _chandelier(n: int, at: Vector2, wide: float) -> void:
 	if not _mats.has(key):
 		for k: Array in [["", iron], ["wax", _mat(n, 0, WAX, GOLD, 0.12)], ["fire", _mat(n, 0, LAMP, GOLD, 1.7)]]:
 			var o: ShaderMaterial = k[1].duplicate()
+			o.shader = HOLES
 			o.set_shader_parameter("hang", true)
 			_rooms[n].mats.append(o)
 			_mats[key + k[0]] = o

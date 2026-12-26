@@ -97,6 +97,22 @@ func _ready() -> void:
 		await _settle(lair + Vector2(0, 9))
 		await _shot("lair")
 		view.zoom = 1.0
+	if _wanted("things"):                     # every single thing of the far lands in one picture (view/relic.gd)
+		var at := lair + Vector2(0, 2)
+		var kept: Dictionary = {"nests": state.nests, "caches": state.caches, "graves": state.graves}
+		state.siege = {"region": "hills", "phase": "fight", "t0": 0.0, "stage": 1, "hard": "", "warn": {}, "camp": 0, "stats": {}, "anchors": []}
+		for i in 4:
+			state.siege.anchors.append({"id": i, "x": at.x - 10.5 + 5.0 * i, "y": at.y - 6.0, "hp": [90.0, 50.0, 20.0, 0.0][i], "max": 90.0})
+		state.nests = {1: {"x": at.x - 7.0, "y": at.y + 1.5, "hp": 50.0, "max": 50.0, "tier": 2}, 2: {"x": at.x + 7.0, "y": at.y + 1.5, "hp": 0.0, "max": 50.0, "tier": 2}}
+		state.caches = {1: {"x": at.x - 3.0, "y": at.y + 6.0, "open": false}, 2: {"x": at.x + 3.0, "y": at.y + 6.0, "open": true}}
+		state.graves = {1: {"x": at.x + 6.0, "y": at.y + 7.0, "cash": 10}}
+		await _settle(at + Vector2(0, 2))
+		await _shot("things")
+		state.merge(kept, true)
+		state.siege = {}
+	if _wanted("portal"):
+		await _settle(view._gate_at + Vector2(0, 6))
+		await _shot("portal")
 	# the siege: a camp with its lamp in sight, a few creatures, the Warden
 	var siege := {"region": "hills", "phase": "fight", "t0": 0.0, "stage": 0, "hard": "", "warn": {}, "anchors": [], "camp": 0, "stats": {}}
 	var camp := Vector2i(((lair + Vector2(-13, 9)) / Defs.CELL).floor())
