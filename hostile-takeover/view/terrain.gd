@@ -39,6 +39,11 @@ var veins: Array[Dictionary] = []      # ore that lies together: {"good","mid": 
 var noise: ImageTexture                # shared with the Rift
 var height_tex: ImageTexture
 var highest := 0.0                     # metres, of the whole map
+const SHADE_LAYER := 1 << 17              # what only throws shadows: the moon asks for it, a lamp does not (it would draw every tree of the land six times)
+var _level := -1
+var _plain := false
+var _main := Rect2i()                 # the pieces whose plants are drawn, and those whose plants throw a shadow you may see
+var _dark := Rect2i()
 var glows := 0                         # goes up when pieces with glowing crystals came or went
 var last_ms := 0.0                     # script time of the last focus()
 
@@ -112,6 +117,7 @@ func build(w: Object, mats: Dictionary) -> void:
 	for q: Array in [["closed", shut], ["noise_tex", noise], ["map_cells", Vector2(Defs.LAND)]]:
 		mist.set_shader_parameter(q[0], q[1])
 	_land = MeshInstance3D.new()
+	_land.layers = SHADE_LAYER                # the ground throws no shadow of a lamp on itself: that drew dark stripes in its light
 	_land.mesh = _land_mesh()
 	_land.material_override = ground
 	_land.custom_aabb = AABB(Vector3(-150, -5, -150), Vector3(300, 30, 300))
@@ -166,8 +172,20 @@ func build(w: Object, mats: Dictionary) -> void:
 			sn.multimesh = sg
 			sn.material_override = m
 			sn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			sn.layers = SHADE_LAYER
 			ViewFx.wide(sn)
 			add_child(sn)
+
+
+## How much of it the graphics setting allows (0 low to 3 ultra). Low: plants and stones without thorns and rubble, no hair cracks in the ground.
+func set_level(level: int) -> void:
+	ground.set_shader_parameter("crisp", level >= 2)
+	if (level == 0) != _plain or _level < 0:
+		_plain = level == 0
+		for id: String in _groups:
+			var q := id.split(":")
+			_groups[id].mesh = Flora.mesh(q[0], int(q[1]), _plain)
+	_level = level
 
 
 static func flora(noise_tex: Texture2D) -> ShaderMaterial:
@@ -375,6 +393,13 @@ func focus(seen: Rect2, mid: Vector2, at_once := false) -> void:
 				_stale[id] = true
 			_pieces.erase(c)
 			glows += 0 if p.crystals.is_empty() else 1
+	var main := _around(seen, 3.0, 4.0, 3.0, 8.0)
+	var dark := _around(seen, 13.0, 5.0, 3.0, 13.0)
+	if main != _main or dark != _dark:
+		_main = main
+		_dark = dark
+		for id: String in _groups:
+			_stale[id] = true
 	var busy := 0
 	for p: Piece in _pieces.values():
 		if p.task >= 0:
@@ -415,6 +440,11 @@ func focus(seen: Rect2, mid: Vector2, at_once := false) -> void:
 			if not at_once and Time.get_ticks_usec() - t0 > COMMIT_MS * 1500.0:
 				break
 	last_ms = (Time.get_ticks_usec() - t0) / 1000.0
+
+
+func _around(seen: Rect2, left: float, up: float, right: float, down: float) -> Rect2i:
+	var a := Vector2i(((seen.position - Vector2(left, up)) / PIECE).floor())
+	return Rect2i(a, Vector2i(((seen.end + Vector2(right, down)) / PIECE).floor()) + Vector2i.ONE - a)
 
 
 ## How many pieces are still being worked on
@@ -510,14 +540,15 @@ func _put(p: Piece, id: String, x: float, z: float, s: float, raise: float) -> v
 
 ## One draw per shape: all pieces' instances behind each other
 func _gather(id: String) -> void:
-	var all := PackedFloat32Array()
-	for p: Piece in _pieces.values():
-		if p.bufs.has(id):
-			all.append_array(p.bufs[id])
-	var n := all.size() / 20
-	for g: MultiMesh in [_groups[id], _shades.get(id)]:
+	for q: Array in [[_groups[id], _main], [_shades.get(id), _dark]]:
+		var g: MultiMesh = q[0]
 		if g == null:
 			continue
+		var all := PackedFloat32Array()
+		for p: Piece in _pieces.values():
+			if p.bufs.has(id) and (q[1] as Rect2i).has_point(p.at):
+				all.append_array(p.bufs[id])
+		var n := all.size() / 20
 		if g.instance_count < n:
 			g.instance_count = n + 48
 		g.visible_instance_count = n

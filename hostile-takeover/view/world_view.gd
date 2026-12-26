@@ -541,6 +541,8 @@ func _dress_up() -> void:
 	_lamp_n = Settings.look("lamps")
 	var moon := Settings.moon()
 	_moon.shadow_enabled = moon > 0
+	if terrain:
+		terrain.set_level(Settings.level())
 	if moon > 0:
 		RenderingServer.directional_shadow_atlas_set_size(moon, false)
 	var soft: int = [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][Settings.level()]
@@ -548,7 +550,9 @@ func _dress_up() -> void:
 	RenderingServer.positional_soft_shadow_filter_set_quality(mini(soft, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM))
 	var cast := Settings.casters()
 	_hand.shadow_enabled = cast > 1
+	_hand.shadow_caster_mask = 0xffffffff & ~ViewTerrain.SHADE_LAYER
 	for i in LAMPS:
+		_lamps[i].shadow_caster_mask = 0xffffffff & ~ViewTerrain.SHADE_LAYER
 		_lamps[i].shadow_enabled = i < cast - (1 if cast > 1 else 0)
 		if i >= _lamp_n:
 			_lamp_of[i] = {}
@@ -596,6 +600,7 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 	terrain = ViewTerrain.new()
 	_home.add_child(terrain)
 	terrain.build(world, _mats)
+	terrain.set_level(Settings.level())
 	RenderingServer.global_shader_parameter_set("height_size", Vector2(Defs.LAND) * Defs.CELL)
 	RenderingServer.global_shader_parameter_set("height_map", terrain.height_tex)
 	rift = ViewRift.new()
@@ -998,6 +1003,7 @@ func _grow() -> void:
 	if _grass.is_empty():
 		var m := ViewTerrain.flora(terrain.noise)
 		m.set_shader_parameter("sway", 0.10)
+		m.set_shader_parameter("tint", Vector3.ONE * 0.62)
 		m.set_shader_parameter("cut", 0.0)
 		for nr: int in ViewTerrain.Flora.SHAPES.grass:
 			var g := MultiMesh.new()

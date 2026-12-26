@@ -31,6 +31,7 @@ uniform float wake = 0.0;                                       // 0..1 a boss i
 uniform vec3 tint = vec3(1.0);                                  // what the stone of the land is dyed with
 uniform int steps = 10;                                         // how often the line of sight is tried on its way down into the gaps, and how often the way to the moon (set by the quality, view/terrain.gd)
 uniform int moon_steps = 5;
+uniform bool crisp = true;                                       // hair cracks and glints (high and ultra)
 uniform float stone = 1.0;                                      // 0 the blue stone of 5.2, 1 charcoal
 const vec3 CHAR = vec3(0.98, 0.94, 0.92);                        // grey that stays grey under the cold moon
 const vec3 CRACK = vec3(0.5, 0.1, 0.85);                        // violet: the Land shows only in the cracks
@@ -356,7 +357,7 @@ void fragment() {
 		col += col * clamp(dot(-tilt, MOON) * 0.9 - 0.15, 0.0, 1.0) * lit * (1.0 - soil_k);      // broken edges that face the moon catch it
 	}
 	vec2 bite = vec2(0.0);
-	if (pd.a < 0.25 && water < 0.5 && foot < 0.07) {      // as finely cut as whoever walks on it: hair cracks with a bright lip, grit that glints
+	if (crisp && pd.a < 0.25 && water < 0.5 && foot < 0.07) {      // as finely cut as whoever walks on it: hair cracks with a bright lip, grit that glints
 		vec4 g1 = texture(noise_tex, at * 0.37 + n1.rg * 0.15);
 		float dd = abs(g1.r - 0.5);
 		float sharp = smoothstep(0.07, 0.03, foot) * (1.0 - steep) * (1.0 - dust * 0.55);

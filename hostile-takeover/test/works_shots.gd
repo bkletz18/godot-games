@@ -1,7 +1,8 @@
 extends Node
 ## Every ordinary building on the land beside the hero, in the game's own light, to judge them against each other.
-## godot --path . --resolution 1600x900 --fixed-fps 60 res://test/works_shots.tscn -- <folder> <pages: hq,make,fight,trees> [quality] [level]
-const ROWS := {"hq": [], "make": ["farm", "drill", "generator", "refinery", "kitchen", "factory"], "fight": ["tower", "warehouse", "barracks", "armory", "camp", "mortar"], "late": ["forge", "shield", "reactor", "exchange", "warp_pad"], "trees": []}
+## godot --path . --resolution 1600x900 --fixed-fps 60 res://test/works_shots.tscn -- <folder> <pages: hq,make,fight,late,trees,foes> [quality] [level]
+const ROWS := {"hq": [], "make": ["farm", "drill", "generator", "refinery", "kitchen", "factory"], "fight": ["tower", "warehouse", "barracks", "armory", "camp", "mortar"], "late": ["forge", "shield", "reactor", "exchange", "warp_pad"], "trees": [], "foes": []}
+const FOES := ["crawler", "brute", "spitter", "stalker", "bulwark", "guard", "thug", "enforcer", "needler"]
 var view: WorldView
 var state: Dictionary
 var net: Dictionary
@@ -44,6 +45,13 @@ func _ready() -> void:
 			state.builds[700 + n] = b
 			n += 1
 		if n > 0: at = Vector2(hq.x + 6, hq.y + 11.2) * Defs.CELL
+		if page == "foes":                  # every ordinary creature in a row beside the hero
+			at = home + Vector2(2, 9)
+			var k := 0
+			for kind: String in FOES:
+				main.session.sim.foes.spawn(kind, at + Vector2(-9.0 + (k % 5) * 4.5, -3.2 + (k / 5) * 6.0), 0)
+				k += 1
+			state = main.session.sim.state
 		net.x = at.x
 		net.y = at.y
 		net.act = "idle"
