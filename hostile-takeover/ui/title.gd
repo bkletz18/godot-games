@@ -11,10 +11,10 @@ const Lessons := preload("res://ui/lessons.gd")
 const Fresh := preload("res://ui/fresh.gd")
 const UiSchool := preload("res://ui/school.gd")
 const NAMES: Array[String] = ["Grindstone Global", "Synergy & Sons", "Apex Extraction", "Limitless Holdings", "Bright Future Mining", "Good Neighbor Oil"]
-const KLASS_ICON := {"blade": "melee", "gun": "gun", "blast": "blast"}      # the same signs the fight uses (UiSiege.SIGNS)
-const KLASS_COL := {"blade": Color("d9c0a0"), "gun": Color("ffb938"), "blast": Color("ff8a4a")}      # UiGear.FAM_COL
+const KLASS_ICON := {"blade": "melee", "gun": "gun", "blast": "blast", "engineer": "make", "medic": "plus", "mage": "spells"}      # the same signs the fight uses (UiSiege.SIGNS)
+const KLASS_COL := {"blade": Color("d9c0a0"), "gun": Color("ffb938"), "blast": Color("ff8a4a"), "engineer": Color("cdf25a"), "medic": Color("6fe8ae"), "mage": Color("b9d8ff")}      # UiGear.FAM_COL
 const KLASS_FIRST := "blade"           # the card that is lit when the page opens
-const KLASS_W := 198.0                 # a card you pick yourself from: wide enough for "Explosives expert"
+const KLASS_W := 178.0                 # a card you pick yourself from: wide enough for "Explosives expert", and six fit side by side
 const KLASS_ART_PX := 72.0
 const KLASS_GEAR_PX := 52.0            # the weapon beside the hero
 const PRACTICE_ONLY: Array[String] = ["repo", "foreman", "board"]      # bosses that are not in the shared game
@@ -467,10 +467,7 @@ func _you(company := true) -> void:
 		_box.add_child(UiSkin.lab("Your name. Use the same one to get your seat back later", UiSkin.DIM, 15))
 		_box.add_child(_me)
 	_box.add_child(UiSkin.lab("Who are you?" + ("" if _at == "solo" else " Two of the same is fine, but a mix is stronger"), UiSkin.DIM, 15))
-	var r := UiSkin.row([], 8)
-	for id: String in Gear.STARTERS:
-		r.add_child(_klass_card(id, not company))
-	_box.add_child(r)
+	_klass_cards(not company)
 
 
 func _setup(what: String) -> void:
@@ -505,9 +502,31 @@ func _who_page() -> void:
 	_buttons(UiW.Btn.new("Join the game", _join, "go").big(220, 48, 18), "join")
 
 
-## One card: a still of the hero with the weapon, the character, the class, how it plays, what you start with, what works at once
-## and what the character gives the company. guest: the company is the host's.
-func _klass_card(id: String, guest: bool) -> Control:
+## 6.1: the six classes side by side, short, and under them everything about the one that is lit. guest: the company is the host's.
+func _klass_cards(guest: bool) -> void:
+	var r := UiSkin.row([], 8)
+	for id: String in Gear.STARTERS:
+		r.add_child(_klass_card(id))
+	_box.add_child(r)
+	var s: Dictionary = Gear.STARTERS[_klass]
+	var who: Dictionary = Defs.CEOS[s.ceo]
+	var wide := (KLASS_W + 8.0) * Gear.STARTERS.size() - 8.0
+	var kids: Array = []
+	for l: Array in [["You start with", Gear.starter_line(_klass), UiSkin.TEXT], ["In a fight", String(s.start), UiSkin.TEXT], ["For the company", _perk(who.about, guest), UiSkin.BONE]]:
+		var what := UiSkin.para(l[1], l[2], 14)
+		what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		kids.append(UiSkin.row([UiSkin.num(l[0], 120, UiSkin.DIM), what], 10))
+	var p := PanelContainer.new()
+	p.set_meta("klass_more", _klass)
+	p.add_theme_stylebox_override("panel", UiSkin.box(UiSkin.PANEL, UiSkin.BLOOD, 12, 10, 1))
+	p.custom_minimum_size.x = wide
+	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	p.add_child(UiSkin.col(kids, 3))
+	_box.add_child(p)
+
+
+## One card: a still of the hero with the weapon, the character, the class and how it plays.
+func _klass_card(id: String) -> Control:
 	var on := id == _klass
 	var s: Dictionary = Gear.STARTERS[id]
 	var col: Color = KLASS_COL.get(id, UiSkin.BONE)
@@ -531,8 +550,7 @@ func _klass_card(id: String, guest: bool) -> Control:
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var who: Dictionary = Defs.CEOS[s.ceo]
-	var lines: Array[Label] = [UiSkin.para(s.play, UiSkin.TEXT, 13), UiSkin.para("You start with: %s" % Gear.starter_line(id), UiSkin.DIM, 12),
-		UiSkin.para("In a fight: %s" % s.start, UiSkin.TEXT, 12), UiSkin.para("For the company: %s" % _perk(who.about, guest), UiSkin.BONE, 12)]
+	var lines: Array[Label] = [UiSkin.para(s.play, UiSkin.TEXT, 13)]
 	var kids: Array = [top, UiSkin.lab(who.title, UiSkin.TEXT, 17, true),
 		UiSkin.row([UiW.Glyph.new(KLASS_ICON.get(id, "people"), 16, col if on else UiSkin.DIM), UiSkin.lab(Gear.FAMILIES[id].title, col if on else UiSkin.DIM, 14, true)], 6)]
 	for l in lines:
@@ -632,10 +650,7 @@ func try_new(id: String) -> void:
 
 func _learn_klass() -> void:
 	_title("Which class?", "The lesson shows what this class does and how it grows. Try the others too.")
-	var r := UiSkin.row([], 8)
-	for id: String in Gear.STARTERS:
-		r.add_child(_klass_card(id, false))
-	_box.add_child(r)
+	_klass_cards(false)
 	_buttons(UiW.Btn.new("Start the lesson", func() -> void: learn("klass"), "go").big(220, 48, 18), "learn")
 
 

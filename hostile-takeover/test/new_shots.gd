@@ -14,7 +14,7 @@ func _ready() -> void:
 	main = load("res://main.tscn").instantiate()
 	add_child(main)
 	await frames(20)
-	for k: String in ["engineer", "medic", "mage"]:
+	for k: String in ([only] if only in Gear.FAMILIES else ["mage"] if only == "dragon" else ["engineer", "medic", "mage"]):
 		main._on_menu("solo", {"name": "Test", "me": "P1", "rivals": 0, "seed": 7, "klass": k, "practice": false, "slot": 3})
 		await frames(20)
 		for c in main.get_children():
@@ -36,7 +36,7 @@ func frames(n: int) -> void:
 
 
 func shot(what: String) -> void:
-	if only != "" and what.find(only) < 0:
+	if only != "" and not only in Gear.FAMILIES and what.find(only) < 0:
 		return
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/new_%s.png" % [OS.get_cmdline_user_args()[0], what])
@@ -98,6 +98,9 @@ func medic() -> void:
 
 
 func mage() -> void:
+	if only == "dragon":
+		await dragon()
+		return
 	var a := foe("brute", Vector2(4, 0))
 	var b := foe("crawler", Vector2(5.5, 1.5))
 	var c := foe("spitter", Vector2(6, -2))
@@ -108,11 +111,23 @@ func mage() -> void:
 	sim.foes.damage(a, 50.0, 1, 0.0, "heavy")
 	await frames(6)
 	await shot("shatter")
-	await frames(200)
+	gone()
+	await frames(20)
+	foe("brute", Vector2(5, 1))
+	foe("crawler", Vector2(8, -2))
 	Six.spines(sim.foes, 1, PackedVector2Array([AT + Vector2(2, 2), AT + Vector2(3.6, 1.6), AT + Vector2(5.2, 1.2), AT + Vector2(6.8, 0.4), AT + Vector2(8, -0.8)]))
 	await frames(30)
 	await shot("spines")
 	await frames(60)
+	await dragon()
+
+
+func dragon() -> void:
+	if only == "dragon":
+		foe("brute", Vector2(5, 1))
+		Six.spines(sim.foes, 1, PackedVector2Array([AT + Vector2(2, 2), AT + Vector2(3.6, 1.6), AT + Vector2(5.2, 1.2), AT + Vector2(6.8, 0.4), AT + Vector2(8, -0.8)]))
+		await frames(30)
+		await shot("dragon_spines")
 	Six.dragon(sim.foes, 1, line(Vector2(-4, 3), Vector2(4, 1), Vector2(10, -3)))
 	await frames(80)
 	await shot("dragon")

@@ -54,7 +54,7 @@ static func done(k: Dictionary, id: String) -> bool:
 		"tractor": return int(c.machine) > 0
 		"skill": return not c.skills.is_empty() or int(c.points) == 0
 		"refinery": return k.n.has("refinery")
-		"weapon": return "sabre" in c.owned_gear or Sim.crew(k.state, k.cid).any(func(p: int) -> bool: return k.state.players[p].weapon != "pipe")
+		"weapon": return "sabre" in c.owned_gear or Sim.crew(k.state, k.cid).any(func(p: int) -> bool: return k.state.players[p].weapon != "pipe" or Gear.klass_of(k.state.players[p]) != "")
 		"power": return k.n.has("factory") or int(c.pow_made) - int(c.pow_used) >= spare_power()
 		"boss":
 			if Sim.together(k.state):         # not a step there any more (see STEPS_TOGETHER)

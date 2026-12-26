@@ -7,9 +7,9 @@ const LIME := Color(0.80, 1.0, 0.25)
 const GREEN := Color(0.35, 1.0, 0.65)
 const ICE := Color(0.70, 0.86, 1.0)     # pale silver-blue, so it is neither the frost spell nor the void
 const SPARK := Color(1.0, 0.96, 0.62)
-const TURRET_SIZE := 0.42              # a siege mortar, this much smaller
-const TURRET_TOP := 0.95
-const DRAGON_HIGH := 2.7
+const TURRET_SIZE := 0.62              # a siege mortar, this much smaller
+const TURRET_TOP := 1.35
+const DRAGON_HIGH := 3.4
 const DRAGON_LONG := 7.5               # metres from its head to its tail
 const DRAGON_BITS := 13
 const MECH_SIZE := 0.62                # of the Foreman, whose body it has
@@ -61,7 +61,7 @@ func turret(z: Dictionary, c: Color) -> void:
 		_view.models.set_state(t.node, true)
 		_view.models.step(t.node, fx.now)
 	fx.decal(at, Vector2(1.9, 1.3), Color(0, 0, 0, 0.6 * up), 0)
-	fx.mark(at, 1.4, 0.0, 0.07, {"shape": 14, "r": 0.95, "col": c, "p": clampf(left / maxf(0.1, float(z.get("life", Gear.KIT_TUNE.turret_left))), 0.0, 1.0)})      # the ring runs down with its time
+	fx.mark(at, 1.9, 0.0, 0.05, {"shape": 14, "r": 1.45, "col": Color(c, 0.6), "fade": 0.5, "p": clampf(left / maxf(0.1, float(z.get("life", Gear.KIT_TUNE.turret_left))), 0.0, 1.0)})      # the ring runs down with its time
 	fx.glow(2, Vector3(at.x, TURRET_TOP * up, at.y + 0.1), 0.6, 0.6, Color(LIME, 0.6 + 0.3 * sin(fx.now * 8.0)))
 
 
@@ -71,9 +71,9 @@ func ice(p: Vector2, d: Vector2) -> void:
 	for k: float in [-0.7, -0.3, 0.05, 0.4, 0.75]:
 		var b := p + d.orthogonal() * k + d * _rng.randf_range(-0.35, 0.35)
 		var tip := Vector3(b.x + k * 0.8 + d.x * 0.3, 2.3 - absf(k) * 1.3 + _rng.randf_range(-0.2, 0.3), b.y)
-		fx.cut(14, Vector3(b.x, 0.0, b.y), tip, 0.62, 0.85, ICE)
-		fx.cut(12, Vector3(b.x, 0.1, b.y + 0.05), tip, 0.12, 0.7, Color.WHITE)
-	fx.play(p, 1.6, _rng.randf() * TAU, 0.06, 1.4, {"shape": 16, "r": 1.4, "col": ICE})
+		fx.cut(13, Vector3(b.x, 0.0, b.y), tip, 0.42, 0.7, Color(ICE.darkened(0.35), 0.6))
+		fx.cut(12, Vector3(b.x, 0.1, b.y + 0.05), tip, 0.17, 0.8, Color(ICE, 0.8))
+	fx.play(p, 1.6, _rng.randf() * TAU, 0.06, 1.4, {"shape": 16, "r": 1.4, "col": ICE.darkened(0.5)})
 	fx.burst(p, 0.3, 8, 5.0, 0.6, 0.12, ICE, 2, 12.0)
 	Audio.cue("clang", p, _rng.randf_range(1.5, 1.9))
 
@@ -85,10 +85,12 @@ func frozen(v: RefCounted, delta: float) -> Vector4:
 	var fx: Node3D = _view.fx
 	var wide: float = clampf(v.top * 0.42, 0.5, 1.8)
 	for i in 6:
-		var a := i * TAU / 6.0 + v.at.x
+		var a: float = i * TAU / 6.0 + v.at.x
 		var foot: Vector2 = v.at + Vector2(cos(a), sin(a) * 0.75) * wide
 		var high: float = v.top * (0.35 + 0.22 * absf(sin(i * 2.7)))
-		fx.line(14, Vector3(foot.x, 0.0, foot.y), Vector3(foot.x + cos(a) * 0.18, high, foot.y), 0.42, Color(ICE, 0.9), 0.4)
+		var tip := Vector3(foot.x + cos(a) * 0.18, high, foot.y + 0.1)
+		fx.line(13, Vector3(foot.x, 0.0, foot.y + 0.1), tip, 0.5, Color(ICE, 0.6), 0.4)
+		fx.line(12, Vector3(foot.x, 0.0, foot.y + 0.1), tip, 0.2, Color.WHITE, 0.4)
 	fx.decal(v.at, Vector2(wide * 3.6, wide * 2.8), Color(ICE, 0.55), 1)
 	fx.glow(1, Vector3(v.at.x, v.top * 0.5, v.at.y + 0.3), wide * 2.6, v.top * 1.15, Color(ICE, 0.35), 0.5)
 	if _rng.randf() < delta * 10.0:
@@ -267,7 +269,7 @@ func kit(e: Dictionary, at: Vector2, near: float) -> void:
 				var a := i * TAU / 12.0 + _rng.randf() * 0.4
 				var way := Vector3(cos(a), _rng.randf_range(0.1, 0.8), sin(a))
 				var from := Vector3(at.x, top * 0.5, at.y + 0.2)
-				fx.cut(14, from + way * 0.5, from + way * _rng.randf_range(1.4, 2.8), 0.34, 0.3, ICE)
+				fx.cut(12, from + way * 0.5, from + way * _rng.randf_range(1.4, 2.8), 0.34, 0.3, ICE)
 			fx.burst(at, top * 0.5, 30, 9.0, 0.6, 0.15, ICE, 2, 14.0)
 			_view.flash(at, 1.4, ICE, 7.0, 10.0, 0.3)
 			_view.shake(0.35 * near)
@@ -315,7 +317,9 @@ func step(delta: float) -> void:
 		var d: Dictionary = _dragons[i]
 		d.age += delta
 		var gone: float = (d.age - d.wait) * Fighter.DRAGON_SPEED
-		if gone - DRAGON_LONG > d.long + 6.0:
+		if gone - DRAGON_LONG > d.long + 9.0:
+			if is_instance_valid(d.get("node")):
+				d.node.queue_free()
 			_dragons.remove_at(i)
 			continue
 		_dragon(d, gone, delta)
@@ -353,6 +357,81 @@ func _on(d: Dictionary, gone: float) -> Vector2:
 	return Fighter.Six.along(pts, gone)
 
 
+static var _ice_mat: StandardMaterial3D
+static var _shapes := {}
+
+
+static func _ice_shape(id: String) -> Mesh:
+	if _shapes.is_empty():
+		_ice_mat = StandardMaterial3D.new()
+		_ice_mat.albedo_color = Color(0.24, 0.33, 0.45)
+		_ice_mat.metallic = 0.35
+		_ice_mat.roughness = 0.22
+		_ice_mat.emission_enabled = true
+		_ice_mat.emission = Color(0.10, 0.16, 0.25)
+		_ice_mat.emission_energy_multiplier = 0.7
+		_ice_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var ball := SphereMesh.new()
+		ball.radius = 0.62
+		ball.height = 1.24
+		ball.radial_segments = 8               # few sides: it is cut from ice
+		ball.rings = 4
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.0
+		cone.bottom_radius = 0.2
+		cone.height = 1.0
+		cone.radial_segments = 5
+		cone.rings = 1
+		var snout := PrismMesh.new()
+		snout.size = Vector3(0.8, 1.5, 0.42)
+		_shapes = {"ball": ball, "cone": cone, "snout": snout, "wing": _wing()}
+	return _shapes[id]
+
+
+## One wing, out along +x, its fingers pointing back (+z)
+static func _wing() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var edge: Array[Vector3] = [Vector3(0.2, 0, -0.5), Vector3(1.6, 0.5, -0.9), Vector3(3.6, 0.3, 0.2), Vector3(2.5, 0.2, 0.7), Vector3(2.4, 0.1, 1.6), Vector3(1.5, 0.05, 1.0), Vector3(1.1, 0, 1.8), Vector3(0.2, 0, 0.8)]
+	for i in range(1, edge.size() - 1):
+		for p: Vector3 in [edge[0], edge[i], edge[i + 1]]:
+			st.add_vertex(p)
+	st.generate_normals()
+	return st.commit()
+
+
+## The dragon's parts: the head, DRAGON_BITS bits of its back and two wings. _dragon moves them. Everything looks along -z
+static func _body_of_ice() -> Node3D:
+	var all := Node3D.new()
+	var put := func(to: Node3D, id: String, at: Vector3, turn: Vector3, size: Vector3) -> void:
+		var n := MeshInstance3D.new()
+		n.mesh = _ice_shape(id)
+		n.material_override = _ice_mat
+		n.position = at
+		n.rotation = turn
+		n.scale = size
+		n.extra_cull_margin = 14.0
+		to.add_child(n)
+	for i in DRAGON_BITS + 1:
+		var bit := Node3D.new()
+		all.add_child(bit)
+		if i == 0:
+			put.call(bit, "ball", Vector3.ZERO, Vector3.ZERO, Vector3(0.95, 0.8, 1.1))
+			put.call(bit, "snout", Vector3(0, 0.08, -1.0), Vector3(-PI * 0.5, 0, 0), Vector3.ONE)
+			put.call(bit, "snout", Vector3(0, -0.34, -0.85), Vector3(-PI * 0.5 - 0.35, 0, 0), Vector3(0.8, 0.85, 0.6))
+			for q: float in [-1.0, 1.0]:
+				put.call(bit, "cone", Vector3(0.38 * q, 0.62, 0.65), Vector3(1.05, 0, -0.35 * q), Vector3(0.9, 1.5, 0.9))
+				put.call(bit, "cone", Vector3(0.62 * q, 0.1, 0.5), Vector3(1.4, 0, -0.9 * q), Vector3(0.6, 0.9, 0.6))
+		else:
+			put.call(bit, "ball", Vector3.ZERO, Vector3.ZERO, Vector3(1, 0.95, 1.15))
+			put.call(bit, "cone", Vector3(0, 0.8, 0.15), Vector3(0.5, 0, 0), Vector3(0.9, 0.95, 0.9))
+	for k in 2:
+		var wing := Node3D.new()
+		all.add_child(wing)
+		put.call(wing, "wing", Vector3.ZERO, Vector3.ZERO, Vector3.ONE)
+	return all
+
+
 ## A long body of ice and light that winds after its head
 func _dragon(d: Dictionary, gone: float, delta: float) -> void:
 	var fx: Node3D = _view.fx
@@ -364,23 +443,21 @@ func _dragon(d: Dictionary, gone: float, delta: float) -> void:
 		var wave := sin(fx.now * 7.0 - i * 0.75)
 		var side := p + way.orthogonal() * wave * 0.55 * minf(1.0, i * 0.3)
 		spots.append(Vector3(side.x, DRAGON_HIGH + 0.35 * cos(fx.now * 5.0 - i * 0.6) + maxf(0.0, -s) * 0.5, side.y))
-	for i in range(DRAGON_BITS, 0, -1):
-		var thick := 1.15 * (1.0 - 0.8 * float(i) / DRAGON_BITS) + 0.15
-		fx.line(13, spots[i], spots[i - 1], thick * 1.7, Color(ICE, 0.55), 0.5)
-		fx.line(12, spots[i], spots[i - 1], thick, ICE.lerp(Color.WHITE, 0.35), 0.5)
-		if i % 2 == 0:                         # the comb along its back
-			fx.line(14, spots[i], spots[i] + Vector3(0, 0.55 + thick * 0.6, 0), 0.34, Color.WHITE, 0.4)
 	var head := spots[0]
 	var ahead := (spots[0] - spots[1]).normalized()
-	var across := ahead.cross(Vector3.UP).normalized()
-	for q: float in [-1.0, 1.0]:
-		fx.line(12, head + across * 0.18 * q, head + ahead * 1.5 + across * 0.12 * q - Vector3(0, 0.12 * (1.0 + q), 0), 0.42, Color.WHITE.lerp(ICE, 0.3), 0.5)      # jaws
-		fx.line(14, head + across * 0.3 * q, head - ahead * 1.5 + across * 0.75 * q + Vector3(0, 0.75, 0), 0.32, Color.WHITE, 0.4)      # horns
-		var flap := 0.7 + 0.5 * sin(fx.now * 9.0)
-		var root := spots[3]
-		fx.line(13, root, root + across * 3.0 * q + Vector3(0, flap, 0) - ahead * 0.8, 1.3, Color(ICE, 0.7), 0.5)      # wings
-		fx.line(12, root, root + across * 3.2 * q + Vector3(0, flap + 0.1, 0), 0.2, Color.WHITE, 0.5)
-		fx.glow(2, head + ahead * 0.45 + across * 0.28 * q + Vector3(0, 0.22, 0.1), 0.34, 0.34, Color.WHITE)
+	if d.get("node") == null:
+		d.node = _body_of_ice()
+		_view._root.add_child(d.node)
+	var bits: Array = d.node.get_children()
+	for i in DRAGON_BITS + 1:                  # bit 0 is the head, the rest its back
+		var on := (spots[i - 1] - spots[i]) if i > 0 else ahead
+		var fat := 1.0 if i == 0 else 0.95 * (1.0 - 0.82 * pow(float(i) / DRAGON_BITS, 1.4)) + 0.1
+		bits[i].transform = Transform3D(Basis.looking_at(on.normalized(), Vector3.UP) * Basis.from_scale(Vector3(fat, fat, maxf(fat, 0.75))), spots[i])
+	var flap := sin(fx.now * 9.0) * 0.55
+	for k in 2:                                # its wings hang on the third bit
+		var q := 1.0 if k == 0 else -1.0
+		bits[DRAGON_BITS + 1 + k].transform = Transform3D(Basis.looking_at(ahead, Vector3.UP) * Basis(Vector3.BACK, q * (0.25 + flap)) * Basis.from_scale(Vector3(q, 1, 1)), spots[3] + Vector3(0, 0.25, 0))
+	fx.glow(2, head + ahead * 0.5 + Vector3(0, 0.1, 0.4), 1.6, 1.4, Color(ICE, 0.5))
 	var under := Vector2(head.x, head.z)
 	fx.decal(under, Vector2(5.0, 3.2), Color(0, 0, 0, 0.5), 0)
 	d.puff -= delta

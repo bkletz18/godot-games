@@ -121,6 +121,7 @@ static func _mech_lands(h: Foes, d: Dictionary) -> void:
 	f.cid = h.firm(pid)
 	f.target = 0
 	f.mech = pid
+	f.act = "idle"                       # it does not grow out of the ground as they do
 	f.mech_left = Fighter.MECH_TIME
 	h.emit({"kind": "move", "what": "mech_land", "cid": pid, "at": to, "fid": fid})
 
@@ -148,7 +149,7 @@ static func cover(h: Foes, pid: int, whom: int, at: Vector2, must := false) -> v
 	if not must and h.t < float(h.mv.cover.get(whom, -9.0)):
 		return
 	h.mv.cover[whom] = h.t + float(tune.cover_wait)
-	h.emit({"kind": "move", "what": "cover", "cid": pid, "for": whom, "at": at, "n": tune.cover, "t": tune.cover_time})
+	h.emit({"kind": "move", "what": "cover", "cid": pid, "for": whom, "at": at, "n": tune.cover if whom != pid or must else tune.cover_self, "t": tune.cover_time})
 
 
 ## Heals the Medic and everybody of the company who stands within r

@@ -84,9 +84,9 @@ func _data() -> void:
 		fine = fine and s.kit.size() == 2 and s.kit.all(func(id: String) -> bool: return Gear.KIT[id].family == f) and (Gear.WEAPONS.has(s.weapon) or Gear.GUNS.has(s.gun))
 		fine = fine and s.play != "" and s.start != "" and s.four != ""
 	ok(fine, "each has a weapon or a gun, two items of its own family and its lines for the card")
-	ok(Gear.starter_line("blade") == "Steel sabre, Whetted edge, Parrying guard" and Gear.starter_line("gun") == "Steel sabre, Severance pistol and ammo, Long sight, Quick spring"
-		and Gear.starter_line("blast") == "Steel sabre, Short fuse, Satchel", "the sets are the ones in the design (5.8: every class has the Steel sabre)")
-	ok(Gear.STARTERS.values().all(func(s: Dictionary) -> bool: return int(Gear.WEAPONS[s.weapon].dmg) >= int(Gear.WEAPONS.sabre.dmg)), "no class starts with a weaker weapon than the Steel sabre")
+	ok(Gear.starter_line("blade") == "Steel sabre, Returning Customer and ammo, Whetted edge, Parrying guard" and Gear.starter_line("gun") == "%s, Severance pistol and ammo, Long sight, Quick spring" % Gear.WEAPONS.daggers.title
+		and Gear.starter_line("blast") == "Lead pipe, Severance Package and ammo, Short fuse, Satchel", "the sets are the ones ben agreed to (6.1: a blade and a gun of its own for every class)")
+	ok(Gear.STARTERS.values().all(func(s: Dictionary) -> bool: return Gear.WEAPONS[s.weapon].dmg * (1.0 + Gear.own_part(Gear.WEAPONS[s.weapon].klass, s.weapon)) * Gear.WEAPONS[s.weapon].speed >= Gear.WEAPONS.sabre.dmg * Gear.WEAPONS.sabre.speed * 0.85), "no class starts with a much weaker blade than the Steel sabre")
 	ok(Gear.KIT_MOST == SimSiege.KIT_SLOTS and Gear.KIT_SAME_MOST == SimSiege.KIT_SAME, "the kit limits are the siege's")
 
 
@@ -370,7 +370,7 @@ func _change() -> void:
 	sim.drain_events()
 	ok(SimSiege.can_change(sim.state, 1) == "" and sim.command(1, "klass_change", {"id": "blade"}) == "" and p.klass == "blade" and p.kit == ["edge", "guard"] and int(c.stock.get("k_sight", 0)) == 1 and int(c.stock.get("k_spring", 0)) == 1,
 		"at headquarters a Gunner becomes a Swordsman: the gun items go into storage, the two blade items come: %s" % [p.kit])
-	ok(c.cash == cash and "sabre" in c.owned_gear and p.gun == "pistol" and p.pick == "gun", "it is free, the sabre can be held, the pistol stays")
+	ok(c.cash == cash and "sabre" in c.owned_gear and p.weapon == "sabre" and p.gun == "returner" and p.pick == "gun", "it is free, and the weapons of the new class come into their hands")
 	ok(sim.drain_events().any(func(e: Dictionary) -> bool: return e.kind == "klass" and e.what == "change" and e.id == "blade" and e.was == "gun" and int(e.pid) == 1), "and everybody is told")
 	ok(sim.command(1, "klass_change", {"id": "gun"}) == "" and p.klass == "gun" and p.kit == ["sight", "spring"] and int(c.stock.get("k_edge", 0)) == 1 and int(c.stock.get("k_guard", 0)) == 1,
 		"changing back picks the old items up from storage: %s" % [p.kit])
@@ -520,7 +520,7 @@ func _old_save() -> void:
 	ok(p.has("pick") and Gear.pick_open(p), "after the next load it is not brought up again, but can still be answered")
 	ok(sim.command(1, "klass_pick", {"id": "wizard"}) != "" and Gear.pick_open(p), "a class that does not exist is refused")
 	ok(sim.command(1, "klass_pick", {"id": "gun"}) == "" and _holds(sim.state, 1, "gun") and int(sim.state.companies[1].stock.get("ammo", 0)) >= Gear.START_AMMO, "picking gives the same set a new player gets")
-	ok(sim.command(1, "klass_pick", {"id": "blade"}) != "" and sim.state.players[1].weapon == "sabre" and sim.state.players[1].kit.size() == 2, "only once (the Gunner's set brought the Steel sabre)")
+	ok(sim.command(1, "klass_pick", {"id": "blade"}) != "" and sim.state.players[1].weapon == "daggers" and sim.state.players[1].kit.size() == 2, "only once")
 	sim = _again(sim)
 	ok(not Gear.pick_open(sim.state.players[1]) and sim.command(1, "klass_pick", {"id": "blade"}) != "", "and never again after a load")
 	# keep what I have
@@ -540,6 +540,7 @@ func _old_save() -> void:
 	sim.state.players[bob].erase("pick")
 	sim.state.players[bob].kit = []
 	sim.state.players[bob].weapon = "pipe"
+	sim.state.players[bob].gun = ""
 	sim = _again(sim)
 	ok(not sim.state.players[bob].on and sim.add_player(1, "Bob", "mage", "blast") == bob and _holds(sim.state, bob, "blast"), "a friend's old seat takes the class from the join page")
 	sim.drop_player(bob)
@@ -660,7 +661,7 @@ func _net() -> void:
 	await _wait(2.0)
 	ok(guest.my_pid == 2 and _holds(host.state, 2, "gun"), "guest: starts as the class picked, on the host")
 	await _wait(0.8)
-	ok(_holds(guest.state, 2, "gun") and _holds(guest.state, 1, "blade") and int(guest.state.companies[1].stock.get("ammo", 0)) == Gear.START_AMMO, "and on the guest's own copy, with the host's pick beside it")
+	ok(_holds(guest.state, 2, "gun") and _holds(guest.state, 1, "blade") and int(guest.state.companies[1].stock.get("ammo", 0)) == 2 * Gear.START_AMMO, "and on the guest's own copy, with the host's pick beside it")
 	ok(guest.state.players[2].ceo == "banker" and Sim.perk(guest.state, 1, "banker") and Sim.perk(host.state, 1, "banker") and not Sim.perk(host.state, 1, "engineer"), "a Gunner is the Banker, whatever else was sent, and the bonus counts on both machines")
 	var third := _session("C")
 	third.join("127.0.0.1", {"me": "Cy", "ceo": "mage", "klass": "blast"})

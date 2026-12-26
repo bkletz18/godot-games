@@ -2341,6 +2341,8 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 		tint = Vector4(cc.r, cc.g, cc.b, 0.22)
 	if f.has("mech"):
 		moves.six.mech(v, f, delta)
+		if tint.w == 0.0:
+			tint = Vector4(0.86, 1.0, 0.5, 0.42)      # painted, so it is not taken for the Foreman
 	if melt < 0.5 and act != "dead":
 		tint = tells.foe(v, f, delta, tint)
 	if fid == lock:

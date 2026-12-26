@@ -15,7 +15,8 @@ const REST := 8.0                     # seconds between the end of one ultimate 
 ## What a company's skills and honing give. Works for a company without those fields too
 static func stat(h: Foes, cid: int, what: String) -> float:
 	var c := h.company(cid)
-	return Gear.stat(c.get("skills", {}), what) + Gear.carried(c, what)      # 5.7: the items' numbers and what the class rank adds
+	var own := Gear.own_part(Gear.klass_of(c), String(h.owned(cid, "weapon", ""))) if what == "melee" else 0.0
+	return Gear.stat(c.get("skills", {}), what) + Gear.carried(c, what) + own      # 5.7: the items' numbers and what the class rank adds
 
 
 static func hone(h: Foes, cid: int, id: String) -> float:
@@ -575,7 +576,7 @@ static func _wall(h: Foes, s: Dictionary, to: Vector2) -> bool:
 		var bid := h.rival_build(s.cid, to)
 		if bid != 0:
 			var info: Dictionary = h.shot_info[s.id]
-			var n: float = info.dmg * Gear.WRECK.get(h.owned(s.cid, "gun", ""), 0.4)
+			var n: float = info.dmg * Gear.WRECK.get(Gear.twin(h.owned(s.cid, "gun", "")), 0.4)
 			h.raze(s.cid, bid, n)
 	if cell == Foes.BASE and s.cid == 0 and h.shot_info.get(s.id, {}).get("over", false):
 		return false                      # the guns of a base shoot over its own walls

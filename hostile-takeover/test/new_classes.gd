@@ -142,7 +142,7 @@ func medic() -> void:
 	var c := said(g, "move", "cover")
 	told(g, g.f)
 	told(g, m)
-	ok(c.size() == 2 and g.f.shield > 25.0 and m.shield > 25.0, "a parry shields the Medic and the nearest teammate")
+	ok(c.size() == 2 and g.f.shield > 12.0 and m.shield > 25.0, "a parry shields the Medic and the nearest teammate")
 	var hp: float = m.hp
 	m._harm(20.0, 0, {}, [])
 	ok(m.hp == hp and m.shield < 15.0, "the shield takes the hit")
@@ -161,7 +161,7 @@ func medic() -> void:
 	g.sim.foes.damage(x, 50.0, 2, 0.0, "melee")
 	told(g, g.f)
 	told(g, m)
-	ok(g.f.hp > 43.0 and m.hp > 43.0, "rank 2: a kill nearby heals both: %.0f and %.0f" % [g.f.hp, m.hp])
+	ok(g.f.hp > 42.5 and m.hp > 42.5, "rank 2: a kill nearby heals both: %.0f and %.0f" % [g.f.hp, m.hp])
 	# the run
 	g = game("medic")
 	m = mate(g, Vector2(54, 51))

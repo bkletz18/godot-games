@@ -475,6 +475,7 @@ func set_gear(gear: Dictionary) -> void:
 	for what: String in ["stamina", "regen", "hp", "melee", "roll_cost", "speed", "riposte", "leech", "mag", "reload", "mana", "mana_regen", "spell_cost", "heal", "ult"]:
 		_stats[what] = Gear.stat(skills, what) + float(perks.get(what, 0.0))
 	_stats.heal += 0.15 if ceo == "intern" else 0.0
+	_stats.melee += Gear.own_part(klass, weapon)
 	max_hp = HP + Defs.ARMOR[armor].hp + _stats.hp
 	max_stamina = STAMINA + _stats.stamina
 	max_mana = MANA + _stats.mana

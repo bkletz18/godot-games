@@ -4,7 +4,7 @@ extends RefCounted
 ## Beside the small map: what the camp holds, the trucks on the road and the orders in force. Orders are given with the wheel (ui/wheel.gd).
 ## Nothing here takes the mouse. Drawn on the HUD's own canvas.
 
-const SIGNS := {"blade": "melee", "gun": "gun", "blast": "blast", "spell": "spells"}
+const SIGNS := {"blade": "melee", "gun": "gun", "blast": "blast", "spell": "spells", "engineer": "make", "medic": "plus", "mage": "spells"}
 const WIDE := 600.0               # the plate at most
 const ROW := 24.0                 # one line of text under the health bar
 const SIDE_ROW := 22.0            # one line beside the small map

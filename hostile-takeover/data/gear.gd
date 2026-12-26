@@ -5,14 +5,14 @@ extends RefCounted
 ## needs = goods taken from your own stock, so your industry arms you. relic = a boss drop money can't buy.
 ## heavy: what the held attack does. "swing" wide blow, "thrust" long narrow stab, "flurry" three quick cuts, "slam" circle in front, "spin" all round you, "saw" keeps cutting while held
 const WEAPONS := {
-	"pipe": {"title": "Lead pipe", "dmg": 16, "posture": 10, "speed": 1.0, "reach": 2.3, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 0, "needs": {}, "relic": 0, "about": "Honest work. Does everything, excels at nothing"},
-	"sabre": {"title": "Steel sabre", "dmg": 24, "posture": 12, "speed": 1.12, "reach": 2.6, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 900, "needs": {"steel": 10}, "relic": 0, "about": "Quick and even. The one to learn parries with"},
-	"daggers": {"title": "Letter openers", "dmg": 18, "posture": 6, "speed": 1.6, "reach": 1.9, "half": 0.9, "heavy": "flurry", "bleed": 4, "cost": 1400, "needs": {"steel": 14, "crystal": 4}, "relic": 0, "about": "Very fast and cheap on stamina. Cuts bleed"},
-	"spear": {"title": "Flagpole", "dmg": 33, "posture": 13, "speed": 0.95, "reach": 3.9, "half": 0.35, "heavy": "thrust", "bleed": 0, "cost": 1800, "needs": {"steel": 20, "crystal": 4}, "relic": 0, "about": "Long and narrow. Hits before they reach you"},
-	"hammer": {"title": "Pile driver", "dmg": 44, "posture": 30, "speed": 0.72, "reach": 2.7, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 2600, "needs": {"parts": 6, "steel": 20}, "relic": 0, "about": "Slow. Breaks posture and shields"},
-	"ripper": {"title": "Ripper saw", "dmg": 40, "posture": 9, "speed": 0.9, "reach": 2.5, "half": 0.8, "heavy": "saw", "bleed": 6, "cost": 4200, "needs": {"parts": 8, "fuel": 15}, "relic": 0, "about": "Hold the attack and it keeps cutting while your stamina lasts"},
-	"edge": {"title": "Warden's edge", "dmg": 41, "posture": 20, "speed": 1.05, "reach": 3.0, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 6000, "needs": {"arms": 6, "crystal": 20}, "relic": 1, "about": "Cut from the Warden. Perfect parries fill your ultimate faster"},
-	"glaive": {"title": "Foreman's glaive", "dmg": 37, "posture": 15, "speed": 0.98, "reach": 3.6, "half": 1.35, "heavy": "spin", "bleed": 5, "cost": 9000, "needs": {"arms": 8, "parts": 10}, "relic": 2, "about": "A saw on a pole. Sweeps whole packs"},
+	"pipe": {"title": "Lead pipe", "klass": "blast", "dmg": 16, "posture": 10, "speed": 1.0, "reach": 2.3, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 0, "needs": {}, "relic": 0, "about": "Honest work. Does everything, excels at nothing"},
+	"sabre": {"title": "Steel sabre", "klass": "blade", "dmg": 24, "posture": 12, "speed": 1.12, "reach": 2.6, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 900, "needs": {"steel": 10}, "relic": 0, "about": "Quick and even. The one to learn parries with"},
+	"daggers": {"title": "Letter openers", "klass": "gun", "dmg": 18, "posture": 6, "speed": 1.6, "reach": 1.9, "half": 0.9, "heavy": "flurry", "bleed": 4, "cost": 1400, "needs": {"steel": 14, "crystal": 4}, "relic": 0, "about": "Very fast and cheap on stamina. Cuts bleed"},
+	"spear": {"title": "Flagpole", "klass": "blade", "dmg": 33, "posture": 13, "speed": 0.95, "reach": 3.9, "half": 0.35, "heavy": "thrust", "bleed": 0, "cost": 1800, "needs": {"steel": 20, "crystal": 4}, "relic": 0, "about": "Long and narrow. Hits before they reach you"},
+	"hammer": {"title": "Pile driver", "klass": "blast", "dmg": 44, "posture": 30, "speed": 0.72, "reach": 2.7, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 2600, "needs": {"parts": 6, "steel": 20}, "relic": 0, "about": "Slow. Breaks posture and shields"},
+	"ripper": {"title": "Ripper saw", "klass": "blast", "dmg": 40, "posture": 9, "speed": 0.9, "reach": 2.5, "half": 0.8, "heavy": "saw", "bleed": 6, "cost": 4200, "needs": {"parts": 8, "fuel": 15}, "relic": 0, "about": "Hold the attack and it keeps cutting while your stamina lasts"},
+	"edge": {"title": "Warden's edge", "klass": "blade", "dmg": 41, "posture": 20, "speed": 1.05, "reach": 3.0, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 6000, "needs": {"arms": 6, "crystal": 20}, "relic": 1, "about": "Cut from the Warden. Perfect parries fill your ultimate faster"},
+	"glaive": {"title": "Foreman's glaive", "klass": "blade", "dmg": 37, "posture": 15, "speed": 0.98, "reach": 3.6, "half": 1.35, "heavy": "spin", "bleed": 5, "cost": 9000, "needs": {"arms": 8, "parts": 10}, "relic": 2, "about": "A saw on a pole. Sweeps whole packs"},
 	# 6.1: weapons of one class ("klass"). "like": the older weapon each is held and swung like, and looks like until it has a mesh of its own
 	"wrench": {"title": "Pipe wrench", "klass": "engineer", "like": "pipe", "dmg": 25, "posture": 14, "speed": 1.02, "reach": 2.5, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 900, "needs": {"steel": 10}, "relic": 0, "about": "Fixes machines and arguments. Hard on balance"},
 	"breaker": {"title": "Jackhammer", "klass": "engineer", "like": "hammer", "dmg": 43, "posture": 30, "speed": 0.74, "reach": 2.7, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 2600, "needs": {"parts": 6, "steel": 20}, "relic": 0, "about": "Slow. Breaks posture and shields"},
@@ -23,10 +23,10 @@ const WEAPONS := {
 ## Fired with the shoot key while any melee weapon is in hand. Every shot uses "ammo" from the magazine; a reload takes "ammo" goods from your own stock.
 ## Guns are support: they finish, interrupt and pull, but a player who never parries should still lose to a boss.
 const GUNS := {
-	"pistol": {"title": "Severance pistol", "dmg": 13, "posture": 4, "shots": 1, "spread": 0.03, "wait": 0.34, "mag": 8, "reload": 1.5, "range": 15.0, "speed": 30.0, "pierce": 0, "cost": 700, "needs": {"steel": 8}, "relic": 0, "about": "Light and quick to reload"},
-	"shotgun": {"title": "Golden handshake", "dmg": 9, "posture": 7, "shots": 7, "spread": 0.32, "wait": 0.95, "mag": 2, "reload": 1.9, "range": 7.5, "speed": 26.0, "pierce": 0, "cost": 2400, "needs": {"steel": 20, "parts": 3}, "relic": 0, "about": "Close range. Staggers small creatures"},
-	"rail": {"title": "Rail rifle", "dmg": 78, "posture": 16, "shots": 1, "spread": 0.0, "wait": 1.6, "mag": 1, "reload": 2.1, "range": 26.0, "speed": 70.0, "pierce": 5, "cost": 5500, "needs": {"arms": 5, "crystal": 15}, "relic": 0, "about": "One shot goes through everything in line"},
-	"cannon": {"title": "Portal cannon", "dmg": 60, "posture": 30, "shots": 1, "spread": 0.0, "wait": 1.2, "mag": 2, "reload": 2.8, "range": 14.0, "speed": 15.0, "pierce": 0, "blast": 2.8, "cost": 9500, "needs": {"arms": 10, "golem": 2}, "relic": 1, "about": "Slow shot, big blast"},
+	"pistol": {"title": "Severance pistol", "klass": "gun", "dmg": 13, "posture": 4, "shots": 1, "spread": 0.03, "wait": 0.34, "mag": 8, "reload": 1.5, "range": 15.0, "speed": 30.0, "pierce": 0, "cost": 700, "needs": {"steel": 8}, "relic": 0, "about": "Light and quick to reload"},
+	"shotgun": {"title": "Golden handshake", "klass": "gun", "dmg": 9, "posture": 7, "shots": 7, "spread": 0.32, "wait": 0.95, "mag": 2, "reload": 1.9, "range": 7.5, "speed": 26.0, "pierce": 0, "cost": 2400, "needs": {"steel": 20, "parts": 3}, "relic": 0, "about": "Close range. Staggers small creatures"},
+	"rail": {"title": "Rail rifle", "klass": "gun", "dmg": 78, "posture": 16, "shots": 1, "spread": 0.0, "wait": 1.6, "mag": 1, "reload": 2.1, "range": 26.0, "speed": 70.0, "pierce": 5, "cost": 5500, "needs": {"arms": 5, "crystal": 15}, "relic": 0, "about": "One shot goes through everything in line"},
+	"cannon": {"title": "Portal cannon", "klass": "blast", "dmg": 60, "posture": 30, "shots": 1, "spread": 0.0, "wait": 1.2, "mag": 2, "reload": 2.8, "range": 14.0, "speed": 15.0, "pierce": 0, "blast": 2.8, "cost": 9500, "needs": {"arms": 10, "golem": 2}, "relic": 1, "about": "Slow shot, big blast"},
 	"rivet": {"title": "Rivet gun", "klass": "engineer", "like": "pistol", "dmg": 13, "posture": 5, "shots": 1, "spread": 0.03, "wait": 0.34, "mag": 8, "reload": 1.5, "range": 15.0, "speed": 30.0, "pierce": 0, "cost": 700, "needs": {"steel": 8}, "relic": 0, "about": "Light and quick to reload. Puts things in their place"},
 	"arc": {"title": "Arc thrower", "klass": "engineer", "like": "shotgun", "dmg": 9, "posture": 6, "shots": 7, "spread": 0.3, "wait": 0.95, "mag": 2, "reload": 1.9, "range": 8.0, "speed": 26.0, "pierce": 0, "cost": 2400, "needs": {"steel": 20, "parts": 3}, "relic": 0, "about": "A handful of lightning, close up"},
 	"dart": {"title": "Dart pistol", "klass": "medic", "like": "pistol", "dmg": 13, "posture": 4, "shots": 1, "spread": 0.03, "wait": 0.34, "mag": 8, "reload": 1.5, "range": 15.0, "speed": 30.0, "pierce": 0, "cost": 700, "needs": {"steel": 8}, "relic": 0, "about": "Light and quick to reload. This may sting"},
@@ -47,9 +47,15 @@ static func made_for(id: String) -> String:
 	return String(WEAPONS.get(id, GUNS.get(id, {})).get("klass", ""))
 
 
-## May somebody of this class (a FAMILIES key, "" for none) hold it?
+## May somebody of this class (a FAMILIES key) hold it? A seat without a class (versus, an old save before the pick) may hold everything
 static func can_hold(f: String, id: String) -> bool:
-	return made_for(id) in ["", f]
+	return f == "" or made_for(id) in ["", f]
+
+
+## A Liquidator hits this much harder with the lead pipe than somebody without a class, or it would be the weakest start of all
+const OWN_PIPE := 0.5
+static func own_part(f: String, id: String) -> float:
+	return OWN_PIPE if f == "blast" and id == "pipe" else 0.0
 
 
 const ARMOR := {
@@ -240,11 +246,21 @@ static func fits(trait_id: String, base: String, tier: int) -> bool:
 	return not d.is_empty() and d.tier <= tier and d.for in ["both", "gun" if is_gun(base) else "melee"]
 
 
-## A new item without its id: {"base","traits","tier"}. base "" = whatever fits the tier. One trait is always as good as the tier allows
-static func roll_item(rng: RandomNumberGenerator, tier: int, base := "") -> Dictionary:
+## 6.1: what can turn up at a tier for these classes: their own weapons, each at the tiers of the one it is like
+static func drops(tier: int, classes: Array) -> Array:
+	var out := []
+	for id: String in WEAPONS.keys() + GUNS.keys():
+		if made_for(id) in classes and twin(id) in DROPS[tier]:
+			out.append(id)
+	return out if not out.is_empty() else DROPS[tier]
+
+
+## A new item without its id: {"base","traits","tier"}. base "" = whatever fits the tier and the classes who play (all of them without any). One trait is always as good as the tier allows
+static func roll_item(rng: RandomNumberGenerator, tier: int, base := "", classes: Array = []) -> Dictionary:
 	tier = clampi(tier, 0, 3)
 	if not WEAPONS.has(base) and not GUNS.has(base):
-		base = DROPS[tier][rng.randi() % DROPS[tier].size()]
+		var pool := drops(tier, classes)
+		base = pool[rng.randi() % pool.size()]
 	var traits: Array = []
 	for slot: int in SLOTS[tier]:
 		traits.append(roll_trait(rng, tier, base, traits, slot == 0))
@@ -368,7 +384,7 @@ const KIT_TUNE := {
 	"short_time": 4.0, "turret_wait": 7.0, "turret_least": 3.0, "turret_left": 8.0, "turret_r": 9.0, "turret_every": 0.6, "turret_dmg": 7.0, "turret_posture": 1.5, "turret_fast": 0.75,
 	"cannon": 0.75,                                                     # share of the big cannon's reload when an Engineer fires it
 	# the Medic
-	"dose_time": 5.0, "cover": 30.0, "cover_time": 6.0, "cover_wait": 6.0, "cover_r": 12.0, "mend": 4.0, "mend_r": 8.0, "mend_wait": 0.8, "revive": 1.0,
+	"dose_time": 5.0, "cover": 30.0, "cover_self": 14.0, "cover_time": 6.0, "cover_wait": 6.0, "cover_r": 12.0, "mend": 3.0, "mend_r": 8.0, "mend_wait": 0.8, "revive": 1.0,
 	# the Mage. A boss never stands frozen: he is only slowed for a moment
 	"cold_time": 5.0, "chill_hold": 5.0, "freeze": 1.5, "freeze_elite": 0.6, "thaw": 3.0, "chill_r": 3.0, "chill_wait": 0.4,
 	"shatter": 35.0, "shatter_r": 3.0, "shatter_posture": 20.0, "shatter_more": 1.5}
@@ -470,15 +486,15 @@ const CASTERS := ["mage", "consultant"]  # characters whose spells hit harder an
 const PICK_NONE := "none"              # a seat made without a class (practice, tests): never asked
 const PICK_KEEP := "keep"              # an old save whose player chose to keep what they had
 ## What a player starts with for each class (the keys are the FAMILIES): a weapon or a gun, two kit items of the family, goods for storage.
-## 5.8: every class starts with the Steel sabre in the other hand. With a lead pipe the Explosives expert won 7 of 24 scripted sieges and with a sabre 18.
+## 6.1: every class starts with a blade and a gun of its own set. The plain lead pipe is too weak for that: see OWN_PIPE.
 ## "ceo": the character who plays it (a Defs.CEOS key). One pick gives both.
 ## "play": one line for the card. "start": what works from the first minute. "art": the hero still on the card (clip, frame).
 const STARTERS := {
-	"blade": {"ceo": "lawyer", "weapon": "sabre", "gun": "", "kit": ["edge", "guard"], "goods": {}, "art": ["f_s2", 5],
+	"blade": {"ceo": "lawyer", "weapon": "sabre", "gun": "returner", "kit": ["edge", "guard"], "goods": {"ammo": START_AMMO}, "art": ["f_s2", 5],
 		"play": "Up close. Parry, then cut", "start": "A parry marks an enemy. Marked enemies take 25% more", "four": "A parry hits everything within 4 m"},
-	"gun": {"ceo": "banker", "weapon": "sabre", "gun": "pistol", "kit": ["sight", "spring"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
+	"gun": {"ceo": "banker", "weapon": "daggers", "gun": "pistol", "kit": ["sight", "spring"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
 		"play": "From a distance. Shoot, then step away", "start": "Bullets slow an enemy. Slowed enemies take 25% more", "four": "Every parry or roll reloads your gun"},
-	"blast": {"ceo": "liquidator", "weapon": "sabre", "gun": "", "kit": ["fuse", "satchel"], "goods": {}, "art": ["f_sh", 4],
+	"blast": {"ceo": "liquidator", "weapon": "pipe", "gun": "launcher", "kit": ["fuse", "satchel"], "goods": {"ammo": START_AMMO}, "art": ["f_sh", 4],
 		"play": "In the thick of it. Roll in, hit hard", "start": "Rolls leave a charge, and heavy blows burst", "four": "Charges burst twice, and kills explode"},
 	"engineer": {"ceo": "engineer", "weapon": "wrench", "gun": "rivet", "kit": ["coil", "battery"], "goods": {"ammo": START_AMMO}, "art": ["f_s2", 5],
 		"play": "Build your backup. Roll, and a turret fights beside you", "start": "Rolls set a turret. What it hits takes 25% more", "four": "Two turrets, and they fire faster"},
