@@ -114,7 +114,7 @@ static func magic(id: String) -> bool:
 
 
 static func timing(id: String, what: String) -> Dictionary:
-	return (LIGHT if what == "light" else HEAVY).get(id, {})
+	return LIGHT.get(id, {}) if what == "light" else (HEAVY.get(id, {}) if what == "heavy" else {})
 
 
 static func fresh() -> Dictionary:
@@ -751,12 +751,13 @@ static func _mend_one(h: Foes, by: int, who: int, n: float) -> void:
 
 ## What a fighter sends. At most one of each kind in the time the move takes, so a cheater gains nothing
 static func use(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dictionary) -> void:
-	var id := String(e.get("id", ""))
-	var what := String(e.get("what", ""))
+	var id := _word(e, "id")
+	var what := _word(e, "what")
 	if me.get("down", false) or not (id == h.owned(pid, "gun", me.get("gun", "")) if is_gun(id) else id == h.owned(pid, "weapon", me.get("weapon", ""))):
 		return
-	var dir: float = e.get("dir", me.get("dir", 0.0))
-	at = h.near_me(at, e, 3.0 + (T.scales_far if what == "warp" else 0.0))
+	var dir := h.Moves._number(e, "dir", float(me.get("dir", 0.0)))
+	var there := timing(id, what)
+	at = h.near_me(at, e, 3.0 + float(there.get("warp", 9.0 if id == "stormorb" and what == "heavy" else 0.0)))      # these say where they left from
 	var to: Vector2 = e.to if e.get("to") is Vector2 and e.to.is_finite() else at + Vector2.from_angle(dir) * 5.0
 	to = at + (to - at).limit_length(14.0)
 	var used: Dictionary = h.mv.own.used.get_or_add(pid, {})
@@ -764,9 +765,9 @@ static func use(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dictionary) -
 	if what == "swing":
 		if id in SWUNG and h.t - float(used.get(key, -9.0)) > 0.16:
 			used[key] = h.t
-			_swung(h, pid, id, at, dir, int(e.get("n", 1)))
+			_swung(h, pid, id, at, dir, h.Moves._whole(e, "n"))
 		return
-	var step := String(e.get("step", ""))       # "" the attack itself, "tick" a bite while the key is held, "let" the key was let go, "land" the leap ended
+	var step := _word(e, "step")       # "" the attack itself, "tick" a bite while the key is held, "let" the key was let go, "land" the leap ended
 	var d := timing(id, what)
 	if d.is_empty():
 		return
@@ -785,7 +786,7 @@ static func use(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dictionary) -
 		if what == "light":
 			_light(h, pid, id, me, at, dir, to)
 		else:
-			_heavy(h, pid, id, me, at, dir, to, int(run.lvl), step, clampf(float(e.get("held", 0.0)), 0.0, h.t - float(run.t) + 0.3))
+			_heavy(h, pid, id, me, at, dir, to, int(run.lvl), step, clampf(h.Moves._number(e, "held", 0.0), 0.0, h.t - float(run.t) + 0.3))
 		return
 	var again: float = maxf(d.end * 0.75, float(d.get("cd", 0.0)) - 0.4)
 	if h.t - float(used.get(key, -99.0)) < again:
@@ -795,7 +796,7 @@ static func use(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dictionary) -
 	used[key] = h.t
 	var lvl := 0
 	if what == "heavy":
-		lvl = clampi(int(e.get("lvl", 0)), 0, h.power_of(pid))
+		lvl = clampi(h.Moves._whole(e, "lvl"), 0, h.power_of(pid))
 		h.add_power(pid, -9.0)
 	used["run"] = {"key": key, "t": h.t, "tick": -9.0, "lvl": lvl}
 	tell(h, pid, id, what, at, {"dir": dir, "to": to, "lvl": lvl})
@@ -805,6 +806,12 @@ static func use(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dictionary) -
 			_light(h, pid, id, me, at, dir, to)
 	else:
 		_heavy(h, pid, id, me, at, dir, to, lvl, "", 0.0)
+
+
+## A guest may send anything
+static func _word(e: Dictionary, key: String) -> String:
+	var v: Variant = e.get(key, "")
+	return String(v) if v is String or v is StringName else ""
 
 
 ## Bullets for something in the gun slot. False: it is empty
@@ -965,16 +972,15 @@ static func _heavy(h: Foes, pid: int, id: String, me: Dictionary, at: Vector2, d
 			zone(h, pid, id, "gate", reach(h, at, at + (to - at).limit_length(12.0)), 0.9, T.gate_left, 1.0)
 		"case":
 			var room := int(T.swallow)
-			for fid: int in area(h, pid, id, at, 5.0, n * 1.6, 24.0, more, dir, 0.8):
-				if not alive(h, fid):
-					continue
+			for fid: int in h.near(at, 5.0):
 				var f: Dictionary = h.st.foes[fid]
-				if room > 0 and int(f.get("elite", 0)) == 0 and not big(f) and float(f.max) <= T.small:
+				var way := place(h, fid) - at
+				if room > 0 and int(f.get("elite", 0)) == 0 and not big(f) and float(f.max) <= T.small and absf(angle_difference(dir, way.angle())) < 0.9:
 					room -= 1
 					tell(h, pid, id, "swallow", place(h, fid), {"fid": fid, "to": at})
 					hit(h, pid, id, fid, float(f.hp) + 1.0, 0.0, Vector2.INF, {"plain": true})
-				else:
-					drag(h, pid, fid, at, 1.8)
+			for fid: int in area(h, pid, id, at, 5.0, n * 1.6, 24.0, more, dir, 0.8):
+				drag(h, pid, fid, at, 1.8)
 		"skull":
 			var lit := h.near(at, 11.0).filter(func(o: int) -> bool: return float(h.st.foes[o].get("burn", 0.0)) > 0.0)
 			for fid: int in lit:
@@ -1070,17 +1076,16 @@ static func _heavy(h: Foes, pid: int, id: String, me: Dictionary, at: Vector2, d
 					tell(h, pid, id, "overdose", place(h, fid), {"fid": fid, "n": much})
 					hit(h, pid, id, fid, much * T.poison * T.poison_time * 0.8 * w, 5.0 * much, Vector2.INF, more)
 		"flushot":
-			var some := false
-			for fid: int in h.near(at, 14.0):
-				if alive(h, fid) and on(h.st.foes[fid], id) > 0.0:
-					some = true
+			var sick := h.near(at, 14.0).filter(func(o: int) -> bool: return on(h.st.foes[o], id) > 0.0)
+			for fid: int in sick:
+				if alive(h, fid):
 					loose(h.st.foes[fid], id)
 					var spot := place(h, fid)
 					tell(h, pid, id, "sneeze", spot, {"fid": fid, "r": 3.4})
 					for o: int in area(h, pid, id, spot, 3.4, n * 0.55, 16.0, more):
 						if o != fid:
 							cling(h, o, id, T.sick_time)
-			if not some:
+			if sick.is_empty():
 				area(h, pid, id, at, 4.0, n, 18.0, more, dir, 0.5)
 		"sprayer":
 			clear(h, pid, id, "cloud")
@@ -1185,9 +1190,7 @@ static func _heavy(h: Foes, pid: int, id: String, me: Dictionary, at: Vector2, d
 			for fid: int in area(h, pid, id, at, 6.5, n * 2.0, 26.0, more, dir, 0.6):
 				h.launch(fid, ahead * BLOWN, pid, at, true)
 		"mace":
-			for fid: int in area(h, pid, id, at + ahead * 1.6, 2.4, n * 2.2, 70.0, more):
-				if on(h.st.foes.get(fid, {}), "ice") > 0.0:
-					pass
+			area(h, pid, id, at + ahead * 1.6, 2.4, n * 2.2, 70.0, more)      # "heavy" shatters what is frozen
 			tell(h, pid, id, "smash", at + ahead * 1.6, {"r": 2.4})
 		"scythe":
 			var end := reach(h, at, at + ahead * (t.dash + 1.0))
