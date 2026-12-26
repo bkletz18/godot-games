@@ -13,7 +13,7 @@ extends RefCounted
 
 const LIST := [
 	{"id": "fight", "title": "Fighting", "icon": "melee", "about": "Hit, dodge, guard and parry"},
-	{"id": "guns", "title": "Guns and spells", "icon": "gun", "about": "Swap weapons, reload, four spells"},
+	{"id": "guns", "title": "Guns and spells", "icon": "gun", "about": "Swap weapons, reload, your spells"},
 	{"id": "moves", "title": "Big moves", "icon": "boss", "about": "Flash, throw it back, take over a brute"},
 	{"id": "klass", "title": "Your class", "icon": "skills", "about": "What it does, and how it grows"},
 	{"id": "company", "title": "Your company", "icon": "company", "about": "Farm, mine, power, make and sell"},
@@ -50,7 +50,7 @@ func steps(id: String) -> Array:
 func recap(id: String) -> Array:
 	match id:
 		"fight": return ["Red means roll. Gold means guard as the ring touches you.", "Every hit builds power. The heavy blow spends it.", "Too hard or too easy? Settings has Easy, Normal and Hard fights."]
-		"guns": return ["Your gun and your blade feed each other: hit, swap, shoot, swap.", "Bullets come from the company's storage. Spells come back by themselves."]
+		"guns": return ["Your gun and your blade feed each other: hit, swap, shoot, swap.", "A Gunner, an Explosives expert, a Medic and a Mage start with the gun in hand, and theirs needs no ammo.", "Every class has four spells of its own. Mana comes back by itself."]
 		"moves": return ["A kill, a perfect parry or a roll through a blow opens a flash.", "Leaders come with some of the packs. Each one carries another move."]
 		"klass": return ["Two items: your first trick. Four: the strong one. Six: a better ultimate.", "The factory makes them. You take them at headquarters or at the siege camp."]
 		"company": return ["In a real game the card at the top left leads you through these steps again, with real money.", "The game saves by itself, every half minute and when you leave."]
@@ -107,6 +107,7 @@ func _guns() -> Array:
 	var target := [["crawler", {"hp": 8.0, "still": true}, 1, 8.0]]
 	var near := [["crawler", {"hp": 8.0, "still": true}, 1, 4.0]]
 	var spells := {}
+	var own := Gear.spells_of(Gear.klass_of(s.me())).slice(0, 3)
 	return [
 		{"id": "swap", "title": "Blade and gun", "text": "You carry both. {swap} changes which one is in your hand. The mouse button uses that one. Take the gun.",
 			"enter": func() -> void: s.arm("pistol"), "done": func() -> bool: return s.fighter().hand == "gun"},
@@ -121,14 +122,14 @@ func _guns() -> Array:
 		{"id": "breath", "title": "Swap for a second breath", "text": "Swap right after a hit and you get stamina back, once every 6 seconds. Hit, then press {swap} at once.",
 			"foes": near, "tick": func() -> void: s.fighter().stamina = minf(s.fighter().stamina, s.fighter().max_stamina * 0.7), "count": func() -> Array: return [s.n("breath"), 2],
 			"hint": func() -> String: return "Swap sooner, right after the hit lands" if s.recent("fx:swap") and not s.recent("breath") else ""},
-		{"id": "spells", "title": "Four spells", "text": "{spell_1} fire bolt, {spell_2} frost, {spell_3} lightning, {spell_4} a healing circle. They cost mana, the blue bar, and it comes back by itself. Try all four.",
+		{"id": "spells", "title": "Spells of your class", "text": func() -> String: return "%s. They cost mana, the blue bar, and it comes back by itself. Every class has its own, and the fourth is learned on the Gear page. Try all three." % ", ".join(own.map(func(id: String) -> String: return "{spell_%d} %s" % [own.find(id) + 1, String(Gear.SPELLS[id].title).to_lower()])),
 			"foes": near, "tick": func() -> void:
 				s.fighter().mana = s.fighter().max_mana
-				for id: String in ["bolt", "frost", "chain", "heal"]:
+				for id: String in own:
 					if s.n("cast:" + id) > 0:
 						spells[id] = true,
-			"enter": func() -> void: spells.clear(), "count": func() -> Array: return [spells.size(), 4]},
-		{"id": "pack", "title": "Now all of it", "text": "Two that bite and one that spits from the back. Shoot, close in, swap, and keep moving. Frost slows everything around you.",
+			"enter": func() -> void: spells.clear(), "count": func() -> Array: return [spells.size(), own.size()]},
+		{"id": "pack", "title": "Now all of it", "text": "Two that bite and one that spits from the back. Shoot, close in, swap, and keep moving. Your spells help too.",
 			"foes": [["crawler", {}, 2, 7.0, true], ["spitter", {}, 1, 10.0, true]], "tick": func() -> void: s.have({"ammo": 60}), "count": func() -> Array: return [s.n("ev:foe_dead"), 3]}]
 
 
@@ -215,9 +216,9 @@ func _klass() -> Array:
 		"mage":
 			var foes := [["crawler", {"hp": 12.0, "still": true}, 2, 4.0]]
 			out.append_array([
-				{"id": "trick", "title": "Two chills freeze", "text": "Spells, bullets and the third blow of a combo chill a creature. Chill it twice and it freezes. Try {spell_2}, then your blade.",
+				{"id": "trick", "title": "Two chills freeze", "text": "Spells, bullets and the third blow of a combo chill a creature. Chill it twice and it freezes. Try {spell_1}, then your wand.",
 					"foes": foes, "tick": func() -> void: s.fighter().mana = s.fighter().max_mana, "count": func() -> Array: return [s.n("ev:kit:freeze"), 2]},
-				{"id": "use", "title": "Break the ice", "text": "A heavy blow on something frozen bursts the ice and hurts everything near it. Freeze one, then {heavy}.",
+				{"id": "use", "title": "Break the ice", "text": "A heavy blow on something frozen bursts the ice and hurts everything near it. A heavy shot counts too. Freeze one, then {heavy}.",
 					"foes": foes, "tick": func() -> void: s.fighter().mana = s.fighter().max_mana, "count": func() -> Array: return [s.n("ev:kit:shatter"), 1]}])
 		_:
 			var foes := [["crawler", {"hp": 10.0, "still": true}, 2, 3.5]]
@@ -225,9 +226,9 @@ func _klass() -> Array:
 				{"id": "trick", "title": "Your roll leaves a charge", "text": "Roll through them with {roll}. A charge stays where you started and goes off a second later. The next one is ready after a short wait.",
 					"foes": foes, "count": func() -> Array: return [s.n("crack_roll"), 2],
 					"hint": func() -> String: return "Start the roll right beside them: the charge stays where you begin" if s.recent("fx:roll") else ""},
-				{"id": "burst", "title": "Your heavy blows burst", "text": "{heavy} makes a blast round what it hits. Blasts crack a creature open for 5 seconds.",
-					"foes": foes, "count": func() -> Array: return [s.n("act:heavy") + s.n("act:rise") + s.n("act:crush") + s.n("act:light"), 2]},
-				{"id": "use", "title": "Cut what is cracked", "text": "A cracked creature takes 25% more from blades. Roll in, let the charge go off, then hit with {attack}.",
+				{"id": "burst", "title": "Your heavy blows burst", "text": "{heavy} makes a blast round what it hits, with either weapon. Blasts crack a creature open for 5 seconds.",
+					"foes": foes, "count": func() -> Array: return [s.n("act:heavy") + s.n("act:rise") + s.n("act:crush") + s.n("act:light") + s.n("power_shot"), 2]},
+				{"id": "use", "title": "Hit what is cracked", "text": "A cracked creature takes 25% more from blasts and blades. Roll in, let the charge go off, then hit or shoot with {attack}.",
 					"foes": foes, "count": func() -> Array: return [s.n("boost"), 5], "hint": func() -> String: return "They are cracked open. Hit!" if s.marked("crack") else ""}])
 	var crowd := [["crawler", {"hp": 2.5, "still": true}, 4, 5.5]]
 	out.append_array([
@@ -267,7 +268,7 @@ func _klass() -> Array:
 			out.append({"id": "rank2", "title": "Rank 2: hits that heal", "text": "Now every parry, and every creature that falls near you, heals you and your friends close by. Beat these three.",
 				"foes": [["crawler", {"hp": 1.0}, 3, 5.0]], "count": func() -> Array: return [mini(s.n("ev:move:mend"), 2), 2]})
 		"mage":
-			out.append({"id": "rank2", "title": "Rank 2: the cold spreads", "text": "Now freezing one creature chills those within 3 metres, and shatters hit harder. Freeze the pack with {spell_2} and your blade.",
+			out.append({"id": "rank2", "title": "Rank 2: the cold spreads", "text": "Now freezing one creature chills those within 3 metres, and shatters hit harder. Freeze the pack with {spell_1} and your wand.",
 				"foes": [["crawler", {"hp": 8.0, "still": true, "apart": 1.5}, 4, 4.0]], "tick": func() -> void: s.fighter().mana = s.fighter().max_mana, "count": func() -> Array: return [s.n("ev:kit:freeze"), 3]})
 		_:
 			out.append({"id": "rank2", "title": "Rank 2: twice, and in a chain", "text": "Now every charge goes off twice, and what you kill explodes and hurts the rest. Roll in with {roll} and start the chain.",
@@ -329,9 +330,9 @@ func _money() -> Array:
 			"count": func() -> Array: return [mini(s.n("cmd:deliver"), 1), 1]},
 		{"id": "bank", "title": "The bank", "text": "A loan pays for a building that earns it back. Interest runs until you repay. Insurance pays part of what creatures wreck. Look at both tabs, then close the page.", "look": ["bank", ""]},
 		{"id": "hq", "title": "Research and orders", "text": "The Company page has upgrades for headquarters, research that helps everything you own, and standing orders such as repairs. Look round, then close it.", "look": ["company", ""]},
-		{"id": "skill", "title": "Skill points", "text": "Fighting, selling and exploring give experience. Every level is a skill point, for you as a fighter or for the company.",
+		{"id": "skill", "title": "Skill points", "text": "Fighting, selling and exploring give experience. Every level is a skill point for your class's own tree: Spells, Weapons and Survival.",
 			"enter": func() -> void: s.points(1),
-			"goal": func() -> Dictionary: return {"id": "skill", "nav": "skills", "in": "Pick a skill you can reach, then press Learn"}, "count": func() -> Array: return [s.n("cmd:learn"), 1]},
+			"goal": func() -> Dictionary: return {"id": "skill", "nav": "skills", "in": "Pick a skill with a bright ring, then press Learn"}, "count": func() -> Array: return [s.n("cmd:learn"), 1]},
 		{"id": "gear", "title": "Better gear", "text": "The Gear page has weapons, guns, armor and spells. Each costs cash and goods, and belongs to the company, so friends can use it too. Make the Kevlar waistcoat.",
 			"goal": func() -> Dictionary: return {"id": "armor", "nav": "gear", "tab": "armor", "in": "Pick the Kevlar waistcoat, then press Make it"},
 			"count": func() -> Array: return [mini(s.n("cmd:gear"), 1), 1]},
@@ -420,7 +421,7 @@ func _friends() -> Array:
 		{"id": "look", "title": "Sam points back", "text": "A friend's ping shows in their colour, in the world and on the map. Go and see what Sam found.",
 			"enter": func() -> void: s.friend_ping(), "tick": func() -> void: s.friend_ping(true),
 			"point": func() -> Array: return s.marker(s.ping_at, "mark", "Sam's ping"), "done": func() -> bool: return s.pos().distance_to(s.ping_at) < 3.0},
-		{"id": "crack", "title": "Marks work for everyone", "text": "Sam is an Explosives expert and has cracked this creature open: blades do 25% more to it. Marks and pins work the same way. Hit it with your blade.",
+		{"id": "crack", "title": "Marks work for everyone", "text": "Sam is an Explosives expert and has cracked this creature open: blades and blasts do 25% more to it. Marks and pins work the same way. Hit it with your blade.",
 			"foes": [["crawler", {"hp": 12.0, "still": true}, 1, 5.0]], "tick": func() -> void: s.crack_all(), "count": func() -> Array: return [s.n("boost"), 4]},
 		{"id": "revive", "title": "Get Sam up", "text": "In a siege nobody gets up by themselves for a while. Stand beside a fallen friend for 3 seconds and they are back. Sam has fallen. Help.",
 			"enter": func() -> void: s.friend_down(true), "point": func() -> Array: return s.marker(s.friend_at(), "people", "Sam is down"),

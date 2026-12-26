@@ -151,7 +151,7 @@ func _on_started(pid: int, seed_number: int) -> void:
 		session.command("wake", {"practice": true, "boss": _practice_boss})
 		if Gear.STARTERS.has(_practice_klass):      # 5.7: a class for the practice fight, with its two starting items (after "wake": that is what tells the rules it is practice)
 			session.command("klass_change", {"id": _practice_klass})
-			if _practice_klass == "gun":
+			if Gear.main_hand(_practice_klass) == "gun":
 				fighter.hand = "gun"
 	elif not _lesson.is_empty():
 		ui.show_state(session.state)

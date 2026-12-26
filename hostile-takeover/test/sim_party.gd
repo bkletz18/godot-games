@@ -145,7 +145,7 @@ func party(world_seed: int, n: int, mortar: int, scale: float) -> Dictionary:
 			for sub in 2:
 				var h := DT * 0.5
 				beat[q] -= h
-				var inp := _mine(sim, f, bots[q], lair, camp_at, t < rest[q], h, Gear.klass_of(sim.state.players[q]) == "gun")
+				var inp := _mine(sim, f, bots[q], lair, camp_at, t < rest[q], h, Gear.main_hand(Gear.klass_of(sim.state.players[q])) == "gun")
 				if inp.has("walk"):
 					f.pos = f.pos.move_toward(inp.walk, WALK * h)
 				elif inp.has("anchor") and beat[q] <= 0.0 and f.stamina > 30.0:

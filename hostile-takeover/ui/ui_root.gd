@@ -150,9 +150,9 @@ func _layout() -> void:
 			_place(n, 0, 0, 0, 0, 8, TOP, 348, TOP)
 			continue
 		if id == "skills":
-			n.custom_minimum_size.x = size.x - 16.0 if size.x < 1160.0 else minf(size.x - 356.0, 1040.0)      # leaves your health in view when there is room
+			n.custom_minimum_size.x = size.x - 16.0 if size.x < 1160.0 or together() else minf(size.x - 356.0, 1040.0)      # leaves your health in view when there is room
 		n.grow_horizontal = Control.GROW_DIRECTION_BEGIN      # whatever is wider than planned grows into the screen, never off its right edge
-		_place(n, 1, 0, 1, 1, -8 - n.custom_minimum_size.x, TOP, -8, -low())
+		_place(n, 1, 0, 1, 1, -8 - n.custom_minimum_size.x, TOP, -8, -maxf(low(), 106.0) if id == "skills" and together() else -low())      # the tree is as wide as the screen: it ends above your health
 	_nav_rows()
 	_notes.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_notes.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -999,7 +999,7 @@ func _walk() -> void:
 func _badges() -> void:
 	var m := me()
 	var vote: Dictionary = state.get("vote", {})
-	var n := {"character": int(m.get("points", 0)), "company": rules.offers().size() + (1 if not together() and not vote.is_empty() and not vote.get("yes", {}).has(cid) else 0)}
+	var n := {"character": int(my().get("points", 0)), "company": rules.offers().size() + (1 if not together() and not vote.is_empty() and not vote.get("yes", {}).has(cid) else 0)}
 	var want := goals.want()
 	for id: String in _nav_btns:
 		var b: UiW.Nav = _nav_btns[id]

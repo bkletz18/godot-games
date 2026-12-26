@@ -84,8 +84,8 @@ func _data() -> void:
 		fine = fine and s.kit.size() == 2 and s.kit.all(func(id: String) -> bool: return Gear.KIT[id].family == f) and (Gear.WEAPONS.has(s.weapon) or Gear.GUNS.has(s.gun))
 		fine = fine and s.play != "" and s.start != "" and s.four != ""
 	ok(fine, "each has a weapon or a gun, two items of its own family and its lines for the card")
-	ok(Gear.starter_line("blade") == "Steel sabre, Returning Customer and ammo, Whetted edge, Parrying guard" and Gear.starter_line("gun") == "%s, Severance pistol and ammo, Long sight, Quick spring" % Gear.WEAPONS.daggers.title
-		and Gear.starter_line("blast") == "Lead pipe, Severance Package and ammo, Short fuse, Satchel", "the sets are the ones ben agreed to (6.1: a blade and a gun of its own for every class)")
+	ok(Gear.starter_line("blade") == "Steel sabre, Returning Customer and ammo, Whetted edge, Parrying guard" and Gear.starter_line("gun") == "Severance pistol, %s, Long sight, Quick spring" % Gear.WEAPONS.daggers.title
+		and Gear.starter_line("blast") == "Severance Package, Lead pipe, Short fuse, Satchel", "the main weapon first, and ammo only with a gun that needs it")
 	ok(Gear.STARTERS.values().all(func(s: Dictionary) -> bool: return Gear.WEAPONS[s.weapon].dmg * (1.0 + Gear.own_part(Gear.WEAPONS[s.weapon].klass, s.weapon)) * Gear.WEAPONS[s.weapon].speed >= Gear.WEAPONS.sabre.dmg * Gear.WEAPONS.sabre.speed * 0.85), "no class starts with a much weaker blade than the Steel sabre")
 	ok(Gear.KIT_MOST == SimSiege.KIT_SLOTS and Gear.KIT_SAME_MOST == SimSiege.KIT_SAME, "the kit limits are the siege's")
 
@@ -474,8 +474,8 @@ func _hand() -> void:
 	var sim := _fresh("mage", "gun")
 	var f := _fighter(sim, 1)
 	ok(f.hand == "gun" and f.to_net().hand == "gun", "a new Gunner has the pistol up, not the pipe")
-	for k: String in ["blade", "blast"]:
-		ok(_fighter(_fresh("mage", k), 1).hand == "blade", "%s: the blade" % Gear.FAMILIES[k].title)
+	for k: String in Gear.FAMILIES:
+		ok(_fighter(_fresh("mage", k), 1).hand == Gear.main_hand(k), "%s: the %s" % [Gear.FAMILIES[k].title, Gear.main_hand(k)])
 	f.hand = "blade"
 	sim.state.fighters[1] = f.to_net()
 	var back := _again(sim)

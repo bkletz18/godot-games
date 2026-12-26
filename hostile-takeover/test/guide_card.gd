@@ -68,8 +68,9 @@ func _ready() -> void:
 			"claim": sim.command(pid, "claim", {"cx": g.plot.x, "cy": g.plot.y})
 			"tractor": sim.command(pid, "machine", {})
 			"skill":
-				c.points = maxi(1, int(c.points))
-				sim.command(pid, "learn", {"id": "stamina"})
+				var p: Dictionary = sim.state.players[pid]
+				p.points = maxi(1, int(p.points))
+				sim.command(pid, "learn", {"id": Gear.klass_of(p) + "_v1"})
 			"weapon":
 				c.stock["steel"] = 20
 				sim.command(pid, "gear", {"id": "sabre"})
