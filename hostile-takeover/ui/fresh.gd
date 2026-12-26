@@ -18,7 +18,8 @@ const LIST := [
 		{"id": "chains", "title": "Weaker chains", "icon": "melee", "about": "Flash strikes and Chain lightning"},
 		{"id": "heavies", "title": "Light and heavy shots", "icon": "wave", "about": "Heavy shots pierce, throw and kick"},
 		{"id": "signs", "title": "What is ready", "icon": "people", "about": "Shift and V, and a smoother ultimate"},
-		{"id": "helpup", "title": "Help a friend up", "icon": "people", "about": "Hold a key within 20 seconds"}]},
+		{"id": "helpup", "title": "Help a friend up", "icon": "people", "about": "Hold a key within 20 seconds"},
+		{"id": "pad", "title": "Warp pad", "icon": "map", "about": "The new way home and back"}]},
 	{"version": "5.16", "things": [
 		{"id": "engineer", "title": "The Engineer", "icon": "people", "about": "Turrets, live wire, a mech"},
 		{"id": "medic", "title": "The Medic", "icon": "people", "about": "Shields, doses, nobody dies"},
@@ -136,6 +137,17 @@ func _helpup() -> Dictionary:
 				s.friend_down(true),
 		"lines": func() -> Array: return ["A friend who falls waits 20 seconds for you, in a siege and everywhere else.",
 			"Stand beside Sam and hold {use} for 3 seconds. A Medic needs one second. Sam falls again a little later."]}
+
+
+func _pad() -> Dictionary:
+	return {"start": func() -> Vector2:
+			s.siege_ready()
+			s.put("warp_pad")
+			var b: Dictionary = s._own_build("warp_pad")
+			return Sim.build_pos(b) + Vector2(0, 2.5) if not b.is_empty() else s.camp_at() + Vector2(0, 5),
+		"tick": func() -> void: s.warm_pad(),
+		"lines": func() -> Array: return ["You build a warp pad beside the siege camp to travel home and back. The camp alone no longer does it.",
+			"Press {ride} here and stand still for 5 seconds. Beside headquarters the same key takes you back.", "It doesn't work in a fight, and after a trip home you wait 90 seconds before the next."]}
 
 
 # ---------------------------------------------------------------- 5.16

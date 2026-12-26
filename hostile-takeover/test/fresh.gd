@@ -510,6 +510,15 @@ func _helpup() -> void:
 	card("helpup")
 
 
+func _pad() -> void:
+	ok(school.has("warp_pad") and Sim.Warp.can(ui.state, ui.pid, "hq") == "", "you stand by a warp pad that works: %s" % Sim.Warp.can(ui.state, ui.pid, "hq"))
+	press("ride")
+	await wait(0.2)
+	ok(not Sim.Warp.going(ui.state, ui.pid).is_empty(), "the key starts the trip: %s" % Sim.Warp.held(ui.state, ui.pid, "hq"))
+	ok(await until(func() -> bool: return f.pos.distance_to(school.home()) < 14.0, 8.0), "and you are home")
+	card("pad")
+
+
 func _engineer() -> void:
 	await klass_card("engineer", func() -> bool: return ui.state.zones.any(func(z: Dictionary) -> bool: return z.kind == "turret"), func() -> void:
 		if every(40):
