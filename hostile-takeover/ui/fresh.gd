@@ -14,6 +14,15 @@ extends RefCounted
 ##   "foes": as in a lesson, or a function that gives them ("apart": metres between them), "point", "hint": as in a lesson}
 
 const LIST := [
+	{"version": "5.16", "things": [
+		{"id": "engineer", "title": "The Engineer", "icon": "people", "about": "Turrets, live wire, a mech"},
+		{"id": "medic", "title": "The Medic", "icon": "people", "about": "Shields, doses, nobody dies"},
+		{"id": "mage", "title": "The Mage", "icon": "people", "about": "Freeze it, break it, a dragon"},
+		{"id": "own", "title": "Weapons of each class", "icon": "melee", "about": "Six classes, 26 weapons"}]},
+	{"version": "5.15", "things": [
+		{"id": "bosses", "title": "Bosses in their own air", "icon": "boss", "about": "Four bosses, new bodies and colors"},
+		{"id": "ink", "title": "The land in black ink", "icon": "map", "about": "Home, the Iron Hills, the lair"},
+		{"id": "arms", "title": "Twelve weapon looks", "icon": "melee", "about": "Pick any one and swing it"}]},
 	{"version": "5.14", "things": [
 		{"id": "depot", "title": "Raid the ore depot", "icon": "defend", "about": "Mortar in place, 40 shells"},
 		{"id": "storm", "title": "Hold the depot", "icon": "people", "about": "Pick a prize, then they come back"},
@@ -29,12 +38,15 @@ const MARK := "new_"                   # before the id where a lesson has its ow
 const NOTE := "Six players: host a game and share the code. A controller works in all of these"      # what one player can't try alone, said on the page
 
 const REFILL := 0.9                    # seconds until spent power is back
+const NEXT_BOSS := 4.0                 # seconds after a boss falls until it wakes again
 const NEXT_LEADER := 1.8               # seconds after one leader falls until the next comes
 const SHELLS := 40
 const COMES := 25                      # seconds until the counterattack here
 
 var s                                  # the runner, ui/school.gd
 var _spent := 0.0
+var _empty := 0.0                      # seconds the round meter has not been full
+var _gone := 0.0                       # seconds without the boss
 var _opened := false                   # the map has been up
 var _read := false                     # and was closed again
 
@@ -66,6 +78,107 @@ func step(id: String) -> Dictionary:
 	out["id"] = id
 	out["title"] = info(id).title
 	return out
+
+
+# ---------------------------------------------------------------- 5.16
+
+func _engineer() -> Dictionary:
+	return _new_class("engineer", ["Roll with {roll}: a turret stays behind and shoots. What it hits takes 25% more from you.",
+		"Hold {draw}, draw a line and let go: live wire. Then point at the ground and press {ultimate}: a mech drops in and fights."])
+
+
+func _medic() -> Dictionary:
+	return _new_class("medic", ["Parry with {guard} as the gold ring touches you: a shield for you, and for a friend. Your third blow doses them.",
+		"Hold {draw}, draw a line and let go: you run it, cut and heal. {ultimate}: for 6 seconds nobody on your team can fall."])
+
+
+func _mage() -> Dictionary:
+	return _new_class("mage", ["Two chills freeze: {spell_2}, a bullet, or your third blow. Then {heavy} breaks the ice over all of them.",
+		"Hold {draw}, draw a line and let go: ice spikes. {ultimate}, then draw the storm dragon's path with the mouse and click."])
+
+
+## One class with everything it can have: six items, and the round meter fills up again by itself.
+func _new_class(k: String, how: Array) -> Dictionary:
+	return {"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"foes": [["crawler", {"hp": 5.0, "still": true, "apart": 2.6}, 4, 6.0], ["crawler", {"hp": 8.0, "only": ["late_bite"], "eager": true}, 1, 6.0]],
+		"enter": func() -> void:
+			s.set_klass(k)
+			s.kit_up(6)
+			s.wear(),
+		"tick": func() -> void:
+			s.have({"ammo": 60})
+			var f: Fighter = s.fighter()
+			f.mana = f.max_mana
+			_empty = _empty + s.get_physics_process_delta_time() if f._free() and f.ult < 99.0 else 0.0
+			if _empty > REFILL:
+				f.ult = 100.0,
+		"lines": func() -> Array: return how + ["You have all six items, and the round meter fills up again by itself. {swap} takes out your gun."]}
+
+
+func _own() -> Dictionary:
+	return {"klass": true, "pick_name": "Weapon",
+		"picks": func() -> Array: return (Gear.WEAPONS.keys() + Gear.GUNS.keys()).filter(func(id: String) -> bool: return Gear.made_for(id) == s.klass).map(func(id: String) -> Array: return [id, _name(id)]),
+		"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"foes": [["crawler", {"hp": 5.0, "still": true, "apart": 2.6}, 3, 6.0]],
+		"enter": func() -> void: s.hold(s.pick),
+		"tick": func() -> void: s.have({"ammo": 60}),
+		"lines": func() -> Array: return ["Only this class can use these. {attack} strikes or shoots.",
+			String((Gear.GUNS if Gear.GUNS.has(s.pick) else Gear.WEAPONS)[s.pick].about) + "."]}
+
+
+func _name(id: String) -> String:
+	return String((Gear.GUNS if Gear.GUNS.has(id) else Gear.WEAPONS)[id].title)
+
+
+# ---------------------------------------------------------------- 5.15
+
+func _bosses() -> Dictionary:
+	var about := {"repo": "The Repo Man fights in dirty amber.", "board": "The Chairman fights in bone gold.", "foreman": "The Foreman fights in rust.", "warden": "The Warden fights in faint violet."}
+	return {"klass": true, "picks": [["repo", "Repo Man"], ["board", "Chairman"], ["foreman", "Foreman"], ["warden", "Warden"]], "pick_name": "Boss",
+		"start": func() -> Vector2: return UiFacts.portal() + Vector2(0, 14),
+		"enter": func() -> void: _wake(),
+		"tick": func() -> void:
+			s.have({"ammo": 60})
+			var f: Fighter = s.fighter()
+			if not f.down and f.hp < f.max_hp * 0.6:      # there to look at: nobody should die of it
+				f.hp = f.max_hp
+			_wake_again(),
+		"lines": func() -> Array: return [String(about[s.pick]) + " Do the body, the air and the ground fit together?",
+			"The Repo Man, the Chairman and the Foreman have new bodies. Can you read each blow before it lands?",
+			"Your health fills up by itself here, so take your time. Beat one and it wakes again."]}
+
+
+func _wake() -> void:
+	_gone = 0.0
+	s.sim().command(s.ui.pid, "wake", {"practice": true, "boss": s.pick})
+
+
+## A fallen boss is back after a moment.
+func _wake_again() -> void:
+	var there: bool = s.ui.state.foes.values().any(func(f: Dictionary) -> bool: return f.kind == s.pick and f.act != "dead")
+	_gone = 0.0 if there else _gone + s.get_physics_process_delta_time()
+	if _gone > NEXT_BOSS:
+		_wake()
+
+
+func _ink() -> Dictionary:
+	return {"picks": [["home", "Home"], ["hills", "Iron Hills"], ["lair", "The lair"]], "pick_name": "Place",
+		"start": func() -> Vector2:
+			s.Rules.base(s.sim(), s.ui.pid, ["farm", "fields", "power"])
+			return s.home() + Vector2(0, 7),
+		"enter": func() -> void: s.go(s.home() + Vector2(0, 7) if s.pick == "home" else s.Rules.ramp(s.sim()) if s.pick == "hills" else s.Rules.open(s.sim(), World.lair("hills"), 16.0, 30.0, 6.0)),
+		"lines": func() -> Array: return ["The blue is gone from the open air. The land is dark ink, so people and creatures stand out.",
+			"Walk about. Can you still see the way, the ore and the edges of the high ground?", "Is it too dark anywhere on your screen?"]}
+
+
+func _arms() -> Dictionary:
+	var all: Array = (Gear.WEAPONS.keys() + Gear.GUNS.keys()).filter(func(id: String) -> bool: return Gear.twin(id) == id)      # the first twelve
+	return {"picks": all.map(func(id: String) -> Array: return [id, _name(id)]), "pick_name": "Weapon",
+		"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"foes": [["crawler", {"hp": 5.0, "still": true, "apart": 2.6}, 3, 6.0]],
+		"enter": func() -> void: s.hold(s.pick),
+		"tick": func() -> void: s.have({"ammo": 60}),
+		"lines": func() -> Array: return ["Only the looks are new. How a weapon hits is the same as before.", "Turn the mouse wheel to come closer, then strike with {attack} and {heavy}."]}
 
 
 # ---------------------------------------------------------------- 5.14
@@ -117,7 +230,7 @@ func _flash() -> Dictionary:
 		"foes": [["crawler", {"hp": 0.3, "still": true, "apart": 5.0}, 5, 7.0], ["crawler", {"hp": 8.0, "only": ["late_bite"], "eager": true}, 1, 6.0]],
 		"tick": func() -> void: s.have({"ammo": 60}),
 		"lines": func() -> Array: return ["Kill one. The next one glows for a second: click {attack} on it and you are there. Go on like that.",
-			"It also opens when you parry the one that bites ({guard} as the ring touches you), or roll through its bite.", String(how[s.klass])]}
+			"It also opens when you parry the one that bites ({guard} as the ring touches you), or roll through its bite.", String(how.get(s.klass, "Every class strikes in its own way."))]}
 
 
 func _special() -> Dictionary:
@@ -187,7 +300,7 @@ func _outfits() -> Dictionary:
 	var who := {"blade": "The Swordsman is the Lawyer.", "gun": "The Gunner is the Banker.", "blast": "The Explosives expert is the Liquidator.", "engineer": "This is the Engineer.", "medic": "The Medic is the Intern.", "mage": "The Mage is the Consultant."}
 	return {"klass": true, "start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
 		"tick": func() -> void: s.have({"ammo": 60}),
-		"lines": func() -> Array: return ["Each class has an outfit of its own. " + String(who[s.klass]), "Pick another class here and watch it change.", "Turn the mouse wheel to come closer. Walk, roll with {roll} and strike with {attack} to see it move."]}
+		"lines": func() -> Array: return ["Each class has an outfit of its own. " + String(who.get(s.klass, "")), "Pick another class here and watch it change.", "Turn the mouse wheel to come closer. Walk, roll with {roll} and strike with {attack} to see it move."]}
 
 
 func _map() -> Dictionary:

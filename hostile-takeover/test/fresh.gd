@@ -57,6 +57,8 @@ func _ready() -> void:
 			_seen[k] = int(_seen.get(k, 0)) + 1)
 	var before := _files("user://")
 	var all: Array = Fresh.LIST[0].things.map(func(x: Dictionary) -> String: return x.id)
+	for v: Dictionary in Fresh.LIST.slice(1, 9 if a.size() > 1 and a[1] != "-" else 1):      # by name, the version before too
+		all.append_array(v.things.map(func(x: Dictionary) -> String: return x.id))
 	var which: Array = a[1].split(",") if a.size() > 1 and a[1] != "-" else all
 	ok(_button(ui._title, "What's new") != null, "the title page has a button for it")
 	ui._title.page("fresh")
@@ -131,6 +133,12 @@ func start(id: String) -> void:
 	else:
 		ui._title.page("fresh")
 	await frames(3)
+	if not Fresh.LIST[0].things.any(func(x: Dictionary) -> bool: return x.id == id):      # a version before: its button first
+		for b in ui._title.find_children("*", "Button", true, false):
+			if b.get_meta("version", "") == Fresh.LIST.filter(func(v: Dictionary) -> bool: return v.things.any(func(x: Dictionary) -> bool: return x.id == id))[0].version:
+				b.pressed.emit()
+				break
+		await frames(3)
 	for b in ui._title.find_children("*", "Button", true, false):
 		if b.get_meta("fresh", "") == id:
 			b.pressed.emit()
@@ -176,7 +184,7 @@ func photo(id: String) -> void:
 			await wait(0.6)
 			await shot("outfits_" + k)
 		return
-	var picks: Array = school._step.get("picks", [])
+	var picks: Array = school._picks(school._step)
 	if picks.is_empty():
 		await shot(id)
 	for p: Array in picks:
@@ -357,7 +365,7 @@ func _depot() -> void:
 
 
 func _flash() -> void:
-	for k: String in ["blade", "gun", "blast"]:
+	for k: String in Gear.STARTERS:
 		await switch("klass", k)
 		school.Rules.clear(main.session.sim, school._foes.map(func(x: Array) -> int: return x[0]))      # blows have thrown them about: all of them anew
 		await wait(0.2)
@@ -432,7 +440,7 @@ func _leaders() -> void:
 
 
 func _both() -> void:
-	ok(f.mag == 1 and f.hand == "blade" and f.weapon == "sabre" and f.gun == "pistol" and SimSiege.ammo_for(ui.state, ui.pid) == 0, "one bullet, sabre in hand, none in storage")
+	ok(f.mag == 1 and f.hand == "blade" and f.weapon == "sabre" and f.gun != "" and SimSiege.ammo_for(ui.state, ui.pid) == 0, "one bullet, sabre in hand, none in storage")
 	await until(func() -> bool: return seen("move:load") >= 3, 25.0, func() -> void:
 		f.hp = f.max_hp
 		hit(near(foes())))
@@ -445,6 +453,103 @@ func _both() -> void:
 		elif f.hand == "gun" and every(40):
 			press("swap"))
 	ok(school.n("breath") >= 1, "a swap right after a hit gives stamina")
+
+
+func awake() -> Array:
+	return ui.state.foes.values().filter(func(x: Dictionary) -> bool: return x.act != "dead" and Attacks.FOES[x.kind].get("boss", false))
+
+
+func _engineer() -> void:
+	await klass_card("engineer", func() -> bool: return ui.state.zones.any(func(z: Dictionary) -> bool: return z.kind == "turret"), func() -> void:
+		if every(40):
+			press("roll"), "a roll sets a turret")
+
+
+func _medic() -> void:
+	await klass_card("medic", func() -> bool: return school.n("ev:kit:dose") >= 1, func() -> void:
+		f.hp = f.max_hp
+		hit(near(foes())), "the third blow doses them")
+
+
+func _mage() -> void:
+	await klass_card("mage", func() -> bool: return school.n("ev:kit:freeze") >= 1, func() -> void:
+		f.hp = f.max_hp
+		hit(near(foes()))
+		if every(30):
+			press("spell_2"), "two chills freeze")
+
+
+func klass_card(k: String, done: Callable, play: Callable, what: String) -> void:
+	ok(f.klass == k and school.me().klass == k and Gear.standing(school.me()).n == 6, "you are the %s, with six items" % k)
+	ok(Gear.made_for(f.weapon) == k and Gear.made_for(f.gun) == k, "with their own %s and %s" % [f.weapon, f.gun])
+	await until(func() -> bool: return foes().size() == 5, 8.0, func() -> void: f.hp = f.max_hp)
+	ok(foes().size() == 5, "five to try it on")
+	await until(func() -> bool: return f.ult >= 100.0, 6.0, func() -> void: f.hp = f.max_hp)
+	ok(f.ult >= 100.0, "the round meter is full")
+	var did := await until(done, 30.0, play)
+	ok(did, what)
+	if not did:
+		print("     ", school._n, " foes ", foes().map(func(o: Dictionary) -> Array: return [roundi(spot(o).distance_to(f.pos)), o.act, o.get("dose", 0)]))
+	f.ult = 0.0
+	await until(func() -> bool: return f.ult >= 100.0, 10.0, func() -> void:
+		hands_off()
+		f.hp = f.max_hp)
+	ok(f.ult >= 100.0, "and fills up again")
+
+
+func _own() -> void:
+	for k: String in Gear.STARTERS:
+		if school.klass != k:
+			await switch("klass", k)
+		var mine: Array = school._picks(school._step)
+		ok(mine.size() >= 3 and mine.all(func(p: Array) -> bool: return Gear.can_hold(k, p[0])), "%s: %s" % [k, mine.map(func(p: Array) -> String: return p[0])])
+		for p: Array in mine:
+			if school.pick != p[0]:
+				await switch("pick", p[0])
+			await wait(0.2)
+			var net: Dictionary = ui.state.fighters[ui.pid]
+			ok(net.get("gun" if Gear.GUNS.has(p[0]) else "weapon", "") == p[0] and ResourceLoader.exists("res://assets/bodies/arm-%s.res" % p[0]), "%s in the hand" % p[0])
+		card("own")
+
+
+func _bosses() -> void:
+	for k: String in ["repo", "board", "foreman", "warden"]:
+		if school.pick != k:
+			await switch("pick", k)
+		await until(func() -> bool: return not awake().is_empty(), 4.0)
+		ok(awake().size() == 1 and awake()[0].kind == k and main.view.BOSS_AIR.has(k), "the %s is awake, with an air of its own" % k)
+		var hurt := await until(func() -> bool: return f.hp < f.max_hp, 30.0)
+		ok(hurt, "and comes for you")
+		f.hp = f.max_hp * 0.3
+		await wait(0.3)
+		ok(f.hp > f.max_hp * 0.6 and not f.down, "and your health fills up again")
+		if k == "repo":
+			for fid: int in ui.state.foes.keys():
+				main.session.sim.foes.damage(fid, 999999.0, ui.pid, 0.0, "melee")
+			await wait(1.0)
+			ok(await until(func() -> bool: return awake().any(func(x: Dictionary) -> bool: return x.kind == k and x.hp > 1.0), 12.0, func() -> void: f.hp = f.max_hp), "beaten, it wakes again")
+			f.hp = 0.0
+			f.down = true
+			await wait(school.rest() + 0.7)
+			ok(not f.down, "fallen, you get up")
+
+
+func _ink() -> void:
+	var was := f.pos
+	for k: String in ["hills", "lair", "home"]:
+		await switch("pick", k)
+		ok(f.pos.distance_to(was) > 20.0 and not main.world.blocked(int(f.pos.x / Defs.CELL), int(f.pos.y / Defs.CELL)), "%s: another place, on open ground" % k)
+		was = f.pos
+
+
+func _arms() -> void:
+	for id: String in (Gear.WEAPONS.keys() + Gear.GUNS.keys()).filter(func(w: String) -> bool: return Gear.twin(w) == w):
+		if school.pick != id:
+			await switch("pick", id)
+		var net: Dictionary = ui.state.fighters[ui.pid]
+		var gun := Gear.GUNS.has(id)
+		ok(net.get("gun" if gun else "weapon", "") == id and net.hand == ("gun" if gun else "blade") and ResourceLoader.exists("res://assets/bodies/arm-%s.res" % id), "%s in the hand, with its new look" % id)
+	ok(foes().size() == 3, "three to try it on")
 
 
 func _people() -> void:
@@ -557,7 +662,7 @@ func ways(all: Array) -> void:
 	_button(school, "Next new thing").pressed.emit()
 	await wait(0.6)
 	ok(school.klass == "gun" and main.fighter.klass == "gun", "the class goes along to the next")
-	ok(Fresh.after(all[-1]) == all[0], "after the last comes the first")
+	ok(Fresh.after(Fresh.LIST[0].things[-1].id) == Fresh.LIST[0].things[0].id, "after the last comes the first")
 	_button(school, "Back to What's new").pressed.emit()
 	await wait(0.3)
 	ok(ui._title.visible and ui._title._at == "fresh" and not school.on() and main.fighter == null, "the way back leads to the list")
