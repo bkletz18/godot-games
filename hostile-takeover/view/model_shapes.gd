@@ -4,6 +4,7 @@ extends RefCounted
 ## build(kind, level) makes the mesh from scratch, which takes seconds: test/models_bake.gd saves them all.
 
 const Kit := preload("model_kit.gd")
+const TownShapes := preload("town_shapes.gd")
 const TILES := "res://assets/models/tiles.json"
 const TURNED := {"hq": 35.0, "farm": 35.0, "drill": 32.0, "generator": 35.0, "refinery": 24.0, "kitchen": 33.0, "tower": 45.0, "factory": 33.0, "warehouse": 28.0,
 	"barracks": 32.0, "armory": 30.0, "shield": 45.0, "reactor": 45.0, "exchange": 38.0, "fence": 45.0,
@@ -17,7 +18,7 @@ const FIRE := Color(1.0, 0.45, 0.1)
 
 
 static func build(kind: String, level: int = 0) -> ArrayMesh:
-	var k := Kit.new(deg_to_rad(TURNED.get(kind, 35.0)))
+	var k := Kit.new(deg_to_rad(TURNED.get(kind, TownShapes.TURNED.get(kind, 35.0))))
 	k.tiles = JSON.parse_string(FileAccess.get_file_as_string(TILES)).tiles
 	var real: Array = []                  # lamps for the game: [place, colour, energy, range]
 	match kind:
@@ -42,6 +43,7 @@ static func build(kind: String, level: int = 0) -> ArrayMesh:
 		"mortar_tube": _mortar_tube(k)
 		"rampart": _rampart(k)
 		"rampart_gate": _rampart_gate(k, real)
+		_: TownShapes.build(k, kind, level, real)
 	var mesh := k.bake()
 	var lamps := []
 	for l: Array in real:

@@ -18,7 +18,7 @@ const SCRAP := 0.4                       # part of its price a building pays bac
 const SCRAP_MORE := 0.8
 const BANKER_CASH := 500.0               # what a Banker who joins a company brings, once (the founder's is in add_company)
 ## What the company lends every one of its fighters (see look)
-const SHARED := ["hone", "skills", "items", "research", "stock", "known_spells"]
+const SHARED := ["hone", "skills", "items", "research", "stock", "known_spells", "meal"]
 const SLOTS := 6                      # buildings take turns: each one is worked out every 6th step
 const YIELD := {"wheat": 4, "tomato": 3, "emberroot": 2}
 const WORK := 4.0                     # seconds a tractor needs for one ripe field

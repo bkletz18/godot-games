@@ -159,6 +159,33 @@ func inside() -> bool:
 	return rift().get("party", []).has(ui.pid)
 
 
+## I am in the town behind the portal. inside() is the Rift alone.
+func in_town() -> bool:
+	return World.in_town(me_at())
+
+
+## Who I can talk to where I stand: a row of Town.PEOPLE, "gate" or ""
+func folk() -> String:
+	return SimTown.near(ui.state, ui.pid) if in_town() and not ui.in_hospital() else ""
+
+
+## Why I can't go to the town now, or ""
+func town_why() -> String:
+	return SimTown.can_enter(ui.state, ui.pid) if at_portal() else "Walk to the portal in the middle of the Lowlands first"
+
+
+## My quests: [{"id", "title", "line", "ready", "to": who gets it}]
+func quests() -> Array:
+	var out := []
+	var on: Dictionary = SimTown.book(ui.my()).on
+	for id: String in on:
+		if Town.QUESTS.has(id):
+			var ok := Town.ready(id, int(on[id]), ui.me().get("stock", {}))
+			var to := String(Town.PEOPLE[Town.QUESTS[id].to].title)
+			out.append({"id": id, "title": Town.QUESTS[id].title, "line": "Take it to %s" % to if ok else Town.progress(id, int(on[id]), ui.me().get("stock", {})), "ready": ok, "to": Town.QUESTS[id].to})
+	return out
+
+
 func depth() -> int:
 	return int(rift().get("depth", 1))
 

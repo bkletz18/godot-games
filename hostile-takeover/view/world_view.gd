@@ -10,7 +10,8 @@ extends Node3D
 ## mouse_ground(screen) / world_to_screen(at, height)
 ## set_mode("play" | "build"), set_ghost(kind, cell, ok, why), zoom_by(steps), allow_zoom
 ## set_help(kind)                      good spots for a building while placing it, "" = off
-## inside                              you are in the Rift: the land is hidden and ViewRift (rift.gd) is shown, and the other way round
+## inside                              you are in the Rift or in the town: the land is hidden and ViewRift (rift.gd) or ViewTown (town.gd) is shown
+## in_town                             ... and it is the town
 ## rift_places()                       metres of the two gates and the chest in the Rift's "choose" moment
 ## lock = fid, cue = Fighter.incoming()   set both every frame
 ## Sounds go out through Audio.cue(), which does nothing when there is no Audio node.
@@ -260,7 +261,9 @@ var fx: ViewFx
 var overlay: ViewOverlay
 var terrain: ViewTerrain
 var rift: ViewRift
-var inside := false                    # you stand in the Rift
+var town: ViewTown
+var inside := false                    # you stand in the Rift, or in the town
+var in_town := false
 var tells: Tells                       # elites, traits, raids, loot beams
 var freight: Freight                   # trucks and crates
 var moves: Moves                       # 5.6: drawn attacks, the class ultimates and caught shots, for every player
@@ -545,6 +548,7 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 	_home = Node3D.new()
 	_root.add_child(_home)
 	inside = false
+	in_town = false
 	terrain = ViewTerrain.new()
 	_home.add_child(terrain)
 	terrain.build(world, _sprite, _mats)
@@ -553,6 +557,9 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 	rift = ViewRift.new()
 	_root.add_child(rift)
 	rift.build(self, terrain.noise)
+	town = ViewTown.new()
+	_root.add_child(town)
+	town.build(self, terrain.noise)
 	_see_through = [terrain.ground, terrain.cliff]
 	for id: String in _mats:
 		if id.begins_with("rock_") or id.begins_with("tree_") or id.begins_with("deposit_") or id.begins_with("r:rift"):
@@ -626,8 +633,10 @@ func clear() -> void:
 	moves.clear()
 	pings.clear()
 	rift = null
+	town = null
 	_home = null
 	inside = false
+	in_town = false
 	lock = 0
 	cue = {}
 	ring = {}
@@ -1124,15 +1133,17 @@ func show_state(state: Dictionary, delta: float) -> void:
 	elif (_tick <= 0.0 or _scan_i >= 0) and not inside:
 		_scan_builds(state)
 	_draw_fighters(state, delta, real)
-	if World.in_rift(me_at) != inside:
+	if World.in_rift(me_at) != inside or World.in_town(me_at) != in_town:
 		_change_place()
-	elif inside and world.rift_key != rift.key:
+	elif inside and not in_town and world.rift_key != rift.key:
 		_lay_rift()
 	_move_camera(real)
 	if _pads_key == 0 and not inside:          # just arrived: the camera has only now got here
 		_scan_i = -1
 		_scan_builds(state, true)
-	if inside:
+	if in_town:
+		town.step(state, delta)
+	elif inside:
 		rift.step(state, delta)
 	else:
 		_draw_builds(delta)
@@ -1163,7 +1174,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 
 ## Is this place on the side of the world you can see, and near enough to matter?
 func here_too(p: Vector2) -> bool:
-	return World.in_rift(p) == inside and (inside or p.distance_squared_to(me_at) < FAR * FAR or _seen.has_point(p))
+	return World.in_rift(p) == inside and World.in_town(p) == in_town and (inside or p.distance_squared_to(me_at) < FAR * FAR or _seen.has_point(p))
 
 
 static func rift_places() -> Dictionary:
@@ -1173,8 +1184,10 @@ static func rift_places() -> Dictionary:
 ## Through the portal, or back. The flash covers the cut.
 func _change_place() -> void:
 	inside = World.in_rift(me_at)
+	in_town = World.in_town(me_at)
 	_home.visible = not inside
-	rift.visible = inside
+	rift.visible = inside and not in_town
+	town.visible = in_town
 	RenderingServer.global_shader_parameter_set("height_map", _flat if inside else terrain.height_tex)
 	near_builds.clear()
 	_flashes.clear()
@@ -1189,7 +1202,10 @@ func _change_place() -> void:
 	for i in LAMPS:
 		_lamp_of[i] = {}
 		_lamps[i].light_energy = 0.0
-	if inside:
+	if in_town:
+		town.lay()
+		fx.set_still(town.still)
+	elif inside:
 		_lay_rift()
 	else:
 		_pads_key = 0
@@ -1244,7 +1260,7 @@ func _mood(delta: float) -> void:
 	env.adjustment_brightness = lerpf(1.0, 0.85, _down)
 	var heat := _anger * 0.6                # only the old anger turns the air violet: a boss takes the light away instead
 	if inside:
-		var m := rift.mood()
+		var m := town.mood() if in_town else rift.mood()
 		env.background_color = m.back
 		env.fog_light_color = m.fog
 		env.ambient_light_color = m.air
@@ -1264,7 +1280,8 @@ func _mood(delta: float) -> void:
 			env.fog_light_color = env.fog_light_color.lerp(Color("1c150a"), _boss)
 			_moon.light_color = _moon.light_color.lerp(Color("ffe2b0"), _boss * 0.7)
 	Audio.ear = me_at
-	Audio.rift = rift.depth if inside else 0
+	Audio.rift = rift.depth if inside and not in_town else 0
+	Audio.town = in_town
 	Audio.boss = _boss_kind() if _boss > 0.0 else ""
 
 
@@ -2087,7 +2104,7 @@ func _draw_foes(state: Dictionary, delta: float) -> void:
 	for fid: int in all:
 		var f: Dictionary = all[fid]
 		var v: FoeView = foes.get(fid)
-		if not here_too(Vector2(f.x, f.y)) and (World.in_rift(Vector2(f.x, f.y)) != inside or fid != boss):
+		if not here_too(Vector2(f.x, f.y)) and (World.in_rift(Vector2(f.x, f.y)) != inside or in_town or fid != boss):
 			if v:
 				v.node.queue_free()
 				foes.erase(fid)
@@ -3424,7 +3441,7 @@ func _flash_lamps(from: int, n: int) -> void:
 func _look_lamps(delta: float, most: int) -> void:
 	# the best few candidates near the camera get the real lights
 	var best: Array[Dictionary] = []
-	for list: Array[Dictionary] in [_wants, _spots]:
+	for list: Array[Dictionary] in [_wants, town.spots if in_town else _spots]:
 		for s: Dictionary in list:
 			var at: Vector2 = s.at
 			if not _seen.grow(6.0).has_point(at):
@@ -3544,6 +3561,24 @@ func play_event(e: Dictionary) -> void:
 			moves.six.kit(e, at, near)
 		"move":
 			moves.event(e, at, _color_of(_who(e)), _who(e) == me, near)
+			if e.get("what", "") == "counter":   # the town's Counter-offer: a parry everybody around feels
+				var cr: float = e.get("r", 4.0)
+				fx.ring(at, cr, 0.3, Color(1.0, 0.86, 0.5))
+				fx.burst(at, 0.9, 18, 8.0, 0.4, 0.12, Color(1.0, 0.9, 0.6), 2)
+				flash(at, 1.4, Color(1.0, 0.85, 0.5), 5.0, 9.0, 0.25)
+		"town":
+			if e.get("what", "") == "dose":
+				fx.ring(at, 2.4, 0.4, Color(0.5, 1.0, 0.7))
+				fx.burst(at, 1.0, 18, 3.0, 0.9, 0.11, Color(0.6, 1.0, 0.75), 0, -2.0)
+				Audio.cue("item_1", at)
+			elif e.get("what", "") == "buy":
+				Audio.cue("item_0", at)
+		"quest":
+			if e.get("what", "") == "done":
+				fx.ring(at, 5.0, 0.6, GOLD)
+				fx.burst(at, 1.2, 40, 6.0, 1.2, 0.13, GOLD, 0, 6.0)
+				flash(at, 2.0, GOLD, 6.0, 12.0, 0.5)
+				Audio.cue("item_3", at)
 		"beam":
 			if e.get("what", "") == "start":
 				flash(at, 1.4, BEAM_COL, 8.0, 14.0, 0.5)

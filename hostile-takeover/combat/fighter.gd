@@ -352,6 +352,7 @@ var _last_input := {}
 var _stats := {}
 var abilities: Array = []              # what I learned in the town (Town.ABILITIES)
 var _dose := ""                        # what I drank at the apothecary's (Town.DOSES)
+var _meal := {}                       # what the caterer served the party (Town.MEALS)
 var boons: Array = []                  # what I keep for the rest of the game (data/boons.gd)
 var _second_rest := 0.0               # seconds until a killing blow is forgiven again
 var _mags := {}                       # gun -> shots left in it
@@ -478,13 +479,15 @@ func set_gear(gear: Dictionary) -> void:
 	if gear.get("town") is Dictionary:
 		abilities = gear.town.get("has", [])
 		_dose = String(gear.town.get("dose", ""))
-	var lasting := {"boons": boons, "town": {"dose": _dose}}
+	if gear.has("stock"):                 # a whole look, not a piece of gear: without a meal in it there is none
+		_meal = gear.get("meal", {})
+	var lasting := {"boons": boons, "town": {"dose": _dose}, "meal": _meal}
 	var who := _seat.duplicate()
 	who["kit"] = kit
 	perks = Gear.perks(who)               # only your own class's items wake powers
 	klass = Gear.klass_of(who)
 	for what: String in ["stamina", "regen", "hp", "melee", "roll_cost", "speed", "riposte", "leech", "mag", "reload", "mana", "mana_regen", "spell_cost", "heal", "ult", "hurt", "second"]:
-		_stats[what] = Gear.stat(skills, what) + float(perks.get(what, 0.0)) + Boons.stat(lasting, what) + Town.dose(lasting, what)
+		_stats[what] = Gear.stat(skills, what) + float(perks.get(what, 0.0)) + Boons.stat(lasting, what)
 	_stats.heal += 0.15 if ceo == "intern" else 0.0
 	_stats.melee += Gear.own_part(klass, weapon)
 	max_hp = HP + Defs.ARMOR[armor].hp + _stats.hp

@@ -3,6 +3,7 @@ extends RefCounted
 ## The town behind the portal: when it opens, who may go, what its shops sell, and quests. Who lives there is in data/town.gd.
 ## state.town {"open": bool, "goods": [offer], "next": when Miss Margin restocks}. The goods are the same for the whole table, and what is sold is gone.
 ## players[pid].town {"on": {quest: progress}, "done": [quest], "has": [ability], "first": bool, "dose": "", "till": state.t}. Quests, abilities, boons and doses are each player's own.
+## companies[cid].meal {"id", "till"}: what the caterer served, for everybody in the company. One at a time.
 ## Together it opens when the ore depot is yours: by then a company has money to spare. In a world without a depot, or against other companies, see step().
 ## Money and goods are the company's, as everywhere. Most checks are static and work on a guest's state.
 
@@ -13,6 +14,7 @@ const HURT := 6.0                      # seconds since your last blow, given or 
 const RESTOCK := 480.0
 const SLACK := 2.0                     # metres more than the menus ask
 const MARKUP := 1.5
+const FIRST := "merchant"              # who waves on a first visit. The others talk too, but only show their mark after the first quest
 const PAWN := 0.45                     # of what an item is worth
 const GOODS := [["essence", 10, 550], ["voidglass", 3, 850], ["heartstone", 1, 1900]]      # nothing a factory or a workshop makes: those keep their use
 
@@ -108,11 +110,31 @@ static func can_dose(state: Dictionary, pid: int, id: String) -> String:
 		return "Nobody makes that"
 	if book(state.players[pid]).get("dose", "") == id and left(state, pid) > Town.DOSE_TIME * 0.5:
 		return "You had one just now"
+	return _takes(state, pid, Town.DOSES[id].goods)
+
+
+static func _takes(state: Dictionary, pid: int, goods: Dictionary) -> String:
 	var stock: Dictionary = state.companies[Sim.firm(state, pid)].stock
-	for g: String in Town.DOSES[id].goods:
-		if int(stock.get(g, 0)) < int(Town.DOSES[id].goods[g]):
-			return "It takes %d %s" % [Town.DOSES[id].goods[g], String(Defs.GOODS[g].title).to_lower()]
+	for g: String in goods:
+		if int(stock.get(g, 0)) < int(goods[g]):
+			return "It takes %d %s" % [goods[g], String(Defs.GOODS[g].title).to_lower()]
 	return ""
+
+
+## "" = this meal can be served, money aside
+static func can_meal(state: Dictionary, pid: int, id: String) -> String:
+	if not Town.MEALS.has(id):
+		return "That isn't on the menu"
+	var cid := Sim.firm(state, pid)
+	if state.companies[cid].get("meal", {}).get("id", "") == id and full(state, cid) > Town.MEAL_TIME * 0.5:
+		return "Everybody just had that"
+	return _takes(state, pid, Town.MEALS[id].goods)
+
+
+## Seconds until the company's meal wears off
+static func full(state: Dictionary, cid: int) -> float:
+	var m: Dictionary = state.companies.get(cid, {}).get("meal", {})
+	return maxf(0.0, float(m.get("till", 0.0)) - float(state.get("t", 0.0))) if not m.is_empty() else 0.0
 
 
 ## Seconds until this player's dose wears off
@@ -136,6 +158,7 @@ static func pawn_price(it: Dictionary) -> int:
 static func cost_of(state: Dictionary, args: Dictionary) -> int:
 	match Sim.word(args, "do"):
 		"buy": return int(offer(state, Sim.num(args, "id")).get("price", 0))
+		"meal": return int(Town.MEALS.get(Sim.word(args, "id"), {}).get("cost", 0))
 		"dose": return int(Town.DOSES.get(Sim.word(args, "id"), {}).get("cost", 0))
 	return 0
 
@@ -191,9 +214,24 @@ static func command(sim: Sim, pid: int, args: Dictionary) -> String:
 			sim.pay(cid, -Town.DOSES[id].cost, Town.DOSES[id].title, false)
 			for g: String in Town.DOSES[id].goods:
 				sim.add_stock(cid, g, -int(Town.DOSES[id].goods[g]))
-			_edit(p).dose = id
-			p.town.till = s.t + Town.DOSE_TIME
+			_edit(p)["dose"] = id
+			p.town["till"] = s.t + Town.DOSE_TIME
 			sim.emit_event({"kind": "town", "what": "dose", "id": id, "pid": pid, "cid": cid, "at": sim.where(pid)})
+			return ""
+		"meal":
+			if not at(s, pid, "chef", SLACK):
+				return "Talk to %s first" % Town.PEOPLE.chef.title
+			var no := can_meal(s, pid, id)
+			if no == "":
+				no = Checks.afford(s, cid, Town.MEALS[id].cost)
+			if no != "":
+				return no
+			sim.pay(cid, -Town.MEALS[id].cost, Town.MEALS[id].title, false)
+			for g: String in Town.MEALS[id].goods:
+				sim.add_stock(cid, g, -int(Town.MEALS[id].goods[g]))
+			var long := Town.MEAL_TIME + (Town.LEFTOVERS if Town.has(p, "leftovers") else 0.0)
+			s.companies[cid]["meal"] = {"id": id, "till": s.t + long}
+			sim.emit_event({"kind": "town", "what": "meal", "id": id, "pid": pid, "cid": cid, "time": long})
 			return ""
 		"pawn":
 			return _pawn(sim, pid, Sim.num(args, "id"))
@@ -335,10 +373,14 @@ static func step(sim: Sim) -> void:
 	var t: Dictionary = s.town
 	if not t.open and (Sim.Raid.ours(s) if Sim.together(s) else s.companies.values().any(func(c: Dictionary) -> bool: return not c.ai and int(c.get("chapter", 1)) >= 2)):
 		unlock(sim)
+	for cid: int in s.companies:
+		if not s.companies[cid].get("meal", {}).is_empty() and full(s, cid) <= 0.0:
+			s.companies[cid]["meal"] = {}
+			sim.emit_event({"kind": "town", "what": "hungry", "cid": cid})
 	for pid: int in s.players:
 		var p: Dictionary = s.players[pid]
 		if book(p).get("dose", "") != "" and (left(s, pid) <= 0.0 or s.fighters.get(pid, {}).get("down", false)):
-			_edit(p).dose = ""
+			_edit(p)["dose"] = ""
 			sim.emit_event({"kind": "town", "what": "sober", "pid": pid, "cid": Sim.firm(s, pid)})
 	if t.open and not t.goods.is_empty() and s.t >= float(t.next):
 		_restock(sim)

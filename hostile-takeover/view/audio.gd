@@ -26,6 +26,7 @@ const SFX_DB := -5.0
 const MUSIC_DB := -11.0
 
 static var ear := Vector2.ZERO         # where you stand; the view keeps it up to date
+static var town := false               # you are in the town. The view sets this too
 static var rift := 0                   # depth of the Rift you are in, 0 = at home. The view sets this and the next one
 static var boss := ""                  # the kind of the boss that is awake
 static var _me: Audio
@@ -255,6 +256,8 @@ func set_mood(anger: float, is_boss: bool, fighting: bool) -> void:
 	var m := {}
 	if rift > 0:                           # hollow and slow, with a heartbeat once somebody comes for you
 		m = {"drone": 0.35, "riftpad": 1.0, "riftbell": 0.9 if not fight else 0.55, "riftbeat": 0.95 if fight else 0.0, "bossbass": clampf((rift - 2) * 0.12, 0.0, 0.5) if fight else 0.0, "tick": 0.4 if fight and rift > 3 else 0.0}
+	elif town:                             # the music of home with the threat taken out
+		m = {"drone": 0.55, "pulse": 0.35, "arp": 0.6}
 	elif is_boss and boss == "board":
 		m = {"drone": 0.4, "boardbass": 1.0, "boardchoir": 1.0, "boardlead": 0.9, "drums": 0.8}
 	elif is_boss:

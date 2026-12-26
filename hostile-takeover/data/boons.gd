@@ -88,17 +88,20 @@ static func _sum(p: Dictionary, what: String) -> float:
 	return n
 
 
-## What all of a player's boons give for one stat, never past the ceiling
+## What all of a player's boons give for one stat, with the dose and the meal from the town (Town.dose), never past the ceiling
 static func stat(p: Dictionary, what: String) -> float:
+	return _capped(_sum(p, what) + Town.dose(p, what), what)
+
+
+static func _capped(n: float, what: String) -> float:
 	var most := float(MOST.get(what, 0.0))
-	var n := _sum(p, what)
 	return maxf(n, most) if most < 0.0 else minf(n, most)
 
 
-## How much of the ceiling is used, 0..1
+## How much of the ceiling lasting things use, 0..1. A dose or a meal passes, so it doesn't count here
 static func used(p: Dictionary, what: String) -> float:
 	var most := float(MOST.get(what, 0.0))
-	return 1.0 if most == 0.0 else clampf(stat(p, what) / most, 0.0, 1.0)
+	return 1.0 if most == 0.0 else clampf(_sum(p, what) / most, 0.0, 1.0)
 
 
 ## Would this "add" still give this player anything?

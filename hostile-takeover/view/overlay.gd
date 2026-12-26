@@ -53,6 +53,27 @@ func _text(p: Vector2, s: String, size: int, c: Color, f: Font = font) -> void:
 	draw_string(f, p - Vector2(w * 0.5, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
 
 
+## Names over the people of the town, and whether they have something for you: ! a quest, ? they wait for what you carry
+func _folk(screen: Rect2) -> void:
+	var state: Dictionary = view._state
+	var me: Dictionary = state.get("players", state.get("companies", {})).get(view.me, {})
+	var stock: Dictionary = state.get("companies", {}).get(view.firm, {}).get("stock", {})
+	var known: bool = not SimTown.book(me).on.is_empty() or not SimTown.book(me).done.is_empty()      # on a first visit only one of them waves
+	for who: String in Town.PEOPLE:
+		var p := view.world_to_screen(Town.spot(who), ViewTown.tall(who))
+		if not screen.has_point(p):
+			continue
+		_text(p, Town.PEOPLE[who].title, 17, Color("ffe2b8"), bold)
+		_text(p + Vector2(0, 17), Town.PEOPLE[who].job, 13, Color("c9a98a"))
+		var due := SimTown.due(me, who).filter(func(id: String) -> bool: return Town.ready(id, int(SimTown.book(me).on[id]), stock))
+		var sign_ := "?" if not due.is_empty() else "!" if not SimTown.offers(me, who).is_empty() and (known or who == SimTown.FIRST) else ""
+		if sign_ != "":
+			_text(p - Vector2(0, 20 + 3.0 * sin(view.fx.now * 3.0)), sign_, 34, Color("ffc04a"), bold)
+	var g := view.world_to_screen(Town.spot("gate"), 0.2)
+	if screen.has_point(g):
+		_text(g + Vector2(0, 26), "Home", 15, Color("ffe2b8"), bold)
+
+
 const CROP_COL := {"wheat": Color(1.0, 0.84, 0.3), "tomato": Color(1.0, 0.33, 0.27), "emberroot": Color(0.74, 0.45, 1.0)}
 
 ## What grows here: an outline in the crop's color, its picture, and how far along it is.
@@ -147,6 +168,8 @@ func _draw() -> void:
 			_text(at - Vector2(0, 5), v.title, 13, v.color.lightened(0.3))
 			if v.hp < v.full:
 				_bar(at, 46, 4, v.hp / maxf(v.full, 1), v.color)
+	if view.in_town:
+		_folk(screen)
 	view.help.paint(self)
 	view.freight.paint(self)
 	view.tells.paint(self)

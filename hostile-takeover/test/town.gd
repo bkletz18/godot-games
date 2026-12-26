@@ -12,6 +12,10 @@ func ok(yes: bool, what: String) -> void:
 
 
 func _init() -> void:
+	_go.call_deferred()
+
+
+func _go() -> void:
 	_ground()
 	_tables()
 	_way()
@@ -19,6 +23,7 @@ func _init() -> void:
 	_quests()
 	_abilities()
 	_saves()
+	await _net()
 	print("town: ", "all fine" if bad == 0 else "%d FAILED" % bad)
 	quit(1 if bad else 0)
 
@@ -90,7 +95,7 @@ func _tables() -> void:
 		var d: Dictionary = Boons.TOWN[id]
 		fine = fine and not Boons.BOX.has(id) and d.add.keys().all(func(k: String) -> bool: return Boons.MOST.has(k)) and ResourceLoader.exists("res://assets/art/%s.png" % d.icon)
 	ok(fine, "every boon of the town counts, has a picture and an id of its own")
-	fine = Town.DOSES.values().all(func(d: Dictionary) -> bool: return d.add.keys().all(func(k: String) -> bool: return Boons.MOST.has(k)) and d.goods.keys().all(func(g: String) -> bool: return Defs.GOODS.has(g)) and ResourceLoader.exists("res://assets/art/%s.png" % d.icon))
+	fine = (Town.DOSES.values() + Town.MEALS.values()).all(func(d: Dictionary) -> bool: return d.add.keys().all(func(k: String) -> bool: return Boons.MOST.has(k)) and d.goods.keys().all(func(g: String) -> bool: return Defs.GOODS.has(g)) and ResourceLoader.exists("res://assets/art/%s.png" % d.icon))
 	for id: String in Town.ABILITIES:
 		fine = fine and ResourceLoader.exists("res://assets/art/spell_%s.png" % Town.ABILITIES[id].icon)
 	for id: String in Town.QUESTS:
@@ -175,6 +180,29 @@ func _shops() -> void:
 	sim.state.players[ann].town.till = sim.state.t + 0.2
 	_run(sim, 1.5)
 	ok(is_equal_approx(Fighter.new(ann, Sim.look(sim.state, ann)).max_hp, before), "it wears off")
+	_in(sim, a[3], "chef")
+	c.stock.tonic = 3
+	c.cash = 200000.0
+	var plain := Fighter.new(ann, Sim.look(sim.state, ann))
+	ok(sim.command(a[3], "town", {"do": "meal", "id": "toast"}) == "" and c.stock.tonic == 0 and is_equal_approx(c.cash, 200000.0 - 1800.0) and sim.command(a[3], "town", {"do": "meal", "id": "toast"}) == "Everybody just had that", "Bo buys the party a toast")
+	ok([ann, a[3]].all(func(o: int) -> bool: return is_equal_approx(Fighter.new(o, Sim.look(sim.state, o))._stats.melee - plain._stats.melee, 0.08) or o == a[3] and is_equal_approx(Boons.stat(Sim.look(sim.state, o), "gun"), 0.08)), "and it strengthens both, also Ann who is somewhere else")
+	c.stock.pizza = 8
+	sim.command(a[3], "town", {"do": "meal", "id": "lunch"})
+	var fed := Fighter.new(ann, Sim.look(sim.state, ann))
+	ok(is_equal_approx(fed.max_hp, plain.max_hp + 25.0) and is_equal_approx(fed._stats.melee, plain._stats.melee), "a new meal takes the place of the last")
+	var packed := Sim.look(sim.state, ann)
+	packed.boons = []
+	for id: String in Boons.BOX:
+		packed.boons.append({"from": "box", "id": id, "tier": 0})
+	packed.meal = {"id": "toast", "till": 1e9}
+	ok(is_equal_approx(Boons.stat(packed, "melee"), Boons.MOST.melee), "and nothing goes past the ceiling it shares with the box")
+	c.stock.merge({"bread": 6, "wheat": 10}, true)
+	sim.command(a[3], "town", {"do": "meal", "id": "cake"})
+	ok(is_equal_approx(SimSiege.revive_hold(sim.state, ann), SimSiege.REVIVE_HOLD * 0.5), "cake: friends get up in half the time")
+	c.meal.till = sim.state.t + 0.2
+	_run(sim, 1.5)
+	fed.set_gear(Sim.look(sim.state, ann))
+	ok(is_equal_approx(fed.max_hp, plain.max_hp) and is_equal_approx(SimSiege.revive_hold(sim.state, ann), SimSiege.REVIVE_HOLD), "a meal wears off")
 	_in(sim, ann, "pawn")
 	var it: Dictionary = c.items[0]
 	sim.state.players[ann]["gun_item" if Gear.is_gun(it.base) else "item"] = it.id
@@ -303,3 +331,70 @@ func _saves() -> void:
 	vs.state.companies[one].chapter = 2
 	_run(vs, 1.5)
 	ok(vs.state.town.open and vs.command(one, "gear", {"id": "glaive"}) != Town.ONLY, "against other companies it opens with chapter 2, and nothing leaves the workshop")
+
+
+func _session(name_: String) -> Session:
+	var top := Node.new()
+	top.name = name_
+	root.add_child(top)
+	set_multiplayer(MultiplayerAPI.create_default_interface(), top.get_path())
+	var s := Session.new()
+	s.name = "Session"
+	s.port = 24693
+	top.add_child(s)
+	s._practice = true                    # nothing of this test is saved
+	return s
+
+
+func _wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+
+## Their own machine says where a guest is
+func _walk(guest: Session, to: Vector2) -> void:
+	var f := Fighter.new(2, Sim.look(guest.state, 2))
+	f.pos = to
+	guest.fighter(f.to_net(), [])
+
+
+## A friend's machine: it sees the town open, goes there, buys, takes a quest and gets what the party eats
+func _net() -> void:
+	var host := _session("A")
+	ok(host.play({"name": "Acme", "me": "Ann", "seed": 5, "klass": "blade"}, true) == "", "hosting")
+	host._practice = true
+	var guest := _session("B")
+	guest.join("127.0.0.1", {"me": "Bo", "klass": "gun"})
+	await _wait(2.0)
+	var sim := host.sim
+	var c: Dictionary = sim.state.companies[1]
+	c.cash = 50000.0
+	_walk(guest, SimRift.gate() + Vector2(0, 4))
+	await _wait(0.8)
+	await _wait(0.3)
+	guest.command("town", {"do": "enter"})
+	await _wait(0.6)
+	ok(not SimTown.inside(sim.state, 2) and SimTown.can_enter(guest.state, 2).begins_with("Take the ore depot"), "guest: the town is shut, and their page says why")
+	sim.state.bases.depot.held = "ours"
+	await _wait(1.6)
+	ok(SimTown.open(guest.state), "guest: sees it open")
+	_walk(guest, SimRift.gate() + Vector2(0, 4))
+	await _wait(0.3)
+	guest.command("town", {"do": "enter"})
+	await _wait(0.8)
+	ok(SimTown.inside(sim.state, 2), "guest: goes there alone")
+	_walk(guest, Town.spot("merchant"))
+	await _wait(0.8)
+	ok(SimTown.near(guest.state, 2) == "merchant" and guest.state.town.goods.size() == 5, "guest: stands before Miss Margin and sees her table")
+	guest.command("town", {"do": "accept", "id": "bills"})
+	guest.command("town", {"do": "buy", "id": int(guest.state.town.goods[2].id)})
+	await _wait(0.8)
+	ok(guest.state.players[2].town.on.has("bills") and guest.state.town.goods.size() == 4 and float(guest.state.companies[1].cash) < 50000.0, "guest: takes a quest and buys something")
+	_walk(guest, Town.spot("chef"))
+	await _wait(0.4)
+	c.stock.pizza = 8
+	guest.command("town", {"do": "meal", "id": "lunch"})
+	await _wait(0.8)
+	ok(Boons.stat(Sim.look(guest.state, 2), "hp") == 25.0 and Boons.stat(Sim.look(host.state, 1), "hp") == 25.0, "the meal a guest buys counts for both, on both machines")
+	for s: Session in [guest, host]:
+		s.stop()
+	await _wait(0.3)

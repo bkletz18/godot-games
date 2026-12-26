@@ -197,6 +197,8 @@ func _line(id: String) -> void:
 			state_.add_theme_color_override("font_color", UiSkin.BONE)
 		elif _known(id):
 			state_.text = "Known"
+		elif _quest(id):
+			state_.text = "Quest"
 		else:
 			price = true
 	elif _plain(id):
@@ -204,6 +206,8 @@ func _line(id: String) -> void:
 		state_.add_theme_color_override("font_color", UiSkin.BONE)
 	elif _own(id):
 		state_.text = "Yours"
+	elif _quest(id):
+		state_.text = "Quest"
 	else:
 		price = true
 	if price:
@@ -222,6 +226,11 @@ func _line(id: String) -> void:
 	l.custom_minimum_size.y = 38
 	l.on = pick[tab] == id
 	body.add_child(l)
+
+
+## Nobody can make this one or teach it: it is what a quest in the town pays
+func _quest(id: String) -> bool:
+	return ui.together() and Town.only_from(id) != ""
 
 
 func _why(d: Dictionary) -> String:
@@ -275,7 +284,9 @@ func _detail(id: String) -> void:
 		kids[0].add_child(away)
 	if tab == "spells":
 		kids.append(UiSkin.lab("Costs %d mana" % roundi(float(d["mana"]) * (1.0 + Gear.stat(ui.me().get("skills", {}), "spell_cost"))), Color("9aa3ff"), 14, true))
-		if not _known(id):
+		if not _known(id) and _quest(id):
+			kids.append(note("todo", Town.ONLY, UiSkin.AMBER))
+		elif not _known(id):
 			if not d["needs"].is_empty():
 				kids.append(needs(d["needs"]))
 			kids.append(act("Learn it", func() -> void: ui.cmd("spell_learn", {"id": id}), func() -> float: return float(d["cost"]), func() -> String: return _why(d)))
@@ -293,7 +304,9 @@ func _detail(id: String) -> void:
 			UiW.Btn.new("Change", func() -> void:
 				_choosing = true
 				_redo_soon(), "tab")], 8))
-	if not _own(id):
+	if not _own(id) and _quest(id):
+		kids.append(note("todo", Town.ONLY, UiSkin.AMBER))
+	elif not _own(id):
 		if not d["needs"].is_empty():
 			kids.append(needs(d["needs"]))
 		kids.append(act("Make it", func() -> void: ui.cmd("gear", {"id": id}), func() -> float: return float(d["cost"]), func() -> String: return _why(d)))
