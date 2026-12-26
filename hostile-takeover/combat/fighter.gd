@@ -1555,7 +1555,7 @@ func _heavy_shot(input: Dictionary, ev: Array) -> bool:
 	if sp == "sticky":                    # thrown by hand: it needs no bullet
 		_begin_special(sp, level(), input, ev)
 		return true
-	if sp != "ricochet" and Own.HEAVY.has(gun) and gun != "rail":      # 6.3: every gun has its own. The Rail rifle's is the beam
+	if Own.HEAVY.has(gun) and gun != "rail":      # 6.3: every gun has its own. The Rail rifle's is the beam
 		return _begin_own(gun, "heavy", input, ev)
 	if mag <= 0:
 		if reload_left <= 0.0:
@@ -1729,8 +1729,10 @@ func _owning(dt: float, input: Dictionary, ev: Array) -> void:
 
 
 ## The host says something of ours hurt somebody (main passes it on): worth what one blow gives, once for each attack
-func own_landed() -> void:
+func own_landed(n := 0.0) -> void:
 	hit_landed()
+	if _stats.leech > 0.0 and not down:
+		heal(n * _stats.leech)
 	if not _own_due or down:
 		return
 	_own_due = false

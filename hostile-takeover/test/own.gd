@@ -630,6 +630,9 @@ func texts() -> void:
 	for id: String in items():
 		var d: Dictionary = Gear.WEAPONS.get(id, Gear.GUNS.get(id, {}))
 		var about := String(d.about)
+		for line: String in Gear.ATTACKS.get(id, ["", ""]):
+			if line.length() < 10 or line.length() > 62 or line.contains("—"):
+				ok(false, "%s: what its attacks do, in one short line: %s" % [id, line])
 		ok(about.length() > 10 and about.length() < 100 and (Fighter.Own.HEAVY.has(id) or id == "rail"), "%s: %s" % [id, about])
 
 

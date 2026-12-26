@@ -724,10 +724,11 @@ func paint(o: Control) -> void:
 					list.append([id, float(left)])
 			if list.is_empty():
 				continue
-			var p: Vector2 = _view.world_to_screen(v.at, v.top + 0.2) - Vector2((list.size() - 1) * 14.0, 26.0)
-			for q: Array in list:
-				mark(o, q[0], p, clampf(q[1] / MARKS[q[0]][1], 0.0, 1.0))
-				p.x += 28.0
+			var last: Array = list[0]
+			for q: Array in list:         # one sign, for the one that lasts longest: two of them do no more than one
+				if q[1] > last[1]:
+					last = q
+			mark(o, last[0], _view.world_to_screen(v.at, v.top + 0.2) - Vector2(0.0, 26.0), clampf(last[1] / MARKS[last[0]][1], 0.0, 1.0))
 	if _lord and _lord_t == _view._clock and _lord.act != "dead":
 		var s := _siege()
 		var warn: Variant = s.get("warn", {})
@@ -851,33 +852,10 @@ static func glyph(o: CanvasItem, family: String, at: Vector2, s: float, c: Color
 			o.draw_arc(at, s * 0.52, PI * 0.15, PI * 0.85, 8, c, maxf(1.5, s * 0.13))
 
 
-## One of the three marks a creature can carry, with a rim that runs down: "mark" a reticle, "pin" a nail, "crack" a split
+## Exposed (6.3): one sign for all six classes, a cracked shield in the colour of the class that did it, with a rim that runs down
 static func mark(o: CanvasItem, id: String, at: Vector2, left: float) -> void:
 	var c: Color = MARKS[id][0]
 	o.draw_circle(at, 12.0, Color(0.02, 0.02, 0.05, 0.9))
 	o.draw_arc(at, 12.0, -PI / 2, -PI / 2 + TAU * left, 24, c, 2.5)
-	match id:
-		"mark":
-			o.draw_arc(at, 5.0, 0, TAU, 16, c, 2.0)
-			for i in 4:
-				var u := Vector2.from_angle(i * PI * 0.5)
-				o.draw_line(at + u * 3.0, at + u * 8.5, c, 2.0)
-		"pin":
-			o.draw_line(at + Vector2(-4.5, -6), at + Vector2(4.5, -6), c, 3.0)
-			o.draw_line(at + Vector2(0, -6), at + Vector2(0, 3), c, 3.0)
-			o.draw_colored_polygon(PackedVector2Array([at + Vector2(-3, 2), at + Vector2(3, 2), at + Vector2(0, 8.5)]), c)
-		"crack":
-			o.draw_polyline(PackedVector2Array([at + Vector2(-1, -8), at + Vector2(3, -2.5), at + Vector2(-3, 1), at + Vector2(1.5, 8)]), c, 2.5)
-			o.draw_line(at + Vector2(3, -2.5), at + Vector2(6.5, -4.5), c, 2.0)
-			o.draw_line(at + Vector2(-3, 1), at + Vector2(-6.5, 3), c, 2.0)
-		"short":                               # 6.1: the Engineer's bolt, the Medic's drop, the Mage's flake
-			o.draw_colored_polygon(PackedVector2Array([at + Vector2(2.5, -8.5), at + Vector2(-5, 1), at + Vector2(-0.5, 1), at + Vector2(-2.5, 8.5), at + Vector2(5, -1.5), at + Vector2(0.5, -1.5)]), c)
-		"dose":
-			o.draw_circle(at + Vector2(0, 2.5), 5.0, c)
-			o.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -8.5), at + Vector2(4.4, 0.5), at + Vector2(-4.4, 0.5)]), c)
-		"cold":
-			for i in 3:
-				var u := Vector2.from_angle(PI / 6.0 + i * PI / 3.0) * 8.0
-				o.draw_line(at - u, at + u, c, 2.0)
-				for q: float in [-1.0, 1.0]:
-					o.draw_line(at + u * q * 0.55, at + u.rotated(0.55) * q * 0.95, c, 1.5)
+	o.draw_colored_polygon(PackedVector2Array([at + Vector2(-6.5, -6), at + Vector2(-0.5, -7), at + Vector2(-2.5, -2), at + Vector2(0.5, 0.5), at + Vector2(-1.5, 8), at + Vector2(-6, 2.5)]), c)
+	o.draw_colored_polygon(PackedVector2Array([at + Vector2(2.0, -7), at + Vector2(6.5, -6), at + Vector2(6, 2.5), at + Vector2(1.0, 8), at + Vector2(3.0, 0.5), at + Vector2(0.0, -2)]), c)

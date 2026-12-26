@@ -509,6 +509,9 @@ func _own(e: Dictionary) -> void:
 		"shoot", "beam":
 			if what == "beam" or int(e.get("heavy", 0)) >= 1:
 				note("power_shot")
+		"own":                            # 6.3: an item's own attack
+			if e.get("own", "") == "heavy":
+				note("power_shot" if Gear.GUNS.has(e.get("id", "")) else "act:heavy")
 		"power":
 			note("power" if int(e.get("lvl", 0)) >= 1 else "weak_heavy")
 		"swap":
@@ -528,7 +531,7 @@ func _watch() -> void:
 	if f.act != _act:
 		_act = f.act
 		note("act:" + _act)
-		if _act == "heavy" and f._lvl == 0:
+		if (_act == "heavy" or _act == "own" and f.own_what == "heavy") and f._lvl == 0:
 			note("weak_heavy")
 	if int(main._lock) != _was_lock:
 		_was_lock = int(main._lock)

@@ -10,11 +10,11 @@ const WEAPONS := {
 	"daggers": {"title": "Letter openers", "klass": "gun", "dmg": 18, "posture": 6, "speed": 1.6, "reach": 1.9, "half": 0.9, "heavy": "flurry", "bleed": 4, "cost": 1400, "needs": {"steel": 14, "crystal": 4}, "relic": 0, "about": "Very fast and cheap on stamina. Cuts bleed"},
 	"spear": {"title": "Flagpole", "klass": "blade", "dmg": 33, "posture": 13, "speed": 0.95, "reach": 3.9, "half": 0.35, "heavy": "thrust", "bleed": 0, "cost": 1800, "needs": {"steel": 20, "crystal": 4}, "relic": 0, "about": "Long and narrow. Hits before they reach you"},
 	"hammer": {"title": "Pile driver", "klass": "blast", "dmg": 44, "posture": 30, "speed": 0.72, "reach": 2.7, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 2600, "needs": {"parts": 6, "steel": 20}, "relic": 0, "about": "Slow. Breaks posture and shields"},
-	"ripper": {"title": "Ripper saw", "klass": "blast", "dmg": 40, "posture": 9, "speed": 0.9, "reach": 2.5, "half": 0.8, "heavy": "saw", "bleed": 6, "cost": 4200, "needs": {"parts": 8, "fuel": 15}, "relic": 0, "about": "Hold the attack and it keeps cutting while your stamina lasts"},
+	"ripper": {"title": "Ripper saw", "klass": "blast", "dmg": 40, "posture": 9, "speed": 0.9, "reach": 2.5, "half": 0.8, "heavy": "saw", "bleed": 6, "cost": 4200, "needs": {"parts": 8, "fuel": 15}, "relic": 0, "about": "A chainsaw. It cuts for as long as your stamina lasts"},
 	"edge": {"title": "Warden's edge", "klass": "blade", "dmg": 41, "posture": 20, "speed": 1.05, "reach": 3.0, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 6000, "needs": {"arms": 6, "crystal": 20}, "relic": 1, "about": "Cut from the Warden. Perfect parries fill your ultimate faster"},
 	"glaive": {"title": "Foreman's glaive", "klass": "blade", "dmg": 37, "posture": 15, "speed": 0.98, "reach": 3.6, "half": 1.35, "heavy": "spin", "bleed": 5, "cost": 9000, "needs": {"arms": 8, "parts": 10}, "relic": 2, "about": "A saw on a pole. Sweeps whole packs"},
 	# 6.1: weapons of one class ("klass"). "like": the older weapon each is held and swung like, and looks like until it has a mesh of its own
-	"wrench": {"title": "Pipe wrench", "klass": "engineer", "like": "pipe", "dmg": 22, "posture": 12, "speed": 1.02, "reach": 2.5, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 900, "needs": {"steel": 10}, "relic": 0, "about": "Fixes machines and arguments. Hard on balance"},
+	"wrench": {"title": "Pipe wrench", "klass": "engineer", "like": "pipe", "dmg": 23, "posture": 12, "speed": 1.02, "reach": 2.5, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 900, "needs": {"steel": 10}, "relic": 0, "about": "Fixes machines and arguments. Hard on balance"},
 	"breaker": {"title": "Jackhammer", "klass": "engineer", "like": "hammer", "dmg": 43, "posture": 30, "speed": 0.74, "reach": 2.7, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 2600, "needs": {"parts": 6, "steel": 20}, "relic": 0, "about": "Slow. Breaks posture and shields"},
 	"drip": {"title": "Drip stand", "klass": "medic", "like": "spear", "dmg": 22, "posture": 11, "speed": 1.05, "reach": 3.6, "half": 0.45, "heavy": "thrust", "bleed": 0, "cost": 900, "needs": {"steel": 10}, "relic": 0, "about": "Long and narrow. Keeps trouble at arm's length"},
 	"bonesaw": {"title": "Bone saw", "klass": "medic", "like": "daggers", "dmg": 20, "posture": 7, "speed": 1.55, "reach": 2.0, "half": 0.9, "heavy": "flurry", "bleed": 6, "cost": 2400, "needs": {"steel": 16, "crystal": 6}, "relic": 0, "about": "Very fast. Cuts bleed. It says sterile on the box"},
@@ -25,7 +25,7 @@ const WEAPONS := {
 	"knuckles": {"title": "Brass bonus", "klass": "gun", "like": "daggers", "dmg": 22, "posture": 10, "speed": 1.45, "reach": 1.7, "half": 0.9, "heavy": "flurry", "bleed": 0, "cost": 2400, "needs": {"steel": 18, "crystal": 4}, "relic": 0, "about": "Quick fists that break balance. Paid out personally"},
 	"bar": {"title": "Gold bar", "klass": "gun", "like": "hammer", "dmg": 42, "posture": 30, "speed": 0.74, "reach": 2.6, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 5000, "needs": {"parts": 8, "crystal": 10}, "relic": 1, "about": "Heavy metal on a grip. Slow, and nobody argues with it"},
 	"wrecker": {"title": "Wrecking ball", "klass": "blast", "like": "glaive", "dmg": 40, "posture": 24, "speed": 0.82, "reach": 3.6, "half": 1.4, "heavy": "spin", "bleed": 0, "cost": 9000, "needs": {"arms": 8, "parts": 10}, "relic": 1, "about": "A ball on a chain. Clears everything around you"},
-	"grinder": {"title": "Angle grinder", "klass": "engineer", "like": "ripper", "dmg": 37, "posture": 9, "speed": 0.95, "reach": 2.4, "half": 0.8, "heavy": "saw", "bleed": 5, "cost": 4200, "needs": {"parts": 8, "fuel": 15}, "relic": 0, "about": "Hold the heavy attack and it keeps grinding"},
+	"grinder": {"title": "Angle grinder", "klass": "engineer", "like": "ripper", "dmg": 37, "posture": 9, "speed": 0.95, "reach": 2.4, "half": 0.8, "heavy": "saw", "bleed": 5, "cost": 4200, "needs": {"parts": 8, "fuel": 15}, "relic": 0, "about": "Made for metal. Works on everything else too"},
 	"cable": {"title": "Live cable", "klass": "engineer", "like": "glaive", "dmg": 35, "posture": 14, "speed": 1.0, "reach": 3.9, "half": 1.35, "heavy": "spin", "bleed": 0, "cost": 6500, "needs": {"parts": 10, "crystal": 15}, "relic": 1, "about": "A long whip with the power left on"},
 	"crutch": {"title": "Crutch", "klass": "medic", "like": "sabre", "dmg": 25, "posture": 13, "speed": 1.08, "reach": 2.7, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 1600, "needs": {"steel": 14}, "relic": 0, "about": "Quick and even. The patient won't need it back"},
 	"paddles": {"title": "Defibrillator", "klass": "medic", "like": "hammer", "dmg": 40, "posture": 32, "speed": 0.78, "reach": 2.4, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 5200, "needs": {"parts": 8, "crystal": 12}, "relic": 1, "about": "Clear! Slow, and stops almost anything"},
@@ -264,6 +264,70 @@ static func xp_for(level: int) -> int:      # experience from this level to the 
 
 # ---- items with traits ----
 
+## 6.3: what the light and the heavy key do with every item, for the Gear page. The rules are in combat/own.gd
+const ATTACKS := {
+	"sabre": ["The third cut turns a blow aside", "Dash through a row of them and cut them all"],
+	"spear": ["Hits before they reach you", "Plant a flag. Near it your team hits 20% harder"],
+	"edge": ["Each cut hangs in the air and cuts again a second later", "Tear the air open. It drags them in"],
+	"glaive": ["Wide sweeps for whole packs", "Throw it. It saws its way out and back"],
+	"scales": ["Hits harder the more an enemy hurt you", "Everyone you weighed falls to their knees"],
+	"contract": ["Ties two enemies. Hurt one and the other feels it", "Yank them all into one heap"],
+	"returner": ["Cuts on the way out and on the way back", "It circles over one spot for 2 seconds"],
+	"cards": ["Cards stay stuck in them", "All the cards fly back to you, through everyone"],
+	"writ": ["Nails one to the spot", "Rip it out, and them with it, back to you"],
+	"gavel": ["Lands hard on everything near it", "Three knocks, each wider than the last"],
+	"pistol": ["Every fourth shot hits twice as hard", "Empty the whole magazine from the hip"],
+	"ticker": ["Fires faster the longer you hold it", "A stream of bullets while you hold the key"],
+	"shotgun": ["Strong up close. It shoves you back a step", "Both barrels. Throws everyone in front of you"],
+	"rail": ["Goes through everyone in line", "A beam you can sweep with the mouse"],
+	"magnum": ["Six slow, heavy shots", "A golden bullet. If it kills, it pays you"],
+	"ball": ["Marks one. Your next shot at it hits twice as hard", "Everyone around you slows down"],
+	"ledger": ["Three pages note a debt on whoever they hit", "Collect. Old debts burst hardest"],
+	"daggers": ["Very fast, and cuts bleed", "Vanish and come out behind them, cutting"],
+	"bayonet": ["Every stab fires a shot too", "Charge with one of them on the point"],
+	"knuckles": ["Faster with every hit in a row", "An uppercut that knocks them over"],
+	"bar": ["Slow and heavy. Slows what it hits", "A stack of gold falls where you aim"],
+	"launcher": ["Small grenades that bounce once", "Leave a parcel. Press again to set it off"],
+	"flamer": ["Leaves the ground burning", "A fire ball. It sets off every burning patch"],
+	"cluster": ["Three grenades side by side", "Six fall in a ring around you"],
+	"cannon": ["A slow shot with a big blast", "Open a portal. Your shots come out of it"],
+	"case": ["A hand drags one closer and slaps it", "It opens wide and swallows small ones whole"],
+	"skull": ["Fire ghosts that find their own way", "A scream that blows up whatever burns"],
+	"pipe": ["Swing at a shot and it flies back", "Hit one out of the park"],
+	"hammer": ["Breaks shields", "Leap, land and leave a crater"],
+	"ripper": ["Hold it and it keeps cutting", "It drags you straight through them"],
+	"wrecker": ["Clears everything around you", "Hold to whirl it, then let the ball go"],
+	"wrench": ["Hits hard, and keeps your turrets running", "Clamp one, then rip its armour off"],
+	"breaker": ["Short, hard jabs that break balance", "Split the ground in front of you"],
+	"grinder": ["Hold it. The sparks set them on fire", "Shoot the disc. It bounces off walls"],
+	"cable": ["The tip cracks harder than the rest", "Wrap one up and shock everyone near it"],
+	"magnet": ["Throws the scrap that lies about", "Turned round, it sends shots back"],
+	"watch": ["One stops in time. Later all your damage lands at once", "Go back 3 seconds, with the health you had"],
+	"rivet": ["Rivets stay in them", "Send a current through every rivet"],
+	"arc": ["A handful of lightning up close", "A fence of current for 5 seconds"],
+	"spiker": ["Nails them to the wall behind them", "A row of spikes comes out of the ground"],
+	"tube": ["A slow shot with a big blast", "Stand it up. It fires by itself"],
+	"dart": ["Each dart adds more poison", "Overdose: all the poison at once"],
+	"flushot": ["Six needles. They make one sick", "The sick sneeze on everyone near them"],
+	"sprayer": ["A slowing cloud", "A cloud of sleep where you aim"],
+	"needle": ["Draws blood, and you heal", "A thread through everyone, pulled tight"],
+	"vials": ["Acid, ice, fire, one after the other", "All three at once"],
+	"heart": ["A pulse around you. In time with the beat it hits double", "Tie your health to a friend's for a while"],
+	"drip": ["Long and narrow. Pushes them back", "Put it down. Whoever stands near it heals"],
+	"bonesaw": ["Every cut in the same one goes deeper", "Take a limb. After that it hits half as hard"],
+	"crutch": ["The third blow trips them", "Vault over them and land with both feet"],
+	"paddles": ["Each jolt slows them", "Clear! A big shock. It gets a friend back up"],
+	"wand": ["Sparks that turn towards the enemy", "Draw a rune. It keeps shooting"],
+	"shard": ["Splinters stay stuck in them", "Break every splinter at once"],
+	"storm": ["Jumps on to two more enemies", "Five bolts walk away from you"],
+	"icicle": ["Leaves a wall of ice where it lands", "Hold it and the icicle grows, then let go"],
+	"globe": ["A snowstorm that travels with you", "Catch one inside the globe"],
+	"stormorb": ["Send it out and it keeps zapping", "Swap places with it. Thunder at both ends"],
+	"cane": ["The third blow freezes", "A ring of ice around you"],
+	"fan": ["Every stroke sends a cutting wind", "A gust that blows everyone away, shots too"],
+	"mace": ["Breaks off crystals. Pick them up for mana", "Smash what is frozen, and the pieces hit the rest"],
+	"scythe": ["Sweeps and slows whole packs", "Ride it. It leaves ice behind you"]}
+
 ## Every trait changes how you play. title goes in front of an item's name, of behind it. for: "melee", "gun" or "both". tier: the lowest item tier that can have it.
 ## Both items in hand share one set of traits, so a gun's trait can set up a sword's. All numbers are in TUNE below.
 ## elite: what an elite creature with this trait does, tell: how you can see it coming. color: for its glow, on creatures and on items
@@ -467,18 +531,18 @@ const KIT := {
 ## What each rank of a class gives: "two" = rank 1 (the two items you start with), "four" = rank 2, "six" = rank 3 (RANK3, the same for every class).
 ## "one": what a single item of the family already does for its own class.
 const FAMILIES := {
-	"blade": {"title": "Swordsman", "two": "A parry marks an enemy for 6 s. Marked enemies take 25% more", "four": "A parry strikes everything within 4 m",
+	"blade": {"title": "Swordsman", "two": "A parry leaves an enemy exposed for 6 s. Exposed enemies take 25% more from everything", "four": "A parry strikes everything within 4 m",
 		"six": "Your ultimate fills 25% faster and hits 25% harder"},
-	"gun": {"title": "Gunner", "two": "Bullets pin an enemy for 2 s. Pinned enemies are slower and take 25% more", "four": "Every parry or roll reloads your gun",
+	"gun": {"title": "Gunner", "two": "Bullets slow an enemy and leave it exposed for 2 s. Exposed enemies take 25% more from everything", "four": "Every parry or roll reloads your gun",
 		"six": "Your ultimate fills 25% faster and hits 25% harder"},
 	"blast": {"title": "Explosives expert", "one": "A roll leaves a charge that goes off after a second",
-		"two": "A roll leaves a charge. Heavy blows burst, and your blasts make enemies take 25% more from blasts and blades", "four": "Your charges burst twice, and what you kill explodes",
+		"two": "A roll leaves a charge. Heavy blows burst. Your blasts leave enemies exposed for 5 s: they take 25% more from everything", "four": "Your charges burst twice, and what you kill explodes",
 		"six": "Your ultimate fills 25% faster and hits 25% harder"},
-	"engineer": {"title": "Engineer", "two": "A roll sets down a small turret. What it hits takes 25% more. The big cannon reloads faster for you", "four": "You can have two turrets, and they fire a third faster",
+	"engineer": {"title": "Engineer", "two": "A roll sets down a small turret. What it hits is exposed for 4 s and takes 25% more from everything. The big cannon reloads faster for you", "four": "You can have two turrets, and they fire a third faster",
 		"six": "Your ultimate fills 25% faster and hits 25% harder"},
-	"medic": {"title": "Medic", "two": "A parry shields you and the nearest teammate. Third blows and bullets dose an enemy: it takes 25% more. You revive in 1 second", "four": "Your parries, and kills near you, heal you and everyone within 8 m",
+	"medic": {"title": "Medic", "two": "A parry shields you and the nearest teammate. Third blows and bullets leave an enemy exposed for 5 s: it takes 25% more from everything. You revive in 1 second", "four": "Your parries, and kills near you, heal you and everyone within 8 m",
 		"six": "Your ultimate fills 25% faster and hits 25% harder"},
-	"mage": {"title": "Mage", "two": "Spells, bullets and third blows chill. Two chills freeze, and frozen enemies take 25% more. Heavy blows and blasts shatter them", "four": "What you freeze chills everything within 3 m, and shatters hit 50% harder",
+	"mage": {"title": "Mage", "two": "Spells, bullets and third blows chill. Two chills freeze. Frozen enemies are exposed and take 25% more from everything. Heavy blows and blasts shatter them", "four": "What you freeze chills everything within 3 m, and shatters hit 50% harder",
 		"six": "Your ultimate fills 25% faster and hits 25% harder"},
 }
 ## The numbers behind kits. Fighter, Foes and Arsenal read these
@@ -498,10 +562,9 @@ const KIT_TUNE := {
 	# the Mage. A boss never stands frozen: he is only slowed for a moment
 	"cold_time": 5.0, "chill_hold": 5.0, "freeze": 1.5, "freeze_elite": 0.6, "thaw": 3.0, "chill_r": 3.0, "chill_wait": 0.4,
 	"shatter": 35.0, "shatter_r": 3.0, "shatter_posture": 20.0, "shatter_more": 1.5}
-## Which marks help which kinds of damage ("how"), for anybody who deals it
-## 5.7: each class's own first trick must help its own blows, so mark also helps blades, pin also helps bullets and (6.2) crack also helps blasts
-const HELPS := {"mark": ["gun", "blast", "melee", "heavy", "ult"], "pin": ["blast", "heavy", "gun"], "crack": ["melee", "heavy", "blast", "ult"],
-	"short": ["melee", "heavy", "gun", "ult", "turret"], "dose": ["melee", "heavy", "gun", "ult"], "cold": ["melee", "heavy", "gun", "spell", "blast", "ult"]}
+## What leaves an enemy EXPOSED: one mark for each class, in one word for players. The ids stay as they were (saves, skills, the picture).
+## 6.3: whoever is exposed takes KIT_TUNE.bonus more from every kind of damage, by anybody. Two marks at once don't add up: exposed is exposed
+const EXPOSES: Array[String] = ["mark", "pin", "crack", "short", "dose", "cold"]
 ## The family a kind of damage belongs to, for the Warden's hardening. Anything else ("bleed", "burn", "tower", "fence") belongs to none
 const FAMILY_OF := {"melee": "blade", "heavy": "blade", "ult": "blade", "gun": "gun", "blast": "blast", "spell": "spell"}
 ## What the Warden takes from the family he has hardened against
@@ -565,12 +628,12 @@ static func kit_stat(kit: Array, what: String) -> float:
 
 
 ## How much more a hit of this kind does to a creature that carries marks: 1.0, or more
-static func marked(f: Dictionary, how: String) -> float:
-	var n := 1.0
-	for m: String in HELPS:
-		if float(f.get(m, 0.0)) > 0.0 and how in HELPS[m]:
-			n *= 1.0 + KIT_TUNE.bonus
-	return n
+static func marked(f: Dictionary) -> float:
+	return 1.0 + KIT_TUNE.bonus if exposed(f) else 1.0
+
+
+static func exposed(f: Dictionary) -> bool:
+	return EXPOSES.any(func(m: String) -> bool: return float(f.get(m, 0.0)) > 0.0)
 
 
 ## How many items of each family a kit holds: {"id": the family with four or more, "title", "n": {family: count}}.
@@ -601,13 +664,13 @@ const PICK_KEEP := "keep"              # an old save whose player chose to keep 
 ## "play": one line for the card. "start": what works from the first minute. "art": the hero still on the card (clip, frame).
 const STARTERS := {
 	"blade": {"ceo": "lawyer", "weapon": "sabre", "gun": "scales", "kit": ["edge", "guard"], "goods": {"ammo": START_AMMO}, "art": ["f_s2", 5],
-		"play": "Up close. Parry, then cut", "start": "A parry marks an enemy. Marked enemies take 25% more", "four": "A parry hits everything within 4 m"},
+		"play": "Up close. Parry, then cut", "start": "A parry exposes an enemy: it takes 25% more", "four": "A parry hits everything within 4 m"},
 	"gun": {"ceo": "banker", "weapon": "ball", "gun": "pistol", "kit": ["sight", "spring"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
-		"play": "From a distance. Shoot, then step away", "start": "Bullets slow an enemy. Slowed enemies take 25% more", "four": "Every parry or roll reloads your gun"},
+		"play": "From a distance. Shoot, then step away", "start": "Bullets slow and expose: 25% more damage", "four": "Every parry or roll reloads your gun"},
 	"blast": {"ceo": "liquidator", "weapon": "case", "gun": "launcher", "kit": ["fuse", "satchel"], "goods": {"ammo": START_AMMO}, "art": ["f_sh", 4],
-		"play": "In the thick of it. Roll in, hit hard", "start": "Rolls leave a charge, and heavy blows burst", "four": "Charges burst twice, and kills explode"},
+		"play": "In the thick of it. Roll in, hit hard", "start": "Rolls leave a charge. Blasts expose: 25% more damage", "four": "Charges burst twice, and kills explode"},
 	"engineer": {"ceo": "engineer", "weapon": "wrench", "gun": "magnet", "kit": ["coil", "battery"], "goods": {"ammo": START_AMMO}, "art": ["f_s2", 5],
-		"play": "Build your backup. Roll, and a turret fights beside you", "start": "Rolls set a turret. What it hits takes 25% more", "four": "Two turrets, and they fire faster"},
+		"play": "Build your backup. Roll, and a turret fights beside you", "start": "Rolls set a turret. What it hits is exposed: 25% more damage", "four": "Two turrets, and they fire faster"},
 	"medic": {"ceo": "intern", "weapon": "vials", "gun": "dart", "kit": ["gauze", "salts"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
 		"play": "Keep everyone standing. Parry, and shield your team", "start": "Parries shield you and a teammate. You revive in 1 s", "four": "Parries and kills heal everyone near you"},
 	"mage": {"ceo": "consultant", "weapon": "globe", "gun": "wand", "kit": ["prism", "rime"], "goods": {"ammo": START_AMMO}, "art": ["f_sh", 4],
@@ -790,7 +853,7 @@ static func starter_line(f: String) -> String:
 	if s.is_empty():
 		return ""
 	var shoots := main_hand(f) == "gun"
-	var out: PackedStringArray = [WEAPONS[s.weapon].title, GUNS[s.gun].title + ("" if shoots else " and ammo")]
+	var out: PackedStringArray = [WEAPONS[s.weapon].title, GUNS[s.gun].title + ("" if shoots or GUNS[s.gun].get("magic", false) else " and ammo")]
 	if shoots:
 		out.reverse()
 	for id: String in s.kit:

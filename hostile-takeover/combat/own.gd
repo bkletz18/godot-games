@@ -90,7 +90,7 @@ const LIGHT := {
 const SWUNG := ["bayonet", "wrench", "pipe", "fan"]
 ## The bite of the things that follow or stay
 const T := {
-	"flag_r": 5.0, "flag_left": 6.0, "flag": 0.2, "rift_wait": 1.0, "rift": 0.3, "tear_left": 1.6, "tear_len": 6.0,
+	"flag_r": 5.0, "flag_left": 6.0, "flag": 0.2, "rift_wait": 1.0, "rift": 0.22, "tear_left": 1.6, "tear_len": 6.0,
 	"scales_far": 11.0, "scales_part": 1.2, "scales_most": 60.0, "scales_time": 9.0, "tie_left": 7.0, "tie_far": 7.0, "tie_part": 0.4,
 	"circle_left": 2.0, "cards_most": 12, "card": 8.5,
 	"fourth": 2.0, "ball_time": 6.0, "ball_crit": 2.2, "ball_r": 10.0, "coins": 60.0, "debt": 9.0, "debt_more": 5.0, "debt_old": 6.0, "debt_time": 14.0,
@@ -143,6 +143,15 @@ static func hit(h: Foes, pid: int, id: String, fid: int, n: float, posture: floa
 	info.erase("how")
 	info.erase("light")
 	info["item"] = id
+	if info.has("lvl") and not is_gun(id):
+		var had: Dictionary = Gear.held(h.company(pid)).traits
+		if had.has("litigious") and f.get("served", 0.0) > 0.0:
+			n *= 1.0 + Gear.TUNE.mark
+			f.served = minf(f.served, 0.6)
+			h._tell("litigious", there, pid, fid)
+		if had.has("disruptive") and f.act == "attack" and not f.atk.is_empty() and f.act_t < f.atk.windup:
+			posture *= Gear.TUNE.disrupt
+			h._tell("disruptive", there, pid, fid)
 	if from != Vector2.INF:
 		if how == "gun":
 			n *= Arsenal.gun_part(h, pid, f, from.distance_to(there))
@@ -153,7 +162,19 @@ static func hit(h: Foes, pid: int, id: String, fid: int, n: float, posture: floa
 			info["blocked"] = true
 			if opens:
 				f.open = maxf(f.get("open", 0.0), 1.0)
-	return h.damage(fid, n, pid, posture, how, info)
+	var dealt := h.damage(fid, n, pid, posture, how, info)
+	if dealt > 0.0 and not info.has("blocked") and not info.has("plain"):
+		var due: Dictionary = h.mv.own.n
+		if due.has("feed%d" % pid) and not is_gun(id):
+			Arsenal.feed_blow(h, pid, id, due["feed%d" % pid])      # 5.10: what hits up close loads the gun, once for each attack
+			due.erase("feed%d" % pid)
+	if info.has("lvl") and not is_gun(id) and dealt > 0.0:
+		var perks: Dictionary = Gear.held(h.company(pid)).traits
+		if not perks.is_empty() and h.st.foes.has(fid):
+			h._answer(pid, fid, f, {"act": "own"}, true, dealt, perks, from if from != Vector2.INF else there)      # found items answer to it as to any heavy blow
+	if info.has("lvl") and h.kit(pid).burst and h._now_and_then("burst%d" % pid, Gear.KIT_TUNE.burst_wait):
+		Arsenal.boom(h, there, Gear.KIT_TUNE.burst_r, n * Gear.KIT_TUNE.burst, Gear.KIT_TUNE.burst_posture, pid, "blast")      # 6.2: their heavy blows burst
+	return dealt
 
 
 ## Everybody hostile in a circle (or the part of it ahead), nests and what a base is built of too. Returns who was hit
@@ -784,6 +805,7 @@ static func use(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dictionary) -
 		else:
 			run[step] = true
 		if what == "light":
+			_feeds(h, pid)
 			_light(h, pid, id, me, at, dir, to)
 		else:
 			_heavy(h, pid, id, me, at, dir, to, int(run.lvl), step, clampf(h.Moves._number(e, "held", 0.0), 0.0, h.t - float(run.t) + 0.3))
@@ -803,9 +825,15 @@ static func use(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dictionary) -
 	if what == "light":
 		if not d.has("hold"):
 			h.add_power(pid, Fighter.POWER_GAIN)
+			_feeds(h, pid)
 			_light(h, pid, id, me, at, dir, to)
 	else:
 		_heavy(h, pid, id, me, at, dir, to, lvl, "", 0.0)
+
+
+## A light attack is on its way: the first creature it hurts puts a bullet in the gun
+static func _feeds(h: Foes, pid: int) -> void:
+	h.mv.own.n["feed%d" % pid] = -int(h.t * 1000.0) - 1
 
 
 ## A guest may send anything
@@ -843,10 +871,10 @@ static func _heavy(h: Foes, pid: int, id: String, me: Dictionary, at: Vector2, d
 			area(h, pid, id, at + ahead * 1.2, 2.2, n * 1.5, 34.0, more)
 		"edge":
 			var end := reach(h, at, at + ahead * T.tear_len)
-			line(h, pid, id, at, end, 1.0, n * 1.3, 30.0, more)
+			line(h, pid, id, at, end, 1.0, n * 1.1, 26.0, more)
 			zone(h, pid, id, "tear", (at + end) * 0.5, at.distance_to(end) * 0.5, T.tear_left, w, {"dir": dir})
 		"glaive":
-			shot(h, pid, id, "saw", at + ahead * 0.8, dir, n * 1.15, 14.0, 15.0, 8.0, {"home": true, "pierce": 99, "lvl": lvl, "rad": 0.7})
+			shot(h, pid, id, "saw", at + ahead * 0.8, dir, n * 1.05, 14.0, 15.0, 8.0, {"home": true, "pierce": 99, "lvl": lvl, "rad": 0.7})
 		"scales":
 			for fid: int in h.near(at, 14.0):
 				if on(h.st.foes[fid], id) > 0.0:
@@ -994,13 +1022,13 @@ static func _heavy(h: Foes, pid: int, id: String, me: Dictionary, at: Vector2, d
 				h.launch(fid, ahead * (BLOWN + 3.0), pid, at, true)
 		"hammer":
 			tell(h, pid, id, "crater", at, {"r": 3.0})
-			for fid: int in area(h, pid, id, at, 3.0, n * 2.2, 90.0, more):
+			for fid: int in area(h, pid, id, at, 3.0, n * 1.9, 70.0, more):
 				slow(h, fid, 1.2)
 		"ripper":
 			var end := reach(h, at, at + ahead * (t.dash + 1.2))
 			for i in 4:
 				later(h, i * 0.16, func() -> void:
-					for fid: int in line(h, pid, id, at.lerp(end, i / 4.0), at.lerp(end, (i + 1.4) / 4.0), 1.2, n * 0.9, 14.0, more):
+					for fid: int in line(h, pid, id, at.lerp(end, i / 4.0), at.lerp(end, (i + 1.4) / 4.0), 1.2, n * 0.7, 12.0, more):
 						if alive(h, fid):
 							h.st.foes[fid].bleed = minf(80.0, h.st.foes[fid].get("bleed", 0.0) + 5.0)
 							h._mind(fid, h.st.foes[fid]).bleed_by = pid)
@@ -1140,7 +1168,7 @@ static func _heavy(h: Foes, pid: int, id: String, me: Dictionary, at: Vector2, d
 		# ---- the Mage
 		"wand":
 			clear(h, pid, id, "rune")
-			zone(h, pid, id, "rune", at + ahead * 1.2, 0.7, T.rune_left, w, {"tick": 0.3, "dir": dir})
+			zone(h, pid, id, "rune", at + ahead * 1.2, 0.7, T.rune_left, w, {"tick": 0.3, "dir": dir, "lvl": lvl})
 		"shard":
 			for fid: int in h.near(at, 14.0):
 				var many := on(h.st.foes[fid], id)
@@ -1367,7 +1395,7 @@ static func step_zone(h: Foes, z: Dictionary, dt: float) -> void:
 				if fid == 0:
 					z.tick = 0.15
 				else:
-					shot(h, pid, id, "spark", at, (place(h, fid) - at).angle(), d.dmg * 0.65 * w, 3.0, d.speed, 12.0, {"after": fid})
+					shot(h, pid, id, "spark", at, (place(h, fid) - at).angle(), d.dmg * 0.65 * w, 3.0, d.speed, 12.0, {"after": fid, "lvl": int(z.get("lvl", 0))})
 		"icicle/wall":
 			var across := side.orthogonal()
 			for i in range(h.st.shots.size() - 1, -1, -1):

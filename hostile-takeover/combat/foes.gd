@@ -1624,7 +1624,7 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 	if how == "gun":
 		posture *= d.get("gun_sway", 1.0)
 	if cid > 0:
-		if f.get("ice", 0.0) > 0.0 and (how in ["heavy", "blast", "ult"] or how == "gun" and more.has("lvl")):      # 6.2: a heavy shot counts as a heavy blow
+		if f.get("ice", 0.0) > 0.0 and (how in ["heavy", "blast", "ult"] or how in ["gun", "spell"] and more.has("lvl")):      # 6.2: a heavy shot counts as a heavy blow
 			Moves.Six.shatter(self, fid, f, cid)      # 6.1: the ice around it bursts first
 			if not st.foes.has(fid) or f.act == "dead" or f.hp <= 0.0:
 				return 0.0
@@ -1633,7 +1633,7 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 	n = Arsenal.Own.before(self, fid, f, n, cid, how, more)      # 6.3: what other items left on it
 	if n < 0.0:
 		return 0.0                        # it stands still in time: this lands later
-	var boost := Gear.marked(f, how)
+	var boost := Gear.marked(f)
 	if boost > 1.0:
 		n *= boost
 		more = _with(more, "boost", true)
