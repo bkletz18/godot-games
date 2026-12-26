@@ -3,7 +3,8 @@ extends RefCounted
 ## A friend who missed time, or who joins late, is brought level with the others as they sit down. Nobody grinds alone for what the team did without them.
 ## Shared games only. It closes the gap and never pays for staying away: everything here stops at what the others at the table have, or below it.
 ##   Skill points: one for every company level, on every seat (SimGrowth). Nothing to do here but say so.
-##   Mystery boxes: one pick for each box missed, out of CHOICES things, a tier below what the team drew.
+##   Mystery boxes (sim/box.gd): one pick for each boss's box missed, out of CHOICES things, a tier below what a draw from it would give.
+##   The Rift's own boxes don't count: whoever was away can still go down and earn them.
 ##   Class items: lent, up to what the player with the fewest carries. A lent item goes back to nobody, and a real one takes its place.
 ##   Special moves: those that everybody else at the table owns.
 ##   Town quests: one that a friend finished meanwhile can be handed in without doing it again (waived).
@@ -15,7 +16,7 @@ extends RefCounted
 
 const LONG := 300.0                    # seconds of play missed before items are lent: dropping out for a moment gives nothing
 const CHOICES := 2
-const TOP := 3                         # no pick is above Epic, whatever the team drew
+const TOP := 3                         # no pick is above Epic, whatever the box would have given
 
 
 static func of(p: Dictionary) -> Dictionary:
@@ -72,8 +73,8 @@ static func loaded(sim: Sim) -> void:
 			left(sim, pid)
 
 
-## A mystery box came up for the company. tier: what the team drew, 0..5
-static func box(sim: Sim, cid: int, boss: String, tier: int) -> void:
+## A boss left a box for the company (Box.saw). tier: 0..5, or -1 to draw it by that boss's odds, for each player their own
+static func box(sim: Sim, cid: int, boss: String, tier := -1) -> void:
 	if _off(sim):
 		return
 	var c: Dictionary = sim.state.companies[cid]
@@ -84,9 +85,19 @@ static func box(sim: Sim, cid: int, boss: String, tier: int) -> void:
 		owe(sim, pid, boss, tier)
 
 
-static func owe(sim: Sim, pid: int, boss: String, tier: int) -> void:
+static func owe(sim: Sim, pid: int, boss: String, tier := -1) -> void:
 	if not _off(sim):
+		if tier < 0:
+			tier = _drawn(Sim.Box.ODDS.get(boss, Sim.Box.ODDS.warden), sim.rnd(0.0, 100.0))
 		_book(sim.state.players[pid]).owed.append({"boss": boss, "tier": tier, "ids": []})
+
+
+static func _drawn(odds: Array, r: float) -> int:
+	for t in odds.size():
+		r -= float(odds[t])
+		if r < 0.0:
+			return t
+	return 0
 
 
 ## This player finished a town quest
@@ -220,12 +231,11 @@ static func _roll(sim: Sim, p: Dictionary) -> void:
 
 
 static func _choices(sim: Sim, p: Dictionary, tier: int) -> Array:
-	var gun: bool = String(p.get("gun", "")) != "" or int(p.get("gun_item", 0)) != 0
+	var look := {"cid": int(p.cid), "items": sim.state.companies[int(p.cid)].get("items", [])}
+	look.merge(p)
 	var out := []
 	for t: int in range(tier, -1, -1):    # that tier, and the ones below when it runs out
-		var from := Boons.BOX.keys().filter(func(id: String) -> bool:
-			var r: Dictionary = Boons.BOX[id]
-			return int(r.tier) == t and not Boons.has(p, id) and (gun or r.get("for", "") != "gun") and Boons.gains(p, r.add))
+		var from: Array = Sim.Box.left_in(look, t)
 		while not from.is_empty() and out.size() < CHOICES:
 			out.append(from.pop_at(int(sim.rnd(0, from.size())) % from.size()))
 	return out

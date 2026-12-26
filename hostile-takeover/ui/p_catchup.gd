@@ -27,14 +27,14 @@ func sig() -> String:
 
 func build() -> void:
 	var fresh: bool = _shown.get("fresh", false)
-	head("bag", "Missed boxes" if _shown.is_empty() else ("Caught up" if fresh else "While you were away"))
+	head("bag", "Missed packages" if _shown.is_empty() else ("Caught up" if fresh else "While you were away"))
 	if not _shown.is_empty():
 		body.add_child(UiSkin.para(_team(), UiSkin.TEXT, 15))
 	var owed := SimCatchup.owed(ui.my())
 	if not owed.is_empty():
 		_box(owed)
 	elif _shown.is_empty():
-		empty("ok", "You have picked something from every box you missed.")
+		empty("ok", "You have picked something from every package you missed.")
 	if _shown.is_empty():
 		return
 	var got: Array = []
@@ -88,7 +88,7 @@ static func _span(sec: float) -> String:
 
 func _box(owed: Array) -> void:
 	var n := owed.size()
-	body.add_child(UiSkin.head("You missed %s. Pick one" % ("a mystery box" if n == 1 else "%d mystery boxes" % n)))
+	body.add_child(UiSkin.head("You missed %s. Pick one" % ("a severance package" if n == 1 else "%d severance packages" % n)))
 	for id: String in owed[0].ids:
 		var r: Dictionary = Boons.BOX[id]
 		var col: Color = Boons.COLORS[int(r.tier)]
@@ -97,4 +97,4 @@ func _box(owed: Array) -> void:
 		var text := UiSkin.col([UiSkin.row([UiSkin.grow(String(r.title), UiSkin.TEXT, 16, true), UiSkin.lab(Boons.TIERS[int(r.tier)], col, 13, true)], 8), UiSkin.para(String(r.about) + ".", UiSkin.TEXT, 14)], 2)
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		body.add_child(UiSkin.card([UiSkin.row([UiSkin.icon(String(r.icon), 36), text, take], 12)], 4, col.darkened(0.4)))
-	body.add_child(UiSkin.para("It stays with you for the rest of the game." + (" The next box comes after this one." if n > 1 else ""), UiSkin.DIM, 13))
+	body.add_child(UiSkin.para("It stays with you for the rest of the game." + (" The next one comes after this." if n > 1 else ""), UiSkin.DIM, 13))

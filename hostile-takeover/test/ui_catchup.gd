@@ -89,7 +89,7 @@ func _ready() -> void:
 	ok(not page.visible, "closed, it stays closed")
 	ui._hud._missed_x.pressed.emit()
 	await frames(20)
-	ok(page.visible and "Missed boxes" in texts(page), "the button brings the last box back")
+	ok(page.visible and "Missed packages" in texts(page), "the button brings the last box back")
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/catchup_last.png" % out)
 	picks(page)[0].pressed.emit()

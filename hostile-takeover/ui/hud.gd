@@ -107,7 +107,7 @@ func _ready() -> void:
 	add_child(_menu_x)
 	_mail_x = UiW.Tool.new("mail", func() -> void: ui.toggle("mail"), "Mail")
 	add_child(_mail_x)
-	_missed_x = UiW.Tool.new("bag", func() -> void: ui.toggle("catchup"), "Mystery boxes you missed")
+	_missed_x = UiW.Tool.new("bag", func() -> void: ui.toggle("catchup"), "Severance packages you missed")
 	_missed_x.visible = false
 	add_child(_missed_x)
 	_map_x = UiW.Tool.new("map", func() -> void: ui.toggle("map"), "Map")

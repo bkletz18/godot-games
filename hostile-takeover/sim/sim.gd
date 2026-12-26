@@ -9,6 +9,7 @@ const Work := preload("res://sim/work.gd")      # the work order: a harder siege
 const Raid := preload("res://sim/raid.gd")      # 5.12: the ore depot, an enemy base to be raided before the siege
 const Mend := preload("res://sim/mend.gd")      # its repair crews
 const Diary := preload("res://sim/diary.gd")    # when each step of a run was reached, for the summary at its end
+const Box := preload("res://sim/box.gd")        # what a beaten boss leaves for everybody
 const Spoils := preload("res://sim/spoils.gd")  # the prize for taking it, and the counterattack
 const Warp := preload("res://sim/warp.gd")      # the warp pad: fast travel between headquarters and the front
 const VERSION := 5                    # of saved games. Older ones had no players apart from their companies
@@ -981,6 +982,8 @@ func step(dt: float) -> void:
 	need_foes()
 	if together(state):
 		SimSiege.step(self, dt)
+		if _tick % 3 == 1:
+			Box.step(self, 3.0 * dt)
 		if _tick % 15 == 9:
 			Crew.step(self)
 			Diary.step(self)
@@ -1527,6 +1530,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return SimFeud.command(self, cid, what, args)
 		"trucks":
 			return SimTrucks.command(self, cid, args)
+		"box":
+			return Box.command(self, pid, args)
 		"orders":
 			var key := word(args, "key")
 			if key == "rush":                 # the emergency delivery is given like an order (the wheel), and is the "rush" command
@@ -1613,6 +1618,7 @@ func emit_event(e: Dictionary) -> void:
 		SimHunt.saw(self, e)
 		SimSiege.saw(self, e)
 		Warp.saw(self, e)
+		Box.saw(self, e)
 		Diary.saw(self, e)
 
 

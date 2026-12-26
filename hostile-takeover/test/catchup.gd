@@ -20,6 +20,7 @@ func _go() -> void:
 	_lent()
 	_saves()
 	_floor()
+	_boss()
 	print("catchup: ", "all fine" if bad == 0 else "%d FAILED" % bad)
 	quit(1 if bad else 0)
 
@@ -151,6 +152,27 @@ func _lent() -> void:
 	var real: int = bob.kit.size() - bob.lent.size()
 	ok(sim.command(2, "klass_change", {"id": "blast"}) == "" and pile.call() == had + real and Gear.standing(bob).n == full, "another class: only the real items reach the storage, and the loan follows: %s, lent %s" % [bob.kit, bob.lent])
 	ok(sim.command(2, "klass_change", {"id": "blast"}) != "" and Gear.standing(bob).n == full, "the class you are: refused, nothing lost")
+
+
+## The real way in: a boss dies while Bob is away
+func _boss() -> void:
+	var sim := _table()
+	var s := sim.state
+	sim.drop_player(2)
+	sim.emit_event({"kind": "boss", "what": "dead", "boss": "warden", "at": sim.hq_pos(1) + Vector2(30, 0)})
+	ok(s.boxes.size() == 1 and s.boxes.values()[0]["for"].keys() == [1] and SimCatchup.owed(s.players[2]).size() == 1, "a boss falls: the box is for who is there, a pick is kept for who is not")
+	sim.add_player(1, "Bob", "", "gun")
+	var cy := sim.add_player(1, "Cy", "", "mage")
+	ok(SimCatchup.owed(s.players[2])[0].ids.size() == 2 and SimCatchup.owed(s.players[cy]).size() == 1 and _pick(sim, cy) == "", "both the one who comes back and the new one pick")
+	var n := [0, 0, 0, 0, 0, 0]
+	for i in 2000:
+		n[SimCatchup._drawn(Sim.Box.ODDS.warden, sim.rnd(0.0, 100.0))] += 1
+	ok(absf(n[0] / 20.0 - 14.0) < 4.0 and absf(n[2] / 20.0 - 28.0) < 4.0 and n[5] > 0, "the odds are the box's own: %s" % [n])
+	for i in 6000:
+		sim.step(1.0 / 30.0)
+		if s.boxes.is_empty():
+			break
+	ok(SimCatchup.owed(s.players[2]).size() == 1, "and it waits as long as it takes")
 
 
 func _saves() -> void:
