@@ -79,10 +79,12 @@ static func material() -> ShaderMaterial:
 	if _solid == null:
 		_solid = ShaderMaterial.new()
 		_solid.shader = preload("model.gdshader")
-		var a := _picture("atlas")
-		_solid.set_shader_parameter("atlas", a)
-		_solid.set_shader_parameter("atlas_size", a.get_size())
-		_solid.set_shader_parameter("glow", _picture("glow"))
+		var a := _picture("works")             # four points for each texel the tiles are measured in (tools/works_tiles.py)
+		_solid.set_shader_parameter("fine", true)
+		_solid.set_shader_parameter("fine_atlas", a)
+		_solid.set_shader_parameter("atlas_size", a.get_size() / 4.0)
+		_solid.set_shader_parameter("fine_glow", _picture("works_glow"))
+		_solid.set_shader_parameter("cut", _picture("works_cut"))
 	return _solid
 
 

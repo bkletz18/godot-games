@@ -593,7 +593,7 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 	in_town = false
 	terrain = ViewTerrain.new()
 	_home.add_child(terrain)
-	terrain.build(world, _sprite, _mats)
+	terrain.build(world, _mats)
 	RenderingServer.global_shader_parameter_set("height_size", Vector2(Defs.LAND) * Defs.CELL)
 	RenderingServer.global_shader_parameter_set("height_map", terrain.height_tex)
 	rift = ViewRift.new()
@@ -604,7 +604,7 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 	town.build(self, terrain.noise)
 	_see_through = [terrain.ground, terrain.cliff]
 	for id: String in _mats:
-		if id.begins_with("rock_") or id.begins_with("tree_") or id.begins_with("deposit_") or id.begins_with("r:rift"):
+		if id.begins_with("rock_") or id.begins_with("tree_") or id.begins_with("deposit_") or id in ["grave", "iron"] or id.begins_with("r:rift"):
 			_see_through.append(_mats[id])
 	freight.build()
 	siege.build(world)
@@ -966,7 +966,7 @@ func _scatter() -> void:
 	_loose.visible_instance_count = i
 
 
-var _grass: MultiMesh
+var _grass: Array[MultiMesh] = []      # one for each kind of tuft (flora.gd)
 var _grass_at := Vector2.INF
 
 
@@ -976,8 +976,8 @@ func _dress_land() -> void:
 	if inside:
 		_loose.visible_instance_count = 0
 		_loose_at = Vector2.INF
-		if _grass:
-			_grass.visible_instance_count = 0
+		for g in _grass:
+			g.visible_instance_count = 0
 		_grass_at = Vector2.INF
 		return
 	if _loose_at.distance_to(_focus) > 6.0:
@@ -988,36 +988,37 @@ func _dress_land() -> void:
 
 func _grow() -> void:
 	_grass_at = _focus
-	if _grass == null:
-		_grass = MultiMesh.new()
-		_grass.transform_format = MultiMesh.TRANSFORM_3D
-		_grass.use_custom_data = true
-		_grass.mesh = _card
-		_grass.instance_count = 4000
-		var m := ShaderMaterial.new()
-		m.shader = preload("sprite.gdshader")
-		m.set_shader_parameter("tex", load("res://assets/art/grass.png"))
-		m.set_shader_parameter("sway", 0.08)
-		m.set_shader_parameter("rim_col", Color("1a1816"))
-		var n := MultiMeshInstance3D.new()
-		n.multimesh = _grass
-		n.material_override = m
-		ViewFx.wide(n)
-		add_child(n)
+	if _grass.is_empty():
+		var m := ViewTerrain.flora(terrain.noise)
+		m.set_shader_parameter("sway", 0.10)
+		m.set_shader_parameter("cut", 0.0)
+		for nr: int in ViewTerrain.Flora.SHAPES.grass:
+			var g := MultiMesh.new()
+			g.transform_format = MultiMesh.TRANSFORM_3D
+			g.use_custom_data = true
+			g.mesh = ViewTerrain.Flora.mesh("grass", nr)
+			g.instance_count = 2000
+			_grass.append(g)
+			var n := MultiMeshInstance3D.new()
+			n.multimesh = g
+			n.material_override = m
+			ViewFx.wide(n)
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(n)
 	var taken := {}
 	for b: Dictionary in _state.get("builds", {}).values():
 		for y in range(-1, 6):
 			for x in range(-1, 6):
 				taken[Vector2i(b.x + x, b.y + y)] = true
 	raid.take_cells(_state, taken)
-	var i := 0
+	var many := [0, 0, 0]
 	var mid := Vector2i((_focus / 0.8).floor())
 	for y in range(-50, 40):
 		for x in range(-50, 51):
 			var c := mid + Vector2i(x, y)
 			var h := float(hash(c) % 1000) / 1000.0
 			var patch := sin(c.x * 0.11 + 1.3) * cos(c.y * 0.17) + sin(c.x * 0.05 - c.y * 0.07)
-			if h > patch * 0.34 or i >= 4000:
+			if h > patch * 0.34:
 				continue
 			var at := (Vector2(c) + Vector2(h, float(hash(c * 7) % 1000) / 1000.0)) * 0.8
 			if siege.lair.distance_to(at) < 24.0:
@@ -1025,11 +1026,16 @@ func _grow() -> void:
 			var cell := Vector2i((at / Defs.CELL).floor())
 			if taken.has(cell) or world.blocked(cell.x, cell.y) or world.steep(cell.x, cell.y) or world.deposit(cell.x, cell.y) != "":
 				continue
-			var s := 0.7 + 0.8 * float(hash(c * 13) % 100) / 100.0
-			_grass.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(s * 1.1, s * 0.75, 1.0)), Vector3(at.x, 0, at.y)))
-			_grass.set_instance_custom_data(i, Color(0, 0, 0, 0))
-			i += 1
-	_grass.visible_instance_count = i
+			var s := 0.75 + 0.75 * float(hash(c * 13) % 100) / 100.0
+			var nr := [0, 1, 0, 1, 0, 1, 0, 1, 2][hash(c * 5) % 9] as int      # now and then a rose among it
+			var i: int = many[nr]
+			if i >= _grass[nr].instance_count:
+				continue
+			_grass[nr].set_instance_transform(i, Transform3D(Basis(Vector3.UP, h * 40.0).scaled(Vector3(s, s, s)), Vector3(at.x, 0, at.y)))
+			_grass[nr].set_instance_custom_data(i, Color(0, 0, 0, 0))
+			many[nr] += 1
+	for nr in _grass.size():
+		_grass[nr].visible_instance_count = many[nr]
 
 
 func _move_camera(delta: float) -> void:

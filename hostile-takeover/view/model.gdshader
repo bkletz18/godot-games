@@ -5,6 +5,10 @@ render_mode specular_disabled;
 
 uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable;
 uniform sampler2D glow : source_color, filter_nearest_mipmap, repeat_disable;   // a: 1 plain, 0.5 company paint
+uniform bool fine = false;                             // the buildings out on the land: four points a texel, cut lines and polished metal (tools/works_tiles.py)
+uniform sampler2D cut : filter_linear_mipmap_anisotropic, repeat_disable;      // which way each point leans, blue = how much it is polished metal
+uniform sampler2D fine_atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D fine_glow : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec2 atlas_size = vec2(1024.0, 512.0);
 uniform float dim = 1.0;                               // a woken boss takes the lamps' light away
 uniform float lift = 0.10;                             // a little light of its own, so it stays readable in the dark like the cards do
@@ -19,6 +23,7 @@ varying vec3 wn;
 varying flat float flick;
 
 #include "height.gdshaderinc"
+#include "chrome.gdshaderinc"
 
 vec2 turned(vec2 v, float a) { return vec2(v.x * cos(a) - v.y * sin(a), v.x * sin(a) + v.y * cos(a)); }
 
@@ -82,13 +87,27 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.545
 
 void fragment() {
 	if (!IN_SHADOW_PASS && hides_player(SCREEN_UV, VIEWPORT_SIZE, FRAGCOORD.xy, wp.z)) discard;
-	vec2 q = clamp(mod(UV, tile.zw), vec2(0.01), tile.zw - 0.01);
+	vec2 q = clamp(mod(UV, tile.zw), vec2(fine ? 0.35 : 0.01), tile.zw - (fine ? 0.35 : 0.01));
 	vec2 at = (tile.xy + q) / atlas_size;
 	vec2 dx = dFdx(UV) / atlas_size;
 	vec2 dy = dFdy(UV) / atlas_size;
-	vec4 c = textureGrad(atlas, at, dx, dy);
+	vec4 c = fine ? textureGrad(fine_atlas, at, dx, dy) : textureGrad(atlas, at, dx, dy);
 	if (c.a < 0.5) discard;
-	vec4 g = textureGrad(glow, at, dx, dy);
+	vec4 g = fine ? textureGrad(fine_glow, at, dx, dy) : textureGrad(glow, at, dx, dy);
+	vec3 nn = normalize(wn);
+	float metal = 0.0;
+	if (fine) {
+		vec3 lean = textureGrad(cut, at, dx, dy).rgb;
+		metal = lean.b;
+		vec3 px = dFdx(wp);
+		vec3 py = dFdy(wp);
+		vec2 ux = dFdx(UV);
+		vec2 uy = dFdy(UV);
+		float way = ux.x * uy.y - uy.x * ux.y;
+		vec3 along = (px * uy.y - py * ux.y) * sign(way);
+		vec3 down = (py * ux.x - px * uy.x) * sign(way);
+		if (abs(way) > 1e-9) nn = normalize(nn + (normalize(along) * (lean.r - 0.5) + normalize(down) * (lean.g - 0.5)) * 2.2);
+	}
 	float paint = clamp((1.0 - g.a) * 2.0, 0.0, 1.0);
 	float lum = max(c.r, max(c.g, c.b));
 	c.rgb = mix(c.rgb, lum * mix(i_color.rgb, vec3(1.0), 0.08), paint);
@@ -97,7 +116,7 @@ void fragment() {
 	float line = 0.0;
 	if (UV2.x > 0.5) {
 		vec2 e = min(UV, UV2 - UV);
-		float w = max(1.0, fwidth(UV.y));
+		float w = max(fine ? 0.6 : 1.0, fwidth(UV.y));
 		if (wn.y > 0.5) line = step(min(e.x, e.y), w);
 		else {
 			line = step(UV.y, w) * 0.8 + step(e.x, w) * step(w, UV.y) * 0.35;
@@ -105,7 +124,7 @@ void fragment() {
 		}
 	}
 	c.rgb += line * (vec3(0.085, 0.095, 0.12) + c.rgb * 0.5) * (1.0 - smoothstep(0.2, 0.6, max(g.r, g.g))) * mix(0.5, 1.0, COLOR.a);
-	float key = 0.80 + 0.42 * max(wn.y, 0.0) - 0.26 * wn.x * (1.0 - abs(wn.y));    // the light in the pictures: from above and the left
+	float key = 0.80 + 0.42 * max(nn.y, 0.0) - 0.26 * nn.x * (1.0 - abs(nn.y));    // the light in the pictures: from above and the left
 	g.rgb *= mix(0.55, 1.25, smoothstep(0.55, 1.15, key));
 	float open = mix(0.30, 1.0, COLOR.a);
 	float dead = i_fx.z;
@@ -123,9 +142,16 @@ void fragment() {
 	AO = mix(0.45, 1.0, COLOR.a);
 	EMISSION = g.rgb * mix(0.05, 1.45, clamp(lit, 0.0, 1.0)) * max(1.0, lit) + c.rgb * COLOR.rgb * 2.5 * lit * dim + ALBEDO * lift
 		+ vec3(1.0, 0.97, 0.92) * i_fx.x * 0.6 + i_tint.rgb * i_tint.a * 0.10 + i_edge.rgb * i_edge.a * line * 1.6;
+	if (fine) {
+		vec3 look = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+		float still = 1.0 - clamp(max(g.r, max(g.g, g.b)) * 2.0, 0.0, 1.0);
+		EMISSION += (c.rgb * 1.6 + 0.10) * night_sky(reflect(-look, nn)) * metal * metal * open * still * (1.0 - i_tint.a) * 0.9;
+		NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
+	}
 	ROUGHNESS = 1.0;
 }
 
 void light() {
-	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (0.25 + 0.75 * clamp(dot(NORMAL, LIGHT) * 0.6 + 0.4, 0.0, 1.0)) / PI;
+	if (fine) DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (0.10 + 0.90 * clamp(dot(NORMAL, LIGHT), 0.0, 1.0)) / PI;
+	else DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (0.25 + 0.75 * clamp(dot(NORMAL, LIGHT) * 0.6 + 0.4, 0.0, 1.0)) / PI;
 }

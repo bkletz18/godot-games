@@ -16,13 +16,15 @@ const COMMIT_MS := 1.0                # script time a frame for handing over fin
 const SHEETS := [0.7, 1.7, 2.9, 4.3, 6.0]      # metres above the ground of the sheets of mist
 const JOBS := 2                       # pieces worked on at once
 
+const Flora := preload("flora.gd")
+
 
 class Piece:
 	var at := Vector2i.ZERO
 	var node: MeshInstance3D
 	var items: Array = []              # [art name, cell, x, z, scale, metres of rock under it]
 	var ores: Array = []               # [art name, cell, x, z, scale, start amount]
-	var bufs := {}                     # art name -> the instances it adds
+	var bufs := {}                     # shape and number -> the instances it adds
 	var crystals: Array[Vector2] = []
 	var task := -1
 	var mesh: Array = []               # corners, normals, colours, straight from the side thread
@@ -40,12 +42,11 @@ var highest := 0.0                     # metres, of the whole map
 var glows := 0                         # goes up when pieces with glowing crystals came or went
 var last_ms := 0.0                     # script time of the last focus()
 
-var _card := QuadMesh.new()
 var _land: MeshInstance3D
 var _sheets: MultiMeshInstance3D
 var _pieces := {}                      # claim -> Piece
-var _groups := {}                      # art name -> MultiMesh
-var _infos := {}                       # art name -> Art.info
+var _groups := {}                      # "tree_0:1", a shape and its number -> MultiMesh
+var _shades := {}                      # the same for the rough copies that throw the shadows
 var _stale := {}                       # art names whose instances have to be put together again
 var _high := PackedFloat32Array()      # metres, one a cell
 var _kind := PackedByteArray()         # 0 open, 1 rock, 2 water, per cell
@@ -74,10 +75,8 @@ var _wear_new := false
 var _wear_t := 0.0
 
 
-func build(w: Object, sprite_shader: Shader, mats: Dictionary) -> void:
+func build(w: Object, mats: Dictionary) -> void:
 	world = w
-	_card.size = Vector2.ONE
-	_card.center_offset = Vector3(0, 0.5, 0)
 	_make_noise()
 	_read_world()
 	_pads = Image.create_empty(Defs.LAND.x, Defs.LAND.y, false, Image.FORMAT_RGBA8)
@@ -132,29 +131,47 @@ func build(w: Object, sprite_shader: Shader, mats: Dictionary) -> void:
 	_sheets.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_sheets.custom_aabb = _land.custom_aabb
 	add_child(_sheets)
-	for id: String in ["rock_0", "rock_1", "rock_2", "tree_0", "tree_1", "tree_2", "deposit_iron_ore", "deposit_coal", "deposit_crystal", "deposit_oil"]:
-		_infos[id] = Art.info(id)
-		var g := MultiMesh.new()
-		g.transform_format = MultiMesh.TRANSFORM_3D
-		g.use_custom_data = true
-		g.mesh = _card
-		_groups[id] = g
-		var m := ShaderMaterial.new()
-		m.shader = sprite_shader
-		m.set_shader_parameter("tex", _infos[id].tex)
+	for id: String in Flora.SHAPES:
+		if id == "grass":                     # grows in world_view.gd
+			continue
+		var m := flora(noise)
 		m.set_shader_parameter("tall", true)
-		if id == "deposit_crystal":           # paler and icier: teal is the player's colour
-			m.set_shader_parameter("tone", Vector4(0.74, 0.88, 1.0, 0.8))
-		elif id.begins_with("rock"):          # black ink, like the ground they stand on
-			m.set_shader_parameter("tone", Vector4(0.60, 0.60, 0.62, 0.9))
+		m.set_shader_parameter("tint", Vector3(0.30, 0.30, 0.315) if id.begins_with("rock") or id == "deposit_oil" else Vector3(0.45, 0.45, 0.45))      # as black as the ground they stand on (INK_GROUND)
 		if id.begins_with("tree"):
-			m.set_shader_parameter("sway", 0.03)
+			m.set_shader_parameter("sway", 0.004)
 		mats[id] = m
-		var n := MultiMeshInstance3D.new()
-		n.multimesh = g
-		n.material_override = m
-		ViewFx.wide(n)
-		add_child(n)
+		for nr: int in Flora.SHAPES[id]:
+			var g := MultiMesh.new()
+			g.transform_format = MultiMesh.TRANSFORM_3D
+			g.use_custom_data = true
+			g.mesh = Flora.mesh(id, nr)
+			_groups["%s:%d" % [id, nr]] = g
+			var n := MultiMeshInstance3D.new()
+			n.multimesh = g
+			n.material_override = m
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			ViewFx.wide(n)
+			add_child(n)
+			if id in ["bones", "iron", "deposit_oil"]:
+				continue
+			var sg := MultiMesh.new()              # its shadow comes from a rough copy
+			sg.transform_format = MultiMesh.TRANSFORM_3D
+			sg.use_custom_data = true
+			sg.mesh = Flora.mesh(id, nr, true)
+			_shades["%s:%d" % [id, nr]] = sg
+			var sn := MultiMeshInstance3D.new()
+			sn.multimesh = sg
+			sn.material_override = m
+			sn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			ViewFx.wide(sn)
+			add_child(sn)
+
+
+static func flora(noise_tex: Texture2D) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("flora.gdshader")
+	m.set_shader_parameter("noise_tex", noise_tex)
+	return m
 
 
 func _exit_tree() -> void:
@@ -476,28 +493,34 @@ func _fill(p: Piece) -> void:
 
 
 func _put(p: Piece, id: String, x: float, z: float, s: float, raise: float) -> void:
+	var a := h(int(x * 64.0), int(z * 64.0), 77) * TAU            # each turned its own way, so no two next to each other look the same
+	var wide := s * (0.90 + 0.25 * h(int(x * 64.0), int(z * 64.0), 78))
+	id += ":%d" % int(h(int(x * 64.0), int(z * 64.0), 79) * 0.999 * Flora.SHAPES[id])
+	if id.begins_with("grave") or id.begins_with("bones"):       # these look at you
+		a = sin(a) * 0.55
 	if not p.bufs.has(id):
 		p.bufs[id] = PackedFloat32Array()
 		_stale[id] = true
-	var i: Dictionary = _infos[id]
 	var buf: PackedFloat32Array = p.bufs[id]
-	buf.append_array([i.w * s, 0, 0, x, 0, i.h * s, 0, -i.drop * s, 0, 0, 1, z, raise, 0, 0, 0])
+	buf.append_array([cos(a) * wide, 0, sin(a) * wide, x, 0, s, 0, 0, -sin(a) * wide, 0, cos(a) * wide, z, raise, 0, 0, 0])
 
 
-## One draw per picture: all pieces' instances behind each other
+## One draw per shape: all pieces' instances behind each other
 func _gather(id: String) -> void:
 	var all := PackedFloat32Array()
 	for p: Piece in _pieces.values():
 		if p.bufs.has(id):
 			all.append_array(p.bufs[id])
-	var g: MultiMesh = _groups[id]
 	var n := all.size() / 16
-	if g.instance_count < n:
-		g.instance_count = n + 48
-	g.visible_instance_count = n
-	if n > 0:
-		all.resize(g.instance_count * 16)
-		g.buffer = all
+	for g: MultiMesh in [_groups[id], _shades.get(id)]:
+		if g == null:
+			continue
+		if g.instance_count < n:
+			g.instance_count = n + 48
+		g.visible_instance_count = n
+		if n > 0:
+			all.resize(g.instance_count * 16)
+			g.buffer = all
 
 
 # ---- on the side thread: only reads, and writes only into its own piece
@@ -799,6 +822,9 @@ func _things(p: Piece, x: int, y: int, tops: Dictionary) -> void:
 	elif r < 0.05:
 		id = "rock_%d" % int(h(x, y, 12) * 2.99)
 		s = 0.3 + 0.3 * h(x, y, 13)
+	elif r < 0.13 and _soil[y * Defs.LAND.x + x] < 0.05 and not _by_way(x, y):      # at the foot of the cliffs lie those who came before
+		id = ["grave", "grave", "bones", "iron"][int(h(x, y, 12) * 3.99)]
+		s = 0.85 + 0.3 * h(x, y, 13)
 	if id != "" and not _clear.has(cell):
 		p.items.append([id, cell, at.x, at.y, s, raise])
 	if open and _ore.has(cell):

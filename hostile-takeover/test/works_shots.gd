@@ -1,0 +1,89 @@
+extends Node
+## Every ordinary building on the land beside the hero, in the game's own light, to judge them against each other.
+## godot --path . --resolution 1600x900 --fixed-fps 60 res://test/works_shots.tscn -- <folder> <pages: hq,make,fight,trees> [quality] [level]
+const ROWS := {"hq": [], "make": ["farm", "drill", "generator", "refinery", "kitchen", "factory"], "fight": ["tower", "warehouse", "barracks", "armory", "camp", "mortar"], "late": ["forge", "shield", "reactor", "exchange", "warp_pad"], "trees": []}
+var view: WorldView
+var state: Dictionary
+var net: Dictionary
+
+
+func _ready() -> void:
+	var a := OS.get_cmdline_user_args()
+	var main = load("res://main.tscn").instantiate()
+	add_child(main)
+	Settings._all.quality = a[2] if a.size() > 2 else "high"
+	Settings.changes += 1
+	RenderingServer.render_loop_enabled = false      # only the last frames before a picture are drawn. Needs --fixed-fps
+	for i in 20: await get_tree().process_frame
+	seed(1)
+	main._on_menu("solo", {"name": "Test", "ceo": "", "klass": "blade", "rivals": 0, "seed": 7})
+	for i in 20: await get_tree().process_frame
+	for c in main.get_children():
+		if c is CanvasLayer: c.visible = false
+	view = main.view
+	state = main.session.sim.state
+	main.set_process(false)
+	main.set_physics_process(false)
+	main.set_process_input(false)
+	main.session.set_physics_process(false)
+	main.session.set_process(false)
+	net = main.fighter.to_net()
+	var home := Vector2(net.x, net.y)
+	var hq: Dictionary = state.builds.values()[0]
+	var level := int(a[3]) if a.size() > 3 else 0
+	for page: String in a[1].split(","):
+		for b: int in state.builds.keys():
+			if b >= 700: state.builds.erase(b)
+		var at := home + (Vector2(2.6, -0.5) if page == "hq" else Vector2.ZERO)
+		if page == "trees": at = _wood(home)
+		if page == "hq": hq.level = level
+		var n := 0
+		for kind: String in ROWS[page]:
+			var b := hq.duplicate(true)
+			b.merge({"kind": kind, "x": hq.x - 1 + (n % 3) * 5, "y": hq.y + 5 + (n / 3) * 5, "level": level, "hp": float(Defs.BUILDS[kind].hp), "on": true}, true)
+			state.builds[700 + n] = b
+			n += 1
+		if n > 0: at = Vector2(hq.x + 6, hq.y + 11.2) * Defs.CELL
+		net.x = at.x
+		net.y = at.y
+		net.act = "idle"
+		net.dir = -0.5 if page != "hq" else 0.6
+		_run(4.0, 0.1)
+		for i in 60:
+			_run(0.05, 0.05)
+			await get_tree().process_frame
+			if i > 12 and view.terrain.waiting() == 0: break
+		RenderingServer.render_loop_enabled = true
+		for i in 3:
+			_run(0.02, 0.02)
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [a[0], page])
+		print("shot %s, %d triangles, %d draws" % [page, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
+		RenderingServer.render_loop_enabled = false
+	get_tree().quit()
+
+
+## The place near home with the most trees and stones around it
+func _wood(home: Vector2) -> Vector2:
+	var best := home
+	var most := -1
+	var w: Object = view.world
+	for i in 400:
+		var p := home + Vector2.from_angle(i * 2.399) * sqrt(i) * 3.0
+		var c := Vector2i((p / Defs.CELL).floor())
+		if w.blocked(c.x, c.y) or not Defs.region_at(c).get("open", false): continue
+		var n := 0
+		for y in range(-5, 4):
+			for x in range(-7, 8):
+				n += 1 if w.blocked(c.x + x, c.y + y) and not w.water(c.x + x, c.y + y) else 0
+		if n > most and n < 60:
+			most = n
+			best = p
+	return best
+
+
+func _run(seconds: float, step: float) -> void:
+	for i in maxi(1, roundi(seconds / step)):
+		view.set_local_fighter(net)
+		view.show_state(state, step)
