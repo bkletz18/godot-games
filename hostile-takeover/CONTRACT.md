@@ -799,6 +799,14 @@ A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", nex
   - Zones of kind "own": {"id","what","x","y","r","left","life","dir","cid"}. Round: spear "flag", returner "circle", bar "drop" (it lands when `left` is 0), launcher "parcel", flamer "patch", cannon "gate" and "foot", magnet "poles" (on you), tube "post", sprayer "cloud", heart "link" (on you, `to` = the friend's pid), drip "stand", wand "rune", globe "storm" (on you), stormorb "orb", mace "crystal", edge "rift" (`dir` = the cut), contract "tie" (`fids` = the two). Lines, `r` = half their length along `dir`: edge "tear", arc "fence", spiker "row", scythe "trail". icicle "wall" stands across `dir`, `r` to each side.
   - What sticks to a creature: `foe.own` = {item: number}: scales 1, cards n, writ 1, ball 1, ledger n, wrench 1, watch (stopped, the damage kept so far), rivet n, dart n, flushot 1, vials 1 (acid), bonesaw 1..8 cuts or 99 (a limb gone), shard n.
 
+### How the attacks look (view/own.gd)
+
+- `Owns.LOOK[id]` = colour, spark that gathers in the wind-up, body move of the light and of the heavy attack ("" = the ordinary swing or shot). `HEARD["id/light"]` = its sound. A new item needs a row in `LOOK` and a case in `event()`, `shot()` or `zone()`, by the names above.
+- `begin` / `fighter` draw what a player does while `act` is "own" (`turn()` = the whole body goes round), `event` what the host tells, `shot` and `zone` what flies and lies there, `_marks` what sticks to a creature.
+- **Colours.** No teal and no bright red: teal is the players', red is the warning to roll. Violet only for the Warden's edge and the Portal cannon. Hot things orange, the mage pale ice. A blast (`boom`) carries `by` and `how`; the mage's gun bursts in ice (`shatter`).
+- **Ordinary shots** of the newer guns: `REPORT` in view/world_view.gd (flash, case, shake, sound, pitch).
+- **Look at them.** `test/own_film.gd` films light and heavy of any items, one sheet each, with the real rules.
+
 ### 6.3 The forge, as you see it (view/forged.gd, forge model)
 
 - **The building.** Model kind `forge` (levels 0 and 1, 2 x 2 cells), `BuildModels.make("forge", level)`. The armory keeps its own look. It is no building kind of the rules: it stands behind Ingot in the town.

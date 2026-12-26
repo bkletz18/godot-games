@@ -393,7 +393,7 @@ static func earned(h: Foes, cid: int, f: Dictionary) -> bool:
 ## how: "gun" = a blast out of a gun (bosses shrug it off like bullets), "blast" = any other explosion, "spell" = a meteor. The first two count as "blast" damage.
 ## Two blast items in the kit of whoever set it off: it cracks what it hits
 static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid: int, how: String, flown := 0.0, extra := 1.0) -> void:
-	h.emit({"kind": "boom", "at": at, "r": r})
+	h.emit({"kind": "boom", "at": at, "r": r, "by": cid, "how": how})
 	var gun := how == "gun"
 	var kind := "blast" if how in ["gun", "blast"] else how
 	var cracks: bool = kind == "blast" and h.kit(cid).burst
