@@ -377,7 +377,7 @@ func _tree(kind: int, nr: int) -> void:
 ## A mushroom's cap: ribs above, light in the gills
 func _cap(at: Vector3, rad: float, high: float) -> void:
 	var cols := 26
-	var skin := Color(0.030, 0.018, 0.046, 0.75)
+	var skin := Color(0.035, 0.018, 0.058, 0.45)
 	var prof := [[0.0, 1.0], [0.22, 0.97], [0.45, 0.86], [0.68, 0.66], [0.87, 0.38], [0.98, 0.08], [1.0, -0.10], [0.93, -0.20]]
 	for i in prof.size() - 1:
 		for j in cols:
@@ -386,9 +386,11 @@ func _cap(at: Vector3, rad: float, high: float) -> void:
 				var a := TAU * e.x / cols
 				var w := 1.0 + (0.03 * sin(e.x * 2.1 + rad * 9.0) + 0.03 * sin(e.x * 0.97)) * float(prof[e.y][0])
 				q.append(at + Vector3(cos(a) * prof[e.y][0] * w * rad, prof[e.y][1] * high, sin(a) * prof[e.y][0] * w * rad))
-			var mine := skin if (j * 7 + i * 3) % 5 else skin.lightened(0.05)
-			_face(q[0], q[1], q[2], at - Vector3(0, high, 0), mine, 0.02)
-			_face(q[0], q[2], q[3], at - Vector3(0, high, 0), mine, 0.55 if i >= 5 else 0.02)
+			var down := i / 6.0                   # black on top, and the light shines through towards the brim, in ribs
+			var rib := 1.0 if j % 2 else 0.45
+			var mine := skin.lerp(LAND, clampf(down * down * rib * 1.1, 0.0, 1.0))
+			_face(q[0], q[1], q[2], at - Vector3(0, high, 0), mine, 0.95 * down * down * rib)
+			_face(q[0], q[2], q[3], at - Vector3(0, high, 0), mine, 0.95 * down * down * rib)
 	for j in cols:                            # gills
 		var a := TAU * j / cols
 		var b := TAU * (j + 1) / cols
@@ -410,9 +412,9 @@ func _grass(_kind: int, nr: int) -> void:
 		var foot := out * r.randf_range(0.0, 0.13)
 		var high := r.randf_range(0.28, 0.72)
 		var far := r.randf_range(0.10, 0.42)
-		var wide := out.cross(Vector3.UP) * r.randf_range(0.010, 0.017)
+		var wide := out.cross(Vector3.UP) * r.randf_range(0.017, 0.030)
 		var k := r.randf_range(0.6, 1.25)
-		var col := Color(0.20 * k, 0.165 * k, 0.12 * k, 0.12)
+		var col := Color(0.30 * k, 0.225 * k, 0.145 * k, 0.06)
 		var last := foot
 		for j in 4:
 			var e := (j + 1) / 4.0
@@ -422,11 +424,11 @@ func _grass(_kind: int, nr: int) -> void:
 			_face(last - w0, next - w1, next + w1, last - out, col.darkened(0.55 * (1.0 - e)))
 			_face(last - w0, next + w1, last + w0, last - out, col.darkened(0.55 * (1.0 - e)))
 			last = next
-		if i % 5 == 0:                          # an ear of thorns
+		if i % 7 == 0:                          # an ear of thorns
 			for j in 4:
 				var p := foot.lerp(last, 0.82 + 0.06 * j)
 				p.y = last.y - 0.10 + 0.04 * j
-				_spike(p + out * 0.0, p + (out * (1 if j % 2 else -1) + Vector3.UP * 1.4).normalized() * 0.07, 0.011, BONE if nr else STEEL, 3)
+				_spike(p + out * 0.0, p + (out * (1 if j % 2 else -1) + Vector3.UP * 1.4).normalized() * 0.07, 0.012, BONE.darkened(0.45), 3)
 	if nr == 2:
 		var tip := Vector3(0.05, 0.5, 0.04)
 		_tube([Vector3.ZERO, Vector3(0.03, 0.28, 0), tip] as Array[Vector3], [0.012, 0.010, 0.008] as Array[float], 4, BARK)

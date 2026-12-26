@@ -302,7 +302,7 @@ void fragment() {
 	if (me.a > 0.0) {
 		float e8 = min(min(edge(me, ci - ivec2(1, 0), f.x), edge(me, ci + ivec2(1, 0), 16.0 - f.x)), min(edge(me, ci - ivec2(0, 1), f.y), edge(me, ci + ivec2(0, 1), 16.0 - f.y)));
 		float dash = step(0.3, fract((p.x + p.y) * 0.4));
-		float line = step(e8, 0.13) * dash + exp(-e8 * 1.8) * 0.16;
+		float line = step(e8, 0.13) * dash + exp(-e8 * 2.4) * 0.07;
 		em += me.rgb * (line * 0.7 + build_k * 0.016) * (1.0 - water * 0.6);
 	}
 	em += pd.rgb * trim * 0.45;
@@ -355,6 +355,18 @@ void fragment() {
 		col += col * smoothstep(0.62, 0.95, own) * 0.35 * (1.0 - soil_k);
 		col += col * clamp(dot(-tilt, MOON) * 0.9 - 0.15, 0.0, 1.0) * lit * (1.0 - soil_k);      // broken edges that face the moon catch it
 	}
+	vec2 bite = vec2(0.0);
+	if (pd.a < 0.25 && water < 0.5 && foot < 0.07) {      // as finely cut as whoever walks on it: hair cracks with a bright lip, grit that glints
+		vec4 g1 = texture(noise_tex, at * 0.37 + n1.rg * 0.15);
+		float dd = abs(g1.r - 0.5);
+		float sharp = smoothstep(0.07, 0.03, foot) * (1.0 - steep) * (1.0 - dust * 0.55);
+		float crack = (1.0 - smoothstep(0.008, 0.020 + foot * 0.3, dd)) * smoothstep(0.42, 0.55, n2.b + n1.r * 0.3 - 0.1) * sharp;
+		float lipp = smoothstep(0.016, 0.024, dd) * (1.0 - smoothstep(0.028, 0.044 + foot * 0.3, dd)) * smoothstep(0.42, 0.55, n2.b + n1.r * 0.3 - 0.1) * sharp;
+		col *= mix(1.0, mix(0.74, 1.30, smoothstep(0.34, 0.66, g1.g)), sharp) * (1.0 - crack * 0.65);
+		col += (col * 1.1 + 0.010) * lipp * (1.0 - soil_k * 0.7);
+		col += step(0.988, speck) * sharp * vec3(0.10, 0.10, 0.115) * (1.0 - soil_k);
+		bite = (g1.rb - 0.5) * 0.7 * sharp;
+	}
 	col *= 1.0 + way * 0.55;
 	ALBEDO = col * mix(0.60, 0.52, calm) * mix(OUTPUT_IS_SRGB ? pow(tint, vec3(0.4)) : tint, vec3(1.0), step(0.75, pd.a));
 	EMISSION = em;
@@ -363,6 +375,6 @@ void fragment() {
 	float bump = mix(1.1, 0.35, wet);
 	bump *= 1.0 - dust * 0.6;
 	bump *= mix(1.0, 0.35, flat_k);
-	vec3 nn = normalize(slope + vec3(-tilt.x, 0.0, -tilt.y) * 1.15 * (1.0 - steep) + vec3(-fall.x, 0.0, -fall.y) * 1.25 + vec3((n1.r - 0.5) * bump + (height - 0.3) * (1.0 - wet) * 0.6 * (1.0 - flat_k) + (wave - 1.0) * water * 0.5, 0.0, (n1.b - 0.5) * bump));
+	vec3 nn = normalize(slope + vec3(bite.x, 0.0, bite.y) + vec3(-tilt.x, 0.0, -tilt.y) * 1.15 * (1.0 - steep) + vec3(-fall.x, 0.0, -fall.y) * 1.25 + vec3((n1.r - 0.5) * bump + (height - 0.3) * (1.0 - wet) * 0.6 * (1.0 - flat_k) + (wave - 1.0) * water * 0.5, 0.0, (n1.b - 0.5) * bump));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
 }

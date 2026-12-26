@@ -103,6 +103,7 @@ func build(w: Object, mats: Dictionary) -> void:
 	cliff.set_shader_parameter("pads", _pads_tex)
 	cliff.shader = preload("cliff.gdshader")
 	cliff.set_shader_parameter("rock_tex", Art.tex("ground_rock"))
+	cliff.set_shader_parameter("noise_tex", noise)
 	cliff.set_shader_parameter("stone", STONE)
 	ground.set_shader_parameter("stone", STONE)
 	mist = ShaderMaterial.new()
@@ -136,13 +137,14 @@ func build(w: Object, mats: Dictionary) -> void:
 			continue
 		var m := flora(noise)
 		m.set_shader_parameter("tall", true)
-		m.set_shader_parameter("tint", Vector3(0.30, 0.30, 0.315) if id.begins_with("rock") or id == "deposit_oil" else Vector3(0.45, 0.45, 0.45))      # as black as the ground they stand on (INK_GROUND)
+		m.set_shader_parameter("tint", Vector3(0.30, 0.30, 0.315) if id.begins_with("rock") or id in ["deposit_oil", "deposit_iron_ore"] else Vector3(0.45, 0.45, 0.45))      # as black as the ground they stand on (INK_GROUND)
 		if id.begins_with("tree"):
 			m.set_shader_parameter("sway", 0.004)
 		mats[id] = m
 		for nr: int in Flora.SHAPES[id]:
 			var g := MultiMesh.new()
 			g.transform_format = MultiMesh.TRANSFORM_3D
+			g.use_colors = true                  # always white: without it the simple renderer paints every copy black
 			g.use_custom_data = true
 			g.mesh = Flora.mesh(id, nr)
 			_groups["%s:%d" % [id, nr]] = g
@@ -156,6 +158,7 @@ func build(w: Object, mats: Dictionary) -> void:
 				continue
 			var sg := MultiMesh.new()              # its shadow comes from a rough copy
 			sg.transform_format = MultiMesh.TRANSFORM_3D
+			sg.use_colors = true
 			sg.use_custom_data = true
 			sg.mesh = Flora.mesh(id, nr, true)
 			_shades["%s:%d" % [id, nr]] = sg
@@ -502,7 +505,7 @@ func _put(p: Piece, id: String, x: float, z: float, s: float, raise: float) -> v
 		p.bufs[id] = PackedFloat32Array()
 		_stale[id] = true
 	var buf: PackedFloat32Array = p.bufs[id]
-	buf.append_array([cos(a) * wide, 0, sin(a) * wide, x, 0, s, 0, 0, -sin(a) * wide, 0, cos(a) * wide, z, raise, 0, 0, 0])
+	buf.append_array([cos(a) * wide, 0, sin(a) * wide, x, 0, s, 0, 0, -sin(a) * wide, 0, cos(a) * wide, z, 1, 1, 1, 1, raise, 0, 0, 0])
 
 
 ## One draw per shape: all pieces' instances behind each other
@@ -511,7 +514,7 @@ func _gather(id: String) -> void:
 	for p: Piece in _pieces.values():
 		if p.bufs.has(id):
 			all.append_array(p.bufs[id])
-	var n := all.size() / 16
+	var n := all.size() / 20
 	for g: MultiMesh in [_groups[id], _shades.get(id)]:
 		if g == null:
 			continue
@@ -519,7 +522,7 @@ func _gather(id: String) -> void:
 			g.instance_count = n + 48
 		g.visible_instance_count = n
 		if n > 0:
-			all.resize(g.instance_count * 16)
+			all.resize(g.instance_count * 20)
 			g.buffer = all
 
 
@@ -668,12 +671,12 @@ func _boulder(x: int, y: int, tops: Dictionary, v: PackedVector3Array, n: Packed
 		var b := _top(ix + 1, iy, tops)
 		var c := _top(ix + 1, iy + 1, tops)
 		var d := _top(ix, iy + 1, tops)
-		if h(ix, iy, 3) < 0.5:
-			_tri(a, b, c, v, n, col)
-			_tri(a, c, d, v, n, col)
-		else:
-			_tri(a, b, d, v, n, col)
-			_tri(b, c, d, v, n, col)
+		var mid := (a + b + c + d) * 0.25          # four faces that meet in a broken point: a crag, not a roof
+		mid += Vector3((h(ix, iy, 21) - 0.5) * 0.5, -0.10 + 0.62 * pow(h(ix, iy, 22), 2.0) * (0.35 if _by_way(x, y) else 1.0), (h(ix, iy, 23) - 0.5) * 0.5)
+		_tri(a, b, mid, v, n, col)
+		_tri(b, c, mid, v, n, col)
+		_tri(c, d, mid, v, n, col)
+		_tri(d, a, mid, v, n, col)
 		if q >= 2 and not _rock(x, y + 1):
 			_wall(ix, iy + 1, ix + 1, iy + 1, Vector3(0, 0, 1), tops, v, n, col)
 		if q < 2 and not _rock(x, y - 1):
@@ -794,7 +797,7 @@ func _things(p: Piece, x: int, y: int, tops: Dictionary) -> void:
 			s = 0.7 + 0.5 * h(x, y, 13)
 		elif r < (0.62 if open else 0.7):
 			id = "tree_%d" % int(h(x, y, 12) * 2.99)
-			s = 0.8 + 0.4 * h(x, y, 13)
+			s = 1.0 + 0.45 * h(x, y, 13)
 		if id != "":
 			raise = maxf(0.0, _top(roundi(at.x), roundi(at.y), tops).y - 0.55)
 	elif not open:
@@ -814,7 +817,10 @@ func _things(p: Piece, x: int, y: int, tops: Dictionary) -> void:
 			id = "rock_%d" % int(h(x, y, 12) * 2.99)
 			s = 0.3 + 0.2 * h(x, y, 13)
 	elif not (_rock(x + 1, y) or _rock(x - 1, y) or _rock(x, y + 1) or _rock(x, y - 1)):
-		if r < 0.012:                      # out in the open only a low stone here and there: whatever stands up lines the cliffs
+		if r > 0.985 and not _by_way(x, y):    # and the bones of someone who was let go
+			id = "bones"
+			s = 0.8 + 0.3 * h(x, y, 13)
+		elif r < 0.012:                      # out in the open only a low stone here and there: whatever stands up lines the cliffs
 			id = "rock_%d" % int(h(x, y, 12) * 2.99)
 			s = 0.25 + 0.15 * h(x, y, 13)
 	elif r < 0.012:
@@ -822,7 +828,7 @@ func _things(p: Piece, x: int, y: int, tops: Dictionary) -> void:
 	elif r < 0.05:
 		id = "rock_%d" % int(h(x, y, 12) * 2.99)
 		s = 0.3 + 0.3 * h(x, y, 13)
-	elif r < 0.13 and _soil[y * Defs.LAND.x + x] < 0.05 and not _by_way(x, y):      # at the foot of the cliffs lie those who came before
+	elif r < 0.17 and _soil[y * Defs.LAND.x + x] < 0.05 and not _by_way(x, y):      # at the foot of the cliffs lie those who came before
 		id = ["grave", "grave", "bones", "iron"][int(h(x, y, 12) * 3.99)]
 		s = 0.85 + 0.3 * h(x, y, 13)
 	if id != "" and not _clear.has(cell):

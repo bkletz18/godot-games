@@ -49,10 +49,13 @@ func _ready() -> void:
 		net.act = "idle"
 		net.dir = -0.5 if page != "hq" else 0.6
 		_run(4.0, 0.1)
-		for i in 60:
+		var calm := 0
+		for i in 900:                    # the side thread needs real time to build the land
+			OS.delay_msec(4)
 			_run(0.05, 0.05)
 			await get_tree().process_frame
-			if i > 12 and view.terrain.waiting() == 0: break
+			calm = calm + 1 if view.terrain.waiting() == 0 else 0
+			if calm > 20: break
 		RenderingServer.render_loop_enabled = true
 		for i in 3:
 			_run(0.02, 0.02)

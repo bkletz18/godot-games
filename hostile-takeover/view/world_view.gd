@@ -995,6 +995,7 @@ func _grow() -> void:
 		for nr: int in ViewTerrain.Flora.SHAPES.grass:
 			var g := MultiMesh.new()
 			g.transform_format = MultiMesh.TRANSFORM_3D
+			g.use_colors = true
 			g.use_custom_data = true
 			g.mesh = ViewTerrain.Flora.mesh("grass", nr)
 			g.instance_count = 2000
@@ -1032,6 +1033,7 @@ func _grow() -> void:
 			if i >= _grass[nr].instance_count:
 				continue
 			_grass[nr].set_instance_transform(i, Transform3D(Basis(Vector3.UP, h * 40.0).scaled(Vector3(s, s, s)), Vector3(at.x, 0, at.y)))
+			_grass[nr].set_instance_color(i, Color.WHITE)
 			_grass[nr].set_instance_custom_data(i, Color(0, 0, 0, 0))
 			many[nr] += 1
 	for nr in _grass.size():
