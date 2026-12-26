@@ -1,6 +1,6 @@
 extends Node
 ## What a picture costs the graphics card at four places, and what each part of it costs: every row switches one thing off or draws the world smaller.
-## The card's own clock is read, the middle of 60 frames, so vsync and a slow processor do not matter. Other programs on the card still do: "all" is measured first and last.
+## The card's own clock is read, the middle of 60 frames, so vsync and a slow processor do not matter. Other programs on the card still do: "all" is measured first and last. Go by the best time, too: a middle one far above it means that the card ran at a low clock.
 ## godot --path . --resolution 3440x1440 res://test/cost.tscn -- [quality, medium] [places, like yard,hall]
 const Raid := preload("res://sim/raid.gd")
 const Halls := Raid.Halls
@@ -100,6 +100,7 @@ func _without(place: String, what: String, which: Callable) -> void:
 
 
 func _time(place: String, what: String) -> void:
+	await get_tree().create_timer(1.5, true, false, true).timeout      # a change lets the card's clock drop, and frames then take up to three times as long until it is up again
 	var vp := get_viewport().get_viewport_rid()
 	var gpu := []
 	var cpu := []
