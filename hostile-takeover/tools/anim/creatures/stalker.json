@@ -1,5 +1,7 @@
 {
 	"kind": "stalker",
+	"tone": [0.07, 0.68, 1.0],
+	"curve": 0.75,
 	"height": 2.2,
 	"wide": 330,
 	"tall": 290,
