@@ -572,12 +572,13 @@ func _nests(dt: float) -> void:
 				continue
 			info.hit["nest%s" % id] = true
 			var how: String = info.get("how", "spell")
-			if info.get("blast", 0.0) <= 0.0:      # a shell's blast does it instead
+			if info.get("blast", 0.0) <= 0.0 or how == "spell":      # a shell's blast does it instead, a magic one's doesn't reach things
 				_hurt_nest(id, info.get("dmg", Attacks.SHOTS[s.kind].dmg * info.get("power", 1.0)), s.cid, how)
 			if info.get("blast", 0.0) > 0.0 or info.hit.size() > info.get("pierce", Attacks.SHOTS[s.kind].get("pierce", 0)):
 				s.x = by.x                # it ends here, and a shell goes off
 				s.y = by.y
 				s.left = 0.0
+				info.bounces = 0          # nor does it bounce off
 				break
 	for z: Dictionary in st.zones:
 		var n := 0.0
