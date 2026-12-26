@@ -223,12 +223,12 @@ func _klass() -> Array:
 		_:
 			var foes := [["crawler", {"hp": 10.0, "still": true}, 2, 3.5]]
 			out.append_array([
-				{"id": "trick", "title": "Your roll leaves a charge", "text": "Roll through them with {roll}. A charge stays where you started and goes off a second later. The next one is ready after a short wait.",
+				{"id": "trick", "title": "Your roll leaves a bomb", "text": "Roll through them with {roll}. A bomb stays where you started and goes off a second later. The next one is ready after a short wait.",
 					"foes": foes, "count": func() -> Array: return [s.n("crack_roll"), 2],
-					"hint": func() -> String: return "Start the roll right beside them: the charge stays where you begin" if s.recent("fx:roll") else ""},
+					"hint": func() -> String: return "Start the roll right beside them: the bomb stays where you begin" if s.recent("fx:roll") else ""},
 				{"id": "burst", "title": "Your heavy blows burst", "text": "{heavy} makes a blast round what it hits, with either weapon. Blasts expose a creature for 5 seconds.",
 					"foes": foes, "count": func() -> Array: return [s.n("act:heavy") + s.n("act:rise") + s.n("act:crush") + s.n("act:light") + s.n("power_shot"), 2]},
-				{"id": "use", "title": "Hit who is exposed", "text": "An exposed creature takes 25% more from everything, yours and your friends'. Roll in, let the charge go off, then hit or shoot with {attack}.",
+				{"id": "use", "title": "Hit who is exposed", "text": "An exposed creature takes 25% more from everything, yours and your friends'. Roll in, let the bomb go off, then hit or shoot with {attack}.",
 					"foes": foes, "count": func() -> Array: return [s.n("boost"), 5], "hint": func() -> String: return "They are exposed. Hit!" if s.marked("crack") else ""}])
 	var crowd := [["crawler", {"hp": 2.5, "still": true}, 4, 5.5]]
 	out.append_array([
@@ -271,7 +271,7 @@ func _klass() -> Array:
 			out.append({"id": "rank2", "title": "Rank 2: the cold spreads", "text": "Now freezing one creature chills those within 3 metres, and shatters hit harder. Freeze the pack with {spell_1} and your wand.",
 				"foes": [["crawler", {"hp": 8.0, "still": true, "apart": 1.5}, 4, 4.0]], "tick": func() -> void: s.fighter().mana = s.fighter().max_mana, "count": func() -> Array: return [s.n("ev:kit:freeze"), 3]})
 		_:
-			out.append({"id": "rank2", "title": "Rank 2: twice, and in a chain", "text": "Now every charge goes off twice, and what you kill explodes and hurts the rest. Roll in with {roll} and start the chain.",
+			out.append({"id": "rank2", "title": "Rank 2: twice, and in a chain", "text": "Now every bomb goes off twice, and what you kill explodes and hurts the rest. Roll in with {roll} and start the chain.",
 				"foes": [["crawler", {"hp": 0.8, "still": true}, 5, 3.5]], "count": func() -> Array: return [s.n("ev:foe_dead"), 5]})
 	out.append({"id": "mix", "title": "Classes work together", "text": "A Swordsman marks, a Gunner pins, an Explosives expert cracks, an Engineer's turret shorts, a Medic doses and a Mage freezes. Each mark helps the others' blows, so a mixed team is the strongest. You can change class at headquarters, free, on the same page. %s is only where you start." % name_})
 	return out

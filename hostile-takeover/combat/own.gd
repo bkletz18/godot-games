@@ -153,8 +153,6 @@ static func hit(h: Foes, pid: int, id: String, fid: int, n: float, posture: floa
 		if had.has("disruptive") and f.act == "attack" and not f.atk.is_empty() and f.act_t < f.atk.windup:
 			posture *= Gear.TUNE.disrupt
 			h._tell("disruptive", there, pid, fid)
-	if magic(id) and is_gun(id) and big(f) and not f.act in ["stagger", "held"] and not Arsenal.earned(h, pid, f):
-		n *= T.far_off                    # the second hand alone, and it never runs dry: a boss feels it whole once you fight it up close
 	if from != Vector2.INF:
 		if how == "gun":
 			n *= Arsenal.gun_part(h, pid, f, from.distance_to(there))
@@ -378,6 +376,9 @@ static func fork(h: Foes, from: Vector2, fids: Array) -> void:
 static func before(h: Foes, fid: int, f: Dictionary, n: float, cid: int, how: String, more: Dictionary) -> float:
 	if cid <= 0 or more.has("plain"):
 		return n
+	var by := String(more.get("item", ""))
+	if is_gun(by) and magic(by) and not f.act in ["stagger", "held"] and not Arsenal.earned(h, cid, f):
+		n *= T.far_off                    # the second hand alone, and it never runs dry: a boss feels it whole once you fight it up close
 	if f.has("own") and not f.own.is_empty():
 		if on(f, "wrench") > 0.0:
 			n *= 1.0 + T.armour

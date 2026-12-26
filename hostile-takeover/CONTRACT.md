@@ -830,6 +830,20 @@ Together, every class has its own tree: `data/skill_tree.gd` (class SkillTree), 
   - Zones of kind "own": {"id","what","x","y","r","left","life","dir","cid"}. Round: spear "flag", returner "circle", bar "drop" (it lands when `left` is 0), launcher "parcel", flamer "patch", cannon "gate" and "foot", magnet "poles" (on you), tube "post", sprayer "cloud", heart "link" (on you, `to` = the friend's pid), drip "stand", wand "rune", globe "storm" (on you), stormorb "orb", mace "crystal", edge "rift" (`dir` = the cut), contract "tie" (`fids` = the two). Lines, `r` = half their length along `dir`: edge "tear", arc "fence", spiker "row", scythe "trail". icicle "wall" stands across `dir`, `r` to each side.
   - What sticks to a creature: `foe.own` = {item: number}: scales 1, cards n, writ 1, ball 1, ledger n, wrench 1, watch (stopped, the damage kept so far), rivet n, dart n, flushot 1, vials 1 (acid), bonesaw 1..8 cuts or 99 (a limb gone), shard n.
 
+- **Heavy key (6.3).** Every item answers with its own heavy at every power level and inside a combo: no shared heavy blow, uppercut, finisher or thrown line of light any more. The Rail rifle's is still the beam. A won special move still goes first from power 2. Built power is spent: `lvl` 0..3 in the event, up to half again as hard.
+- **Exposed.** Players read one word for the six class marks. `Gear.EXPOSES` = mark, pin, crack, short, dose, cold (seconds left on a creature, as before); `Gear.exposed(f)`, `Gear.marked(f)` = 1.25 for every kind of damage by anybody, and two marks are no more than one. `HELPS` is gone, whatever older notes here say. One sign: `mark()` in view/siege.gd, a cracked shield in the colour of the class.
+- **Things that stand still.** Nests, anchors and the parts of a base: `Own.area`, `line`, `stone` (aimed magic with nobody there) and shots reach them; `Fighter._wreck` does a rival's buildings in a feud. test/own.gd checks it for every item.
+- **Bosses.** `MAIN_GUN` lets the gun of a class that shoots for a living through more armour, `T.far_off` halves a magic item in the gun slot until its owner has parried.
+- **Saves.** Nobody loses a weapon they hold. Old weapons stay as they are, starters only go to new players and to whoever changes class.
+
+### How the attacks look (view/own.gd)
+
+- `Owns.LOOK[id]` = colour, spark that gathers in the wind-up, body move of the light and of the heavy attack ("" = the ordinary swing or shot). `HEARD["id/light"]` = its sound. A new item needs a row in `LOOK` and a case in `event()`, `shot()` or `zone()`, by the names above.
+- `begin` / `fighter` draw what a player does while `act` is "own" (`turn()` = the whole body goes round), `event` what the host tells, `shot` and `zone` what flies and lies there, `_marks` what sticks to a creature.
+- **Colours.** No teal and no bright red: teal is the players', red is the warning to roll. Violet only for the Warden's edge and the Portal cannon. Hot things orange, the mage pale ice. A blast (`boom`) carries `by` and `how`; the mage's gun bursts in ice (`shatter`).
+- **Ordinary shots** of the newer guns: `REPORT` in view/world_view.gd (flash, case, shake, sound, pitch).
+- **Look at them.** `test/own_film.gd` films light and heavy of any items, one sheet each, with the real rules.
+
 ### 6.3 The forge, as you see it (view/forged.gd, forge model)
 
 - **The building.** Model kind `forge` (levels 0 and 1, 2 x 2 cells), `BuildModels.make("forge", level)`. The armory keeps its own look. It is no building kind of the rules: it stands behind Ingot in the town.
