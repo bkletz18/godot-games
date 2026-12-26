@@ -17,10 +17,11 @@ const BLOOD := Color(1.0, 0.10, 0.16)
 const ICE := Color(0.46, 0.78, 1.0)
 const SMOKE := Color(0.46, 0.45, 0.47)
 const OF_CLASS := {"blade": BONE, "gun": GOLD, "blast": FIRE, "engineer": LIME, "medic": GREEN, "mage": ICE}
-const INKS := 260                      # cards in the air at once, over all spells
-const FLATS := 40
-const SOLIDS := {"sword": 24, "shard": 150, "splinter": 90, "coin": 48, "rock": 40, "mine": 24, "coil": 6, "magnet": 6, "bullet": 48, "horns": 6, "canopy": 6, "stamp": 12, "plate": 24, "ball": 16}
-const MOST := 420                      # things that play by themselves
+const INKS := 340                      # cards in the air at once, over all spells
+const FLATS := 72
+const SOLIDS := {"sword": 24, "shard": 220, "splinter": 110, "coin": 48, "rock": 90, "mine": 24, "coil": 14, "magnet": 6, "bullet": 72, "horns": 6, "canopy": 6, "stamp": 12, "plate": 32, "ball": 24,
+	"gun": 24, "bomb": 48, "plane": 4, "pod": 4, "cross": 24, "crescent": 16, "head": 3, "rib": 40, "wing": 6}
+const MOST := 520                      # things that play by themselves
 const ROW := 20                        # floats: 12 transform, 4 colour, 4 custom
 enum {SMOKE_K, BLAST_K, FLAME_K, STAR_K, SHELL_K, GLOW_K, CANDLE_K, CROSS_K, BOLT_K = 20, HELIX_K, BRUSH_K, TAIL_K, STREAK_K, WALL_K = 30, CURTAIN_K}
 enum {SCORCH, FROST, PULSE, FILINGS, SEAL, CHART, TEAR, GAS, SNOW, TARGET, FIELD, SPLASH}
@@ -231,6 +232,15 @@ func _one(e: Dictionary, age: float) -> void:
 			var v: RefCounted = _view.fighters.get(e.pid)
 			var p2: Vector2 = v.at if v else e.at
 			solid("horns", Basis.from_scale(Vector3.ONE * (0.8 + 1.5 * up2)), _v3(p2 + Vector2(0, 0.05), 1.0 + 1.5 * up2), GOLD, GILT, 1.0 - k, smoothstep(0.6, 1.0, k), 2.0)
+		"cross":                               # rises over the medic, turning, and dissolves
+			var rise := 1.0 - pow(1.0 - minf(1.0, k * 2.0), 3.0)
+			solid("cross", Basis(Vector3.UP, (1.0 - rise) * 4.0 + 0.45 * sin(age * 2.2)) * Basis.from_scale(Vector3.ONE * e.size * (0.3 + 0.7 * rise)), _v3(e.at, 0.8 + 2.2 * rise), e.c, CHROME, 0.35 + 0.6 * (1.0 - k), smoothstep(0.6, 1.0, k), 1.0)
+		"ring":                                # a curtain of light that runs outwards
+			var far: float = e.r * (1.0 - pow(1.0 - k, 2.0))
+			for i in 12:
+				var p3: Vector2 = e.at + Vector2.from_angle(i * TAU / 12.0) * far
+				var p4: Vector2 = e.at + Vector2.from_angle((i + 1) * TAU / 12.0) * far
+				line(CURTAIN_K, _v3(p3 if p3.x < p4.x else p4), _v3(p4 if p3.x < p4.x else p3), 2.4 * (1.0 - 0.5 * k), Color(e.c, 0.9 * (1.0 - k)), 1.0 - k, _r(i, e.r))
 		"stamp":                               # comes down on whoever is held
 			var fall := minf(1.0, age / 0.1)
 			var y: float = lerpf(5.0, e.top, fall * fall) + maxf(0.0, age - 0.28) * 7.0

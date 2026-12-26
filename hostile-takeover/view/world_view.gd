@@ -1614,9 +1614,10 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 		var left := clampf(float(net.shield) / 40.0, 0, 1)
 		spells.shell(cid, q, left, delta)
 	if float(net.get("ult", 0.0)) >= 100.0 and not v.down and act != "ult":
-		fx.mark(v.at, 1.5, 0.0, 0.07, {"shape": 11, "r": 1.05, "col": Color(1.0, 0.55, 0.95), "fade": 0.7 + 0.3 * sin(fx.now * 5.0)})
+		var full: Color = Moves.COL.get(String(net.get("klass", "")), Moves.COL[""])
+		fx.mark(v.at, 1.5, 0.0, 0.07, {"shape": 11, "r": 1.05, "col": full, "fade": 0.7 + 0.3 * sin(fx.now * 5.0)})
 		if _rng.randf() < delta * 14.0:
-			fx.spark(Vector3(v.at.x + _rng.randf_range(-0.5, 0.5), 0.1, v.at.y + _rng.randf_range(-0.3, 0.3)), Vector3(0, 1.7, 0), 0.8, 0.09, Color(1.0, 0.6, 0.95), 0, -0.5)
+			fx.spark(Vector3(v.at.x + _rng.randf_range(-0.5, 0.5), 0.1, v.at.y + _rng.randf_range(-0.3, 0.3)), Vector3(0, 1.7, 0), 0.8, 0.09, full, 0, -0.5)
 	v.node.set_instance_shader_parameter("i_tint", Vector4(1, 0.12, 0.1, v.red * 0.7) if v.red > 0.02 else Vector4(v.color.r, v.color.g, v.color.b, v.tint))
 	fx.decal(q, Vector2(1.7, 1.0) if not v.down else Vector2(2.4, 1.1), Color(0, 0, 0, 0.75), 0)
 	if not v.down:
@@ -2181,7 +2182,7 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 	v.flash = maxf(0.0, v.flash - delta * 8.0)
 	if f.act != v.act:
 		if f.act == "held":
-			fx.ring(v.at, v.top + 2.0, 0.5, Color(1.0, 0.6, 0.95))
+			fx.ring(v.at, v.top + 2.0, 0.5, Moves.COL.blade)
 		elif f.act == "roar":
 			Audio.cue("roar", v.at)
 			fx.ring(v.at, 14.0, 1.1, VIOLET)
@@ -2269,12 +2270,12 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 			lift = 0.18 + 0.05 * sin(v.t * 7.0)
 			push.x = sin(v.t * 53.0) * 0.03
 			sq = Vector2(0.98, 1.02)
-			edge = Color(1.0, 0.6, 0.95, 0.9)
-			fx.mark(v.at, v.top * 0.5 + 1.2, 0.0, 0.08, {"shape": 15, "r": v.top * 0.42 + 0.9, "col": Color(1.0, 0.45, 0.9)})
+			edge = Color(Moves.COL.blade, 0.9)
+			fx.mark(v.at, v.top * 0.5 + 1.2, 0.0, 0.08, {"shape": 15, "r": v.top * 0.42 + 0.9, "col": Spells.WAX})
 			for i in 2:
 				var a := v.t * 2.2 + i * PI
 				var rr := v.top * 0.32 + 0.4
-				fx.line(12, Vector3(v.at.x + cos(a) * rr, 0.05, v.at.y + 0.2), Vector3(v.at.x - cos(a) * rr, v.top * 0.95, v.at.y + 0.2), 0.16, Color(1.0, 0.5, 0.95, 0.8), 0.3)
+				fx.line(12, Vector3(v.at.x + cos(a) * rr, 0.05, v.at.y + 0.2), Vector3(v.at.x - cos(a) * rr, v.top * 0.95, v.at.y + 0.2), 0.16, Color(Moves.COL.blade, 0.8), 0.3)
 		"stagger":
 			pose = "stagger"
 			tilt = sin(v.t * 5.0) * 0.035
@@ -2750,6 +2751,11 @@ func _draw_zones(state: Dictionary, delta: float) -> void:
 		if z.kind == "stuck" or z.kind == "charge" and z.get("special", false):      # 5.9: a leader's charge (red: get out) and a player's Sticky charge
 			c = moves.stuck(at, z)
 			_wants.append({"id": "z%d" % i, "at": at, "h": 1.5, "c": c, "e": 2.6, "r": z.r + 4.0, "w": 2.0})
+			i += 1
+			continue
+		if z.kind == "charge":                 # 6.5: every other bomb of a Liquidator
+			moves.ults.bomb(z)
+			_wants.append({"id": "z%d" % i, "at": at, "h": 1.5, "c": Moves.COL.blast, "e": 1.4, "r": z.r + 3.0, "w": 1.6})
 			i += 1
 			continue
 		if z.kind == "turret":                 # 6.1: an Engineer's
@@ -3484,7 +3490,7 @@ func _look_lamps(delta: float, most: int) -> void:
 
 # ---------------------------------------------------------------- events
 
-## 5.17: what only a move of yours needs (the storm dragon's ice, the light a flash leaves, the mech) stands for a moment under your feet, too small to see,
+## 5.17: what only a move of yours needs (the light a flash leaves, the mech) stands for a moment under your feet, too small to see,
 ## when a game begins. Otherwise the graphics card gets it ready in the middle of the first ultimate, and the picture hangs
 func _warm_up() -> void:
 	if _warm == 0 or _root == null:
@@ -3492,7 +3498,6 @@ func _warm_up() -> void:
 	_warm -= 1
 	if _warm == WARM_FOR - 1:
 		_warm_node = Node3D.new()
-		_warm_node.add_child(Moves.Six._body_of_ice())
 		for id: String in (["ghost_hero", "body_foreman"] if Body.has("hero") and Body.has("foreman") else []):
 			var n := _stand(id, _warm_node)
 			n.mesh = Body._all[id.trim_prefix("ghost_").trim_prefix("body_")].mesh
@@ -3599,7 +3604,7 @@ func play_event(e: Dictionary) -> void:
 				Audio.cue("gun_rail", at)
 		"boom":
 			var r: float = e.get("r", 2.5)
-			if spells.boom(at, r, near):
+			if spells.boom(at, r, near) or moves.ults.boom(at, r, near):
 				return
 			fx.ring(at, r + 1.0, 0.4, Color(1.0, 0.6, 0.25))
 			fx.play(at, r + 0.6, _rng.randf() * TAU, 0.06, 1.6, {"shape": 16, "r": r, "col": Color(1.0, 0.4, 0.1)})
@@ -3770,8 +3775,9 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 		"ult_go":
 			_ult_till = fx.now + 6.0
 		"ult_ready":
-			fx.ring(at, 4.5, 0.6, Color(1.0, 0.55, 0.95))
-			fx.burst(at, 0.4, 24, 4.0, 1.1, 0.12, Color(1.0, 0.6, 0.95), 0, -2.0)
+			var full: Color = Moves.COL.get(String(_state.get("fighters", {}).get(me, {}).get("klass", "")), Moves.COL[""])
+			fx.ring(at, 4.5, 0.6, full)
+			fx.burst(at, 0.4, 24, 4.0, 1.1, 0.12, full, 0, -2.0)
 		"blink":
 			var from: Vector2 = e.get("from", at)
 			spells.blink(from, at)

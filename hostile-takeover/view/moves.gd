@@ -4,20 +4,15 @@ extends RefCounted
 ## It reads a fighter's net copy ("act", "act_t", "klass", "pts", "marks", "caught", "armed") and the host's "move" events. Any of them may be missing.
 
 const Six := preload("six.gd")          # 6.1: what the Engineer, the Medic and the Mage do
-const COL := {"engineer": Six.LIME, "medic": Six.GREEN, "mage": Six.ICE, "blade": Color(0.82, 0.93, 1.0), "gun": Color(1.0, 0.80, 0.28), "blast": Color(1.0, 0.45, 0.12), "": Color(1.0, 0.6, 0.95)}
+const Ults := preload("ults.gd")        # 6.5: what the big ones look like
+const COL := {"engineer": Ults.K.LIME, "medic": Ults.K.GREEN, "mage": Ults.K.ICE, "blade": Ults.K.BONE, "gun": Ults.K.GOLD, "blast": Ults.K.FIRE, "": Color(1.0, 0.6, 0.95)}
 const LINE_WIDE := 0.5                 # metres, the line on the ground
-const STORM_GUNS := 6                  # guns in the air round a Gunner in the storm
-const STORM_R := 1.9
-const STORM_HIGH := 2.3
 const BOMBER_HIGH := 3.0               # low enough to stay on the screen: the camera looks down from the south
-const BOMBER_WIDE := 5.0               # its wings, metres
-const BOMBER_COL := Color(0.72, 0.74, 0.8)      # pale, so it shows over dark ground
 const CATCH_R := 0.95                  # how far from you a caught shot hangs
 const SHEATHE_FROM := 3.4              # the ring that closes in on the moment to click, metres
 const SHEATHE_TO := 1.2
 const GRADES := ["", "SHEATHED", "CLEAN", "PERFECT"]
 const FLASH_COL := Color(0.86, 0.97, 1.0)      # 5.8: the flash: the streak, and the mark on whoever a click would take you to
-const FLASH_STREAK := 0.2              # seconds the streak stays
 const WAVE_FROM := 1.2                 # 5.11: metres a Flying slash has gone before it is drawn, so the swing shows
 const GHOSTS := 4                      # 5.11: pictures of himself a flash leaves behind, for one fighter
 const GHOST_LIFE := 0.26
@@ -25,6 +20,7 @@ const GHOST_WAIT := 0.03               # seconds until he has left the place, or
 const FLASH_RING := 0.7                # metres the mark stands off the creature's edge
 
 var six: Six
+var ults: Ults
 var _view: Node3D
 var _rng := RandomNumberGenerator.new()
 var _bombers: Array[Dictionary] = []   # {"pts","wait","t","age","c"}
@@ -37,6 +33,7 @@ var _dashes: Array[Dictionary] = []    # lines that fade after a dash or a trail
 func _init(view: Node3D) -> void:
 	_view = view
 	six = Six.new(view)
+	ults = Ults.new(view)
 
 
 ## A line lying on the ground this frame: soft lights close enough together to run into one another
@@ -59,6 +56,7 @@ func ground(pts: PackedVector2Array, c: Color, wide: float) -> void:
 func clear() -> void:
 	_ghosts.clear()
 	six.clear()
+	ults.clear()
 
 
 ## Called for every fighter that is drawn, every frame. True when the hero himself is not to be seen (in the middle of Thousand Cuts)
@@ -85,15 +83,16 @@ func fighter(v: RefCounted, net: Dictionary, act: String, delta: float, own: boo
 		"draw":
 			var pulse := 0.75 + 0.25 * sin(now * 9.0)
 			if klass == "gun":
-				_marks(net, c, pulse)
+				_marks(net)
 			elif pts.size() > 0:
-				ground(pts, Color(c, 0.9 * pulse), LINE_WIDE)
+				ground(pts, Color(c, 0.55 * pulse), LINE_WIDE * 0.8)
 				ground(pts, Color(mine, 0.5), LINE_WIDE * 0.35)
+				ults.line(klass, pts, false)
 			if _view.fighters.size() > 1:      # with friends nothing slows, so they draw behind a shield
 				fx.glow(1, Vector3(v.at.x, 1.3, v.at.y + 0.5), 2.7, 2.6, Color(c, 0.7), 0.6)
 			fx.decal(v.at, Vector2(2.6, 2.6), Color(c, 0.5 * pulse), 4, 0.0, 0.06)
 		"volley":
-			_marks(net, c, 1.0)
+			_marks(net)
 		"flash":                               # 5.8: light trails behind him while he is on the way
 			if float(net.get("act_t", 0.0)) < Fighter.FLASH_TIME + 0.05:
 				var back := Vector2.from_angle(float(net.get("dir", 0.0)))
@@ -104,20 +103,18 @@ func fighter(v: RefCounted, net: Dictionary, act: String, delta: float, own: boo
 					fx.line(12, a3 - Vector3(back.x, 0, back.y) * 1.6, a3, 0.08, Color(c, 0.55))
 		"dash":
 			if pts.size() > 1:
-				ground(pts, Color(c, 0.9), LINE_WIDE)
-			var back := Vector2.from_angle(float(net.get("dir", 0.0)))
-			var a3 := Vector3(v.at.x, 1.1, v.at.y + 0.1)
-			fx.line(13, a3 - Vector3(back.x, 0, back.y) * 4.5, a3, 0.8, c)
-			fx.line(12, a3 - Vector3(back.x, 0, back.y) * 6.0, a3, 0.3, Color.WHITE)
-			fx.spark(a3, Vector3(-back.x, 0.6, -back.y) * 3.0, 0.3, 0.1, c, 2)
+				ground(pts, Color(c, 0.6), LINE_WIDE)
+			if klass == "medic":
+				ults.running(v, float(net.get("dir", 0.0)))
+			else:
+				ults.dashing(v, float(net.get("dir", 0.0)))
 		"call":
 			var pulse := 0.7 + 0.3 * sin(now * 12.0)
 			if pts.size() > 0:
-				ground(pts, Color(c, 0.85 * pulse), 1.3)
-				fx.mark(pts[pts.size() - 1], 2.0, now * 2.0, 0.07, {"shape": 11, "r": 1.5, "col": c, "fade": pulse})
+				ground(pts, Color(c, 0.5 * pulse), 1.1)
+				ults.line(klass, pts, true)
 		"cuts":
-			if _rng.randf() < delta * 40.0:
-				fx.spark(Vector3(v.at.x + _rng.randf_range(-0.6, 0.6), _rng.randf_range(0.3, 1.9), v.at.y + 0.2), Vector3(0, 1.0, 0), 0.25, 0.09, c, 2)
+			ults.cutting(v)
 			return true
 		"sheathe":
 			var t := float(net.get("act_t", 0.0))
@@ -127,21 +124,7 @@ func fighter(v: RefCounted, net: Dictionary, act: String, delta: float, own: boo
 				fx.mark(v.at, SHEATHE_FROM + 1.0, 0.0, 0.07, {"shape": 11, "r": maxf(0.3, lerpf(SHEATHE_FROM, SHEATHE_TO, k)), "col": c, "fade": 1.0})
 		"storm":
 			var look := Vector2.from_angle(float(net.get("dir", 0.0)))
-			var side := look.orthogonal()
-			for i in STORM_GUNS:
-				var a := (i - (STORM_GUNS - 1) * 0.5) / STORM_GUNS * 2.4
-				var p: Vector2 = v.at - look * 0.5 * cos(a) + side * sin(a) * STORM_R
-				var h := STORM_HIGH + 0.5 * cos(a) + 0.1 * sin(now * 6.0 + i)
-				var from := Vector3(p.x, h, p.y + 0.1)
-				var tip := from + Vector3(look.x, -0.08, look.y) * 0.9
-				fx.line(12, from, tip, 0.2, Color(0.85, 0.88, 0.95))      # the gun
-				fx.glow(2, from, 0.5, 0.5, Color(c, 0.8))
-				if _rng.randf() < delta * 22.0:    # and what it fires
-					var off := _rng.randf_range(-Fighter.STORM_HALF, Fighter.STORM_HALF)
-					var way := look.rotated(off)
-					var far := _rng.randf_range(Fighter.STORM_LEN * 0.6, Fighter.STORM_LEN)
-					fx.cut(11, tip, Vector3(v.at.x + way.x * far, 0.9, v.at.y + way.y * far), 0.12, 0.09, c)
-					fx.spark(tip, Vector3.ZERO, 0.05, 0.7, Color(1.0, 0.9, 0.6), 3)
+			ults.storming(v, look.angle(), delta)
 			fx.beam(v.at, look.angle(), Fighter.STORM_LEN, Fighter.STORM_LEN * tan(Fighter.STORM_HALF) * 2.0, Color(c, 0.22))
 			_view._wants.append({"id": "storm%d" % v.pid, "at": v.at + look * 2.0, "h": 2.0, "c": c, "e": 4.0, "r": 9.0, "w": 1.5})
 	return false
@@ -187,13 +170,9 @@ func fx_own(what: String, at: Vector2, e: Dictionary, c: Color) -> void:
 
 ## The line of light a flash leaves between where it began and where it ended
 func _streak(from: Vector2, to: Vector2, c: Color) -> void:
-	var fx: Node3D = _view.fx
-	var way := (to - from).normalized() * minf(0.8, from.distance_to(to) * 0.3)      # 5.11: it stops short of him, and lies low
-	var a := Vector3(from.x, 0.5, from.y + 0.1)
-	var b := Vector3(to.x - way.x, 0.5, to.y - way.y + 0.1)
-	fx.cut(12, a, b, 0.06, FLASH_STREAK, Color(c.lightened(0.4), 0.6))
-	fx.burst(from, 0.4, 6, 2.5, 0.3, 0.08, FLASH_COL, 2)
-	fx.dust(from, 4, 0.8)
+	ults.flash(from, to, c)
+	_view.fx.burst(from, 0.4, 6, 2.5, 0.3, 0.08, FLASH_COL, 2)
+	_view.fx.dust(from, 4, 0.8)
 
 
 ## 5.11: leaves pictures of the hero as he is right now along a flash
@@ -229,8 +208,7 @@ func ghosts(v: RefCounted) -> void:
 
 
 ## The Gunner's marks: a ring on each marked creature, wider for every mark it carries
-func _marks(net: Dictionary, c: Color, k: float) -> void:
-	var fx: Node3D = _view.fx
+func _marks(net: Dictionary) -> void:
 	var got: Variant = net.get("marks")
 	if not (got is PackedInt32Array or got is Array):
 		return
@@ -241,39 +219,24 @@ func _marks(net: Dictionary, c: Color, k: float) -> void:
 		var f: RefCounted = _view.foes.get(fid)
 		if f == null:
 			continue
-		for i in int(seen[fid]):
-			fx.mark(f.at, 2.2 + i * 0.5, fx.now * (1.5 + i), 0.08, {"shape": 11, "r": 1.0 + i * 0.4, "col": c, "fade": k})
-		fx.glow(2, Vector3(f.at.x, f.top + 0.5, f.at.y), 0.5, 0.5, c)
+		ults.mark(f.at, f.top, int(seen[fid]))
 
 
 # ---- special moves (5.9) ----
 
-## A blade of light flying along dir, drawn as a bow of four pieces, wide to both sides
+## A blade flying along dir, wide to both sides
 func crescent(at: Vector2, dir: float, wide: float, c: Color, k: float) -> void:
-	var fx: Node3D = _view.fx
-	var way := Vector2.from_angle(dir)
-	var last := Vector3.ZERO
-	for i in 5:                           # each piece reaches over its neighbours, so they read as one edge
-		var a := lerpf(-1.2, 1.2, i / 4.0)
-		var p := at + way * (cos(a) - 0.6) * wide + way.orthogonal() * sin(a) * wide
-		var p3 := Vector3(p.x, 0.95, p.y + 0.1)
-		if i > 0:
-			var over := (p3 - last) * 0.55
-			fx.line(13, last - over, p3 + over, 0.7, Color(c, 0.8 * k), 0.2)
-			fx.line(12, last - over, p3 + over, 0.2, Color(1, 1, 1, k), 0.2)
-		last = p3
-	fx.decal(at, Vector2(wide * 2.6, wide * 2.2), Color(c, 0.6 * k), 1)
+	ults.crescent(at, dir, wide, c, k)
 	if _rng.randf() < 0.6:
+		var way := Vector2.from_angle(dir)
 		var side := way.orthogonal() * _rng.randf_range(-wide, wide)
-		fx.spark(Vector3(at.x + side.x, 0.9, at.y + side.y), Vector3(-way.x * 2.0, 0.6, -way.y * 2.0), 0.3, 0.09, c, 2)
+		_view.fx.spark(Vector3(at.x + side.x, 0.9, at.y + side.y), Vector3(-way.x * 2.0, 0.6, -way.y * 2.0), 0.3, 0.09, c, 2)
 
 
-## A charge: a dark ball with a hot heart
+## A charge in the air
 func bomb(p: Vector3, c: Color, k: float) -> void:
-	var fx: Node3D = _view.fx
-	fx.glow(2, p, 1.5 * k, 1.5 * k, c)
-	fx.glow(2, p, 0.5, 0.5, Color(1.0, 0.95, 0.8))
-	fx.spark(p, Vector3(_rng.randf_range(-1.0, 1.0), 1.4, _rng.randf_range(-0.6, 0.6)), 0.3, 0.09, c, 0, 3.0)
+	ults.charge(p, c, clampf(k - 0.6, 0.0, 1.0))
+	_view.fx.spark(p, Vector3(_rng.randf_range(-1.0, 1.0), 1.4, _rng.randf_range(-0.6, 0.6)), 0.3, 0.09, c, 0, 3.0)
 
 
 ## A charge that sticks or lies there: the ring fills until it bursts. A leader's is red, a player's in the colour of the class
@@ -302,8 +265,8 @@ func event(e: Dictionary, at: Vector2, c: Color, own: bool, near: float) -> void
 					_view.told_flash(_view._who(e))
 				Audio.cue("thrust", at, 0.35)
 		"dash":
-			fx.ring(at, 2.0, 0.25, COL.blade)
-			_keep(e.get("pts"), COL.blade, 0.45, LINE_WIDE)
+			if e.get("pts") is PackedVector2Array and e.pts.size() > 1:
+				ults.dash(e.pts)
 			Audio.cue("thrust", at)
 			if own:
 				_view.shake(0.3)
@@ -331,46 +294,38 @@ func event(e: Dictionary, at: Vector2, c: Color, own: bool, near: float) -> void
 				_view.shake(0.3 * near)
 		"jump", "skip":                        # a Ricochet turns to the next one; a leader's comes back for you
 			var next: Vector2 = e.get("to", at)
-			fx.ring(at, 1.3, 0.2, COL.gun)
-			fx.burst(at, 1.0, 8, 5.0, 0.3, 0.1, COL.gun, 2)
 			if e.what == "jump":
-				fx.cut(13, Vector3(at.x, 1.0, at.y + 0.1), Vector3(next.x, 1.0, next.y + 0.1), 0.4, 0.28, COL.gun)
-				fx.cut(12, Vector3(at.x, 1.0, at.y + 0.1), Vector3(next.x, 1.0, next.y + 0.1), 0.12, 0.24, Color.WHITE)
+				ults.bolt(at, next)
+			else:
+				fx.ring(at, 1.3, 0.2, COL.gun)
+				fx.burst(at, 1.0, 8, 5.0, 0.3, 0.1, COL.gun, 2)
 			Audio.cue("clang", at, 0.25)
 		"bolt":
 			var to: Vector2 = e.get("to", at)
-			fx.cut(13, Vector3(at.x, 1.3, at.y + 0.1), Vector3(to.x, 1.0, to.y + 0.1), 0.35, 0.12, COL.gun)
-			fx.cut(12, Vector3(at.x, 1.3, at.y + 0.1), Vector3(to.x, 1.0, to.y + 0.1), 0.12, 0.1, Color.WHITE)
-			fx.burst(to, 1.0, 8, 5.0, 0.3, 0.1, COL.gun, 2)
-			fx.ring(to, 1.2, 0.18, COL.gun)
+			ults.bolt(at, to)
 			Audio.cue("gun_" + Gear.twin(String(e.get("gun", "pistol"))), at)
 			if own:
 				_view.shake(0.18)
 		"trail":
-			_keep(e.get("pts"), COL.blast, 1.6, LINE_WIDE)
+			_keep(e.get("pts"), COL.blast, 1.2, LINE_WIDE * 0.6)
+			if e.get("pts") is PackedVector2Array and e.pts.size() > 1:
+				ults.trail(e.pts)
 			Audio.cue("charge", at)
 		"cuts":
-			fx.ring(at, 3.0, 0.3, COL.blade)
-			fx.burst(at, 1.2, 20, 6.0, 0.4, 0.1, COL.blade, 2)
-			_view.flash(at, 1.6, COL.blade, 6.0, 10.0, 0.35)
+			ults.cuts(_view._who(e), at)
 			Audio.cue("ult_start", at)
 			if own:
 				_view.overlay.word("THOUSAND CUTS", COL.blade, 1.0)
 		"cut":
 			var from: Vector2 = e.get("from", at)
-			var over := at + (at - from).normalized() * 1.6 if at.distance_to(from) > 0.1 else at
-			fx.cut(13, Vector3(from.x, 1.2, from.y + 0.1), Vector3(over.x, 1.2, over.y + 0.1), 0.55, 0.16, COL.blade)
-			fx.cut(12, Vector3(from.x, 1.2, from.y + 0.1), Vector3(over.x, 1.2, over.y + 0.1), 0.16, 0.22, Color.WHITE)
-			var tilt := _rng.randf_range(-1.2, 1.2)
-			var across := Vector2.from_angle(tilt) * 1.8
-			fx.cut(12, Vector3(at.x - across.x, 1.2 - across.y * 0.5, at.y + 0.15), Vector3(at.x + across.x, 1.2 + across.y * 0.5, at.y + 0.15), 0.22, 0.6, c.lightened(0.6), 0.03)
+			ults.cut(_view._who(e), from, at, int(e.get("n", 0)))
 			fx.burst(at, 1.2, 5, 4.0, 0.25, 0.09, COL.blade, 2)
 			Audio.cue("ult_beat", at, 0.04 * (int(e.get("n", 0)) % 8))
 			if own:
 				_view.shake(0.14)
 		"sheathe":
 			var grade := clampi(int(e.get("grade", 0)), 0, 3)
-			fx.ring(at, 2.0 + grade, 0.4, COL.blade)
+			ults.sheathe(_view._who(e), at, grade)
 			_view.flash(at, 1.6, COL.blade, 6.0 + 2.0 * grade, 10.0 + 2.0 * grade, 0.5)
 			Audio.cue("finisher" if int(e.get("hit", 0)) > 0 else "equip", at)
 			if own:
@@ -379,9 +334,7 @@ func event(e: Dictionary, at: Vector2, c: Color, own: bool, near: float) -> void
 				if grade > 0:
 					_view.overlay.word(GRADES[grade], COL.blade.lerp(Color(1.0, 0.85, 0.4), grade / 3.0), 0.9)
 		"storm":
-			fx.ring(at, 3.0, 0.3, COL.gun)
-			fx.burst(at, 1.6, 24, 6.0, 0.5, 0.1, COL.gun, 2)
-			_view.flash(at, 1.8, COL.gun, 6.0, 10.0, 0.4)
+			ults.storm(_view._who(e), at)
 			Audio.cue("ult_start", at)
 			if own:
 				_view.overlay.word("BULLET STORM", COL.gun, 1.0)
@@ -393,7 +346,7 @@ func event(e: Dictionary, at: Vector2, c: Color, own: bool, near: float) -> void
 			var got: Variant = e.get("pts")
 			if got is PackedVector2Array and got.size() > 1:
 				_bombers.append({"pts": got, "wait": float(e.get("wait", 0.4)), "t": maxf(0.2, float(e.get("t", 1.0)) - float(e.get("wait", 0.4))), "age": 0.0, "c": c})
-				_keep(got, COL.blast, float(e.get("t", 1.0)) + 0.4, 1.0)
+				_keep(got, COL.blast, float(e.get("t", 1.0)) + 0.4, 0.6)
 			Audio.cue("alarm", at)
 			if own:
 				_view.overlay.word("CARPET BOMB", COL.blast, 1.0, "Click to set them off")
@@ -421,6 +374,7 @@ func _keep(got: Variant, c: Color, life: float, wide: float) -> void:
 func step(delta: float) -> void:
 	var fx: Node3D = _view.fx
 	six.step(delta)
+	ults.step()
 	for g: Dictionary in _ghosts:
 		if g.age < GHOST_LIFE:
 			g.age += delta
@@ -482,14 +436,7 @@ func step(delta: float) -> void:
 				left -= seg
 			if gone > whole:
 				p += way * (gone - whole)
-		var wing := way.orthogonal() * BOMBER_WIDE * 0.5
-		var mid := Vector3(p.x, BOMBER_HIGH, p.y)
-		var w3 := Vector3(wing.x, 0, wing.y)
-		var f3 := Vector3(way.x, 0, way.y)
-		fx.line(12, mid - f3 * 2.6, mid + f3 * 2.2, 0.7, BOMBER_COL, 0.5)             # body (0.5: a cut drawn wide open)
-		fx.line(12, mid - w3 + f3 * 0.2, mid + w3 + f3 * 0.2, 0.55, BOMBER_COL.darkened(0.15), 0.5)      # wings
-		fx.line(12, mid - w3 * 0.35 - f3 * 2.4, mid + w3 * 0.35 - f3 * 2.4, 0.4, BOMBER_COL.darkened(0.15), 0.5)
-		fx.line(11, mid - f3 * 7.0, mid - f3 * 2.6, 0.9, Color(b.c, 0.6))             # what its engines leave behind
-		fx.glow(2, mid, 2.4, 2.4, b.c)
-		fx.decal(p, Vector2(BOMBER_WIDE * 1.3, BOMBER_WIDE * 0.9), Color(0, 0, 0, 0.55), 0)      # its shadow
-		fx.decal(p, Vector2(BOMBER_WIDE, 1.6), Color(0, 0, 0, 0.5), 0)
+		var turn := clampf(wrapf(way.angle() - float(b.get("dir", way.angle())), -PI, PI) * 6.0, -1.0, 1.0)
+		b.turn = lerpf(float(b.get("turn", 0.0)), turn, 1.0 - exp(-delta * 6.0))      # it leans into a bend
+		b.dir = way.angle()
+		ults.bomber(p, way, b.turn, BOMBER_HIGH, delta)

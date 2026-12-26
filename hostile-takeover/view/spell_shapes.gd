@@ -145,5 +145,72 @@ static func _build(st: SurfaceTool, id: String) -> void:
 				var mid := Vector3(0, 0.05, 0.10)
 				_quad(st, a, b, b.lerp(mid, 0.22), a.lerp(mid, 0.22), 0.0)
 				_tri(st, a.lerp(mid, 0.22), b.lerp(mid, 0.22), mid, 1.0)
+		"gun":                                # five barrels in a drum, the muzzle at 1, y forward and z up
+			for i in 5:
+				var a := i * TAU / 5.0
+				_turn(st, [[0.0, 0.25], [0.05, 0.25], [0.05, 1.0], [0.0, 1.0, 0.5]], 6, Transform3D(Basis(), Vector3(cos(a) * 0.115, 0, sin(a) * 0.115)))
+			for y: float in [0.45, 0.88]:
+				_turn(st, [[0.0, y, 1.0], [0.20, y, 1.0], [0.20, y + 0.06, 1.0], [0.0, y + 0.06, 1.0]], 10)
+			_box(st, Vector3(0, 0.08, 0), Vector3(0.36, 0.42, 0.38), 0.0)
+			_box(st, Vector3(0, 0.05, 0.21), Vector3(0.10, 0.50, 0.08), 1.0)
+			_box(st, Vector3(0.25, 0.05, -0.04), Vector3(0.18, 0.26, 0.30), 0.5)
+		"bomb":                               # its nose at 0
+			_turn(st, [[0.0, 0.0], [0.13, 0.05], [0.21, 0.20], [0.23, 0.36], [0.23, 0.44, 1.0], [0.21, 0.56], [0.12, 0.76], [0.07, 0.86, 0.5], [0.0, 0.86, 0.5]], 10)
+			for i in 4:
+				var a := i * TAU / 4.0
+				_box(st, Vector3(cos(a) * 0.14, 0.86, sin(a) * 0.14), Vector3(0.24 if i % 2 == 0 else 0.03, 0.22, 0.03 if i % 2 == 0 else 0.24), 0.0)
+		"plane":                              # one metre from nose to tail, y forward, x along its wings, z up
+			_turn(st, [[0.0, 0.62], [0.05, 0.54], [0.085, 0.30], [0.085, -0.15], [0.03, -0.50], [0.0, -0.52]], 8)
+			_turn(st, [[0.0, 0.42, 0.5], [0.05, 0.36, 0.5], [0.05, 0.22, 0.5], [0.0, 0.14, 0.5]], 6, Transform3D(Basis(), Vector3(0, 0, 0.06)))
+			for s: float in [-1.0, 1.0]:
+				_quad(st, Vector3(0.06 * s, 0.24, 0.0), Vector3(0.62 * s, -0.08, 0.03), Vector3(0.62 * s, -0.22, 0.03), Vector3(0.06 * s, -0.10, 0.0), 0.0)
+				_quad(st, Vector3(0.62 * s, -0.08, 0.035), Vector3(0.50 * s, -0.012, 0.035), Vector3(0.50 * s, -0.19, 0.035), Vector3(0.62 * s, -0.22, 0.035), 1.0)
+				_quad(st, Vector3(0.03 * s, -0.34, 0.0), Vector3(0.26 * s, -0.48, 0.02), Vector3(0.26 * s, -0.56, 0.02), Vector3(0.03 * s, -0.48, 0.0), 0.0)
+				_quad(st, Vector3(0.05 * s, -0.32, 0.0), Vector3(0.12 * s, -0.50, 0.20), Vector3(0.12 * s, -0.58, 0.20), Vector3(0.05 * s, -0.48, 0.0), 1.0)
+				_turn(st, [[0.0, 0.20, 0.5], [0.05, 0.18, 0.0], [0.055, -0.08, 0.0], [0.04, -0.16, 1.0], [0.0, -0.16, 1.0]], 8, Transform3D(Basis(), Vector3(0.28 * s, 0, -0.03)))
+		"pod":                                # what the mech comes down in, stands at 0
+			_turn(st, [[0.0, 0.0, 0.5], [0.20, 0.0, 0.5], [0.30, 0.10, 0.5], [0.46, 0.24, 0.0], [0.48, 0.42, 0.0], [0.48, 0.50, 1.0], [0.44, 0.52, 0.0], [0.40, 0.86, 0.0], [0.40, 0.92, 1.0], [0.30, 1.06, 0.0], [0.0, 1.16, 0.5]], 8)
+			for i in 4:
+				var a := i * TAU / 4.0 + PI / 4
+				var out := Vector3(cos(a), 0, sin(a))
+				_quad(st, out * 0.44 + Vector3(0, 0.66, 0), out * 0.78 + Vector3(0, 0.10, 0), out * 0.70 + Vector3(0, -0.14, 0), out * 0.42 + Vector3(0, 0.18, 0), 0.0)
+		"cross":                              # its middle at 0
+			_box(st, Vector3.ZERO, Vector3(0.32, 1.0, 0.16), 0.0)
+			_box(st, Vector3.ZERO, Vector3(1.0, 0.32, 0.15), 0.0)
+			_box(st, Vector3.ZERO, Vector3(0.15, 0.82, 0.22), 1.0)
+			_box(st, Vector3.ZERO, Vector3(0.82, 0.15, 0.21), 1.0)
+		"crescent":                           # a blade that flies along y, two metres wide
+			var pts := []
+			for i in 13:
+				var a := lerpf(-1.35, 1.35, i / 12.0)
+				pts.append([Vector2(sin(a), cos(a) - 0.75), 0.012 + 0.15 * pow(cos(a * 1.12), 2.0), 0.0])
+			_bend(st, pts)
+		"head":                               # the dragon's, y forward, z up
+			_turn(st, [[0.0, -0.55], [0.36, -0.40], [0.52, -0.05], [0.40, 0.30], [0.26, 0.85], [0.16, 1.15], [0.0, 1.25]], 6, Transform3D(Basis.from_scale(Vector3(1, 1, 0.62)), Vector3(0, 0, 0.10)))
+			_turn(st, [[0.0, -0.10], [0.30, 0.05], [0.20, 0.70], [0.0, 1.00]], 6, Transform3D(Basis(Vector3.RIGHT, -0.42) * Basis.from_scale(Vector3(1, 1, 0.4)), Vector3(0, 0.0, -0.22)))
+			for s: float in [-1.0, 1.0]:
+				_turn(st, [[0.13, 0.0], [0.09, 0.55], [0.0, 1.25]], 5, Transform3D(Basis(Quaternion(Vector3.UP, Vector3(0.35 * s, -1.0, 0.55).normalized())), Vector3(0.24 * s, -0.20, 0.30)))
+				_turn(st, [[0.10, 0.0], [0.0, 0.70]], 4, Transform3D(Basis(Quaternion(Vector3.UP, Vector3(0.9 * s, -0.8, 0.0).normalized())), Vector3(0.38 * s, -0.15, 0.0)))
+				_turn(st, _ball(0.085, 0.0, 1.0, 4), 6, Transform3D(Basis(), Vector3(0.33 * s, 0.32, 0.22)))
+				for q: float in [0.62, 0.86, 1.06]:
+					_turn(st, [[0.045, 0.0, 1.0], [0.0, 0.24, 1.0]], 4, Transform3D(Basis(Quaternion(Vector3.UP, Vector3(0, 0.1, -1).normalized())), Vector3((0.24 - (q - 0.62) * 0.25) * s, q, 0.02)))
+		"rib":                                # one piece of its back
+			_turn(st, [[0.0, -0.62], [0.42, -0.30], [0.50, 0.10], [0.26, 0.50], [0.0, 0.62]], 6, Transform3D(Basis.from_scale(Vector3(1, 1, 0.85)), Vector3.ZERO))
+			_turn(st, [[0.15, 0.0], [0.0, 0.85]], 4, Transform3D(Basis(Quaternion(Vector3.UP, Vector3(0, -0.75, 1).normalized())), Vector3(0, 0.05, 0.32)))
+			for s: float in [-1.0, 1.0]:
+				_turn(st, [[0.10, 0.0], [0.0, 0.55]], 4, Transform3D(Basis(Quaternion(Vector3.UP, Vector3(0.9 * s, -0.9, -0.1).normalized())), Vector3(0.36 * s, 0.05, 0.0)))
+		"wing":                               # out along +x
+			var tips := [Vector3(1.7, 0.95, 0.35), Vector3(3.9, 0.15, 0.10), Vector3(3.1, -1.25, 0.0), Vector3(2.0, -1.75, -0.05), Vector3(0.9, -1.6, -0.05)]
+			var root := Vector3(0.15, 0.25, 0.0)
+			for i in range(1, tips.size() - 1):
+				var a: Vector3 = tips[i]
+				var b: Vector3 = tips[i + 1]
+				var dip: Vector3 = ((a + b) * 0.5).lerp(tips[0], 0.22)
+				_tri(st, tips[0], a, dip, 0.0)
+				_tri(st, tips[0], dip, b, 0.0)
+			_tri(st, root, tips[0], tips[4], 0.0)
+			for e: Array in [[root, tips[0]], [tips[0], tips[1]], [tips[0], tips[2]], [tips[0], tips[3]], [tips[0], tips[4]]]:
+				var way: Vector3 = e[1] - e[0]
+				_turn(st, [[0.085, 0.0], [0.05, way.length() * 0.6], [0.0, way.length() * 1.08]], 4, Transform3D(Basis(Quaternion(Vector3.UP, way.normalized())), e[0]))
 		_:                                    # ball
 			_turn(st, _ball(0.5, 0.0, 0.0, 7), 12)
