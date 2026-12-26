@@ -134,6 +134,7 @@ func _init(sim: Object) -> void:
 		_grid.fill_solid_region(_grid.region)
 		_read_rocks(Defs.RIFT)
 		_read_rocks(Defs.TOWN)
+		_read_rocks(World.Halls.AREA)
 		_read_rocks(World.open_land())
 	else:
 		_read_rocks(_grid.region)
@@ -154,7 +155,7 @@ func _read_rocks(part: Rect2i) -> void:
 
 
 static func in_rift(p: Vector2) -> bool:
-	return p.y > Defs.LAND.y * Defs.CELL
+	return World.in_rift(p)
 
 
 ## Called first by everything public: loading a save may have replaced the whole state
@@ -848,6 +849,8 @@ func _think(fid: int, f: Dictionary, a: Dictionary, d: Dictionary, sd: float, dt
 		speed *= 1.0 - Gear.KIT_TUNE.pin_slow * (Gear.KIT_TUNE.pin_boss if d.get("boss", false) else 1.0)
 	if f.get("tar", 0.0) > 0.0:           # from a shell of ours: a boss feels half of it
 		speed *= 0.75 if d.get("boss", false) else 0.5
+	if f.get("ward", 0.0) > 0.0:
+		speed *= 0.12                 # heavy as it is, he hardly walks
 	if f.get("rooted", false):
 		speed = 0.0
 		a.push = Vector2.ZERO         # nothing shoves him either
@@ -937,7 +940,7 @@ func _aim_at(a: Dictionary, here: Vector2) -> bool:
 	match a.what:
 		"fighter":
 			var p: Dictionary = st.fighters.get(a.id, {})
-			if p.is_empty() or p.get("down", false) or int(p.get("ride", 0)) != 0 or in_rift(Vector2(p.x, p.y)) != in_rift(here):
+			if p.is_empty() or p.get("down", false) or int(p.get("ride", 0)) != 0 or World.side(Vector2(p.x, p.y)) != World.side(here):
 				return false
 			a.at = Vector2(p.x, p.y)
 			a.trad = Fighter.RADIUS
@@ -1026,7 +1029,7 @@ func _retarget(fid: int, f: Dictionary, a: Dictionary, here: Vector2) -> void:
 	var pack: bool = tied and f.has("pack")
 	for cid: int in st.fighters:
 		var p: Dictionary = st.fighters[cid]
-		if p.get("down", false) or int(p.get("ride", 0)) != 0 or (f.has("from") and int(f.from) == firm(cid)) or in_rift(Vector2(p.x, p.y)) != deep:
+		if p.get("down", false) or int(p.get("ride", 0)) != 0 or (f.has("from") and int(f.from) == firm(cid)) or World.side(Vector2(p.x, p.y)) != World.side(here):
 			continue
 		if tied and (t < a.calm or (pack and not a.mad.has(cid)) or (not pack and _ring != Vector2.INF and _ring.distance_squared_to(Vector2(p.x, p.y)) < ARENA * ARENA)):
 			continue                  # just home; a siege pack that this one never struck; or somebody in a boss fight that is not its business
@@ -1152,7 +1155,7 @@ func _arena_now() -> Vector2:
 	if fid == 0:
 		fid = int(siege().get("fid", 0))
 	var b: Dictionary = st.foes.get(fid, {})
-	if b.is_empty() or b.act == "dead" or b.act == "sleep" or not b.get("home") is Vector2 or in_rift(b.home):
+	if b.is_empty() or b.act == "dead" or b.act == "sleep" or not b.get("home") is Vector2 or World.off_land(b.home):
 		return Vector2.INF
 	return b.home
 
@@ -1647,6 +1650,9 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 	if f.has("back") and _leashed:
 		emit({"kind": "foe_hit", "fid": fid, "n": 0.0, "at": Vector2(f.x, f.y), "how": how, "cid": cid, "crit": false, "blocked": true})
 		return 0.0                    # it has let go and walks home: no free blows on the way
+	if f.get("ward", 0.0) > 0.0 and how != "burn" and how != "bleed":      # 6.2: the Foreman's armour at the ore depot. Only a shell breaks it (Sim.Raid)
+		emit({"kind": "foe_hit", "fid": fid, "n": 0.0, "at": Vector2(f.x, f.y), "how": how, "cid": cid, "crit": false, "blocked": true})
+		return 0.0
 	if f.act == "sleep":
 		_wake(fid, f)
 	if how == "gun":
@@ -2453,7 +2459,7 @@ func _move(f: Dictionary, a: Dictionary, here: Vector2, go: Vector2, sd: float, 
 ## Moves in small steps, sliding along walls. A body that starts inside one may leave
 func _slide(from: Vector2, to: Vector2, rad: float, own := 0) -> Vector2:
 	if blocked(from, own):
-		var side := Defs.TOWN if World.in_town(from) else Defs.RIFT if in_rift(from) else Rect2i(Vector2i.ZERO, Defs.LAND)
+		var side: Rect2i = [Rect2i(Vector2i.ZERO, Defs.LAND), Defs.RIFT, World.Halls.AREA, Defs.TOWN][World.side(from)]
 		return to.clamp(Vector2(side.position) * Defs.CELL + Vector2.ONE, Vector2(side.end) * Defs.CELL - Vector2.ONE)
 	rad = minf(rad, 0.8)
 	var n := maxi(1, ceili(from.distance_to(to) / 0.8))

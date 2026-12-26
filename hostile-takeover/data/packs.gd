@@ -22,7 +22,7 @@ static func icon(kind: String) -> String:
 ## Which world's pack is found here: a closed one gives the Lowlands' for now
 static func world_at(at: Vector2) -> String:
 	var id := String(Defs.region_at(Vector2i((at / Defs.CELL).floor())).get("id", "")) if at != Vector2.INF else ""
-	return id if id in WORLDS else "hills" if World.in_rift(at) and not World.in_town(at) else "farm"
+	return id if id in WORLDS else "hills" if World.off_land(at) and not World.in_town(at) else "farm"
 
 
 ## The rarity a roll of 0..1 gives

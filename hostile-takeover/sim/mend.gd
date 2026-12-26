@@ -78,14 +78,10 @@ static func _call(sim: Sim, b: Dictionary, h: Dictionary, t: float) -> void:
 	if pick < 0:
 		return
 	var at := _beside(sim, b, pick)
-	var from := -1
-	for i in Sim.Raid.PARTS.size():
-		if Sim.Raid.kind(i) == "spawner" and Sim.Raid.alive(b, i) and (from < 0 or Sim.Raid.at_of(b, i).distance_to(at) < Sim.Raid.at_of(b, from).distance_to(at)):
-			from = i
-	if at == Vector2.INF or from < 0:
+	if at == Vector2.INF or not Sim.Raid.alive(b, Sim.Raid.FRONT):      # they come out of the front door, and nobody mends the yard once it is broken
 		h.fell.erase(pick)
 		return
-	var out: Vector2 = Sim.Raid.beside(b, from)
+	var out: Vector2 = Sim.Raid.porch(b)
 	var n := 0
 	for k in CREW.size():
 		var fid: int = Sim.Raid._send(sim, h, CREW[k], out + Vector2(k * 1.4, 0), "m", 0)
