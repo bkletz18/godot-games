@@ -6,7 +6,7 @@ extends RefCounted
 ## Three rules keep it fair (see test/deck.gd):
 ##   - boosters strengthen what the card does, never the blow, the spell or the ultimate itself,
 ##   - every move rests a moment before its cards work again (REST),
-##   - on a boss a player's cards add at most BOSS_PART of what they deal to him without them.
+##   - on a boss a player's cards add at most BOSS_PART of what they deal to him without them, and give back at most BOSS_HEAL a second.
 ##
 ## One use of a stack is a dictionary u: {"pid","slot","at": where it happens,"from": where the player stands,"dir","fid": who was struck, or 0,
 ##   "up": {booster: level},"mul": strength,"reach","last","gen": how many uses led to this one,"hit": {fid: times}}.
@@ -16,7 +16,9 @@ extends RefCounted
 const REST := {"attack": 3.0, "parry": 2.0, "roll": 4.0, "spell": 4.0, "ultimate": 0.0}
 ## How strong a card is on each move: an ultimate comes once a minute, a third hit all the time
 const WORTH := {"attack": 1.0, "parry": 1.2, "roll": 1.0, "spell": 1.2, "ultimate": 3.0}
-const BOSS_PART := 0.3
+const BOSS_PART := 0.2
+const BOSS_HEAL := 0.7                 # health and shield a second that a player's cards give back while a boss is awake, at most
+const BOSS_HEAL_MOST := 24.0           # and this much at once
 const BOSS_FREE := 40.0                # and this much before he was struck at all
 const FIGHT := 10.0                    # seconds without a blow, and the next one begins a new fight
 const PERFECT := 2.0                   # seconds after a perfect parry in which every move counts as perfectly timed
@@ -49,7 +51,7 @@ const CANARY := 1.2
 
 
 static func fresh() -> Dictionary:
-	return {"who": {}, "later": [], "uses": {}, "n": 0}
+	return {"who": {}, "later": [], "spare": {}, "uses": {}, "n": 0}
 
 
 ## What the host remembers of one player
@@ -663,8 +665,21 @@ static func _team(h: Foes, u: Dictionary) -> Array:
 	return out
 
 
+## How much of this healing the player's cards still have to give in a boss fight. It fills up again with time
+static func _spare(h: Foes, pid: int, n: float) -> float:
+	var had: Array = h.deck.spare.get(pid, [h.t, BOSS_HEAL_MOST])
+	var left := minf(BOSS_HEAL_MOST, float(had[1]) + maxf(0.0, h.t - float(had[0])) * BOSS_HEAL)
+	var got := minf(n, left)
+	h.deck.spare[pid] = [h.t, left - got]
+	return got
+
+
 ## Players look after their own health, so the host only tells them (Fighter.helped)
 static func _give(h: Foes, u: Dictionary, id: String, whom: Array, what: Dictionary) -> void:
+	if int(h.st.get("boss", 0)) != 0:
+		for k: String in ["hp", "shield"]:
+			if float(what.get(k, 0.0)) > 0.0:
+				what[k] = _spare(h, int(u.pid), float(what[k]))
 	what.merge({"kind": "card", "what": "give", "id": id, "cid": u.pid, "for": whom})
 	if not what.has("at"):
 		what["at"] = u.from

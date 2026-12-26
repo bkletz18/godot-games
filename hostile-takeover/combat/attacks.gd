@@ -35,7 +35,7 @@ const FOES := {
 		"moves": ["saw1", "bucket", "hold", "sawline", "scrap", "shred", "whirl"], "boss": true, "gun": 0.3},
 	"repo": {"hp": 2150, "speed": 2.9, "rad": 1.3, "turn": 2.5, "resist": 0.26, "parry": 21, "calm": 2.0, "stagger": 5.0, "keep": 4.0, "gap": Vector2(0.9, 1.6), "flinch": false, "vs_build": 2.5,
 		"moves": ["baton1", "notice", "ledger", "chain", "bull"], "boss": true, "gun": 0.2, "gun_sway": 0.3, "phases": [1.0, 0.5], "shield": 1.0, "opens": 3.0},
-	"board": {"hp": 9800, "speed": 3.9, "rad": 1.6, "turn": 4.6, "resist": 0.18, "parry": 10, "calm": 2.4, "stagger": 3.8, "keep": 4.2, "gap": Vector2(0.3, 0.8), "flinch": false, "vs_build": 3.0,
+	"board": {"hp": 14500, "speed": 3.9, "rad": 1.6, "turn": 4.6, "resist": 0.18, "parry": 10, "calm": 2.4, "stagger": 3.8, "keep": 4.2, "gap": Vector2(0.3, 0.8), "flinch": false, "vs_build": 3.0,
 		"moves": ["cane1", "lunge", "pause", "clause", "merger", "memos", "fineprint", "hire", "charge", "sawline", "whirl"], "boss": true, "gun": 0.28, "phase_of": {"charge": 3, "sawline": 3, "whirl": 3}},
 	"thug": {"hp": 80, "speed": 5.4, "rad": 0.45, "turn": 9.0, "resist": 1.9, "parry": 75, "calm": 8.0, "stagger": 2.2, "keep": 4.0, "gap": Vector2(0.6, 1.5), "flinch": true, "vs_build": 1.3, "circle": 0.6, "hop": 3.4,
 		"moves": ["club1", "cosh", "rush"]},

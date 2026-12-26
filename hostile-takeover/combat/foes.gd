@@ -11,6 +11,8 @@ const DROP := 18.0
 const TOKENS := 2                     # creatures allowed to swing at one fighter at the same time
 const TOKENS_BOSS := 1                # fewer while a boss is on them
 const ARENA := 34.0
+const TEAM_HURT := 0.1                 # and how much harder his blows land in a siege for each fighter past the second: friends help each other up
+const TEAM_SIEGE := 0.95               # of his health for each more fighter in a siege, 0.7 for bosses met any other way
 ## The siege with four or more players: he lobs a charge at somebody he is NOT fighting. It lies there, then bursts (Attacks.STUCK): walk or roll away
 const THROW_FROM := 4                 # players
 const THROW_EVERY := 7.0              # seconds with four, THROW_LESS fewer for each more
@@ -1251,7 +1253,7 @@ func _boss_sense(fid: int, f: Dictionary, a: Dictionary, dt: float) -> void:
 		if not p.get("down", false) and Vector2(p.x, p.y).distance_to(f.home) < ARENA:
 			a.met[cid] = true
 			# counted from max, so loading a save mid-fight doesn't add the same people twice
-			var want: float = _boss_max(f) * (1.0 + 0.7 * (a.met.size() - 1))
+			var want: float = _boss_max(f) * (1.0 + (TEAM_SIEGE if not siege().is_empty() else 0.7) * (a.met.size() - 1))
 			if want > f.max:
 				f.hp *= want / f.max
 				f.max = want
@@ -1420,6 +1422,8 @@ func _start(f: Dictionary, a: Dictionary, m: String, here: Vector2) -> void:
 	var v: Dictionary = Attacks.MOVES[m]
 	_seq += 1
 	f.atk = Attacks.make(m, here, f.dir, _seq)
+	if f.kind == "warden" and not siege().is_empty():
+		f.atk.dmg *= 1.0 + TEAM_HURT * maxi(0, a.met.size() - 2)
 	f.atk.who = a.id if a.what == "fighter" else 0
 	if v.has("every") and f.phase == 3:
 		f.atk.shots += 1
