@@ -214,6 +214,15 @@ static func draw(c: CanvasItem, id: String, r: Rect2, col: Color) -> void:
 			ln.call([12, 3, 18, 9, 15, 21, 9, 21, 6, 9, 12, 3], 1.2)
 			ln.call([12, 9, 12, 15])
 			ln.call([9, 12, 15, 12])
+		"star", "star_off":
+			var pts: Array = []
+			for i in 11:
+				var q := Vector2.from_angle(-PI / 2 + i * PI / 5.0) * (10.0 if i % 2 == 0 else 4.4) + Vector2(12, 12.6)
+				pts.append_array([q.x, q.y])
+			if id == "star":
+				fill.call(pts.slice(0, 20))
+			else:
+				ln.call(pts, 1.2)
 		"f_bleed":
 			fill.call([12, 2.5, 17.5, 11.5, 18, 15.5, 15.5, 19.5, 12, 21, 8.5, 19.5, 6, 15.5, 6.5, 11.5])
 		"f_stun":
@@ -233,27 +242,9 @@ static func draw(c: CanvasItem, id: String, r: Rect2, col: Color) -> void:
 					ln.call([out.x + side.x * 2.6, out.y + side.y * 2.6, tip.x, tip.y, out.x - side.x * 2.6, out.y - side.y * 2.6])
 		"f_drain":
 			fill.call([12, 20.5, 4, 12, 3.5, 8, 6, 5, 9.5, 5, 12, 8, 14.5, 5, 18, 5, 20.5, 8, 20, 12])
-		"f_knock":
-			c.draw_arc(o + Vector2(3, 12) * k, 7 * k, -0.9, 0.9, 12, col, w * 1.3, true)
-			c.draw_arc(o + Vector2(3, 12) * k, 11.5 * k, -0.7, 0.7, 14, col, w * 1.1, true)
-			ln.call([15, 12, 21.5, 12], 1.4)
-			ln.call([18, 8.5, 21.5, 12, 18, 15.5], 1.4)
 		"f_reload":
 			c.draw_arc(o + Vector2(12, 12.5) * k, 7.5 * k, -0.9, PI * 1.25, 24, col, w * 1.3, true)
 			fill.call([13, 2.5, 20, 6.5, 13.5, 11])
-		"f_mag":
-			for x: float in [4.0, 10.0, 16.0]:
-				fill.call([x, 10, x + 0.6, 6, x + 2, 4, x + 3.4, 6, x + 4, 10, x + 4, 20, x, 20])
-		"f_pierce":
-			ln.call([2, 12, 20, 12], 1.5)
-			fill.call([22.5, 12, 16, 8, 16, 16])
-			for x: float in [7.0, 12.0]:
-				ln.call([x, 4.5, x, 9])
-				ln.call([x, 15, x, 19.5])
-		"f_reach":
-			ln.call([4, 20, 20, 4], 1.6)
-			ln.call([14, 4, 20, 4, 20, 10], 1.4)
-			ln.call([4, 14, 4, 20, 10, 20], 1.4)
 		"f_quick":
 			for x: float in [4.0, 11.0]:
 				ln.call([x, 5, x + 8, 12, x, 19], 1.6)

@@ -1,7 +1,7 @@
 extends "res://test/own.gd"
 ## 6.3: films the attacks of single items as the game shows them, with the real rules behind them: one sheet of pictures for each item. Upper rows: the light attack, lower rows: the heavy one.
 ## xvfb-run -a godot --path . --audio-driver Dummy --resolution 640x480 --fixed-fps 60 -s test/own_film.gd -- <folder> sabre,spear,...
-## ZOOM=.6 comes nearer. MATE=1 puts a second player there.
+## ZOOM=.6 comes nearer. MATE=1 puts a second player there. RANK=3 with its signature ability (data/signature.gd).
 
 const BOX := Vector2i(390, 260)
 const COLS := 5
@@ -37,7 +37,7 @@ func moments(id: String, what: String) -> Array:
 
 func film(id: String, folder: String) -> void:
 	var sheet := Image.create_empty(BOX.x * COLS, BOX.y * 3, false, Image.FORMAT_RGB8)
-	var g := holds(id)
+	var g := holds(id, {"mastery": {id: [int(OS.get_environment("RANK")), 0]}} if OS.has_environment("RANK") else {})
 	g.f.pos = SPOT
 	g.sim.state.t = 0.0
 	g.sim.state.fighters[1] = g.f.to_net()

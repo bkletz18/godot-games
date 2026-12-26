@@ -73,6 +73,7 @@ func _ready() -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/catchup_%s.png" % [out, size[0]])
 		ok(page.scroll.get_v_scroll_bar().max_value <= page.scroll.size.y + 1.0, "%s: everything fits without scrolling" % size[0])
+		ok(page.size.x <= 482.0, "%s: it keeps its width, %.0f" % [size[0], page.size.x])
 	var t := texts(page)
 	print(t)
 	ok("While you were away" in t and "45 minutes" in t and "level 1 to 5" in t and "beat 2 bosses" in t, "it tells what the team did")
