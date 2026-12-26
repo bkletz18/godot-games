@@ -1,0 +1,309 @@
+"""Paints what the town (view/town.gd) is made of: white marble, gold, flowers and water, and the sea of clouds under it.
+Writes assets/models/town_atlas.png, town_glow.png and town_tiles.json (everything the common atlas has, and the town's own tiles below it),
+and assets/art/town_clouds.png (seamless: red = how high, green and blue = which way it faces, alpha = drawn lines).
+python3 tools/town_tiles.py, then test/models_bake.gd for the kinds that begin with town_"""
+import json
+import numpy as np
+from PIL import Image
+
+DIR = "assets/models/"
+rng = np.random.default_rng(7)
+atlas = np.asarray(Image.open(DIR + "atlas.png").convert("RGBA")).copy()
+glow = np.asarray(Image.open(DIR + "glow.png").convert("RGBA")).copy()
+book = json.load(open(DIR + "tiles.json"))
+tiles = book["tiles"]
+FREE = max(t[1] + t[3] for t in tiles.values())
+atlas[FREE:] = 0
+glow[FREE:] = (0, 0, 0, 255)
+pen = [0, FREE, 0]
+
+
+def rgb(h):
+    return np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], np.float32)
+
+
+MARBLE, SHADE, DEEP, GOLD, GOLD_LOW = rgb("dcdbd8"), rgb("a9b0c0"), rgb("5a6888"), rgb("e2b45c"), rgb("8f5f26")
+
+
+def noise(w, h, n, seed):
+    """Smooth and seamless, 0..1"""
+    r = np.random.default_rng(seed)
+    y, x = np.mgrid[0:h, 0:w]
+    out = np.zeros((h, w), np.float32)
+    for _ in range(16):
+        fx, fy = r.integers(-n, n + 1, 2)
+        out += np.sin(6.2832 * (fx * x / w + fy * y / h) + r.random() * 6.283) / (1 + np.hypot(fx, fy)) ** 0.7
+    return (out - out.min()) / (out.max() - out.min())
+
+
+def marble(w, h, seed=1):
+    v = np.abs(noise(w, h, 4, seed) - 0.5)
+    a = MARBLE * (0.95 + 0.07 * noise(w, h, 6, seed + 50))[..., None]
+    a = a * (1 - 0.13 * np.clip(1 - v * 22, 0, 1))[..., None] + rgb("8090b0") * (0.04 * np.clip(1 - v * 22, 0, 1))[..., None]
+    return a + rng.normal(0, 1.6, (h, w, 1))
+
+
+def put(name, a, alpha=None, light=None):
+    h, w = a.shape[:2]
+    if pen[0] + w > 1024:
+        pen[0], pen[1], pen[2] = 0, pen[1] + pen[2], 0
+    x, y = pen[0], pen[1]
+    assert y + h <= 512, name
+    atlas[y:y + h, x:x + w, :3] = np.clip(a, 0, 255)
+    atlas[y:y + h, x:x + w, 3] = 255 if alpha is None else np.where(alpha, 255, 0)
+    glow[y:y + h, x:x + w, :3] = 0 if light is None else np.clip(light, 0, 255)
+    glow[y:y + h, x:x + w, 3] = 255
+    tiles[name] = [x, y, w, h]
+    pen[0], pen[2] = x + w, max(pen[2], h)
+
+
+def mix(a, b, k):
+    return a * (1 - k[..., None]) + b * k[..., None]
+
+
+# the tall ones first, so the rows stay tight
+def arcade():
+    """A blind arch between two pilasters: walls, spires, bridges"""
+    w, h = 64, 96
+    a = marble(w, h, 3)
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    dx = np.abs(x - 31.5)
+    for r, k in ((22, 0.80), (20, 1.06), (18, 0.72), (16.5, 0.0)):
+        hole = (dx < r) & ((y > 34) | (np.hypot(dx, (y - 34) * 0.85) < r))
+        if k == 0.0:
+            deep = np.clip((y - 20) / 70, 0, 1)[..., None]
+            back = rgb("36456e") * (1 - deep) + rgb("7f92b8") * deep
+            back = back * (0.94 + 0.1 * (np.abs((x % 11) - 5) < 1))[..., None]
+            a = np.where(hole[..., None], back, a)
+        else:
+            a = np.where(hole[..., None], marble(w, h, 3) * k, a)
+    a[:3] *= 1.05
+    a[3:5] = GOLD
+    a[5] = GOLD_LOW
+    a[6:8] *= 0.7
+    a[9:12, ::4] *= 0.72
+    a[-3:] *= 0.86
+    a[:, :1] *= 0.8
+    return a
+
+
+put("arcade", arcade())
+
+
+def gothic():
+    """A tall window with a warm light behind it"""
+    w, h = 32, 96
+    a = marble(w, h, 5)
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    dx = np.abs(x - 15.5)
+    inside = lambda r: (dx < r) & (y < 90) & ((y > 30) | (np.hypot(dx + r * 0.7, (y - 30) * 0.62) < r * 1.7))
+    a[inside(11.5)] = SHADE * 0.8
+    a[inside(10)] = GOLD * 0.85
+    pane = inside(8.5)
+    warm = rgb("ffcf80") * (0.55 + 0.45 * noise(w, h, 3, 8))[..., None]
+    bars = (dx < 1) | ((y % 13) < 1.5)
+    a[pane] = (warm * 0.8)[pane]
+    a[pane & bars] = rgb("4a4a60")
+    g = np.zeros((h, w, 3), np.float32)
+    g[pane & ~bars] = (warm * np.array([1.0, 0.72, 0.36]) * 0.75)[pane & ~bars]
+    return a, g
+
+
+a, g = gothic()
+put("gothic", a, light=g)
+
+
+def flute(gold=False):
+    w, h = 32, 64
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    ang = np.arcsin(np.clip((x - 15.5) / 16, -1, 1))
+    rib = np.abs(np.sin(ang * 7.0))
+    a = marble(w, h, 6) * (0.70 + 0.34 * rib)[..., None]
+    a *= (1.04 - 0.30 * np.clip((x - 10) / 22, 0, 1))[..., None]
+    return a
+
+
+put("flute", flute())
+
+
+def robe():
+    w, h = 32, 64
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    f = np.sin(x * 0.75 + np.sin(y * 0.07) * 2.4 + y * 0.05) * 0.5 + 0.5
+    a = marble(w, h, 9) * (0.66 + 0.40 * f)[..., None]
+    return a * (1.04 - 0.28 * np.clip((x - 10) / 22, 0, 1))[..., None]
+
+
+put("robe", robe())
+
+
+def ribbed(c, low, n=8):
+    w, h = 48, 64
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    ang = np.arcsin(np.clip((x - 23.5) / 24, -1, 1))
+    rib = np.abs(np.sin(ang * n))
+    a = c * (1.10 - 0.45 * np.clip((x - 12) / 36, 0, 1))[..., None]
+    a = mix(low[None, None] * np.ones((h, w, 1)), a, np.clip(rib * 1.7, 0, 1))
+    shine = np.exp(-((x - 14) / 4.5) ** 2) * 0.55
+    return mix(a, rgb("fff4d4")[None, None], shine) + rng.normal(0, 2, (h, w, 1))
+
+
+put("domegold", ribbed(GOLD, GOLD_LOW))
+put("domewhite", ribbed(MARBLE, SHADE))
+put("domeblue", ribbed(rgb("4f7fc0"), rgb("27406f")))
+
+
+def ashlar():
+    a = marble(64, 64, 11)
+    y, x = np.mgrid[0:64, 0:64]
+    row = y // 16
+    at = (x + (row % 2) * 16) % 32
+    k = np.random.default_rng(3).random((4, 3))
+    a *= (0.93 + 0.10 * k[row, ((x + (row % 2) * 16) // 32) % 3])[..., None]
+    a[(y % 16 == 15) | (at == 31)] *= 0.72
+    a[(y % 16 == 0) | (at == 0)] *= 1.05
+    return a
+
+
+put("ashlar", ashlar())
+put("marble", marble(64, 64, 12))
+
+
+def water():
+    n = noise(64, 64, 5, 21)
+    v = np.clip(1 - np.abs(n - 0.5) * 16, 0, 1)
+    a = mix(np.ones((64, 64, 1)) * rgb("127a92"), np.ones((64, 64, 1)) * rgb("37c6cf"), noise(64, 64, 3, 22))
+    a = mix(a, np.ones((64, 64, 1)) * rgb("d6fbff"), v * 0.7)
+    return a
+
+
+a = water()
+put("water", a, light=a * 0.16)
+
+
+def fall():
+    w, h = 64, 64
+    n = noise(w, h, 9, 31)
+    streak = np.repeat(noise(w, 1, 14, 32), h, 0) * 0.6 + n * 0.5
+    a = mix(np.ones((h, w, 1)) * rgb("6fb9d6"), np.ones((h, w, 1)) * rgb("f6feff"), np.clip((streak - 0.35) * 2.4, 0, 1))
+    x = np.arange(w)[None] * np.ones((h, 1))
+    return a, (streak > 0.42) | ((x > 7) & (x < w - 8))
+
+
+a, s = fall()
+put("fall", a, s, light=a * 0.14)
+
+
+def leaves(green, bloom, much, seed, w=32, h=32):
+    r = np.random.default_rng(seed)
+    a = np.ones((h, w, 1)) * rgb(green) * 0.5
+    for i in range(260):
+        x, y = r.integers(0, w), r.integers(0, h)
+        c = rgb(green) * (0.6 + 0.7 * r.random())
+        for dx, dy in ((0, 0), (1, 0), (0, 1)):
+            a[(y + dy) % h, (x + dx) % w] = c * (1.15 - 0.3 * dy)
+    for i in range(much):
+        x, y = r.integers(0, w), r.integers(0, h)
+        c = rgb(bloom) * (0.75 + 0.35 * r.random())
+        for dx, dy, k in ((0, 0, 1.2), (1, 0, 1.0), (0, 1, 0.9), (1, 1, 0.7), (-1, 0, 0.9), (0, -1, 1.1)):
+            a[(y + dy) % h, (x + dx) % w] = c * k
+    return a
+
+
+put("cypress", leaves("3f6a44", "000000", 0, 41))
+put("bush", leaves("4d7d43", "f07f9d", 16, 42))
+put("bloom", leaves("4d7d43", "f58aa6", 60, 43))
+put("lawn", leaves("5b8a45", "f3f0e0", 3, 44))
+
+
+def gold(seed=51):
+    a = np.ones((32, 32, 1)) * GOLD * (0.85 + 0.25 * noise(32, 32, 3, seed))[..., None]
+    return a + rng.normal(0, 3, (32, 32, 1))
+
+
+put("gold", gold())
+
+
+def baluster():
+    y, x = np.mgrid[0:32, 0:32].astype(np.float32)
+    dx = np.abs((x % 16) - 7.5)
+    r = 2.2 + 2.6 * np.exp(-((y - 19) / 5.5) ** 2) + 1.6 * (np.abs(y - 6) < 1.5) + 2.6 * (y > 28)
+    a = marble(32, 32, 61) * (1.05 - 0.30 * np.clip(((x % 16) - 5) / 8, 0, 1))[..., None]
+    solid = (dx < r) | (y < 4) | (y > 29)
+    a[3] *= 0.7
+    return a, solid
+
+
+a, s = baluster()
+put("baluster", a, s)
+
+
+def cornice():
+    a = marble(32, 16, 71)
+    a[0:2] *= 1.06
+    a[3] = GOLD
+    a[4] = GOLD_LOW
+    a[6:10, :] *= 0.95
+    y, x = np.mgrid[0:16, 0:32]
+    a[(y >= 7) & (y < 11) & (x % 6 < 2)] *= 0.55
+    a[11] *= 0.75
+    return a
+
+
+put("cornice", cornice())
+
+
+def stripes(c):
+    a = np.ones((16, 16, 1)) * rgb(c) * (0.94 + 0.1 * noise(16, 16, 2, 81))[..., None]
+    return a
+
+
+put("silk", stripes("f3efe4"))
+put("silkgold", stripes("e0a94a"))
+put("silkblue", stripes("4a78bd"))
+put("rose", stripes("e07a93"))
+
+Image.fromarray(atlas).save(DIR + "town_atlas.png")
+Image.fromarray(glow).save(DIR + "town_glow.png")
+json.dump(book, open(DIR + "town_tiles.json", "w"))
+print("tiles to row", pen[1] + pen[2])
+
+# ---------------------------------------------------------------- the clouds
+N = 1024
+high = np.zeros((N, N), np.float32)
+line = np.zeros((N, N), np.float32)
+r = np.random.default_rng(5)
+where = noise(N, N, 3, 91)
+yy, xx = np.mgrid[-200:201, -200:201].astype(np.float32)
+for size, count, rise in ((150, 26, 0.62), (84, 120, 0.60), (44, 520, 0.62), (25, 1500, 0.66), (13, 1500, 0.7)):
+    spots = r.random((count, 2)) * N
+    order = np.argsort([high[int(p[1]), int(p[0])] for p in spots])
+    for px, py in spots[order]:
+        x, y = int(px), int(py)
+        base = high[y, x]
+        if size < 150 and base < 20 or size == 150 and where[y, x] < 0.36:
+            continue                              # small puffs only grow on big ones: between the heaps you look down into the blue
+        s = size * (0.7 + 0.5 * r.random())
+        n = int(s) + 1
+        sub = slice(200 - n, 201 + n)
+        d2 = (xx[sub, sub] ** 2 + yy[sub, sub] ** 2) / (s * s)
+        cap = np.where(d2 < 1, base - s * 0.25 + np.sqrt(np.clip(1 - d2, 0, 1)) * s * rise, -1)
+        iy = np.arange(y - n, y + n + 1) % N
+        ix = np.arange(x - n, x + n + 1) % N
+        at = np.ix_(iy, ix)
+        wins = cap > high[at]
+        high[at] = np.where(wins, cap, high[at])
+        if size <= 44:                            # drawn like an engraving: rings that follow each puff
+            d = np.sqrt(d2)
+            ring = (np.abs(((d * s / 6.0) % 1.0) - 0.5) < 0.14) & (d > 0.45)
+            line[at] = np.where(wins, np.maximum(ring * 0.55, (d > 0.93) * 1.0), line[at])
+gx = np.roll(high, -1, 1) - np.roll(high, 1, 1)
+gy = np.roll(high, -1, 0) - np.roll(high, 1, 0)
+f = np.exp(-(np.fft.fftfreq(N)[:, None] ** 2 + np.fft.fftfreq(N)[None] ** 2) * 2 * (np.pi * 14) ** 2)
+soft = np.real(np.fft.ifft2(np.fft.fft2(high) * f)).astype(np.float32)      # whole heaps have a light and a dark side too, not only their puffs
+bx = np.roll(soft, -4, 1) - np.roll(soft, 4, 1)
+by = np.roll(soft, -4, 0) - np.roll(soft, 4, 0)
+gx, gy = np.clip(gx * 0.16 + bx * 0.085, -1, 1), np.clip(gy * 0.16 + by * 0.085, -1, 1)
+out = np.stack([high / high.max(), gx * 0.5 + 0.5, gy * 0.5 + 0.5, 1 - line * 0.6], -1)
+Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8)).save("assets/art/town_clouds.png")
+print("clouds", high.max(), (high < 20).mean())

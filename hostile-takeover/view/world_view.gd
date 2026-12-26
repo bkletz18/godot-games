@@ -18,6 +18,7 @@ extends Node3D
 
 const FOV := 26.0
 const PLAY := {"pitch": 45.0, "dist": 36.0}
+const VISTA := {"pitch": 37.0, "dist": 46.0}      # in the town: flatter and further off, so the clouds and the towers are in the picture
 const BUILD := {"pitch": 58.0, "dist": 74.0}
 const LAMPS := 16                     # the most real lights besides the one that follows you. Settings.LEVELS says how many are used
 const ROW_FADE := 0.35                # how strongly one bomb of a row is drawn
@@ -536,7 +537,7 @@ func _dress_up() -> void:
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW if ao < 2 else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
 	var fog: bool = Settings.look("fog") and Settings.plus()
 	env.volumetric_fog_enabled = fog
-	env.volumetric_fog_density = 0.006
+	env.volumetric_fog_density = 0.0 if in_town else 0.006
 	env.volumetric_fog_albedo = Color("8fa4d0")
 	env.volumetric_fog_ambient_inject = 0.0
 	env.volumetric_fog_sky_affect = 0.0
@@ -1008,7 +1009,7 @@ func _move_camera(delta: float) -> void:
 	build_k = move_toward(build_k, 1.0 if _mode == "build" else 0.0, delta * 3.2)
 	var k := smoothstep(0.0, 1.0, build_k)
 	var want := me_at
-	var far: float = PLAY.dist
+	var far: float = VISTA.dist if in_town else PLAY.dist
 	var close := 0.0
 	if _boss > 0.0 and foes.has(int(_state.get("boss", 0))):
 		var b: FoeView = foes[int(_state.boss)]
@@ -1028,11 +1029,13 @@ func _move_camera(delta: float) -> void:
 	var m := get_viewport().get_mouse_position().clamp(Vector2.ZERO, vp)
 	var lean := (m / vp - Vector2(0.5, 0.5)) * 2.0
 	want += Vector2(lean.x * 2.4, lean.y * 2.0) * lerpf(1.0, 6.0, k)
+	if in_town:
+		want.y -= 2.5
 	var cut := _focus == Vector2.INF
 	_focus = want if cut else _focus.lerp(want, 1.0 - exp(-delta * lerpf(14.0, 5.0, k)))
 	_dist = lerpf(_dist, lerpf(far, BUILD.dist, k) * zoom, 1.0 - exp(-delta * 6.0))
 	_push = lerpf(_push, close, 1.0 - exp(-delta * 1.6))
-	_pitch = lerpf(PLAY.pitch - 4.0 * _push, BUILD.pitch, k)
+	_pitch = lerpf(VISTA.pitch if in_town else PLAY.pitch - 4.0 * _push, BUILD.pitch, k)
 	var s := 1.0 / cos(deg_to_rad(_pitch))
 	if absf(s - _stretch) > 0.002:
 		_stretch = s
@@ -1207,6 +1210,7 @@ func _change_place() -> void:
 	_home.visible = not inside
 	rift.visible = inside and not in_town
 	town.visible = in_town
+	env.volumetric_fog_density = 0.0 if in_town else 0.006      # clear air up there
 	RenderingServer.global_shader_parameter_set("height_map", _flat if inside else terrain.height_tex)
 	near_builds.clear()
 	_flashes.clear()
@@ -1293,7 +1297,11 @@ func _mood(delta: float) -> void:
 		env.fog_light_color = m.fog
 		env.ambient_light_color = m.air
 		_moon.light_color = m.light
-		_moon.light_energy = 1.7
+		_moon.light_energy = m.get("sun", 1.7)
+		if in_town:
+			_moon.light_energy *= 1.0 if Settings.plus() else 0.85
+			env.fog_depth_begin = m.near
+			env.fog_depth_end = m.far
 	else:
 		_burn += delta
 		_moon.light_energy = MOON_E * lerpf(1.0, WAKE_AIR, wake)
