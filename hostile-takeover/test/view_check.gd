@@ -280,14 +280,18 @@ func _initialize() -> void:
 			var mesh: ArrayMesh = WorldView.Held.solid(id)
 			var mine: Color = view._mat("solid_%s_1" % id).get_shader_parameter("company")
 			_ok("%s in the hand" % id, mesh.resource_path == "res://assets/bodies/arm-%s.res" % id and mesh.get_aabb().size.x > 0.6 and mine == Color(Defs.COLORS[1], 1.0))
-	net.gun = "returner"                         # 6.3: the thrown blade is a shot all the way, out and home (view/own.gd draws it), and then it is put away
+	for table: Dictionary in [Gear.WEAPONS, Gear.GUNS]:          # and every one its own light and heavy attack to look at
+		for id: String in table:
+			_ok("%s has a look for its attacks" % id, view.owns.LOOK.has(id) or id == "rail")      # the rail keeps its beam
+	net.gun = "returner"                         # a thrown blade is seen in the air and gone from the hand
 	view.set_local_fighter(net)
-	state.shots = [{"id": 9001, "kind": "bullet", "x": net.x + 6.0, "y": net.y, "dir": 0.0, "cid": 1, "fid": 0, "left": 1.0, "spd": 30.0, "rad": 0.2, "id_of": "returner", "what": "light"}]
+	state.shots = [{"id": 9001, "kind": "bullet", "id_of": "returner", "what": "light", "x": net.x + 6.0, "y": net.y, "dir": 0.0, "cid": 1, "fid": 0, "pid": 1, "left": 1.0, "spd": 30.0, "rad": 0.2}]
 	view.show_state(state, 0.016)
-	var out: bool = view.owns._props.size() == 1 and view.owns._props[0].visible and view.owns._props[0].mesh == WorldView.Held.solid("returner")
+	var shown := func() -> int: return view.owns._props.filter(func(n: Node3D) -> bool: return n.visible).size()
+	var out: int = shown.call()
 	state.shots = []
 	view.show_state(state, 0.05)
-	_ok("Returning Customer comes back", out and not view.owns._props[0].visible)
+	_ok("Returning Customer is seen in the air, then not", out > 0 and shown.call() == 0)
 	var missing: Array = Audio.NAMES.filter(func(id: String) -> bool: return not audio._wav.has(id))
 	for i in 200:
 		if missing.is_empty(): break
