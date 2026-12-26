@@ -2,7 +2,8 @@ extends RefCounted
 ## The ore depot's building as it stands on the land: a black cathedral with stained glass, two towers and a star on each spire. It is only the shell, nobody can break it.
 ## The door in the middle is a part of its own (view/raid.gd). Drawn with view/halls.gdshader, like the rooms inside (view/halls.gd).
 
-const TONE := Color("ff2f45")
+const Flora := preload("flora.gd")
+const TONE := Color("9c1730")            # wine red, darker than any warning: bright red on the ground only ever means a blow
 const WALL := 5.8                      # metres
 const YARD := 1.5                      # the wall around the yard
 const LOW := 3.4                       # when it stands between you and its yard, so the yard can be seen
@@ -34,7 +35,7 @@ static func build(parent: Node3D, b: Dictionary, size: Vector2i, door: Rect2) ->
 	var plain := _mat(4, "24232b", "131218", r, PackedFloat32Array(), 2.0, 1.3)
 	var stone := _mat(0, "1f1e25", "1f1e25", r, wins, 2.0, 1.3)
 	var slate := _mat(10, "1c1b23", "0f0e14", r, wins, 2.0, 1.3)
-	var glow := _mat(0, "ff2f45", "ff2f45", r, wins, 2.0, 1.3, 2.2)
+	var glow := _mat(0, "9c1730", "9c1730", r, wins, 1.8, 1.2, 2.0)
 	# the long house, open where the door is
 	var back := r.position.y + (2.0 if flip else 0.0)
 	var till := r.end.y - (0.0 if flip else 2.0)
@@ -74,8 +75,8 @@ static func build(parent: Node3D, b: Dictionary, size: Vector2i, door: Rect2) ->
 
 
 ## What fills the yard and the way to its gate: a paved path, lanterns, graves behind iron rails and dead trees. Nothing here stops anybody, so the big things stand against walls.
-## spot: cells of the depot -> metres (Raid.spot). Comes back as one piece
-static func yard(spot: Callable) -> Node3D:
+## spot: cells of the depot -> metres (Raid.spot). Graves, bones and trees are those of the land (flora.gd). Comes back as one piece
+static func yard(spot: Callable, noise: Texture2D) -> Node3D:
 	var top := Node3D.new()
 	var mid: Vector2 = spot.call(Vector2(9, 12))
 	var tools := {}
@@ -84,12 +85,16 @@ static func yard(spot: Callable) -> Node3D:
 			tools[mat] = SurfaceTool.new()
 			tools[mat].begin(Mesh.PRIMITIVE_TRIANGLES)
 		tools[mat].append_from(mesh, 0, Transform3D(Basis.from_euler(turn) * Basis.from_scale(size), Vector3(at.x - mid.x, y, at.y - mid.y)))
-	var stone := [0, "2b2a33", 0.0]
 	var dark := [0, "17161c", 0.0]
-	var glass := [0, "ff2f45", 2.0]
-	var wood := [0, "1d1719", 0.0]
+	var glass := [0, "4a0816", 1.0]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
+	var grown := {}                        # "grave:2" -> where each of them stands
+	var land := func(id: String, at: Vector2, big: float, turn: float) -> void:
+		var key := "%s:%d" % [id, rng.randi() % int(Flora.SHAPES[id])]
+		if not grown.has(key):
+			grown[key] = []
+		grown[key].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * big), Vector3(at.x, 0, at.y)))
 	var slab := BoxMesh.new()
 	for y in 11:                           # flagstones from in front of the gate to the door
 		for x in 4:
@@ -108,28 +113,11 @@ static func yard(spot: Callable) -> Node3D:
 		var x: float = g[0]
 		while x < g[1]:                    # rows of graves, no two alike
 			var at: Vector2 = spot.call(Vector2(x, g[2] + rng.randf_range(-0.1, 0.1)))
-			var tilt := Vector3(rng.randf_range(-0.12, 0.05), rng.randf_range(-0.25, 0.25), rng.randf_range(-0.14, 0.14))
-			var high := rng.randf_range(0.8, 1.25)
-			match rng.randi() % 4:
-				0:                         # a cross
-					add.call(stone, slab, at, high * 0.7, Vector3(0.2, high * 1.4, 0.18), tilt)
-					add.call(stone, slab, at, high * 0.95, Vector3(0.75, 0.2, 0.18), tilt)
-				1:                         # a needle
-					add.call(stone, slab, at, 0.2, Vector3(0.7, 0.4, 0.7), Vector3(0, tilt.y, 0))
-					add.call(stone, _point(0.3, 1.7, 4), at, 1.2, Vector3.ONE, Vector3(0, tilt.y, tilt.z * 0.4))
-				_:                         # a round-headed stone
-					add.call(stone, slab, at, high * 0.4, Vector3(0.8, high * 0.8, 0.22), tilt)
-					var head := CylinderMesh.new()
-					head.top_radius = 0.4
-					head.bottom_radius = 0.4
-					head.height = 0.22
-					head.radial_segments = 14
-					add.call(stone, head, at + Vector2(-sin(tilt.z), 0) * high * 0.4, high * 0.8, Vector3.ONE, tilt + Vector3(PI * 0.5, 0, 0))
-			add.call(dark, slab, at + Vector2(0, 0.8), 0.04, Vector3(0.9, 0.16, 1.3), Vector3(0, tilt.y, 0))
+			land.call("grave" if rng.randf() < 0.88 else "bones", at, rng.randf_range(0.95, 1.25), rng.randf_range(-0.3, 0.3))
 			if rng.randf() < 0.45:         # a light somebody left
 				add.call([0, "ff9a4a", 1.6], _point(0.07, 0.26, 5), at + Vector2(rng.randf_range(-0.3, 0.3), 0.5), 0.34, Vector3.ONE)
 				add.call([0, "6b2026", 0.4], slab, at + Vector2(rng.randf_range(-0.3, 0.3), 0.5), 0.14, Vector3(0.16, 0.22, 0.16))
-			x += rng.randf_range(0.75, 1.15)
+			x += rng.randf_range(0.95, 1.45)
 	for side: Array in [[1.2, 7.0], [11.0, 16.8]]:      # rails between the path and the graves
 		for k in int((side[1] - side[0]) / 0.22):
 			var at: Vector2 = spot.call(Vector2(side[0] + k * 0.22, 15.35))
@@ -139,7 +127,22 @@ static func yard(spot: Callable) -> Node3D:
 		for y: float in [0.35, 1.0]:
 			add.call(dark, slab, half, y, Vector3((side[1] - side[0]) * 2.0, 0.06, 0.05))
 	for c: Vector2 in [Vector2(1.6, 11.6), Vector2(16.4, 11.6), Vector2(0.4, 15.2), Vector2(17.6, 15.2)]:
-		_tree(add, wood, spot.call(c), rng)
+		land.call("tree_0", spot.call(c), rng.randf_range(0.9, 1.1), rng.randf() * TAU)
+	for id: String in grown:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = Flora.mesh(id.get_slice(":", 0), int(id.get_slice(":", 1)), Flora.GOOD if not id.begins_with("tree") else Flora.PLAIN)
+		mm.instance_count = grown[id].size()
+		for i in mm.instance_count:
+			mm.set_instance_transform(i, grown[id][i])
+			mm.set_instance_color(i, Color.WHITE)
+		var n := MultiMeshInstance3D.new()
+		n.multimesh = mm
+		var m := ViewTerrain.flora(noise)
+		m.set_shader_parameter("tint", Vector3.ONE * 0.45)      # there are many of them, and guards stand in front
+		n.material_override = m
+		top.add_child(n)
 	for mat: Array in tools:
 		var m := _solid(mat[0], mat[1], mat[1], mid, true)
 		m.set_shader_parameter("glow", mat[2])
@@ -155,27 +158,6 @@ static func _point(wide: float, high: float, sides: int) -> Mesh:
 	o.radial_segments = sides
 	o.rings = 1
 	return o
-
-
-## A dead tree: limbs that fork three times
-static func _tree(add: Callable, mat: Array, at: Vector2, rng: RandomNumberGenerator) -> void:
-	var limb := CylinderMesh.new()
-	limb.top_radius = 0.6
-	limb.bottom_radius = 1.0
-	limb.height = 1.0
-	limb.radial_segments = 6
-	limb.rings = 1
-	var todo: Array = [[Vector3(0, -0.1, 0), Vector3(rng.randf_range(-0.2, 0.2), 1.0, 0.0), 1.7, 0.24, 0]]
-	while not todo.is_empty():
-		var t: Array = todo.pop_back()
-		var way: Vector3 = t[1].normalized()
-		var q := Quaternion(Vector3.UP, way)
-		var mid: Vector3 = t[0] + way * t[2] * 0.5
-		add.call(mat, limb, at + Vector2(mid.x, mid.z), mid.y, Vector3(t[3], t[2], t[3]), q.get_euler())
-		if t[4] < 4:
-			for k in (3 if t[4] == 1 else 2):
-				var bend := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-0.1, 0.5), rng.randf_range(-0.7, 0.7))
-				todo.append([t[0] + way * t[2] * 0.96, way + bend, t[2] * rng.randf_range(0.6, 0.8), t[3] * 0.6, t[4] + 1])
 
 
 ## A piece of the wall around the yard. cells: the middles of its cells, in metres. Its material is in the meta "mat", so that it can flash

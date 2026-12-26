@@ -42,7 +42,6 @@ const NIGHT := Color("08080a")        # far away, and behind everything
 const HAZE := Color(0.15, 0.15, 0.17, 0.10)
 const INK_GROUND := Vector3(0.48, 0.50, 0.52)
 const INK_CLIFF := Vector3(0.42, 0.425, 0.435)
-const INK_LAIR := Vector4(0.62, 0.61, 0.62, 0.9)
 ## What a boss turns the open air into while it fights: [air, far away, haze, moon]
 const BOSS_AIR := {
 	"warden": [Color("453d58"), Color("0b0713"), Color(0.17, 0.13, 0.26, 0.22), Color("c4c3dc")],       # faint violet
@@ -60,6 +59,7 @@ const Held := preload("held.gd")
 const Hero := preload("hero.gd")
 const Beast := preload("beast.gd")
 const Body := preload("body.gd")
+const Relic := preload("relic.gd")
 const Help := preload("help.gd")
 const Tells := preload("tells.gd")
 const Freight := preload("freight.gd")
@@ -748,6 +748,8 @@ func _mat(id: String) -> ShaderMaterial:
 	if not _mats.has(id) and id.begins_with("hero_"):
 		_mats[id] = Hero.material(Defs.COLORS[int(id.right(1))])
 		_mats[id].set_shader_parameter("stretch", _stretch)
+	if not _mats.has(id) and Relic.HAS.has(id):
+		_mats[id] = Relic.material(id, terrain.noise)
 	if not _mats.has(id) and id.begins_with("beast_"):
 		_mats[id] = Beast.material(id.trim_prefix("beast_"))
 		_mats[id].set_shader_parameter("stretch", _stretch)
@@ -791,6 +793,10 @@ func _stand(id: String, parent: Node3D = null) -> MeshInstance3D:
 
 func _dress(n: MeshInstance3D, id: String) -> void:
 	n.material_override = _mat(id)
+	if Relic.HAS.has(id):                  # a true thing, in metres: nothing to stretch
+		n.mesh = Relic.shape(id)
+		n.scale = Vector3.ONE
+		return
 	var i := Art.info(id)
 	n.scale = Vector3(i.w, i.h, 1)
 
@@ -1332,9 +1338,6 @@ func _flash_cut() -> void:
 func _ink() -> void:
 	terrain.ground.set_shader_parameter("tint", INK_GROUND)
 	terrain.cliff.set_shader_parameter("tint", INK_CLIFF)
-	for id: String in _mats:
-		if id.begins_with("lair_stone"):
-			_mats[id].set_shader_parameter("tone", INK_LAIR)
 
 
 func _mood(delta: float) -> void:
@@ -3303,11 +3306,11 @@ func _draw_nests(state: Dictionary, delta: float) -> void:
 		var node: MeshInstance3D = v.node
 		_dress(node, "nest" if alive else "nest_dead")
 		var s := 0.85 + 0.15 * tier
-		node.scale *= Vector3(s * (1.0 + 0.012 * beat), s * (1.0 + 0.03 * beat if alive else 1.0), 1)
+		node.scale *= Vector3(s * (1.0 + 0.012 * beat), s * (1.0 + 0.03 * beat if alive else 1.0), s)
 		node.position = Vector3(at.x, 0, at.y + 0.6)
 		v.top = Art.info("nest").top * s
 		node.set_instance_shader_parameter("i_fx", Vector4(v.flash, 0.45 + 0.5 * beat if alive else 0.0, 0.0, 0.12))
-		node.set_instance_shader_parameter("i_edge", Color(1.0, 0.3, 0.45, 0.4 if alive else 0.0))
+		node.set_instance_shader_parameter("i_edge", Color(VIOLET.lightened(0.3), 0.3 if alive else 0.0))      # violet, not red: red is only for a blow on its way
 		fx.decal(at + Vector2(0, 0.4), Vector2(6.5, 4.4) * s, Color(0, 0, 0, 0.85), 0)
 		if alive:
 			fx.decal(at + Vector2(0, 0.8), Vector2(8, 6) * s, Color(0.6, 0.15, 1.0, 0.12 + 0.06 * beat), 5, at.x)

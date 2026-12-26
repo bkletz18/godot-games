@@ -84,7 +84,7 @@ func build(world: Object) -> void:
 		var at := lair + Vector2.from_angle(a) * (RING + 0.8 * sin(i * 2.4))
 		var n: MeshInstance3D = _view._stand("lair_stone_%d" % id, _view._home)
 		n.position = Vector3(at.x, 0, at.y)
-		n.set_instance_shader_parameter("i_flip", -1.0 if i % 2 else 1.0)
+		n.rotation.y = 0.45 * sin(i * 2.7)
 		n.set_meta("at", at)
 		_stones.append(n)
 
@@ -354,11 +354,11 @@ func _step_anchors(s: Dictionary, delta: float) -> void:
 			_view._dress(node, ["anchor", "anchor_1", "anchor_2"][worn] if v.alive else "anchor_dead")
 			node.position = Vector3(at.x + sin(fx.now * 70.0) * 0.10 * v.flash, -1.6 * (1.0 - rise) * (1.0 - rise), at.y + 0.3)
 			node.set_instance_shader_parameter("i_fx", Vector4(v.flash, 0.9 + 0.9 * beat if v.alive else 0.0, 0.0, 0.2))
-			node.set_instance_shader_parameter("i_edge", Color(1.0, 0.3, 0.45, 0.55 if v.alive else 0.0))      # the outline of everything you can strike
+			node.set_instance_shader_parameter("i_edge", Color(HIS.lightened(0.35), 0.45 if v.alive else 0.0))      # the outline of everything you can strike
 			fx.decal(at + Vector2(0, 0.3), Vector2(4.6, 2.6), Color(0, 0, 0, 0.85), 0)
 			if v.alive:
 				fx.decal(at + Vector2(0, 0.8), Vector2(8.0, 6.0), Color(HIS, 0.2 + 0.14 * beat), 5, at.x)
-				fx.mark(at, 3.2, 0.0, 0.07, {"shape": 17, "r": 2.6, "width": 0.22, "p": clampf(hp / full, 0.0, 1.0), "col": HIS.lightened(0.25).lerp(Color(1.0, 0.3, 0.3), clampf(1.0 - hp / full * 2.0, 0.0, 1.0))})
+				fx.mark(at, 3.2, 0.0, 0.07, {"shape": 17, "r": 2.6, "width": 0.22, "p": clampf(hp / full, 0.0, 1.0), "col": HIS.lightened(0.25).lerp(Color.WHITE, clampf(1.0 - hp / full * 2.0, 0.0, 1.0) * 0.7)})
 				_view._wants.append({"id": "anchor%s" % id, "at": at + Vector2(0, 1.2), "h": 2.0, "c": HIS.lightened(0.2), "e": 1.6 + 1.2 * beat, "r": 10.0, "w": 2.2})
 				if _rng.randf() < delta * 6.0:
 					fx.spark(Vector3(at.x + _rng.randf_range(-0.3, 0.3), 1.2, at.y + 0.5), Vector3(0, 1.5, 0), 1.3, 0.1, HIS.lightened(0.3), 0, -0.4)

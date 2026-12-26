@@ -128,7 +128,7 @@ func step(state: Dictionary, delta: float) -> void:
 		for n: Node3D in p.nodes:
 			if kind == "spawner":
 				n.set_instance_shader_parameter("i_fx", Vector4(p.flash, 0.8 + 0.5 * beat if p.alive else 0.0, 0.0, 0.2))
-				n.set_instance_shader_parameter("i_edge", Color(1.0, 0.3, 0.45, 0.5 if p.alive else 0.0))
+				n.set_instance_shader_parameter("i_edge", Color(WorldView.VIOLET.lightened(0.3), 0.3 if p.alive else 0.0))
 			elif kind == "bell":
 				n.get_node("bell").rotation.z = _view.halls.swinging(i, delta / p.nodes.size())
 			elif n.has_meta("mat"):
@@ -261,7 +261,7 @@ func _stand(b: Dictionary, i: int) -> void:
 		"steel":                           # the building is one piece
 			if i == 8:
 				nodes.append(Keep.build(_view._home, b, Raid.SIZE, Raid.rect(b, Raid.FRONT)))
-				nodes.append(Keep.yard(func(p: Vector2) -> Vector2: return Raid.spot(b, p)))
+				nodes.append(Keep.yard(func(p: Vector2) -> Vector2: return Raid.spot(b, p), _view.terrain.noise))
 				_view._home.add_child(nodes[1])
 		"wall":
 			var r := Raid.cells(b, i)

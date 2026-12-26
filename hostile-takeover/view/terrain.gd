@@ -109,6 +109,8 @@ func build(w: Object, mats: Dictionary) -> void:
 	cliff.shader = preload("cliff.gdshader")
 	cliff.set_shader_parameter("rock_tex", Art.tex("ground_rock"))
 	cliff.set_shader_parameter("noise_tex", noise)
+	for id: String in ["rock_h", "plate_h"]:
+		cliff.set_shader_parameter(id, ground.get_shader_parameter(id))
 	cliff.set_shader_parameter("stone", STONE)
 	ground.set_shader_parameter("stone", STONE)
 	mist = ShaderMaterial.new()
