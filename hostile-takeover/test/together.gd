@@ -462,6 +462,7 @@ func _net() -> void:
 	host.state.players[1]["kit"] = ["edge", "guard"]
 	host.sim.foes.mv.bars.clear()
 	host.sim.foes.ult_end.clear()
+	host.sim.foes.mv.offers.clear()      # of the storm above
 	var beside: Vector2 = fb.pos
 	host.state.fighters[1].x = beside.x + 3.0
 	host.state.fighters[1].y = beside.y
