@@ -539,19 +539,16 @@ func _siege(e: Dictionary) -> void:
 		"pack", "anchors_back": show_reply(String(e.get("text", "")))
 
 
-## The box a boss leaves (sim/box.gd). What I drew is said under the name the view shows; a friend's draw in one short line.
+## The box a boss leaves (sim/box.gd). What I got is put into my hands by the pack screen; a friend's pack is one short line.
 func _box(e: Dictionary) -> void:
 	var text := String(e.get("text", ""))
 	match String(e.get("what", "")):
 		"drop":
 			if Sim.Box.waits(Sim.Box.all(state).get(int(e.get("id", 0)), {}), pid):
-				show_reply("The boss left a severance package. Everybody gets a draw of their own", true)
+				show_reply("The boss left a severance package. There is a pack of cards in it for each of you", true)
 		"got":
-			var row: Dictionary = Sim.Box.prize(String(e.get("item", "")))
-			if int(e.get("pid", 0)) == pid:
-				show_reply(text if row.is_empty() else "%s: yours for the rest of the game" % row["title"], true)
-			else:
-				show_reply("%s drew %s" % [UiSkin.pl_name(state, int(e.get("pid", 0))), text], true)
+			if int(e.get("pid", 0)) != pid:      # mine is put into my hands (ui/rip.gd)
+				show_reply("%s took a %s" % [UiSkin.pl_name(state, int(e.get("pid", 0))), text], true)
 		"home":
 			if pid in e.get("who", []):
 				show_reply(text, true)

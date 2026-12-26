@@ -9,7 +9,7 @@ extends SceneTree
 ## A fifth word plays the heavy key as well (5.9): "first" = the blow everybody has, at three power marks; "slash", "ricochet" or "sticky" = that
 ## won move, on every weapon it fits, at two marks. Without it the player only makes normal blows.
 ## "weave_rail" (or another gun): normal blows, and that gun fired in between whenever a hit has put a bullet back.
-## A sixth word gives lasting boosts (data/boons.gd): "boons" = every thing the mystery box holds, so every ceiling is reached; a number = that many draws.
+## A sixth word gives lasting boosts (data/boons.gd): "boons" = all that the town's quests give.
 ## The row filter "class" plays the 24 class rows only (the table the balance is tuned on).
 ## It checks nothing: the numbers are for whoever tunes the siege. One fight takes 3 to 8 seconds here.
 
@@ -181,14 +181,8 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "",
 			if Gear.KIT[id].family == klass:
 				p.kit.append_array([id, id])
 	if boons == "boons":
-		for id: String in Boons.BOX:
-			Boons.give(p, "box", id, Boons.BOX[id].tier)
-	else:
-		var luck := RandomNumberGenerator.new()
-		luck.seed = world_seed * 7 + 3
-		for i in int(boons):
-			var d: Dictionary = Sim.Box.draw(Sim.look(sim.state, pid), "warden", luck.randf(), luck.randf())
-			Boons.give(p, "box", d.id, d.tier)
+		for id: String in Boons.TOWN:
+			Boons.give(p, "town", id, Boons.TOWN[id].tier)
 	_ready_player(sim, pid)
 	_build(sim, pid, "generator")
 	var factory := _build(sim, pid, "factory")

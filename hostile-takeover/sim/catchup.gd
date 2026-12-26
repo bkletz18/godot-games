@@ -16,7 +16,6 @@ extends RefCounted
 ## players[pid].lent = [kit ids]: which of the items in .kit are lent
 
 const LONG := 300.0                    # seconds of play missed before items are lent: dropping out for a moment gives nothing
-const BOSS_WORLD := {"warden": "hills"}      # the other bosses belong to the Lowlands
 
 
 static func of(p: Dictionary) -> Dictionary:
@@ -79,11 +78,6 @@ static func missed(sim: Sim, cid: int, kind: String, world: String) -> void:
 	c.finds.append({"kind": kind, "world": world})
 	for pid: int in _empty(sim, cid):
 		_keep(sim, pid, kind, world)
-
-
-## A boss left a box (Box.saw)
-static func box(sim: Sim, cid: int, boss: String) -> void:
-	missed(sim, cid, "basic", BOSS_WORLD.get(boss, "farm"))
 
 
 static func _keep(sim: Sim, pid: int, kind: String, world: String) -> void:

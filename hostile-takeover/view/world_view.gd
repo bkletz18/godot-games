@@ -3939,13 +3939,6 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 			Audio.cue("lock", at, 0.1 * int(e.get("n", 1)))
 		"draw":
 			Audio.cue("foe_draw", at)
-		"second":                          # the Golden parachute caught a killing blow
-			fx.ring(at, 7.0, 0.7, GOLD)
-			fx.burst(at, 1.0, 44, 7.0, 1.1, 0.15, GOLD, 0, 3.0)
-			flash(at, 1.6, GOLD, 6.0, 10.0, 0.6)
-			_white = maxf(_white, 0.25)
-			overlay.word("GOLDEN PARACHUTE", GOLD, 1.6)
-			Audio.cue("revive", at)
 		"ward":
 			if e.has("n"):                     # it took a hit
 				spells.ward_hit(me, at)

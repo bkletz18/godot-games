@@ -375,7 +375,6 @@ var abilities: Array = []              # what I learned in the town (Town.ABILIT
 var _dose := ""                        # what I drank at the apothecary's (Town.DOSES)
 var _meal := {}                       # what the caterer served the party (Town.MEALS)
 var boons: Array = []                  # what I keep for the rest of the game (data/boons.gd)
-var _second_rest := 0.0               # seconds until a killing blow is forgiven again
 var _mags := {}                       # gun -> shots left in it
 var bull := 0.0                       # 6.2: seconds left of the Bull market, in which shots follow each other faster
 var _gun_wait := 0.0
@@ -531,7 +530,7 @@ func set_gear(gear: Dictionary) -> void:
 	who["skills"] = skills
 	perks = Gear.perks(who)               # only your own class's items wake powers
 	klass = Gear.klass_of(who)
-	for what: String in ["stamina", "regen", "hp", "melee", "roll_cost", "speed", "riposte", "leech", "mag", "reload", "mana", "mana_regen", "spell_cost", "heal", "ult", "wind", "free_cast", "parry_mana", "flask_shield", "slip", "grit", "roll_hit", "parry_heal", "hurt", "second"]:
+	for what: String in ["stamina", "regen", "hp", "melee", "roll_cost", "speed", "riposte", "leech", "mag", "reload", "mana", "mana_regen", "spell_cost", "heal", "ult", "wind", "free_cast", "parry_mana", "flask_shield", "slip", "grit", "roll_hit", "parry_heal", "hurt"]:
 		_stats[what] = Gear.stat(skills, what) + float(perks.get(what, 0.0)) + Boons.stat(lasting, what)
 	_stats.heal += 0.15 if ceo == "intern" else 0.0
 	_stats.melee += Gear.own_part(klass, weapon)
@@ -871,7 +870,6 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	helping = false
 	if down:
 		return ev
-	_second_rest = maxf(0.0, _second_rest - dt)
 	helping = input.get("help", false) and act in ["idle", "walk"]
 	guard_t += dt
 	_press += dt
@@ -2927,12 +2925,6 @@ func _harm(n: float, by: int, extra: Dictionary, ev: Array) -> float:
 		n = maxf(0.0, hp - 1.0)
 		iframes = maxf(iframes, 1.5)
 		_show("insured", ev)
-	if n >= hp and not down and _stats.get("second", 0.0) > 0.0 and _second_rest <= 0.0 and saved <= 0.0:
-		_second_rest = Boons.SECOND_REST
-		n = 0.0
-		hp = max_hp * Boons.SECOND_HP
-		iframes = maxf(iframes, 1.5)
-		ev.append({"kind": "fx", "what": "second", "at": pos})
 	if saved > 0.0 and n >= hp:
 		n = maxf(0.0, hp - 1.0)
 	if n >= hp and _stats.wind > 0.0 and _wind <= 0.0 and not down:

@@ -51,7 +51,7 @@ func _ready() -> void:
 	SimHunt.teach(sim, ann, "slash", Vector2.ZERO)
 	sim.drop_player(pid)
 	st.players[pid].packs = []
-	SimCatchup.box(sim, 1, "warden")
+	SimCatchup.missed(sim, 1, "legend", "hills")
 	SimPacks.all(sim, 1, "basic", sim.hq_pos(1), "nest")
 	SimPacks.all(sim, 1, "rare", sim.hq_pos(1), "depot")
 	SimCatchup.quest(sim, ann, "bills")

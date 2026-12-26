@@ -574,7 +574,7 @@ func _kit() -> void:
 	_others(kit)
 
 
-## What I keep for the rest of the game: from the box a boss leaves, and from the town (data/boons.gd). Best first.
+## What I keep for the rest of the game: from the town (data/boons.gd). Best first.
 func _lasting() -> void:
 	var list := Boons.of(ui.my()).duplicate()
 	if list.is_empty():

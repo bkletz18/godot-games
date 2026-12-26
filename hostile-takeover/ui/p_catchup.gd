@@ -97,7 +97,7 @@ func _packs(list: Array) -> void:
 	for k: String in ["legend", "rare", "basic"]:
 		var of_kind := list.filter(func(x: Dictionary) -> bool: return x.kind == k).size()
 		if of_kind > 0:
-			row.add_child(UiSkin.row([UiSkin.icon(Packs.icon(k), 44), UiSkin.lab("%d %s" % [of_kind, String(k).capitalize()], (Packs.KINDS[k].color as Color).lightened(0.35), 16, true)], 6))
+			row.add_child(UiSkin.row([UiSkin.icon(Packs.icon(k), 44), UiSkin.lab("%d %s" % [of_kind, "Legendary" if k == "legend" else k.capitalize()], (Packs.KINDS[k].color as Color).lightened(0.35), 16, true)], 6))
 	row.add_child(UiSkin.grow(""))
 	var next: int = list[0].id
 	var rip := UiW.Btn.new("Rip one", func() -> void: ui.open_pack(next), "go").big(120, 40, 16)

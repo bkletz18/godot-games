@@ -95,7 +95,7 @@ func _tables() -> void:
 	var fine := true
 	for id: String in Boons.TOWN:
 		var d: Dictionary = Boons.TOWN[id]
-		fine = fine and not Boons.BOX.has(id) and d.add.keys().all(func(k: String) -> bool: return Boons.MOST.has(k)) and ResourceLoader.exists("res://assets/art/%s.png" % d.icon)
+		fine = fine and d.add.keys().all(func(k: String) -> bool: return Boons.MOST.has(k)) and ResourceLoader.exists("res://assets/art/%s.png" % d.icon)
 	ok(fine, "every boon of the town counts, has a picture and an id of its own")
 	fine = (Town.DOSES.values() + Town.MEALS.values()).all(func(d: Dictionary) -> bool: return d.add.keys().all(func(k: String) -> bool: return Boons.MOST.has(k)) and d.goods.keys().all(func(g: String) -> bool: return Defs.GOODS.has(g)) and ResourceLoader.exists("res://assets/art/%s.png" % d.icon))
 	for id: String in Town.ABILITIES:
@@ -194,10 +194,10 @@ func _shops() -> void:
 	ok(is_equal_approx(fed.max_hp, plain.max_hp + 25.0) and is_equal_approx(fed._stats.melee, plain._stats.melee), "a new meal takes the place of the last")
 	var packed := Sim.look(sim.state, ann)
 	packed.boons = []
-	for id: String in Boons.BOX:
-		packed.boons.append({"from": "box", "id": id, "tier": 0})
+	for i in 9:
+		packed.boons.append({"from": "town", "id": "edge", "tier": 0})
 	packed.meal = {"id": "toast", "till": 1e9}
-	ok(is_equal_approx(Boons.stat(packed, "melee"), Boons.MOST.melee), "and nothing goes past the ceiling it shares with the box")
+	ok(is_equal_approx(Boons.stat(packed, "melee"), Boons.MOST.melee), "and nothing goes past the ceiling")
 	c.stock.merge({"bread": 6, "wheat": 10}, true)
 	sim.command(a[3], "town", {"do": "meal", "id": "cake"})
 	ok(is_equal_approx(SimSiege.revive_hold(sim.state, ann), SimSiege.REVIVE_HOLD * 0.5), "cake: friends get up in half the time")

@@ -73,13 +73,13 @@ func _away() -> void:
 	bob.packs = []
 	SimPacks.all(sim, 1, "basic", sim.hq_pos(1), "nest")
 	SimPacks.all(sim, 1, "rare", sim.hq_pos(1), "depot")
-	SimCatchup.box(sim, 1, "warden")
-	SimCatchup.box(sim, 1, "foreman")
+	SimCatchup.missed(sim, 1, "legend", "hills")
+	SimCatchup.missed(sim, 1, "legend", "farm")
 	SimPacks.find(sim, 1, "basic", sim.hq_pos(1), "crate")
 	c.level += 3
 	c.bosses += 2
 	s.t += 1200.0
-	ok(_packs(sim, 2) == ["basic farm", "rare farm", "basic hills", "basic farm"], "kept while away: the nest's, the depot's and a Basic one for each boss, not what comes by turn: %s" % [_packs(sim, 2)])
+	ok(_packs(sim, 2) == ["basic farm", "rare farm", "legend hills", "legend farm"], "kept while away: the nest's, the depot's and a Legendary one for each boss, not what comes by turn: %s" % [_packs(sim, 2)])
 	ok(bob.packs.all(func(x: Dictionary) -> bool: return x.get("bound", false)) and not s.players[1].packs.any(func(x: Dictionary) -> bool: return x.get("bound", false)), "what is kept is bound, what was found is not")
 	sim.add_player(1, "Bob", "", "gun")
 	var page := _page(sim, 2)
@@ -104,12 +104,12 @@ func _late() -> void:
 	var sim := _table()
 	var s := sim.state
 	SimPacks.all(sim, 1, "rare", sim.hq_pos(1), "camp")
-	SimCatchup.box(sim, 1, "warden")
+	SimCatchup.missed(sim, 1, "legend", "hills")
 	s.t += 2000.0
 	s.players[1]["town"] = {"on": {}, "done": ["bills"], "has": [], "first": false}
 	var cy := sim.add_player(1, "Cy", "", "blade")
 	var p: Dictionary = s.players[cy]
-	ok(_packs(sim, cy) == ["rare farm", "basic hills"] and _page(sim, cy).fresh and _page(sim, cy).packs.size() == 2, "a new friend gets a pack for each one the table was ever handed: %s" % [_packs(sim, cy)])
+	ok(_packs(sim, cy) == ["rare farm", "legend hills"] and _page(sim, cy).fresh and _page(sim, cy).packs.size() == 2, "a new friend gets a pack for each one the table was ever handed: %s" % [_packs(sim, cy)])
 	ok(SimCatchup.waived(p, "bills") and not SimCatchup.waived(p, "steel"), "and need not redo the quest a friend finished")
 	# quests while away
 	sim.drop_player(2)
@@ -212,26 +212,26 @@ func _boss() -> void:
 	var s := sim.state
 	sim.drop_player(2)
 	sim.emit_event({"kind": "boss", "what": "dead", "boss": "warden", "at": sim.hq_pos(1) + Vector2(30, 0)})
-	ok(s.boxes.size() == 1 and s.boxes.values()[0]["for"].keys() == [1] and _packs(sim, 2) == ["basic hills"], "a boss falls: the box is for who is there, a pack is kept for who is not")
+	ok(s.boxes.size() == 1 and s.boxes.values()[0]["for"].keys() == [1] and _packs(sim, 2) == ["legend farm"], "a boss falls: the box is for who is there, a pack is kept for who is not")
 	sim.emit_event({"kind": "nest", "what": "dead", "cid": 1, "at": sim.hq_pos(1)})
 	sim.emit_event({"kind": "base", "what": "won", "cid": 1, "at": sim.hq_pos(1)})
-	ok(_packs(sim, 2) == ["basic hills", "basic farm", "rare farm"] and _packs(sim, 1) == ["basic farm", "rare farm"], "a nest and the depot: one each, there or not")
+	ok(_packs(sim, 2) == ["legend farm", "basic farm", "rare farm"] and _packs(sim, 1) == ["basic farm", "rare farm"], "a nest and the depot: one each, there or not")
 
 
 func _saves() -> void:
 	var sim := _table()
-	SimCatchup.box(sim, 1, "warden")
+	SimCatchup.missed(sim, 1, "legend", "hills")
 	sim.state.players[1].kit = ["edge", "guard", "plate", "edge"]
 	# Bob sits there when the host saves. The next evening he is missing
 	var two := _again(sim)
 	ok(SimCatchup.of(two.state.players[2]).has("away"), "an empty chair after loading counts as away")
 	two.state.t += 900.0
-	SimCatchup.box(two, 1, "warden")
+	SimCatchup.missed(two, 1, "legend", "hills")
 	var three := _again(two)
 	three.state.t += 60.0
 	three.add_player(1, "Bob", "", "gun")
 	var bob: Dictionary = three.state.players[2]
-	ok(_packs(three, 2) == ["basic hills"] and is_equal_approx(_page(three, 2).gone, 960.0) and SimCatchup.lent(bob).size() == 2, "a whole evening missed, across two saves: one pack, two items lent")
+	ok(_packs(three, 2) == ["legend hills"] and is_equal_approx(_page(three, 2).gone, 960.0) and SimCatchup.lent(bob).size() == 2, "a whole evening missed, across two saves: one pack, two items lent")
 	var four := _again(three)
 	four.add_player(1, "Bob", "", "gun")
 	ok(_packs(four, 2).size() == 1 and SimCatchup.lent(four.state.players[2]).size() == 2, "loading again gives nothing new")
@@ -253,5 +253,5 @@ func _floor() -> void:
 	ok(Gear.standing(s.players[cy]).n == 2 and SimCatchup.lent(s.players[cy]).is_empty(), "never above the one who has least")
 	var vs := Sim.new(3)
 	var a := vs.add_company("A", false, "mage")
-	SimCatchup.box(vs, a, "warden")
+	SimCatchup.missed(vs, a, "legend", "hills")
 	ok(not vs.state.companies[a].has("finds") and vs.command(a, "catchup", {"do": "seen"}) == "Not in this mode", "versus: nothing of this")
