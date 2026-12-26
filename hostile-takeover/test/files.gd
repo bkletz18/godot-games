@@ -18,6 +18,7 @@ func _init() -> void:
 	_found()
 	_sealed()
 	_edges()
+	_big_team()
 	_never_stuck()
 	_saves()
 	_elsewhere()
@@ -202,6 +203,32 @@ func _edges() -> void:
 		if n == 5 and item.size() == 1:
 			ok(int(item[0].item.tier) == 3, "all five: his weapon is %s" % Gear.TIERS[int(item[0].item.tier)])
 		ok(Files.edge_line(s).begins_with("You have the whole" if n == 5 else "The Warden is gone"), "afterwards the page says: %s" % Files.edge_line(s))
+
+
+## Five or six players must still split up: two anchors that fall together.
+func _big_team() -> void:
+	var g := _fresh()
+	var sim: Sim = g[0]
+	var s := sim.state
+	for who: String in ["Cy", "Di", "Ed"]:
+		sim.add_player(g[1], who, "", "blast")
+	for id: String in Files.ALL:
+		Files.find(sim, id, g[2], Vector2.ZERO)
+	_run(sim, 1.0)
+	var f := _warden(sim)
+	for pid: int in s.players:
+		_stand(sim, pid, Vector2(f.x, f.y) + Vector2(8, pid))
+	sim.command(g[2], "siege", {"do": "start"})
+	SimSiege._raise(sim)
+	ok(SimSiege.big_team(sim) and s.siege.anchors.size() == 2, "five players with all five files: %d anchors" % s.siege.anchors.size())
+	SimSiege.hurt_anchor(sim, 1, 9999.0, g[2], "melee")
+	var seen := []
+	for i in 34:
+		for pid: int in s.players:
+			s.fighters[pid].hp = 100.0
+		seen.append_array(_run(sim, 0.5))
+	var back := seen.filter(func(e: Dictionary) -> bool: return e.kind == "siege" and e.what == "anchors_back")
+	ok(back.size() == 1 and back[0].text.contains("both"), "one alone comes back: %s" % (back[0].text if not back.is_empty() else "it did not"))
 
 
 func _never_stuck() -> void:

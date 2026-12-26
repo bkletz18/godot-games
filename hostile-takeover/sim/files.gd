@@ -21,10 +21,11 @@ const ALL := {
 		"text": "It's Pam. I was at the desk when he shut the portal on Harrow Mining. I had booked the room for it. He told me it was a drill, and I wrote down that it was a drill.\nIf you hear this, it is happening again. Take the hills. Then he has to open it, because then you own the side it opens from."}}
 const MOST := 5                       # how many there are, for the words on the screen
 ## What the files past NEED do to the Warden: how many files -> which of his strengths is gone. Each is asked for in one place with has().
-## "packs": nobody comes to help him (SimSiege._packs). "anchors": ANCHORS_LEFT anchors rise in his last third instead of three (SimSiege._raise)
+## "packs": nobody comes to help him (SimSiege._packs). "anchors": ANCHORS_LEFT rises in his last third instead of three, ANCHORS_BIG for a big team (SimSiege._raise)
 const EDGES := {4: "packs", 5: "anchors"}
-const EDGE_SAYS := {"packs": "No creatures will come to help the Warden", "anchors": "He raises one anchor now, not three"}
+const EDGE_SAYS := {"packs": "No creatures will come to help the Warden", "anchors": "He raises fewer anchors now"}
 const ANCHORS_LEFT := 1
+const ANCHORS_BIG := 2                # for five or six players (SimSiege.big_team): two must still fall together, so they still have to split up
 const BEST := 3                       # with all of them: the lowest tier of the weapon he drops, 3 = Legendary (SimAnger._loot)
 const NESTS := ["nest", "nest2"]
 const DEPOT := ["vault", "box"]
@@ -78,10 +79,10 @@ static func edge_line(state: Dictionary) -> String:
 	if state.get("regions", {}).get(SimSiege.REGION, {}).get("held", "") != "boss":
 		return "You have the whole story." if n >= MOST else "The Warden is gone. The other files are only for the story."
 	if n >= MOST:
-		return "You have them all. No creatures help the Warden, he raises one anchor, and he drops a Legendary weapon."
+		return "You have them all. No creatures help the Warden, he raises fewer anchors, and he drops a Legendary weapon."
 	if has(state, "packs"):
-		return "No creatures will help the Warden. The fifth file leaves him one anchor, not three, and he drops a Legendary weapon."
-	return "The way to the Warden is open. A fourth file keeps his creatures away. A fifth leaves him one anchor, not three, and he drops a Legendary weapon."
+		return "No creatures will help the Warden. The fifth file leaves him fewer anchors, and he drops a Legendary weapon."
+	return "The way to the Warden is open. A fourth file keeps his creatures away. A fifth leaves him fewer anchors, and he drops a Legendary weapon."
 
 
 ## "Company files 1 of 3" while they are a key, "Company files 4 of 5" after that.
