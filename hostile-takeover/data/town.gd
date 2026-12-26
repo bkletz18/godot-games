@@ -10,7 +10,7 @@ const MOST := 3                        # quests a player may carry at once
 
 ## Places are metres from the middle of the town. at: where they stand, house: what stands behind them, room: cells of it that can't be walked on.
 const PEOPLE := {
-	"smith": {"title": "Ingot", "job": "Blacksmith", "at": Vector2(-13.0, -5.5), "house": "armory", "house_at": Vector2(-14.0, -11.0), "room": Vector2i(3, 2), "body": "enforcer",
+	"smith": {"title": "Ingot", "job": "Blacksmith", "at": Vector2(-13.0, -5.5), "house": "forge", "house_at": Vector2(-14.0, -11.0), "room": Vector2i(3, 2), "body": "enforcer",
 		"line": "Bring me a weapon and I'll teach it manners."},
 	"merchant": {"title": "Miss Margin", "job": "Merchant", "at": Vector2(13.0, -5.5), "house": "warehouse", "house_at": Vector2(14.0, -11.0), "room": Vector2i(3, 2), "body": "hero-gun",
 		"line": "Everything is for sale. Nothing is returnable."},
@@ -32,11 +32,11 @@ const ONLY := "Only from a quest in the town"
 
 ## Special abilities: not a number but something new you can do. The numbers are read by Fighter and SimTown
 const ABILITIES := {
-	"wind": {"title": "Second wind", "icon": "heal", "about": "A blow that would put you down leaves you on your feet with 30% health. Once every 3 minutes"},
-	"counter": {"title": "Counter-offer", "icon": "chain", "about": "Every parry sends a shock through all enemies within 4 m"},
-	"tips": {"title": "Tip jar", "icon": "coins", "about": "Every enemy you help beat gives you 4 health and 6 mana"}}
-const WIND_HP := 0.3
-const WIND_EVERY := 180.0
+	"account": {"title": "Expense account", "icon": "ward", "about": "Every flask also gives you a shield that soaks up 30 damage within 8 seconds"},
+	"counter": {"title": "Counter-offer", "icon": "chain", "about": "Every parry sends a shock through the other enemies within 4 m"},
+	"tips": {"title": "Tip jar", "icon": "heal", "about": "Every enemy you help beat gives you 4 health and 6 mana"}}
+const ACCOUNT := 30.0
+const ACCOUNT_TIME := 8.0
 const COUNTER_R := 4.0
 const COUNTER_DMG := 18.0
 const TIPS_HP := 4.0
@@ -64,11 +64,17 @@ const QUESTS := {
 	"parries": {"title": "Sharp negotiations", "from": "smith", "to": "notary", "need": {"kind": "parry", "n": 15},
 		"text": "Parry 15 blows. Then let Ms. Clause witness your hands.", "done": "Steady. I'll put it in writing.", "reward": {"ability": "counter"}, "after": ["steel"]},
 	"depth": {"title": "Deep audit", "from": "doctor", "to": "notary", "need": {"kind": "rift", "n": 3},
-		"text": "Clear depth 3 of the Rift and give Ms. Clause my report.", "done": "So that's what's under us. Sign here.", "reward": {"ability": "wind"}, "after": ["samples"]},
+		"text": "Clear depth 3 of the Rift and give Ms. Clause my report.", "done": "So that's what's under us. Sign here.", "reward": {"ability": "account"}, "after": ["samples"]},
 	"clause": {"title": "The lost clause", "from": "notary", "to": "doctor", "need": {"kind": "bring", "goods": {"essence": 15, "voidglass": 3}},
 		"text": "A spell was struck from your contract. Take 15 essence and 3 voidglass to Dr. Copay to read it back in.", "done": "Repeat after me. Not that loud.", "reward": {"spell": true}, "after": ["nests"]},
 	"masterwork": {"title": "The masterwork", "from": "smith", "to": "smith", "need": {"kind": "bring", "goods": {"heartstone": 1, "voidglass": 4, "steel": 60}},
 		"text": "One heartstone, 4 voidglass, 60 steel. I'll make the one thing I was fired for.", "done": "Never made it twice. Never will.", "reward": {"weapon": true}, "after": ["parries"]}}
+
+
+## Has this player (a players entry or Sim.look) learned a special ability here?
+static func has(p: Dictionary, id: String) -> bool:
+	var t: Variant = p.get("town")
+	return t is Dictionary and id in t.get("has", [])
 
 
 static func mid() -> Vector2:

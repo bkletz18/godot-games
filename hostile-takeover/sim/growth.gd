@@ -158,6 +158,8 @@ static func command(sim: Sim, pid: int, what: String, args: Dictionary) -> Strin
 			var k := Gear.klass_of(p)
 			if not Gear.can_cast(k, id):
 				return "That spell belongs to another class"
+			if Sim.together(sim.state) and Town.only_from(id) != "":
+				return Town.ONLY
 			var no := _buy(sim, cid, Gear.SPELLS[id].title, Gear.SPELLS[id].cost, Gear.SPELLS[id].needs)
 			if no == "":
 				c.known_spells.append(id)

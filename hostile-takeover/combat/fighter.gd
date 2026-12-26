@@ -350,6 +350,7 @@ var _yank := Vector2.INF              # where a chain is dragging us
 var _state := {}                      # what the lead passes as input.state: buildings, feuds and the siege
 var _last_input := {}
 var _stats := {}
+var abilities: Array = []              # what I learned in the town (Town.ABILITIES)
 var boons: Array = []                  # what I keep for the rest of the game (data/boons.gd)
 var _second_rest := 0.0               # seconds until a killing blow is forgiven again
 var _mags := {}                       # gun -> shots left in it
@@ -474,6 +475,8 @@ func set_gear(gear: Dictionary) -> void:
 	if gear.get("boons") is Array:
 		boons = gear.boons
 	var lasting := {"boons": boons}
+	if gear.get("town") is Dictionary:
+		abilities = gear.town.get("has", [])
 	var who := _seat.duplicate()
 	who["kit"] = kit
 	perks = Gear.perks(who)               # only your own class's items wake powers
@@ -588,6 +591,9 @@ func helped(e: Dictionary) -> void:
 			cover(float(e.get("n", 0.0)), float(e.get("t", 0.0)))
 		"mend":
 			heal(float(e.get("n", 0.0)))
+		"tips":
+			heal(float(e.get("hp", 0.0)))
+			mana = minf(max_mana, mana + float(e.get("mana", 0.0)))
 		"nobody":
 			save_me(float(e.get("t", 0.0)))
 
@@ -1052,6 +1058,8 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 				_done = true
 				flasks -= 1
 				heal(FLASK_HEAL * (1.0 + _stats.heal))
+				if "account" in abilities:
+					cover(Town.ACCOUNT, Town.ACCOUNT_TIME)
 				_fed = true
 				ev.append({"kind": "fx", "what": "flask", "at": pos})
 			if act_t >= FLASK_TIME:

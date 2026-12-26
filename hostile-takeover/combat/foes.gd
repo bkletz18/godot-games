@@ -1975,6 +1975,14 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			if a.parried.get(cid, -1) >= seq or seq > f.atk.seq:
 				return
 			a.parried[cid] = seq
+			var town: Object = _sim.get_ref()
+			if town is Sim:
+				SimTown.parried(town, cid)
+			if Town.has(company(cid), "counter"):      # the town's Counter-offer
+				for other: int in near(at, Town.COUNTER_R):
+					if other != fid:                  # the one that struck is paid back below
+						damage(other, Town.COUNTER_DMG, cid, 10.0, "spell")
+				emit({"kind": "move", "what": "counter", "at": at, "r": Town.COUNTER_R, "pid": cid, "cid": firm(cid)})
 			a.touch = t
 			_fought[cid] = t
 			if e.get("perfect", false):
