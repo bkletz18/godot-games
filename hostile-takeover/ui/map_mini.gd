@@ -1,6 +1,6 @@
 class_name UiMapMini
 extends Control
-## The small map in the top right corner, the big map's drawing on ink, with the place's name and the key on a strip below: the land around you, and where things are. Only to look at: clicks go through it,
+## The small map in the top right corner, the big map's drawing a step darker, with the place's name and the key on a strip below: the land around you, and where things are. Only to look at: clicks go through it,
 ## because a corner that swallows a blow would be worse than no map. It leaves when a menu needs the room.
 
 const STRIP := 28.0                   # the name of the place, under the land
@@ -128,7 +128,7 @@ func _draw_top() -> void:
 	UiMap._arrow(c, mid, float(ui.net.get("dir", 0.0)), UiSkin.BONE.lightened(0.3), 8.0)
 	var low := Rect2(0, view().y, size.x, STRIP)
 	c.draw_rect(low, UiSkin.PANEL)
-	c.draw_rect(Rect2(low.position, Vector2(low.size.x, 2)), UiSkin.LINE)
+	c.draw_rect(Rect2(low.position, Vector2(low.size.x, 1)), UiSkin.LINE)
 	UiSkin.draw_frame(c, Rect2(Vector2.ZERO, size), "box")
 	var cap := UiSkin.cap("map")
 	var kw := UiW.Key.cap_width(cap, 12)

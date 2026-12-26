@@ -19,7 +19,7 @@ var _look := 0.0
 var _shader: Shader = load("res://ui/map.gdshader")
 
 
-## A material to draw the land with. Each has its own window on it, and is ink on "paper" or bone on "ink" (UiSkin.SHEET).
+## A material to draw the land with. Each has its own window on it, the big map's ("paper") or the small one's ("ink"), see UiSkin.SHEET.
 func material(sheet := "paper") -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = _shader

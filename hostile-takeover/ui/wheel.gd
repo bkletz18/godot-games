@@ -135,7 +135,7 @@ func _draw() -> void:
 		return
 	var grow := minf((Time.get_ticks_msec() / 1000.0 - _since) * 9.0, 1.0)
 	draw_circle(at, (rad + 34.0) * grow, Color(UiSkin.BG, 0.66), true, -1.0, true)
-	draw_arc(at, DEAD, 0, TAU, 40, UiSkin.LINE, 2.0, true)
+	draw_arc(at, DEAD, 0, TAU, 40, UiSkin.BRONZE, 1.0, true)
 	var list := choices()
 	if hot >= 0:
 		draw_line(at + spot(hot, list.size()).normalized() * DEAD, at + spot(hot, list.size()) * 0.72 * grow, UiSkin.GOLD, 2.0, true)
@@ -148,12 +148,12 @@ func _draw() -> void:
 		var lit := i == hot
 		var r := Rect2(at + spot(i, list.size()) * grow - plate * 0.5, plate)
 		var blocked: bool = c["why"] != ""
-		if lit:                           # the one you point at grows, and has the blood red edge that means chosen in every menu
+		if lit:                           # the one you point at grows, and has the gold edge that means chosen in every menu
 			r = r.grow(GROW)
 		var line := UiSkin.GOLD if lit and not blocked else (UiSkin.AMBER if lit else (UiSkin.BRONZE if c["on"] else UiSkin.LINE))
-		UiSkin.plate(self, r, Color("29231a") if lit and not blocked else (UiSkin.CELL_HI if lit else Color(UiSkin.PANEL, 0.97)), line, 8, 2.0)
+		UiSkin.plate(self, r, Color("29231a") if lit and not blocked else (UiSkin.CELL_HI if lit else Color(UiSkin.BG, 0.9)), line, 8, 2.0)
 		var tx := r.position + (Vector2(10 + GROW, GROW) if lit else Vector2(10, 0))
 		if c["on"]:
-			UiSkin.diamond(self, Vector2(r.end.x - 13, r.position.y + 13), 4.5)
+			draw_circle(Vector2(r.end.x - 13, r.position.y + 13), 3.0, UiSkin.GOLD, true, -1.0, true)
 		draw_string(f, tx + Vector2(0, 19), c["title"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UiSkin.DEAD if blocked else (UiSkin.BONE if c["on"] or lit else UiSkin.TEXT))
 		draw_string(UiSkin.font(), tx + Vector2(0, 37), c["sub"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UiSkin.AMBER if blocked else UiSkin.DIM)

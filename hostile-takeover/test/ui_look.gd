@@ -393,7 +393,7 @@ func game_pages() -> void:
 	ok(co.title.get_theme_font_size("font_size") >= UiSkin.NAME_PX, "a menu's name is %d px, never under %d" % [co.title.get_theme_font_size("font_size"), UiSkin.NAME_PX])
 	ok(UiSkin.TEAL == UiSkin.BONE and UiSkin.YOU != UiSkin.BONE, "teal is no menu colour")
 	for kind: String in UiSkin.PARTS:
-		ok(UiSkin.part(kind) != null, "the drawn part %s is in the game" % kind)
+		ok(UiSkin.LOOKS.has(kind), "the box %s has its colours" % kind)
 
 	# pause menu and settings
 	ui.open_menu()

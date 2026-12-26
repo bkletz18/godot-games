@@ -39,8 +39,11 @@ func frames(n: int) -> void:
 
 func shot(name_: String) -> void:
 	await frames(4)
+	RenderingServer.render_loop_enabled = true
+	await frames(4)
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s_%s.png" % [out, tag, name_])
+	RenderingServer.render_loop_enabled = false
 
 
 func texts(from: Node) -> String:
@@ -87,6 +90,7 @@ func page() -> void:
 
 
 func _ready() -> void:
+	RenderingServer.render_loop_enabled = false      # needs --fixed-fps: nothing is drawn while the test only waits. Take it out if the game gets GPU particles
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		out = args[0]

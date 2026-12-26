@@ -29,23 +29,21 @@ const PAPER_RED := Color("dc9080")     # the one red line on paper
 const HEALTH := Color("a3262b")
 const STAMINA := Color("5c8a4c")
 const MANA := Color("3f66b0")
-## The map is the company's survey, and its colours are inks: each ore close to the ore itself but quiet enough to share one sheet.
-## Violet is left to the Land, so oil is a dull plum.
-const ORE := {"iron_ore": Color("b0522c"), "coal": Color("17120f"), "crystal": Color("8db4bb"), "oil": Color("5b4a5f")}
-## What it is drawn on: the big map on paper, the small one in the corner on ink. tones run from ink to the lightest.
+## The map's colours: each ore close to the ore itself but quiet enough to share one picture. Violet is left to the Land, so oil is a dull plum.
+const ORE := {"iron_ore": Color("a85a38"), "coal": Color("0c0c0e"), "crystal": Color("7fa9b2"), "oil": Color("6a5673")}
+## The land on the big map ("paper") and on the small one ("ink"), which is a step darker. tones run from the darkest to the lightest.
 const SHEET := {
-	"paper": {"tones": [Color("2a1a14"), Color("5c4030"), Color("93734f"), Color("a68a63"), Color("b99e77"), Color("cbb48d")],
-		"c_soil": Color("8e5238"), "c_water": Color("2f4f66"), "c_ramp": Color("e3cfa6"), "c_burn": Color("6b4a35"), "flat_land": 0.8, "own_dark": 0.25},
-	"ink": {"tones": [Color("0b0809"), Color("1a1415"), Color("2a2221"), Color("3a302d"), Color("4b3f3a"), Color("64544b")],
-		"c_soil": Color("50301f"), "c_water": Color("2b434f"), "c_ramp": Color("d3bb98"), "c_burn": Color("54403a"), "flat_land": 0.6, "own_dark": 0.0}}
+	"paper": {"tones": [Color("0f0f11"), Color("1b1b1e"), Color("28282b"), Color("37363a"), Color("4b4a4b"), Color("777267")],
+		"c_soil": Color("5a4634"), "c_water": Color("22394a"), "c_ramp": Color("b5a988"), "c_burn": Color("4b4a4b"), "flat_land": 0.5, "own_dark": 0.0},
+	"ink": {"tones": [Color("0b0b0d"), Color("151517"), Color("202023"), Color("2c2c2f"), Color("3d3c3e"), Color("67635b")],
+		"c_soil": Color("4a3a2c"), "c_water": Color("1e3240"), "c_ramp": Color("a89d7e"), "c_burn": Color("3d3c3e"), "flat_land": 0.5, "own_dark": 0.0}}
 const FACE_CELLS := 40.0               # a portrait is this many big pixels across
 const FACE_LO := 0.17
 const FACE_HI := 0.42
 const NAME_PX := 30                    # names are never drawn smaller than this
-const ART := "res://assets/ui/"
-## The drawn parts, made by test/ui_make.py: [corner, padding left, top, right, bottom, how far it reaches outside its box (thorns)]
-const PARTS := {"frame": [48, 24, 18, 24, 24, 0], "box": [12, 14, 11, 14, 12, 0], "note": [12, 14, 9, 14, 9, 0], "slot": [10, 7, 7, 7, 7, 0], "slot_on": [10, 7, 7, 7, 7, 0], "slot_hot": [10, 7, 7, 7, 7, 0], "key": [6, 6, 0, 6, 2, 0],
-	"wax": [12, 20, 7, 20, 8, 0], "wax_hi": [12, 20, 7, 20, 8, 0], "wax_off": [12, 20, 7, 20, 8, 0], "btn": [12, 12, 4, 12, 4, 0], "btn_hi": [12, 12, 4, 12, 4, 0], "btn_on": [12, 12, 4, 12, 4, 0], "paper": [32, 26, 20, 26, 22, 0]}
+## The room inside each box: left, top, right, bottom.
+const PARTS := {"frame": [24, 18, 24, 24], "box": [14, 11, 14, 12], "note": [14, 9, 14, 9], "slot": [7, 7, 7, 7], "slot_on": [7, 7, 7, 7], "slot_hot": [7, 7, 7, 7], "key": [6, 0, 6, 2],
+	"wax": [20, 7, 20, 8], "wax_hi": [20, 7, 20, 8], "wax_off": [20, 7, 20, 8], "btn": [12, 4, 12, 4], "btn_hi": [12, 4, 12, 4], "btn_on": [12, 4, 12, 4], "paper": [26, 20, 26, 22]}
 ## How each box looks: [colour at its top, at its bottom, its hairline]. Gold means chosen.
 const LOOKS := {"frame": [Color(0.043, 0.043, 0.05, 0.95), Color(0.024, 0.024, 0.028, 0.95), Color(1, 1, 1, 0.09)],
 	"box": [Color(1, 1, 1, 0.035), Color(1, 1, 1, 0.02), Color(1, 1, 1, 0.075)],
@@ -68,7 +66,6 @@ static var _icons := {}
 static var _theme: Theme
 static var _art: Variant = null
 static var _parts := {}
-static var _ui_tex := {}
 
 
 ## "" is for sentences, "b" for buttons, prices and names of things, "t" for big figures, "n" is the tall serif for names (never small, never a sentence).
@@ -91,13 +88,6 @@ static func font(which := "") -> Font:
 		f = v
 	_fonts[which] = f
 	return f
-
-
-## A picture from assets/ui, kept loaded.
-static func part(file: String) -> Texture2D:
-	if not _ui_tex.has(file):
-		_ui_tex[file] = load(ART + file + ".png") if ResourceLoader.exists(ART + file + ".png") else null
-	return _ui_tex[file]
 
 
 ## A flat box with a hairline round it.
@@ -131,10 +121,10 @@ static func art(kind: String, pad_x := -1, pad_y := -1) -> StyleBox:
 	var k: Array = PARTS[kind]
 	var f := Plain.new()
 	f.kind = kind
-	f.content_margin_left = k[1] if pad_x < 0 else pad_x
-	f.content_margin_right = k[3] if pad_x < 0 else pad_x
-	f.content_margin_top = k[2] if pad_y < 0 else pad_y
-	f.content_margin_bottom = k[4] if pad_y < 0 else pad_y
+	f.content_margin_left = k[0] if pad_x < 0 else pad_x
+	f.content_margin_right = k[2] if pad_x < 0 else pad_x
+	f.content_margin_top = k[1] if pad_y < 0 else pad_y
+	f.content_margin_bottom = k[3] if pad_y < 0 else pad_y
 	return f
 
 
@@ -155,14 +145,13 @@ static func note(col: Color, pad_x := -1, pad_y := -1) -> StyleBox:
 	return f
 
 
-const FINE := 3.0                     # the fine parts have 3 px for every pixel of the 1280 x 720 screen
 static var _fine_tex := {}
 
 
-## A picture rendered by test/ui_forge.py, drawn smooth whatever draws it.
+## A picture of the flask, rendered by test/ui_forge.py, drawn smooth whatever draws it.
 static func fine(file: String) -> Texture2D:
 	if not _fine_tex.has(file):
-		var path := ART + "fine/" + file + ".png"
+		var path := "res://assets/ui/fine/" + file + ".png"
 		var out: CanvasTexture = null
 		if ResourceLoader.exists(path):
 			var img: Image = (load(path) as Texture2D).get_image()
