@@ -438,6 +438,12 @@ func guard() -> void:
 		Settings.load_all()
 		ok(_has_key("map", c[1]) and (_has_key("market", c[2]) or c[2] == KEY_M), "own keys %s: the map is on %s" % [c[0].keys(), OS.get_keycode_string(c[1])])
 	Settings.reset_keys()
+	var kept := ConfigFile.new()          # settings from before there was such a question
+	kept.load(Settings.PATH)
+	if kept.has_section_key("settings", "guard_asked"):
+		kept.erase_section_key("settings", "guard_asked")
+	kept.save(Settings.PATH)
+	Settings.load_all()
 	ok(bool(Settings.v("guard_asked")), "somebody who has settings is not asked about right click")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.load_all()
