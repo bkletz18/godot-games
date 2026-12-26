@@ -91,6 +91,8 @@ func build() -> void:
 		"drill": _ore(t)
 		"kitchen", "refinery", "factory": _recipe(t, kind)
 		_: body.add_child(UiSkin.para(String(d["about"]) + "."))
+	if kind == Sim.Smith.STAND_IN:       # until the town has its blacksmith
+		body.add_child(UiW.Btn.new("Forge abilities", func() -> void: ui.open("forge"), "go", Sim.Smith.at_forge(ui.state, ui.pid, ui.practice)).big())
 	_load()
 	var pw := ui.rules.power(t)
 	if pw != 0:

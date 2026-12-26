@@ -384,6 +384,9 @@ var _built_left := 0.0                # seconds until power starts to fade
 var _lvl := 0                         # power level of the heavy blow under way
 var _shape := ""                      # SHAPES id of the basic blow under way, "p1" or "p2" for a heavy with power
 var _cur := {}                        # the blow under way, from swing_of
+var forged := {}                      # 6.3: {weapon id: {ability: level}}, the company's (Gear.Forge)
+var _reach := 0.0
+var _quick := 0.0
 var _cur_act := ""
 var _ride_ok := false                 # the host has said yes
 var _ride_wait := 0.0
@@ -464,6 +467,8 @@ func set_gear(gear: Dictionary) -> void:
 		spells = gear.spells.duplicate()
 	if gear.get("kit") is Array:
 		kit = gear.kit.duplicate()
+	if gear.get("forged") is Dictionary:
+		forged = gear.forged.duplicate(true)
 	if gear.has(Gear.KLASS):
 		_seat[Gear.KLASS] = String(gear[Gear.KLASS])
 	for what: String in ["moves", "move_on"]:
@@ -493,17 +498,21 @@ func set_gear(gear: Dictionary) -> void:
 	gun = g
 	if gun == "":
 		hand = "blade"
-	mag_max = mag_of(gun, skills, kit)
+	_reach = Gear.Forge.num({"forged": forged}, weapon, "reach")      # 6.3: what the forge put on them
+	_quick = Gear.Forge.num({"forged": forged}, weapon, "quick")
+	mag_max = mag_of(gun, skills, kit, forged)
 	mag = mini(_mags.get(gun, mag_max), mag_max)
-	reload_time = Gear.GUNS[gun].reload / (1.0 + _stats.reload) if gun != "" else 1.0
+	reload_time = Gear.GUNS[gun].reload / (1.0 + _stats.reload + Gear.Forge.num({"forged": forged}, gun, "reload")) if gun != "" else 1.0
 
 
 ## Shots before a reload: +25% a rank of the skill or a drum magazine, and at least one more for each
-static func mag_of(id: String, with: Dictionary, carried: Array = []) -> int:
+## on: the company's "forged", for a Big magazine
+static func mag_of(id: String, with: Dictionary, carried: Array = [], on: Dictionary = {}) -> int:
 	if not Gear.GUNS.has(id):
 		return 0
 	var base: int = Gear.GUNS[id].mag
-	return base + maxi(roundi(base * (Gear.stat(with, "mag") + Gear.kit_stat(carried, "mag"))), int(with.get("mag", 0)) + int(Gear.kit_stat(carried, "mag_n")))
+	var more := Gear.Forge.num({"forged": on}, id, "mag")
+	return base + maxi(roundi(base * (Gear.stat(with, "mag") + Gear.kit_stat(carried, "mag") + more)), int(with.get("mag", 0)) + int(Gear.kit_stat(carried, "mag_n")) + (1 if more > 0.0 else 0))
 
 
 ## Mana a swing that lands gives back, once, however many enemies it touched
@@ -551,6 +560,20 @@ static func swing_of(a: String, with: String, shape := "") -> Dictionary:
 	return _blows[key]
 
 
+## The same swing with a Long reach from the forge: so many metres more. A circle grows by half of it on every side
+static func longer(s: Dictionary, by: float) -> Dictionary:
+	if by <= 0.0:
+		return s
+	var out := s.duplicate()
+	out.reach += by
+	if out.has("line"):
+		out.line += by
+	if out.has("ahead"):
+		out.ahead += by * 0.5
+		out.r += by * 0.5
+	return out
+
+
 ## Solo only: how much the world slows for a moment, and for how long. [1.0, 0.0] with friends, always
 static func slow_time(what: String, solo: bool) -> Array:
 	return SLOW.get(what, [1.0, 0.0]) if solo else [1.0, 0.0]
@@ -581,7 +604,7 @@ func helped(e: Dictionary) -> void:
 	match String(e.get("what", "")):
 		"cover":
 			cover(float(e.get("n", 0.0)), float(e.get("t", 0.0)))
-		"mend":
+		"mend", "drain":
 			heal(float(e.get("n", 0.0)))
 		"nobody":
 			save_me(float(e.get("t", 0.0)))
@@ -735,7 +758,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	var ev := []
 	dt = clampf(dt, 0.0, 0.1)
 	_fast -= dt
-	act_t += dt * (Gear.TUNE.fast if _fast > 0.0 and SWINGS.has(act) else 1.0)
+	act_t += dt * ((Gear.TUNE.fast if _fast > 0.0 else 1.0) * (1.0 + _quick) if SWINGS.has(act) else 1.0)
 	if not _resting:
 		_rest = 0.0
 	_resting = false
@@ -1208,7 +1231,7 @@ func _pay(cost: float, ev: Array) -> bool:
 
 ## The current swing's timings at this weapon's speed
 func _swing() -> Dictionary:
-	return _cur if _cur_act == act and not _cur.is_empty() else swing_of(act, weapon)
+	return _cur if _cur_act == act and not _cur.is_empty() else longer(swing_of(act, weapon), _reach)
 
 
 ## A blow starts: it faces the mouse at once
@@ -1219,7 +1242,7 @@ func _begin(blow: String, shape: String, input: Dictionary) -> void:
 	_struck = {}
 	_blow_n += 1
 	_shape = shape
-	_cur = swing_of(blow, weapon, shape)
+	_cur = longer(swing_of(blow, weapon, shape), _reach)
 	_cur_act = blow
 	_go(blow)
 

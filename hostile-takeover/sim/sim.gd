@@ -5,6 +5,7 @@ extends RefCounted
 ## `state` is what everybody sees. `hid` is the host's private bookkeeping (saved, never sent).
 
 const Crew := preload("res://sim/crew.gd")      # SimCrew: shared money, pings, the end of the tutorial
+const Smith := preload("res://sim/smith.gd")    # the forge: abilities on weapons
 const Work := preload("res://sim/work.gd")      # the work order: a harder siege for a better reward
 const Raid := preload("res://sim/raid.gd")      # 5.12: the ore depot, an enemy base to be raided before the siege
 const Mend := preload("res://sim/mend.gd")      # its repair crews
@@ -18,7 +19,7 @@ const SCRAP := 0.4                       # part of its price a building pays bac
 const SCRAP_MORE := 0.8
 const BANKER_CASH := 500.0               # what a Banker who joins a company brings, once (the founder's is in add_company)
 ## What the company lends every one of its fighters (see look)
-const SHARED := ["hone", "skills", "items", "research", "stock", "known_spells"]
+const SHARED := ["hone", "forged", "skills", "items", "research", "stock", "known_spells"]
 const SLOTS := 6                      # buildings take turns: each one is worked out every 6th step
 const YIELD := {"wheat": 4, "tomato": 3, "emberroot": 2}
 const WORK := 4.0                     # seconds a tractor needs for one ripe field
@@ -1511,6 +1512,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return ""
 		"hone", "learn", "respec", "spell_learn", "spell_set":
 			return SimGrowth.command(self, pid, what, args)
+		"forge", "forge_off":
+			return Smith.command(self, pid, what, args)
 		"item_equip", "item_scrap", "item_reroll":
 			return SimItems.command(self, pid, what, args)
 		"mail_read", "mail_choose":

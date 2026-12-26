@@ -77,6 +77,7 @@ const POWDER := {"rail": Color(0.35, 1.0, 0.95), "cannon": Color(0.75, 0.4, 1.0)
 	"shard": Color(0.8, 0.9, 1.0), "icicle": Color(0.8, 0.9, 1.0), "returner": Color(1.0, 0.94, 0.82)}
 ## What a hit feels like by "how": number size and colour, seconds of hitstop, shake
 const FEEL := {
+	"spark": [15, Color("c9b6ff"), 0.0, 0.0],
 	"melee": [20, Color(1, 0.97, 0.92), 0.05, 0.1], "heavy": [28, Color(1, 0.9, 0.7), 0.06, 0.3], "gun": [18, Color(1.0, 0.85, 0.45), 0.012, 0.0], "spell": [22, Color(0.72, 0.82, 1.0), 0.02, 0.1],
 	"ult": [26, Color(1.0, 0.72, 0.95), 0.0, 0.0], "tower": [14, Color(0.45, 0.95, 0.85), 0.0, 0.0], "fence": [14, Color(0.5, 0.85, 1.0), 0.0, 0.0], "bleed": [13, Color(0.95, 0.25, 0.28), 0.0, 0.0], "burn": [13, Color(1.0, 0.55, 0.18), 0.0, 0.0]}
 
@@ -1640,7 +1641,7 @@ func _trail_color(v: FighterView) -> Color:
 
 ## The pose for this moment of a blow. Also sets where the weapon points and plays the cut once it lands.
 func _swing_pose(v: FighterView, act: String, delta: float) -> String:
-	var s := _swing(act, v.weapon, v.shape)
+	var s := Fighter.longer(_swing(act, v.weapon, v.shape), Gear.Forge.num(Sim.look(_state, v.pid), v.weapon, "reach"))
 	var w: float = s.w
 	var a: float = s.a
 	var heavy := act in HEAVY
@@ -3642,6 +3643,16 @@ func play_event(e: Dictionary) -> void:
 			fx.burst(at, 0.9, 26 if not gone or not gone.elite else 50, 6.0, 0.9, 0.13, ash, 0, 8.0)
 			shake(0.25 * near)
 			flash(at, 1.2, ash, 3.0, 7.0, 0.35)
+		"forge":                          # an ability took hold (combat/forged.gd)
+			if foes.has(e.get("fid", -1)):
+				var v: FoeView = foes[e.fid]
+				v.flash = 0.8
+				fx.burst(v.at, v.top, 14, 4.0, 0.6, 0.12, Color("ffe08a"), 2)
+				overlay.number(v.at, v.top + 0.4, "STUNNED" if float(e.get("t", 0.0)) > 0.0 else "SHAKEN", Color("ffe08a"), 20, 0.9)
+		"forged":
+			fx.ring(at, 2.5, 0.5, Color(1.0, 0.6, 0.2))
+			fx.burst(at, 1.0, 30, 7.0, 0.7, 0.12, Color(1.0, 0.65, 0.25), 2, 9.0)
+			flash(at, 1.4, Color(1.0, 0.6, 0.25), 4.0, 7.0, 0.4)
 		"stagger":
 			if foes.has(e.get("fid", -1)):
 				var v: FoeView = foes[e.fid]
@@ -3658,6 +3669,8 @@ func play_event(e: Dictionary) -> void:
 			var pts: Array = e.pts
 			for i in pts.size() - 1:
 				fx.bolt(pts[i], pts[i + 1], Color(0.75, 0.55, 1.0))
+			if e.get("small", false):         # a Chain spark from the forge: several a second
+				return
 			flash(at, 1.4, Color(0.75, 0.55, 1.0), 6.0, 11.0, 0.25)
 			shake(0.3 * near)
 		"tower":

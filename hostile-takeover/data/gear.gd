@@ -2,6 +2,8 @@ class_name Gear
 extends RefCounted
 ## Everything a fighter can hold, cast or learn. Owned by the combat agent. Defs passes WEAPONS, ARMOR and SPELLS on.
 
+const Forge := preload("res://data/forge.gd")      # 6.3: abilities a player puts on a weapon
+
 ## needs = goods taken from your own stock, so your industry arms you. relic = a boss drop money can't buy.
 ## heavy: what the held attack does. "swing" wide blow, "thrust" long narrow stab, "flurry" three quick cuts, "slam" circle in front, "spin" all round you, "saw" keeps cutting while held
 const WEAPONS := {

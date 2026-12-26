@@ -43,7 +43,7 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 		var kept: Dictionary = m.get("kept", {})
 		if m.has("gun"):
 			kept[m.gun] = m.n
-		m = {"gun": id, "n": kept.get(id, Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))), "t": -9.0, "kept": kept, "since": m.get("since", {})}
+		m = {"gun": id, "n": kept.get(id, Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []), c.get("forged", {}))), "t": -9.0, "kept": kept, "since": m.get("since", {})}
 		h.mags[cid] = m
 	# a guest's messages can bunch up, so shots are counted against time rather than spaced exactly
 	var wait: float = g.wait * (Spells.T.bull_wait if h.t < float(h.mv.bull.get(cid, -9.0)) + 0.3 else 1.0)
@@ -76,7 +76,7 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 	# the burst of the last bullet also needs a whole magazine fired since the one before: blade hits put bullets back one at a time (5.10),
 	# and a gun kept nearly empty would burst with every shot. since: {gun: rounds fired since its last burst}, missing = ready
 	var since: Dictionary = m.get_or_add("since", {})
-	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))
+	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []), c.get("forged", {}))
 	var last: bool = (perks.has("final") or kit.burst) and m.n <= cost and not free and int(since.get(id, most)) + cost >= most
 	if not free:
 		since[id] = 0 if last else mini(int(since.get(id, most)) + cost, most)
@@ -100,7 +100,7 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 	if perks.has("targeted"):
 		info.after = int(e.get("lock", 0))
 	var power := (1.0 + stat(h, cid, "gun")) * hone(h, cid, id) * extra
-	var pierce: int = g.pierce + int(stat(h, cid, "pierce"))
+	var pierce: int = g.pierce + int(stat(h, cid, "pierce")) + int(Gear.Forge.num(c, id, "pierce"))
 	if rico >= 0:
 		_ricochet(h, cid, id, at, dir, info, power, rico, kit.pin)
 		h.emit({"kind": "shot", "cid": cid, "gun": id, "at": at, "dir": dir, "heavy": heavy, "special": "ricochet"})
@@ -215,7 +215,7 @@ static func take_ammo(h: Foes, cid: int, me: Dictionary, e: Dictionary) -> void:
 	var id: String = h.owned(cid, "gun", me.get("gun", ""))
 	if not Gear.GUNS.has(id) or e.get("gun", id) != id:
 		return
-	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))
+	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []), c.get("forged", {}))
 	var m: Dictionary = h.mags.get(cid, {})
 	if m.get("gun", "") != id:
 		return                        # it hasn't fired yet, so it's still full
@@ -234,7 +234,7 @@ static func feed(h: Foes, pid: int) -> void:
 	var m: Dictionary = h.mags.get(pid, {})
 	if not Foes.Moves.flash_on(h) or not Gear.GUNS.has(id) or m.is_empty():
 		return                        # (no count yet: it hasn't fired, so it's still full)
-	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))
+	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []), c.get("forged", {}))
 	if m.gun == id:
 		if m.n >= most:
 			return
@@ -258,6 +258,7 @@ static func feed_blow(h: Foes, pid: int, weapon: String, blow: Variant) -> void:
 	var gap := INF
 	for a: String in ["swing1", "swing2", "swing3"]:
 		gap = minf(gap, float(Fighter.swing_of(a, weapon).end))
+	gap /= 1.0 + Gear.Forge.num(h.company(pid), weapon, "quick")
 	f[1] = minf(FEED_MOST, float(f[1]) + (h.t - float(f[2])) / (gap / Gear.TUNE.fast * 0.8))
 	f[2] = h.t
 	if f[1] < 1.0:
@@ -379,7 +380,7 @@ static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid
 			part *= LIGHT
 		if gun and not earned(h, cid, f):
 			part /= extra
-		h.damage(fid, dmg * part, cid, posture * (Attacks.FOES[f.kind].get("gun_sway", 1.0) if gun else 1.0), kind)
+		h.damage(fid, dmg * part, cid, posture * (Attacks.FOES[f.kind].get("gun_sway", 1.0) if gun else 1.0), kind, {"item": h.owned(cid, "gun", "")} if gun and cid > 0 else {})
 		if cracks:
 			h.brand(fid, "crack", cid)
 	if kind == "blast":

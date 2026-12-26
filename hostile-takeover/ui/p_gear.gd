@@ -94,7 +94,7 @@ func sig() -> String:
 			p.get(Gear.KLASS, "?"), _changing, _to, _drop, [plan.get("fix", ""), plan.get("why", ""), plan.get("pre", "")], _change_why() == ""]
 	if tab == "items":
 		return "items|%s|%d|%d|%d|%s|%s|%s" % [ui.facts.items(), item, _sure, _swap, p.get("item", 0), p.get("gun_item", 0), [p["weapon"], p.get("gun", ""), m.get("hone", {})]]
-	return "%s|%s|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [tab, pick, slot, p["weapon"], p["armor"], p.get("gun", ""), m["owned_gear"], m.get("hone", {}), _spells(), m.get("known_spells", []), armory, [p.get("item", 0), p.get("gun_item", 0), ui.facts.chapter(), p.get("moves", []), p.get("move_on", {}), _move_why() == "", _choosing]]
+	return "%s|%s|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [tab, pick, slot, p["weapon"], p["armor"], p.get("gun", ""), m["owned_gear"], [m.get("hone", {}), m.get("forged", {})], _spells(), m.get("known_spells", []), armory, [p.get("item", 0), p.get("gun_item", 0), ui.facts.chapter(), p.get("moves", []), p.get("move_on", {}), _move_why() == "", _choosing]]
 
 
 func build() -> void:
@@ -287,6 +287,8 @@ func _detail(id: String) -> void:
 		foot.add_child(UiSkin.card(kids, 8))
 		return
 	kids.append(_compare(id))
+	if tab in ["melee", "guns"] and Gear.Forge.line(ui.me(), id) != "":
+		kids.append(UiSkin.row([UiW.Glyph.new("make", 18, UiSkin.AMBER), UiSkin.grow("Forged: %s" % Gear.Forge.line(ui.me(), id), UiSkin.TEXT, 14, true)], 8))
 	if ui.together() and tab in ["melee", "guns"] and _own(id):      # 5.9: which special move it holds; "Change" shows the choice
 		var m := Fighter.Specials.on(ui.my(), id)
 		kids.append(UiSkin.row([UiW.Glyph.new(String(Fighter.Specials.MOVES[m].sign), 18, Fighter.Specials.color(m)), UiSkin.grow("Special move: %s" % Fighter.Specials.title(m), UiSkin.TEXT, 14, true),

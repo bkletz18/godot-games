@@ -68,6 +68,7 @@ const TOP := 56.0          # panels start here
 const LOW := 72.0          # and end this far above the bottom
 const BODY_W := 404.0      # the plate with your health, bottom left: the menu buttons stay right of it
 const Wheel := preload("res://ui/wheel.gd")
+const UiForge := preload("res://ui/p_forge.gd")      # 6.3: abilities on weapons, at the forge
 var pad: Control = null               # the controller (ui/pad.gd), put here by main.gd
 const MORE := [["chapter", KEY_J], ["mail", KEY_P]]      # menus without a button in the row, and the key each has unless the project gives it one
 ## The five menu buttons: [id, name, the action whose key it shows]. Stocks is a sixth, only in a game against other companies.
@@ -102,7 +103,7 @@ func _ready() -> void:
 	add_child(_notes)
 	for p: Array in [["build", UiBuild.new(self, 480)], ["market", UiMarket.new(self, 480)], ["bank", UiBank.new(self, 480)],
 			["stocks", UiStocks.new(self, 480)], ["assets", UiAssets.new(self, 480)], ["company", UiCompany.new(self, 480)], ["gear", UiGear.new(self, 480)], ["skills", UiSkills.new(self, 480)], ["target", UiTarget.new(self, 340)],
-			["chapter", UiChapter.new(self, 480)], ["venture", UiVenturePanel.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)]]:
+			["chapter", UiChapter.new(self, 480)], ["venture", UiVenturePanel.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)], ["forge", UiForge.new(self, 480)]]:
 		var n: UiPanel = p[1]
 		_panels[p[0]] = n
 		add_child(n)
@@ -831,7 +832,7 @@ func prompt() -> Array:
 	return ["use", "The portal: the Rift and the bosses"]
 
 
-## Opens a panel by name: build market bank stocks company gear skills chapter mail portal, or the map.
+## Opens a panel by name: build market bank stocks company gear skills chapter mail portal forge, or the map.
 func open(id: String, tab := "") -> void:
 	if id == "map":
 		open_map()
@@ -947,6 +948,8 @@ func _process(dt: float) -> void:
 			set_target(0)
 		if _panels["portal"].visible and not facts.at_portal():
 			close_panel(_panels["portal"])      # you walked away, or went in
+		if _panels["forge"].visible and Sim.Smith.at_forge(state, pid, practice) != "":
+			close_panel(_panels["forge"])
 		goals.tick()
 		_cards.tick()
 		_walk()

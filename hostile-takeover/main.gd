@@ -242,7 +242,7 @@ func _riding() -> Dictionary:
 
 ## Changes whenever something the fighter carries or knows changes. c: Sim.look
 func _gear_key(c: Dictionary) -> String:
-	return "%s|" % [c.get("kit", [])] + "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [c.weapon, c.armor, c.get("gun", ""), c.get("spells", []), c.get("hone", {}), c.get("skills", {}), c.get("item", 0), c.get("gun_item", 0), hash(c.get("items", []))]
+	return "%s|" % [c.get("kit", [])] + "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [c.weapon, c.armor, c.get("gun", ""), c.get("spells", []), c.get("hone", {}), [c.get("forged", {}), c.get("skills", {})], c.get("item", 0), c.get("gun_item", 0), hash(c.get("items", []))]
 
 
 ## The rocks inside the Rift depend on its seed and depth, so this machine lays them out itself.
