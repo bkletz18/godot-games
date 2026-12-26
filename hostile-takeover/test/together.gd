@@ -55,7 +55,7 @@ func _rules() -> void:
 	ok(Sim.firm(s, ann) == cid and Sim.firm(s, bob) == cid and Sim.firm(s, 9) == 0 and Sim.firm(s, -cid) == cid, "Sim.firm finds the company")
 	ok(s.players[ann].color != s.players[bob].color and s.players[bob].ceo == "mage" and s.players[bob].kit == [] and s.players[bob].stats == {}, "each has a colour and a look of their own")
 	var c: Dictionary = s.companies[cid]
-	ok(not c.has("weapon") and not c.has("spells") and not c.has("item") and c.has("owned_gear") and c.has("hone") and c.has("known_spells"), "what is held left the company, what can be held stayed")
+	ok(not c.has("weapon") and not c.has("spells") and not c.has("item") and c.has("owned_gear") and c.has("forged") and c.has("known_spells"), "what is held left the company, what can be held stayed")
 	# cash, land and buildings are shared, and either may build
 	var at := _spot(sim, cid, "farm")
 	var cash: float = c.cash
@@ -88,7 +88,7 @@ func _rules() -> void:
 	ok(sim.command(bob, "item_equip", {"id": it.id}).contains("Ann") and s.players[bob][key] == 0 and SimItems.holder(s, cid, it.id) == ann, "and not into a second one")
 	ok(sim.command(ann, "item_equip", {"id": it.id}) == "" and s.players[ann][key] == 0, "until it is put back")
 	var look := Sim.look(s, bob)
-	ok(look.weapon == "sabre" and look.cid == cid and look.has("hone") and look.has("skills") and look.has("items") and look.has("stock") and not s.players[bob].has("hone"), "Sim.look is the player plus what the company lends")
+	ok(look.weapon == "sabre" and look.cid == cid and look.has("forged") and look.has("skills") and look.has("items") and look.has("stock") and not s.players[bob].has("forged"), "Sim.look is the player plus what the company lends")
 	# a fighter each
 	var fa := Fighter.new(ann, Sim.look(s, ann))
 	var fb := Fighter.new(bob, look)
@@ -470,6 +470,21 @@ func _net() -> void:
 	guest.fighter(fb.to_net(), [])
 	await _wait(0.8)
 	ok(moved.guest.any(func(e: Dictionary) -> bool: return e.what == "storm_end"), "and both see it end")
+	# the host fires, the guest joins: one merger, and the guest hears the offer (version 6.4)
+	moved.guest.clear()
+	host.state.players[1]["kit"] = ["edge", "guard"]
+	host.sim.foes.mv.bars.clear()
+	host.sim.foes.ult_end.clear()
+	host.sim.foes.mv.offers.clear()      # of the storm above
+	var beside: Vector2 = fb.pos
+	host.state.fighters[1].x = beside.x + 3.0
+	host.state.fighters[1].y = beside.y
+	host.sim.foes.from_fighter(1, {"kind": "move", "what": "cuts"})
+	await _wait(0.5)
+	guest.fighter(fb.to_net(), [{"kind": "move", "what": "merge"}])
+	await _wait(0.8)
+	ok(moved.guest.any(func(e: Dictionary) -> bool: return e.what == "offer" and 2 in e["for"]) and moved.guest.any(func(e: Dictionary) -> bool: return e.what == "merger" and int(e.pid) == 1 and int(e.with) == 2), "the host fires, the guest joins, and the guest is told of both")
+	await _wait(3.5)
 	# a blade hit of the guest loads their gun: the host says so, and the guest's own word for it counts for nothing (version 5.10)
 	host.sim.foes.mags[2] = {"gun": "pistol", "n": 2, "t": -9.0, "kept": {}}
 	host.state.players[2]["gun"] = "pistol"

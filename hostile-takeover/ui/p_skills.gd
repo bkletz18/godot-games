@@ -205,7 +205,7 @@ func _picked(f: String) -> Control:
 ## Points to spend, and the way to the next one
 func _purse() -> Control:
 	var n := _points()
-	var what := UiSkin.lab("%d skill point%s to spend" % [n, "" if n == 1 else "s"], UiSkin.AMBER if n > 0 else UiSkin.DIM, 19)
+	var what := UiSkin.lab("%d skill point%s to spend" % [n, "" if n == 1 else "s"], UiSkin.AMBER if n > 0 else UiSkin.DIM, 15)
 	what.add_theme_font_override("font", UiSkin.font("t"))
 	what.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var bar := UiW.Meter.new(8, UiSkin.BONE)
@@ -279,7 +279,7 @@ class Knot extends Control:
 		if not top:
 			draw_rect(Rect2(28, 0, 3, 9), Color("3a2c28") if shut else UiSkin.BONE.darkened(0.3))
 		var line := UiSkin.BONE if on else (UiSkin.AMBER.darkened(0.15) if open else (Color("8f7160") if _hot else (UiSkin.BONE.darkened(0.45) if rank > 0 else UiSkin.LINE)))
-		UiSkin.plate(self, r, Color("2a1016") if on or full else (UiSkin.CELL_HI if _hot else UiSkin.CELL), line, 8, 2.0 if on or open else 1.0)
+		UiSkin.plate(self, r, Color("29231a") if on or full else (UiSkin.CELL_HI if _hot else UiSkin.CELL), line, 8, 2.0 if on or open else 1.0)
 		var px := minf(r.size.y - 12.0, 42.0)
 		draw_texture_rect(UiSkin.tex("skill_" + id), Rect2(8, r.position.y + (r.size.y - px) * 0.5, px, px), false, Color(0.4, 0.42, 0.48) if shut else Color.WHITE)
 		var x := px + 18.0

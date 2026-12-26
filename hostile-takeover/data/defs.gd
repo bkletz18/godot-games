@@ -6,6 +6,7 @@ const CELL := 2.0                     # metres
 const MAP := Vector2i(288, 280)       # cells: the land, then a strip of rock, then the Rift and the inside of the ore depot (sim/halls.gd)
 const LAND := Vector2i(288, 216)      # the part with claims, deposits, buildings and waves
 const RIFT := Rect2i(28, 220, 40, 32) # where the Rift is laid out, in cells
+const TOWN := Rect2i(180, 220, 40, 32)      # where the town is laid out, in cells: far from the Rift, in the same strip below the land
 const CLAIM := 8                      # a claim is 8x8 cells
 const CLAIMS := Vector2i(36, 27)
 const REGION := Vector2i(12, 9)       # claims in one region
@@ -79,7 +80,7 @@ const BUILDS := {
 	"barracks": {"title": "Guard post", "size": Vector2i(2, 2), "cost": 700, "hp": 320, "power": -1, "anger": 0.0, "on": "", "about": "Keeps two hired guards on patrol"},
 	"warehouse": {"title": "Warehouse", "size": Vector2i(2, 2), "cost": 500, "hp": 400, "power": 0, "anger": 0.0, "on": "", "about": "Room for 200 more of each good"},
 	"fence": {"title": "Electric fence", "size": Vector2i(1, 1), "cost": 40, "hp": 150, "power": 0, "anger": 0.0, "on": "", "about": "Shocks and slows creatures that touch it. Drag to build a line. You walk through your own. Four use 1 power"},
-	"armory": {"title": "Armory", "size": Vector2i(2, 2), "cost": 1500, "hp": 340, "power": -2, "anger": 0.2, "on": "", "about": "Lets you hone weapons past the second step. Your guards get 40% tougher"},
+	"armory": {"title": "Armory", "size": Vector2i(2, 2), "cost": 1500, "hp": 340, "power": -2, "anger": 0.2, "on": "", "about": "Your guards get 40% tougher"},
 	"shield": {"title": "Shield dome", "size": Vector2i(2, 2), "cost": 9000, "hp": 500, "power": -10, "anger": 0.3, "on": "", "about": "Buildings within 14 m take half damage and slowly repair"},
 	"reactor": {"title": "Crystal reactor", "size": Vector2i(3, 3), "cost": 12000, "hp": 700, "power": 70, "anger": 2.0, "on": "", "about": "Enormous power, and everything you own works 15% faster. Burns 10 crystal a minute from your storage and nearly stops without it. The land hates it"},
 	"camp": {"title": "Siege camp", "size": Vector2i(2, 2), "cost": 300, "hp": 520, "power": 0, "anger": 0.0, "on": "", "about": "One at a time, 22 to 60 m from the Warden's lair, once you have taken the ore depot. Trucks bring it shells, rations and kit; towers, fences, guard posts and one mortar may stand within 16 m of it"},

@@ -3,6 +3,7 @@ extends RefCounted
 ## marks and shots, Thousand Cuts, Bullet Storm, the bomber of Carpet Bomb and the shots that hang beside whoever caught them.
 ## It reads a fighter's net copy ("act", "act_t", "klass", "pts", "marks", "caught", "armed") and the host's "move" events. Any of them may be missing.
 
+const MergerView := preload("mergers.gd")      # 6.4
 const Six := preload("six.gd")          # 6.1: what the Engineer, the Medic and the Mage do
 const Ults := preload("ults.gd")        # 6.5: what the big ones look like
 const COL := {"engineer": Ults.K.LIME, "medic": Ults.K.GREEN, "mage": Ults.K.ICE, "blade": Ults.K.BONE, "gun": Ults.K.GOLD, "blast": Ults.K.FIRE, "": Color(1.0, 0.6, 0.95)}
@@ -21,6 +22,7 @@ const FLASH_RING := 0.7                # metres the mark stands off the creature
 
 var six: Six
 var ults: Ults
+var mergers: MergerView
 var _view: Node3D
 var _rng := RandomNumberGenerator.new()
 var _bombers: Array[Dictionary] = []   # {"pts","wait","t","age","c"}
@@ -34,6 +36,7 @@ func _init(view: Node3D) -> void:
 	_view = view
 	six = Six.new(view)
 	ults = Ults.new(view)
+	mergers = MergerView.new(view)
 
 
 ## A line lying on the ground this frame: soft lights close enough together to run into one another
@@ -57,6 +60,7 @@ func clear() -> void:
 	_ghosts.clear()
 	six.clear()
 	ults.clear()
+	mergers.clear()
 
 
 ## Called for every fighter that is drawn, every frame. True when the hero himself is not to be seen (in the middle of Thousand Cuts)
@@ -75,6 +79,7 @@ func fighter(v: RefCounted, net: Dictionary, act: String, delta: float, own: boo
 		fx.glow(2, p, 0.55, 0.55, Color(0.75, 1.0, 0.45))
 		fx.glow(2, p, 0.24, 0.24, Color.WHITE)
 	six.fighter(v, net, own)
+	mergers.fighter(v, net, act, own)
 	if own and float(net.get("flash", 0.0)) > 0.0:
 		_flash_mark(v, net, c)
 	if bool(net.get("armed", false)) and fmod(now, 0.5) < 0.25:
@@ -255,7 +260,7 @@ func stuck(at: Vector2, z: Dictionary) -> Color:
 ## The host's "move" events. at: where it happened, c: the colour of whoever did it, own: it was me
 func event(e: Dictionary, at: Vector2, c: Color, own: bool, near: float) -> void:
 	var fx: Node3D = _view.fx
-	if six.event(e, at, c, own, near):
+	if six.event(e, at, c, own, near) or mergers.event(e, at, own, near):
 		return
 	match String(e.get("what", "")):
 		"flash":                               # 5.8. Your own was drawn the moment you clicked (fx_own)
@@ -375,6 +380,7 @@ func step(delta: float) -> void:
 	var fx: Node3D = _view.fx
 	six.step(delta)
 	ults.step()
+	mergers.step(delta)
 	for g: Dictionary in _ghosts:
 		if g.age < GHOST_LIFE:
 			g.age += delta

@@ -45,6 +45,8 @@ func _init(world_seed: int) -> void:
 	for c: Vector2i in Halls.open_cells():      # the inside of the ore depot is the same for every seed
 		_block[c.y * Defs.MAP.x + c.x] = 0
 	_hide_caches()
+	for c in Town.ground():               # the town is the same in every game
+		_block[c.y * Defs.MAP.x + c.x] = 0
 
 
 ## Two regions side by side, laid into the top of an array for the whole map.
@@ -293,7 +295,7 @@ static func open_land() -> Rect2i:
 	return Rect2i(out.position * Defs.CLAIM, out.size * Defs.CLAIM)
 
 
-## Is this place (metres) in the Rift?
+## Is this place (metres) off the land: in the Rift, or in the town?
 static func in_rift(at: Vector2) -> bool:
 	return at.y > Defs.LAND.y * Defs.CELL and not Halls.has(at)
 
@@ -303,9 +305,14 @@ static func off_land(at: Vector2) -> bool:
 	return at.y > Defs.LAND.y * Defs.CELL
 
 
-## Which of the places that never see each other: 0 the land, 1 the Rift, 2 the inside of the ore depot.
+## Is this place (metres) in the town? in_rift is true there as well.
+static func in_town(at: Vector2) -> bool:
+	return in_rift(at) and at.x > (Defs.TOWN.position.x - 8) * Defs.CELL
+
+
+## Which of the places that never see each other: 0 the land, 1 the Rift, 2 the inside of the ore depot, 3 the town.
 static func side(at: Vector2) -> int:
-	return 0 if not off_land(at) else 2 if Halls.has(at) else 1
+	return 0 if not off_land(at) else 2 if Halls.has(at) else 3 if in_town(at) else 1
 
 
 static func inside(x: int, y: int) -> bool:

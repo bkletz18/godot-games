@@ -90,8 +90,7 @@ func fill() -> void:
 
 func _menu() -> void:
 	_box.custom_minimum_size.x = 460 if ui.hosting else 340
-	var t := UiSkin.lab("Paused" if solo else "Menu", UiSkin.TEXT, 28)
-	t.add_theme_font_override("font", UiSkin.font("t"))
+	var t := UiSkin.name_lab("Paused" if solo else "Menu", 38)
 	var line := "The game is paused. Nothing moves until you go back." if solo else "The land keeps moving while this is open." if ui.together() else "The market keeps running, and so do your rivals."
 	var v := UiSkin.col([t, UiSkin.para(line, UiSkin.BONE if solo else UiSkin.DIM, 15), UiTitle.gap(4),
 		UiW.Btn.new("Back to work", func() -> void: ui.right_click(), "go").big(0, 46),

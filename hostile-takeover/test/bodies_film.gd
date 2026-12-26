@@ -17,7 +17,7 @@ func _initialize() -> void:
 	view.setup(World.new(7), 1)
 	view.set_mode("play")
 	view.zoom = float(OS.get_environment("ZOOM")) if OS.has_environment("ZOOM") else 0.7      # 0.25 to look at his hands
-	var co := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 1, "robots": false, "hone": {}, "cash": 0.0, "research": [], "weapon": weapon, "armor": "suit", "hq_level": 0, "policy": {}, "stock": {}, "chapter": 4, "feud": {}, "items": [], "item": 0, "gun_item": 0}
+	var co := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 1, "robots": false, "cash": 0.0, "research": [], "weapon": weapon, "armor": "suit", "hq_level": 0, "policy": {}, "stock": {}, "chapter": 4, "feud": {}, "items": [], "item": 0, "gun_item": 0}
 	for id in OS.get_environment("FORGED").split(",", false):      # as company.forged has it
 		co.get_or_add("forged", {}).get_or_add(weapon, {})[id] = 3
 		co.forged.get_or_add(OS.get_environment("GUN"), {})[id] = 3

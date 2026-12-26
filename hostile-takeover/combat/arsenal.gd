@@ -15,15 +15,16 @@ const FEED_MOST := 2.0                # blade hits that may load a bullet at onc
 const REST := 8.0                     # seconds between the end of one ultimate and the start of the next that the host accepts
 
 
-## What a company's skills and honing give. Works for a company without those fields too
+## What a company's skills give. Works for a company without those fields too
 static func stat(h: Foes, cid: int, what: String) -> float:
 	var c := h.company(cid)
 	var own := Gear.own_part(Gear.klass_of(c), String(h.owned(cid, "weapon", ""))) if what == "melee" else 0.0
-	return Gear.stat(c.get("skills", {}), what) + Gear.carried(c, what) + own      # 5.7: the items' numbers and what the class rank adds
+	return Gear.stat(c.get("skills", {}), what) + Gear.carried(c, what) + Boons.stat(c, what) + own      # 5.7: the items' numbers and what the class rank adds
 
 
+## What the forge adds to the damage of this weapon in this player's hand (6.3: it took the place of honing)
 static func hone(h: Foes, cid: int, id: String) -> float:
-	return 1.0 + Gear.HONE_DMG * clampi(int(h.company(cid).get("hone", {}).get(id, 0)), 0, Gear.HONE_MOST)
+	return Gear.Forge.sharp(h.company(cid), id)
 
 
 ## How hard a player's spells hit
@@ -59,7 +60,7 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 	m.t = maxf(m.t, h.t - wait * 1.5)
 	var perks: Dictionary = Gear.held(c).traits
 	var dir: float = e.get("dir", me.get("dir", 0.0))
-	var free: bool = e.get("free", false) and perks.has("predatory") and _reeling_ahead(h, cid, at, dir, g.range + 3.0)
+	var free: bool = e.get("free", false) and not g.get("magic", false) and perks.has("predatory") and _reeling_ahead(h, cid, at, dir, g.range + 3.0)
 	if (m.n <= 0 and not perks.has("overdrawn")) or m.t + wait * 0.9 > h.t + 0.05:
 		return
 	m.t += wait * 0.9
@@ -93,7 +94,10 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 	at = h.near_me(at, e, 3.0)
 	if g.get("magic", false):             # 6.3: no bullet, combat/own.gd knows what it does
 		var aimed: Vector2 = e.to if e.get("to") is Vector2 and e.to.is_finite() else at + Vector2.from_angle(dir) * 6.0
+		if m.n >= most - cost and Gear.Forge.level(c, id, "reload") >= Gear.Forge.MOST:
+			h.mv.own.first[cid] = Gear.Forge.first_shot(most)
 		Own._light(h, cid, id, me, at, dir, at + (aimed - at).limit_length(14.0))
+		h.mv.own.first.erase(cid)
 		Own.tell(h, cid, id, "light", at, {"dir": dir, "to": aimed})
 		return
 	var info := {"perks": perks, "of": g.shots}
@@ -115,6 +119,8 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 		info.burn = m.pulls % 3 == 0
 	if perks.has("targeted"):
 		info.after = int(e.get("lock", 0))
+	if m.n >= most - cost and Gear.Forge.level(c, id, "reload") >= Gear.Forge.MOST and not free:      # the forge's Fast reload, mastered: the first shot of a full magazine
+		extra += Gear.Forge.first_shot(most)
 	var power := (1.0 + stat(h, cid, "gun")) * hone(h, cid, id) * extra
 	var pierce: int = g.pierce + int(stat(h, cid, "pierce"))
 	if rico >= 0:
@@ -279,6 +285,7 @@ static func feed_blow(h: Foes, pid: int, weapon: String, blow: Variant) -> void:
 	var gap := INF
 	for a: String in ["swing1", "swing2", "swing3"]:
 		gap = minf(gap, float(Fighter.swing_of(a, weapon).end))
+	gap /= 1.0 + Gear.Forge.num(h.company(pid), weapon, "quick")
 	f[1] = minf(FEED_MOST, float(f[1]) + (h.t - float(f[2])) / (gap / Gear.TUNE.fast * 0.8))
 	f[2] = h.t
 	if f[1] < 1.0:
@@ -344,6 +351,8 @@ static func cast(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) 
 		"meteor":
 			h.st.zones.append({"kind": "meteor", "x": to.x, "y": to.y, "r": 3.4, "left": 1.0, "cid": cid, "power": power})
 	h.emit({"kind": "cast", "cid": cid, "spell": id, "at": at, "dir": dir, "to": to})
+	var aim := DeckFx._nearest(h, to, 7.0, 1, [])
+	DeckFx.used(h, cid, "spell", Vector2(h.st.foes[aim[0]].x, h.st.foes[aim[0]].y) if not aim.is_empty() else to, dir, aim[0] if not aim.is_empty() else 0)
 
 
 const CHAIN_DMG := 20.0               # 5.17: was 30, and 0.85 a jump: two casts emptied a pack
@@ -399,6 +408,9 @@ static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid
 	var gun := how == "gun"
 	var kind := "blast" if how in ["gun", "blast"] else how
 	var cracks: bool = kind == "blast" and h.kit(cid).burst
+	var said := more.duplicate()
+	if gun and cid > 0 and not said.has("item"):
+		said["item"] = h.owned(cid, "gun", "")
 	for fid: int in h.near(at, r):
 		var f: Dictionary = h.st.foes[fid]
 		var part: float = gun_part(h, cid, f, flown) if gun else 1.0
@@ -406,7 +418,7 @@ static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid
 			part *= LIGHT
 		if gun and not earned(h, cid, f):
 			part /= extra
-		h.damage(fid, dmg * part, cid, posture * (Attacks.FOES[f.kind].get("gun_sway", 1.0) if gun else 1.0), kind, more.duplicate())
+		h.damage(fid, dmg * part, cid, posture * (Attacks.FOES[f.kind].get("gun_sway", 1.0) if gun else 1.0), kind, said.duplicate())
 		if more.has("fired"):
 			h.add_power(cid, Fighter.POWER_GUN * 2.0 / float(more.fired))
 		if cracks:
@@ -645,6 +657,9 @@ static func _said(info: Dictionary, blocked: bool) -> Dictionary:
 	var out := {"blocked": true} if blocked else {}
 	if info.has("own"):
 		out["item"] = info.own[0]
+	for key: String in ["fourth", "sig"]:      # what the signature abilities ask about
+		if info.has(key):
+			out[key] = true
 	if info.has("gold"):
 		out["gold"] = true
 	if not blocked and (info.has("heavy") or info.has("lvl")):
@@ -717,6 +732,8 @@ static func step_zones(h: Foes, dt: float) -> void:
 						h.damage(fid, 7.0 * z.power, z.cid, 3.0, "spell")
 			"blades", "verdict", "crash", "mines", "coil", "barrier", "quarantine", "orb", "blizzard":
 				Spells.step(h, z, dt)
+			"card":
+				DeckFx.step_zone(h, z, dt)
 			"own":
 				Own.step_zone(h, z, dt)
 			"turret":                     # 6.1: the Engineer's
@@ -780,6 +797,7 @@ static func ult(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) -
 			h.ult_end[cid] = h.t
 			h.release(fid)
 			var hits: int = u.good + u.perfect
+			DeckFx.finished(h, cid, fid, u.perfect >= Ult.pattern(u.weapon).n, hits == 0 or e.get("cut", false))
 			h.emit({"kind": "ult", "cid": cid, "what": "finish", "fid": fid, "at": there, "grade": 2 if u.perfect >= Ult.pattern(u.weapon).n else (1 if hits * 2 >= u.beats and hits > 0 else 0), "n": hits, "weapon": u.weapon})
 			if hits > 0 and not e.get("cut", false):
 				h.damage(fid, Ult.finisher(u.weapon, u.good, u.perfect, u.power), cid, 30.0, "ult")

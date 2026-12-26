@@ -11,7 +11,8 @@ const SLIP_TIME := 0.5                # a roll must have been seen this short a 
 const FLASH_LATE := 1.5               # metres a creature may have moved since the fighter chose where to land
 const Specials := preload("res://combat/specials.gd")
 const Six := preload("res://combat/six.gd")
-const FROM := ["wire", "rounds", "spines", "mech", "nobody", "dragon", "slash", "toss", "dash", "volley", "trail", "cuts", "cut", "sheathe", "storm", "spray", "carpet", "blow", "throw", "flash", "slip"]
+const Mergers := preload("res://combat/mergers.gd")
+const FROM := ["wire", "rounds", "spines", "mech", "nobody", "dragon", "slash", "toss", "dash", "volley", "trail", "cuts", "cut", "sheathe", "storm", "spray", "carpet", "blow", "throw", "flash", "slip", "merge"]
 
 
 static func fresh() -> Dictionary:
@@ -19,7 +20,8 @@ static func fresh() -> Dictionary:
 		"waves": [], "tosses": [], "stuck": 0,      # 5.9: Flying slashes and Sticky charges in the air, how many charges leaders have dropped
 		"flash": {}, "flashes": [], "mute": {}}      # 5.8: pid -> [open until, opened by], the flashes on their way, pid -> no window opens before this time
 	out.merge(Six.fresh())
-	out["own"] = {"used": {}, "queue": [], "owe": {}, "n": {}}      # 6.3: see combat/own.gd
+	out.merge(Mergers.fresh())
+	out["own"] = {"used": {}, "queue": [], "owe": {}, "n": {}, "first": {}}      # 6.3: see combat/own.gd
 	return out
 
 
@@ -88,7 +90,12 @@ static func from_fighter(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dict
 	if not what in FROM or me.get("down", false):
 		return
 	var k := klass(h, pid)
+	if (what == "merge" or Mergers.STARTS.get(what, "none") == k) and Mergers.join(h, pid, at):      # 6.4: a friend's ultimate has just begun: this one goes into it
+		return
 	match what:
+		"merge":                               # too late, too far or nothing to give: the meter goes back
+			h.emit({"kind": "move", "what": "refuse", "cid": pid, "of": what, "for": pid})
+			return
 		"dash", "rounds":                      # 6.1: the Medic's Emergency rounds are the same run, with team mates in mind
 			var pts := _line(e, at, Foes.LATE + 2.0, Fighter.DRAW_LEN + Fighter.DASH_LEAST)
 			if k != ("blade" if what == "dash" else "medic") or pts.size() < 2 or not _spend(h, pid, 1.0):
@@ -200,6 +207,8 @@ static func from_fighter(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dict
 			_slip(h, pid, me, at, e)
 		"flash":
 			_flash(h, pid, me, at, e)
+	if Mergers.STARTS.has(what):               # a refused one has returned by now
+		Mergers.began(h, pid, what, at, e)
 
 
 ## A number a fighter sent, or the fallback when it sent something else
@@ -289,6 +298,7 @@ static func step(h: Foes, dt: float) -> void:
 			mv.caught.erase(pid)          # down or gone: what hung beside them falls
 	_step_specials(h, dt)
 	Six.step(h, dt)
+	Mergers.step(h)
 	# flashes that have arrived: the one strike, or the Gunner's shot
 	for i in range(mv.flashes.size() - 1, -1, -1):
 		if h.t >= float(mv.flashes[i].t):

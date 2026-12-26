@@ -34,7 +34,7 @@ func _initialize() -> void:
 	view.zoom = 0.7
 	var d: Dictionary = Attacks.FOES[kind]
 	f = {"kind": kind, "x": 22.5, "y": 27.0, "dir": 0.0, "hp": float(d.hp), "max": float(d.hp), "posture": 0.0, "cid": 0, "act": "idle", "act_t": 0.0, "atk": {}, "stag": 0.0, "slow": 0.0, "phase": 1, "elite": 0, "traits": []}
-	var co := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 1, "robots": false, "hone": {}, "cash": 0.0, "research": [], "weapon": "sabre", "armor": "suit", "hq_level": 0, "policy": {}, "stock": {}, "chapter": 4, "feud": {}, "items": [], "item": 0, "gun_item": 0}
+	var co := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 1, "robots": false, "cash": 0.0, "research": [], "weapon": "sabre", "armor": "suit", "hq_level": 0, "policy": {}, "stock": {}, "chapter": 4, "feud": {}, "items": [], "item": 0, "gun_item": 0}
 	state = {"t": 0.0, "seed": 7, "anger": 20.0, "companies": {1: co}, "claims": {}, "left": {}, "builds": {}, "foes": {1: f}, "shots": [], "zones": [], "fighters": {}, "boss": 0}
 	for i in 20:
 		await _tick(false)

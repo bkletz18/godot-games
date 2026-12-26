@@ -1,6 +1,6 @@
 class_name SimGrowth
 extends RefCounted
-## What a company's boss learns and owns as a fighter: experience, levels, skills, honed gear, spells, and the cash dropped on death.
+## What a company's boss learns and owns as a fighter: experience, levels, skills, forged gear, spells, and the cash dropped on death.
 
 const SPELLS_FIRST := ["bolt", "frost", "chain", "heal"]
 const KILLS := {"crawler": 9, "spitter": 14, "brute": 34, "bulwark": 38, "stalker": 24, "needler": 24, "warden": 420, "foreman": 850, "repo": 220, "board": 1600, "thug": 16, "enforcer": 34}
@@ -14,7 +14,7 @@ const GRAVE_NEAR := 2.0
 
 ## Every field version 2 added to a company, with what it is worth on day one. Together, Sim moves gun, spells, item and gun_item to the players.
 static func fields() -> Dictionary:
-	return {"gun": "", "spells": SPELLS_FIRST.duplicate(), "known_spells": SPELLS_FIRST.duplicate(), "hone": {}, "skills": {}, "points": 0, "xp": 0.0, "level": 1, "bosses": 0,
+	return {"gun": "", "spells": SPELLS_FIRST.duplicate(), "known_spells": SPELLS_FIRST.duplicate(), "forged": {}, "skills": {}, "points": 0, "xp": 0.0, "level": 1, "bosses": 0,
 		"sell_rate": 1.0, "overdrive": false,
 		"feud": {}, "grudge": {}, "items": [], "item": 0, "gun_item": 0, "chapter": 1, "beaten": [], "jobs": 0, "depth": 0, "rift_trips": 0, "trucks": 2, "truck_level": 0, "raid_rest": 0.0, "boost": {}, "mail": [], "outpost": ""}
 
@@ -72,7 +72,7 @@ static func milestones(sim: Sim, cid: int) -> void:
 		SimMail.on(sim, cid, "worth_%d" % (b.mark * 10))
 
 
-# ---------------------------------------------------------------- skills, honing, spells
+# ---------------------------------------------------------------- skills, spells
 
 static func respec_cost(c: Dictionary) -> int:
 	return 2000 + 500 * int(c.level)
@@ -94,21 +94,6 @@ static func _buy(sim: Sim, cid: int, title: String, cash: int, needs: Dictionary
 	return ""
 
 
-## "" = this can be honed one more step now, money and goods aside. Works on a guest's state too.
-static func can_hone(state: Dictionary, cid: int, id: String) -> String:
-	var c: Dictionary = state.companies[cid]
-	if not Gear.WEAPONS.has(id) and not Gear.GUNS.has(id):
-		return "Only weapons and guns can be honed"
-	if id not in c.owned_gear and not c.items.any(func(it: Dictionary) -> bool: return it.base == id):
-		return "You don't own that"
-	var step := int(c.hone.get(id, 0))
-	if step >= Gear.HONE_MOST:
-		return "It can't get any sharper"
-	if step >= 2 and not has_build(state, cid, "armory"):
-		return "Steps past the second need an armory"
-	return ""
-
-
 static func has_build(state: Dictionary, cid: int, kind: String) -> bool:
 	for b: Dictionary in state.builds.values():
 		if b.cid == cid and b.kind == kind:
@@ -123,16 +108,6 @@ static func command(sim: Sim, pid: int, what: String, args: Dictionary) -> Strin
 	var p: Dictionary = sim.state.players[pid]
 	var id := Sim.word(args, "id")
 	match what:
-		"hone":
-			var no := can_hone(sim.state, cid, id)
-			if no != "":
-				return no
-			var step := int(c.hone.get(id, 0))
-			var cost := Gear.hone_cost(id, step)
-			no = _buy(sim, cid, "Honing", cost.cash, cost.needs)
-			if no == "":
-				c.hone[id] = step + 1
-			return no
 		"learn":
 			if Sim.together(sim.state):
 				var not_yet := SkillTree.can_learn(Gear.klass_of(p), p.skills, int(p.points), id)
@@ -170,6 +145,8 @@ static func command(sim: Sim, pid: int, what: String, args: Dictionary) -> Strin
 			var k := Gear.klass_of(p)
 			if not Gear.can_cast(k, id):
 				return "That spell belongs to another class"
+			if Sim.together(sim.state) and Town.only_from(id) != "":
+				return Town.ONLY
 			var no := _buy(sim, cid, Gear.SPELLS[id].title, Gear.SPELLS[id].cost, Gear.SPELLS[id].needs)
 			if no == "":
 				c.known_spells.append(id)

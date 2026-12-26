@@ -11,6 +11,8 @@ const DROP := 18.0
 const TOKENS := 2                     # creatures allowed to swing at one fighter at the same time
 const TOKENS_BOSS := 1                # fewer while a boss is on them
 const ARENA := 34.0
+const TEAM_HURT := 0.1                 # and how much harder his blows land in a siege for each fighter past the second: friends help each other up
+const TEAM_SIEGE := 0.95               # of his health for each more fighter in a siege, 0.7 for bosses met any other way
 ## The siege with four or more players: he lobs a charge at somebody he is NOT fighting. It lies there, then bursts (Attacks.STUCK): walk or roll away
 const THROW_FROM := 4                 # players
 const THROW_EVERY := 7.0              # seconds with four, THROW_LESS fewer for each more
@@ -109,9 +111,11 @@ var _blow := {}                       # cid -> [act, its time, cuts of it that n
 var _pow := {}                        # pid -> [levels of power the host believes, when the last heavy blow began, the level that blow was allowed]
 var beams := {}                       # pid -> [when the beam began, when it last bit]
 const Moves := preload("res://combat/moves.gd")
+const Forged := preload("res://combat/forged.gd")      # 6.3: what the abilities from the forge do
 var _leashed := false                 # this step: a shared company, where creatures let go and keep out of boss fights
 var _fought := {}                     # pid -> when that fighter last traded a blow with any creature: a fight that goes on holds all of them
 var _ring := Vector2.INF              # this step: the middle of the arena of a boss that is being fought, INF when there is none
+var deck: Dictionary = DeckFx.fresh()      # what the cards on the players' moves are up to (combat/deck_fx.gd)
 var mv: Dictionary = Moves.fresh()    # 5.6: drawn attacks, class ultimates and caught shots that are running (see combat/moves.gd)
 
 
@@ -131,6 +135,7 @@ func _init(sim: Object) -> void:
 		_rock.fill(ROCK)              # closed country is solid, so only the open part has to be looked at
 		_grid.fill_solid_region(_grid.region)
 		_read_rocks(Defs.RIFT)
+		_read_rocks(Defs.TOWN)
 		_read_rocks(World.Halls.AREA)
 		_read_rocks(World.open_land())
 	else:
@@ -171,7 +176,7 @@ func _fresh() -> void:
 
 
 ## Events about what a fighter did carry "pid" (who) and "cid" (their company).
-const BY_FIGHTER := ["foe_hit", "shot", "cast", "ult", "trait", "build_hit", "kit", "ride", "launch", "beam", "move"]
+const BY_FIGHTER := ["foe_hit", "shot", "cast", "ult", "trait", "build_hit", "kit", "ride", "launch", "beam", "move", "card"]
 
 
 func emit(e: Dictionary) -> void:
@@ -436,6 +441,8 @@ func firm(pid: int) -> int:
 ## Holds a creature still for an ultimate
 func hold(fid: int) -> void:
 	var f: Dictionary = st.foes[fid]
+	if f.get("shut", false):
+		return
 	if f.act == "sleep":
 		_wake(fid, f)
 	if f.act == "stagger":
@@ -512,6 +519,7 @@ func step(dt: float) -> void:
 			_ai.erase(fid)
 	Arsenal.step_ults(self, dt)
 	Moves.step(self, dt)
+	DeckFx.step(self, dt)
 	_nests(dt)
 	Arsenal.step_shots(self, dt)
 	Arsenal.step_zones(self, dt)
@@ -726,7 +734,7 @@ func _act(f: Dictionary, a: String) -> void:
 func _step_foe(fid: int, f: Dictionary, dt: float) -> void:
 	var a := _mind(fid, f)
 	var d: Dictionary = Attacks.FOES[f.kind]
-	for k: String in ["mark", "pin", "crack", "short", "dose", "cold", "served", "open", "tar", "smoke"]:
+	for k: String in ["mark", "pin", "crack", "short", "dose", "cold", "served", "open", "tar", "smoke", "canary", "hens"]:
 		if f.get(k, 0.0) > 0.0:
 			f[k] = maxf(0.0, f[k] - dt)
 	if f.act == "sleep":
@@ -948,6 +956,13 @@ func _aim_at(a: Dictionary, here: Vector2) -> bool:
 			a.at = Vector2(o.x, o.y)
 			a.trad = Attacks.radius_of(o)
 			return true
+		"lure":                       # a card's scarecrow
+			var z := DeckFx.lure(self, here)
+			if z.is_empty():
+				return false
+			a.at = Vector2(z.x, z.y)
+			a.trad = 0.4
+			return true
 		"truck":
 			var c: Dictionary = st.get("trucks", {}).get(a.id, {})
 			if c.is_empty():
@@ -1003,6 +1018,9 @@ func _retarget(fid: int, f: Dictionary, a: Dictionary, here: Vector2) -> void:
 				near = here.distance_to(q)
 				best = o
 		_set_target(a, "foe" if best != 0 else "", best)
+		return
+	if not DeckFx.lure(self, here).is_empty():
+		_set_target(a, "lure", 0)
 		return
 	if Sim.Mend.works(f):                 # it has work to do until somebody hits it
 		_set_target(a, "", 0)
@@ -1235,7 +1253,7 @@ func _boss_sense(fid: int, f: Dictionary, a: Dictionary, dt: float) -> void:
 		if not p.get("down", false) and Vector2(p.x, p.y).distance_to(f.home) < ARENA:
 			a.met[cid] = true
 			# counted from max, so loading a save mid-fight doesn't add the same people twice
-			var want: float = _boss_max(f) * (1.0 + 0.7 * (a.met.size() - 1))
+			var want: float = _boss_max(f) * (1.0 + (TEAM_SIEGE if not siege().is_empty() else 0.7) * (a.met.size() - 1))
 			if want > f.max:
 				f.hp *= want / f.max
 				f.max = want
@@ -1404,6 +1422,8 @@ func _start(f: Dictionary, a: Dictionary, m: String, here: Vector2) -> void:
 	var v: Dictionary = Attacks.MOVES[m]
 	_seq += 1
 	f.atk = Attacks.make(m, here, f.dir, _seq)
+	if f.kind == "warden" and not siege().is_empty():
+		f.atk.dmg *= 1.0 + TEAM_HURT * maxi(0, a.met.size() - 2)
 	f.atk.who = a.id if a.what == "fighter" else 0
 	if v.has("every") and f.phase == 3:
 		f.atk.shots += 1
@@ -1413,6 +1433,11 @@ func _start(f: Dictionary, a: Dictionary, m: String, here: Vector2) -> void:
 		f.atk.dmg *= 1.3
 	if f.get("rooted", false):
 		f.atk.erase("lunge")          # his feet stay where they are
+	if f.get("hens", 0.0) > 0.0:          # a card's: hens in its face, so this one hits nothing
+		f.hens = 0.0
+		f.atk.dmg = 0
+		f.atk.shots = 0
+		emit({"kind": "card", "what": "fx", "id": "miss", "at": here, "from": here, "dir": f.dir, "r": 1.0, "t": 0.0})
 	a.echo = false
 	a.last = m
 	a.landed = false
@@ -1534,6 +1559,8 @@ func _fire(fid: int, f: Dictionary, a: Dictionary, here: Vector2) -> void:
 	var atk: Dictionary = f.atk
 	var kind: String = atk.get("shot", "spit")
 	var n: int = 1 if atk.has("every") else atk.shots
+	if atk.shots == 0:
+		return
 	a.shot += 1
 	for i in n:
 		var dir: float = f.dir + (i - (n - 1) * 0.5) * Attacks.FAN
@@ -1626,6 +1653,9 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 	if f.get("lair", false) and st.get("siege", {}).get("phase", "") == "lost":
 		emit({"kind": "foe_hit", "fid": fid, "n": 0.0, "at": Vector2(f.x, f.y), "how": how, "cid": cid, "crit": false, "blocked": true})
 		return 0.0                    # nothing bites until the siege can be tried again
+	if f.get("shut", false) and f.act == "sleep":
+		emit({"kind": "foe_hit", "fid": fid, "n": 0.0, "at": Vector2(f.x, f.y), "how": how, "cid": cid, "crit": false, "blocked": true})
+		return 0.0                    # sealed until the company files are found (Sim.Files)
 	if f.has("back") and _leashed:
 		emit({"kind": "foe_hit", "fid": fid, "n": 0.0, "at": Vector2(f.x, f.y), "how": how, "cid": cid, "crit": false, "blocked": true})
 		return 0.0                    # it has let go and walks home: no free blows on the way
@@ -1643,6 +1673,9 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 				return 0.0
 		if t < float(mv.saved.get(firm(cid), -9.0)) and how != "bleed" and how != "burn":
 			n *= 1.0 + Fighter.NOBODY_MORE
+		Forged.before(self, fid, cid, how, more)
+	if f.get("canary", 0.0) > 0.0 and cid > 0:      # a card's mark
+		n *= DeckFx.CANARY
 	n = Arsenal.Own.before(self, fid, f, n, cid, how, more)      # 6.3: what other items left on it
 	if n < 0.0:
 		return 0.0                        # it stands still in time: this lands later
@@ -1679,6 +1712,10 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 		e.family = family
 	e.merge(more)
 	emit(e)
+	if cid > 0 and how != "bleed" and how != "burn":
+		DeckFx.struck(self, Vector2(f.x, f.y))
+		if how == "gun":
+			DeckFx.shot(self, cid, fid, Vector2(f.x, f.y))
 	if f.hp <= 0.0:
 		_die(fid, f)
 	elif f.act == "held":
@@ -1689,6 +1726,8 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 			a.flinch = t
 			f.atk = {}
 			_act(f, "flinch")
+	if cid > 0:
+		Forged.after(self, fid, cid, how, n, more, f.hp > 0.0)
 	if cid > 0 and f.hp > 0.0:
 		Moves.Six.after(self, fid, cid, how, more)      # 6.1: chills and doses
 	Arsenal.Own.after(self, fid, f, n, cid, more)
@@ -1742,7 +1781,7 @@ func ignite(fid: int, n: float, cid: int) -> void:
 
 
 ## Creatures get shoved, bosses don't. Into a wall it hurts
-func shove(fid: int, way: Vector2, cid: int) -> void:
+func shove(fid: int, way: Vector2, cid: int, hurts := true) -> void:
 	var f: Dictionary = st.foes[fid]
 	var d: Dictionary = Attacks.FOES[f.kind]
 	if d.get("boss", false) or f.act in ["held", "dead"] or f.get("elite", 0) == 2:
@@ -1752,8 +1791,8 @@ func shove(fid: int, way: Vector2, cid: int) -> void:
 	var p := _slide(here, to, d.rad, f.cid)
 	f.x = p.x
 	f.y = p.y
-	if p.distance_to(to) > way.length() * 0.5 and way.length() > 0.1 and _now_and_then("wall%d" % fid, 0.5):
-		damage(fid, Gear.TUNE.slam, cid, 25.0, "melee")
+	if hurts and p.distance_to(to) > way.length() * 0.5 and way.length() > 0.1 and _now_and_then("wall%d" % fid, 0.5):
+		damage(fid, Gear.TUNE.slam, cid, 25.0, "melee", {"plain": true})
 
 
 ## What the traits of whoever struck do to the enemy it struck. n: the damage it dealt
@@ -1841,6 +1880,7 @@ func _die(fid: int, f: Dictionary) -> void:
 	f.stag = 0.0
 	_act(f, "dead")
 	if _ai.has(fid):
+		Forged.died(self, fid, f, int(_ai[fid].hit_by))      # 6.3: what the weapon that did it leaves behind
 		Moves.killed(self, f, int(_ai[fid].hit_by))      # 5.8: a kill opens the killer's flash
 	if f.cid == 0 and _ai.has(fid) and _ai[fid].hit_by > 0 and kit(_ai[fid].hit_by).chain:
 		# four blast items: what you kill goes off a moment later, and whatever that kills does too
@@ -1906,7 +1946,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			var part := clampf(float(e.get("dmg", 0)) / (w.dmg * mult), 0.0, maxf(blow.dmg, 1.05) * 1.02 * Fighter.POWER_DMG[lvl])
 			var key := Vector2i(cid, fid)
 			var due: Array = _strikes.get(key, [t, 4.2])
-			due = [t, minf(4.2, due[1] + (t - due[0]) * w.speed * 4.5)]
+			due = [t, minf(4.2, due[1] + (t - due[0]) * w.speed * (1.0 + Gear.Forge.num(company(cid), weapon, "quick")) * 4.5)]
 			if lvl > 0:
 				due[1] = maxf(due[1], part)   # power that was really built is believed
 			_strikes[key] = due
@@ -1945,11 +1985,13 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			elif not heavy and f.kind == "brute" and f.act != "stagger" and from_front:
 				n *= 0.6              # a brute's hide turns light blows from the front. Heavies break through it
 			if w.bleed > 0 and not more.has("blocked"):
-				f.bleed = minf(w.bleed * 14.0, f.get("bleed", 0.0) + w.bleed * part)
+				f.bleed = maxf(f.get("bleed", 0.0), minf(w.bleed * 14.0, f.get("bleed", 0.0) + w.bleed * part))
 				_mind(fid, f).bleed_by = cid
 			if damage(fid, n, cid, posture, "heavy" if heavy else "melee", more) > 0.0 and not more.has("blocked"):
 				Arsenal.feed_blow(self, cid, weapon, e.get("blow"))      # 5.10: blade hits load the gun
 				Arsenal.Own.struck(self, cid, weapon, fid, n, act == "swing3", heavy, at)
+			if more.has("third"):
+				DeckFx.used(self, cid, "attack", Vector2(f.x, f.y), me.get("dir", 0.0), fid)
 			if st.foes.has(fid) and f.act != "dead" and not more.has("blocked"):
 				var push: Variant = e.get("push")
 				if push is Vector2 and push.is_finite() and (heavy and lvl > 0 or act in Fighter.LAUNCHERS or Fighter.SHAPES.get(shape, {}).has("pull")):
@@ -1970,6 +2012,11 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 				var pw: Array = _pow.get(cid, [0.0, -9.0, 0])
 				pw[0] = minf(Fighter.POWER_MAX, pw[0] + Fighter.POWER_PARRY)
 				_pow[cid] = pw
+			if again:
+				var by: Dictionary = st.foes.get(int(e.get("fid", 0)), {})
+				DeckFx.used(self, cid, "parry", Vector2(by.x, by.y) if not by.is_empty() and at.distance_to(Vector2(by.x, by.y)) < 6.0 else at, me.get("dir", 0.0), int(e.get("fid", 0)), e.get("perfect", false))
+				if st.foes.has(int(e.get("fid", 0))) and not e.has("shot") and st.foes[int(e.fid)].act == "dead":
+					return
 			if e.has("shot"):
 				for s: Dictionary in st.shots:
 					if s.id == e.shot and s.cid == 0 and at.distance_to(Vector2(s.x, s.y)) < 5.0:
@@ -1992,6 +2039,14 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			if a.parried.get(cid, -1) >= seq or seq > f.atk.seq:
 				return
 			a.parried[cid] = seq
+			var town: Object = _sim.get_ref()
+			if town is Sim:
+				SimTown.parried(town, cid)
+			if Town.has(company(cid), "counter"):      # the town's Counter-offer
+				for other: int in near(at, Town.COUNTER_R):
+					if other != fid:                  # the one that struck is paid back below
+						damage(other, Town.COUNTER_DMG, cid, 10.0, "spell")
+				emit({"kind": "move", "what": "counter", "at": at, "r": Town.COUNTER_R, "pid": cid, "cid": firm(cid)})
 			a.touch = t
 			_fought[cid] = t
 			if e.get("perfect", false):
@@ -2018,6 +2073,8 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 		"hurt", "block":
 			var who: Dictionary = st.foes.get(int(e.get("by", 0)), {})
 			_fought[cid] = t
+			if e.kind == "hurt":
+				DeckFx.hurt(self, cid)
 			if e.kind == "hurt" and not who.is_empty():
 				Arsenal.Own.owed(self, cid, int(e.by), float(e.get("n", 0.0)))
 			if _ai.has(int(e.get("by", 0))):
@@ -2117,7 +2174,7 @@ func _fly(fid: int, f: Dictionary, d: Dictionary, dt: float) -> void:
 	if p.distance_to(to) > v.length() * step * 0.5:
 		f.erase("fly")                # a rock or a building ends it
 		emit({"kind": "launch", "what": "wall", "fid": fid, "at": p, "cid": pid})
-		damage(fid, LAUNCH_WALL, pid, 40.0, "melee")
+		damage(fid, LAUNCH_WALL, pid, 40.0, "melee", {"plain": true})
 		return
 	for o: int in hostile:
 		if o == fid or not st.foes.has(o):
@@ -2127,8 +2184,8 @@ func _fly(fid: int, f: Dictionary, d: Dictionary, dt: float) -> void:
 			continue
 		f.erase("fly")                # into another one: both feel it, the one that stood there more
 		emit({"kind": "launch", "what": "crash", "fid": fid, "into": o, "at": p, "cid": pid})
-		damage(o, LAUNCH_HIT, pid, LAUNCH_POSTURE, "melee")
-		damage(fid, LAUNCH_HIT, pid, 20.0, "melee")
+		damage(o, LAUNCH_HIT, pid, LAUNCH_POSTURE, "melee", {"plain": true})
+		damage(fid, LAUNCH_HIT, pid, 20.0, "melee", {"plain": true})
 		return
 	if fly[2] <= 0.0:
 		f.erase("fly")
@@ -2413,7 +2470,7 @@ func _move(f: Dictionary, a: Dictionary, here: Vector2, go: Vector2, sd: float, 
 ## Moves in small steps, sliding along walls. A body that starts inside one may leave
 func _slide(from: Vector2, to: Vector2, rad: float, own := 0) -> Vector2:
 	if blocked(from, own):
-		var side: Rect2i = [Rect2i(Vector2i.ZERO, Defs.LAND), Defs.RIFT, World.Halls.AREA][World.side(from)]
+		var side: Rect2i = [Rect2i(Vector2i.ZERO, Defs.LAND), Defs.RIFT, World.Halls.AREA, Defs.TOWN][World.side(from)]
 		return to.clamp(Vector2(side.position) * Defs.CELL + Vector2.ONE, Vector2(side.end) * Defs.CELL - Vector2.ONE)
 	rad = minf(rad, 0.8)
 	var n := maxi(1, ceili(from.distance_to(to) / 0.8))

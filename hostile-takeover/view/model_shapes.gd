@@ -4,10 +4,11 @@ extends RefCounted
 ## build(kind, level) makes the mesh from scratch, which takes seconds: test/models_bake.gd saves them all.
 
 const Kit := preload("model_kit.gd")
+const TownShapes := preload("town_shapes.gd")
 const TILES := "res://assets/models/tiles.json"
 const TURNED := {"hq": 35.0, "farm": 35.0, "drill": 32.0, "generator": 35.0, "refinery": 24.0, "kitchen": 33.0, "tower": 45.0, "factory": 33.0, "warehouse": 28.0,
 	"barracks": 32.0, "armory": 30.0, "forge": 30.0, "shield": 45.0, "reactor": 45.0, "exchange": 38.0, "fence": 45.0,
-	"camp": 30.0, "camp_store": 30.0, "mortar": 30.0, "mortar_tube": 30.0, "warp_pad": 30.0, "rampart": 0.0, "rampart_gate": 0.0,
+	"camp": 30.0, "camp_store": 30.0, "mortar": 30.0, "mortar_tube": 30.0, "warp_pad": 30.0, "rampart": 0.0, "rampart_gate": 0.0, "package": 0.0,
 	"base_steel": 0.0, "base_roof": 0.0, "base_door": 0.0, "base_vault": 0.0, "base_lock": 0.0, "base_box": 0.0}
 const WARM := Color(1.0, 0.50, 0.14)
 const COLD := Color(0.72, 0.84, 1.0)
@@ -18,8 +19,8 @@ const FIRE := Color(1.0, 0.45, 0.1)
 
 
 static func build(kind: String, level: int = 0) -> ArrayMesh:
-	var k := Kit.new(deg_to_rad(TURNED.get(kind, 35.0)))
-	k.tiles = JSON.parse_string(FileAccess.get_file_as_string(TILES)).tiles
+	var k := Kit.new(deg_to_rad(TURNED.get(kind, TownShapes.TURNED.get(kind, 35.0))))
+	k.tiles = JSON.parse_string(FileAccess.get_file_as_string(TownShapes.TILES if kind.begins_with("town_") else TILES)).tiles
 	var real: Array = []                  # lamps for the game: [place, colour, energy, range]
 	match kind:
 		"hq": _hq(k, level, real)
@@ -51,6 +52,8 @@ static func build(kind: String, level: int = 0) -> ArrayMesh:
 		"base_vault": _base_vault(k, real)
 		"base_lock": _base_lock(k, real)
 		"base_box": _base_box(k, real)
+		"package": _package(k, level)
+		_: TownShapes.build(k, kind, level, real)
 	var mesh := k.bake()
 	var lamps := []
 	for l: Array in real:
@@ -126,90 +129,148 @@ const L := Vector3(0, 0, 1)               # along the left side, back to front
 
 # ---------------------------------------------------------------- the buildings
 
+## Headquarters: a small cathedral of business. A hall between pillars, a gate under a rose window, two towers, and the board's glass floor on top.
 static func _hq(k: Kit, level: int, real: Array) -> void:
-	# ground floor: containers pushed together
-	k.container(Vector3(0.95, 0, 1.15), Vector3(2.0, 1.45, 1.7), 0.0, "rib")
-	_badge(k, Vector3(1.05, 0.28, 2.04), R, 0.95)
-	k.container(Vector3(-1.35, 0, 1.0), Vector3(1.25, 1.3, 1.9), 0.0, "ribblue", {"front": "contlamp", "fit": true})
-	k.box(Vector3(0.0, 0, -1.05), Vector3(4.1, 1.45, 2.1), "ribdark", "plateroof", {})
-	k.container(Vector3(-1.25, 1.45, -0.55), Vector3(1.35, 1.1, 1.5), 0.0, "ribgrey", {})
-	k.container(Vector3(0.35, 1.47, 0.72), Vector3(1.7, 0.95, 1.1), 0.12, "ribblue", {})
-	k.box(Vector3(0.95, 1.45, -1.0), Vector3(2.2, 0.95, 1.6), "ribdark", "")
-	# the glass office on top, hanging over
-	k.box(Vector3(0.25, 2.5, -0.55), Vector3(3.6, 0.16, 2.15), "platefine", "plateroof", {"low": true})
-	k.box(Vector3(0.25, 2.66, -0.55), Vector3(3.4, 0.95, 1.95), "officewin", "", {"fits": true, "left": "officeside", "back": "ribdark"})
-	k.box(Vector3(0.25, 3.61, -0.55), Vector3(3.75, 0.16, 2.3), "platefine", "plateroof", {"low": true})
-	for x: float in [-1.45, 1.95]:
-		k.box(Vector3(x, 2.66, 0.43), Vector3(0.12, 0.95, 0.12), "beam", "", {"noshade": 1})
-	k.box(Vector3(0.25, 3.2, 0.44), Vector3(3.4, 0.05, 0.06), "beam", "beam", {"noshade": 1})
-	k.rail([Vector3(-1.6, 3.77, 0.55), Vector3(2.1, 3.77, 0.55)], "raildark", 0.35)
-	k.rail([Vector3(-1.6, 3.77, -1.65), Vector3(-1.6, 3.77, 0.55)], "raildark", 0.35)
-	k.lamp(Vector3(0.2, 2.9, 1.0), WARM, 1.0, 2.4)
-	k.lamp(Vector3(-2.0, 2.9, -0.4), WARM, 0.9, 2.0)
-	k.halo(Vector3(0.2, 3.1, 0.6), 0.95, Color(WARM, 0.35))
-	k.halo(Vector3(-0.9, 3.1, 0.6), 0.9, Color(WARM, 0.3))
-	for x: float in [-1.2, 0.4, 1.7]:
-		k.bar(Vector3(x, 2.5, 0.45), Vector3(x, 1.9, -0.05), 0.1)
-	# roof
-	_unit(k, Vector3(-0.5, 3.77, -0.95), Vector3(1.0, 0.5, 0.8), true)
-	k.box(Vector3(0.65, 3.77, -1.1), Vector3(0.6, 0.35, 0.5), "ribdark", "platefine")
-	k.mast(Vector3(1.55, 3.77, -1.05), 0.5, 0.24, 1.7, "truss", 4)
-	k.can(Vector3(1.55, 5.45, -1.05), 0.03, 0.55, "pipe", "", 4)
-	k.amber(Vector3(1.55, 6.02, -1.05), 1.0, Color(1.0, 0.2, 0.12), "redlamp")
-	_dish(k, Vector3(1.55, 4.85, -0.7), 0.36)
-	k.can(Vector3(-1.35, 3.77, -1.3), 0.025, 0.9, "pipe", "", 4)
-	k.flood(Vector3(-1.05, 2.42, 0.22), F, 1.0, 0.8)
-	# stairs down the right-hand side, seen from the front
-	k.stairs(Vector3(2.45, 0.0, 2.1), Vector3(2.45, 1.45, 0.5), 0.6, 7)
-	k.box(Vector3(2.45, 1.33, 0.1), Vector3(0.65, 0.12, 0.85), "platefine", "grate", {"low": true})
-	k.box(Vector3(2.45, 0, 0.1), Vector3(0.5, 1.33, 0.6), "ribdark", "")
-	k.stairs(Vector3(2.3, 1.45, -0.1), Vector3(2.3, 2.5, -1.2), 0.5, 5)
+	k.box(Vector3(0.1, 0, 0.05), Vector3(4.5, 0.2, 4.3), "concrete", "bunker", {"noshade": 1})
+	k.box(Vector3(0.1, 0.2, -0.35), Vector3(3.7, 2.2, 2.9), "ribdark", "plateroof")
+	for x: float in [-1.25, -0.72, 1.15, 1.85]:
+		k.buttress(Vector3(x, 0.2, 1.1), F, 2.25)
+	for z: float in [-1.55, -0.85, -0.15]:
+		k.buttress(Vector3(-1.75, 0.2, z), Vector3.LEFT, 2.25)
+	_flat(k, Vector3(1.5, 0.75, 1.112), R, 0.52, 1.25, "winwarm", false)
+	for z: float in [-1.2, -0.5]:
+		_flat(k, Vector3(-1.762, 0.75, z), L, 0.5, 1.0, "winwarm", false)
+	# the gate
+	k.box(Vector3(0.22, 0.2, 1.35), Vector3(1.45, 1.65, 0.95), "rib", "", {"front": "gate", "fit": true})
+	k.gable(Vector3(0.22, 1.85, 1.35), Vector3(1.45, 1.35, 0.95), "plateroof", "rib", true, 0.12)
+	k.quad(Vector3(-0.13, 2.68, 1.845), Vector3(0.57, 2.68, 1.845), Vector3(0.57, 1.98, 1.845), Vector3(-0.13, 1.98, 1.845), "skylight", false, false, Vector2(4.8, 4.8))
+	for x: float in [-0.6, 1.04]:
+		k.buttress(Vector3(x, 0.2, 1.72), F, 1.75, 0.16)
+	k.stairs(Vector3(0.22, 0.0, 2.55), Vector3(0.22, 0.2, 1.95), 1.3, 3)
+	for x: float in [-0.72, 1.16]:         # lamps on both sides of the way in
+		k.can(Vector3(x, 0, 2.42), 0.09, 0.14, "stack", "", 7, 0.05)
+		k.can(Vector3(x, 0.14, 2.42), 0.03, 0.95, "pipe", "", 5)
+		k.can(Vector3(x, 1.09, 2.42), 0.05, 0.06, "piperust", "", 6, 0.12)
+		k.amber(Vector3(x, 1.25, 2.42), 1.5)
+		k.can(Vector3(x, 1.36, 2.42), 0.13, 0.10, "steelflat", "", 6, 0.03)
+		k.spike(Vector3(x, 1.45, 2.42), 0.03, 0.16)
+	# the round tower at the front corner
+	var t := Vector3(-1.55, 0, 1.15)
+	k.can(t, 0.70, 0.35, "stack", "steelflat", 12, 0.62)
+	k.can(t + Vector3(0, 0.35, 0), 0.56, 3.0, "tankband", "", 12, -1.0, 2.0)
+	for i in 5:                            # windows round it
+		var a := -1.6 + i * 0.62
+		var d := Vector3(sin(a), 0, cos(a))
+		var r := Vector3(cos(a), 0, -sin(a))
+		_flat(k, t + d * 0.575 + Vector3(0, 0.75 + 0.42 * (i % 2), 0), r, 0.30, 0.62, "cabwin", false)
+		_flat(k, t + d * 0.60 + Vector3(0, 2.35, 0), r, 0.30, 0.78, "cabwin", false)
+	k.can(t + Vector3(0, 3.25, 0), 0.58, 0.16, "piperust", "", 12, 0.72)
+	k.can(t + Vector3(0, 3.41, 0), 0.72, 0.10, "steelflat", "", 12)
+	for i in 10:
+		var a := TAU * i / 10.0
+		k.spike(t + Vector3(sin(a) * 0.68, 3.5, cos(a) * 0.68), 0.04, 0.24)
+	_cone(k, t + Vector3(0, 3.5, 0), 0.62, 1.75)
+	# the board's floor: glass all round, hanging over the hall
+	k.box(Vector3(0.3, 2.42, -0.6), Vector3(3.3, 0.16, 2.2), "platefine", "steelflat", {"low": true})
+	k.box(Vector3(0.3, 2.58, -0.6), Vector3(3.1, 1.03, 2.0), "officewin", "", {"fits": true, "left": "officeside", "back": "ribdark"})
+	k.box(Vector3(0.3, 3.61, -0.6), Vector3(3.4, 0.16, 2.3), "platefine", "plateroof", {"low": true})
+	for x: float in [-1.27, 0.3, 1.87]:
+		k.box(Vector3(x, 2.58, 0.42), Vector3(0.13, 1.03, 0.13), "beam", "", {"noshade": 1})
+	for x: float in [-1.0, 0.0, 1.0, 1.8]:
+		k.bar(Vector3(x, 2.45, 0.48), Vector3(x, 2.0, 0.12), 0.09, "beamrust")
+	k.halo(Vector3(0.3, 3.05, 0.6), 0.9, Color(WARM, 0.18))
+	# the clock tower behind, with what listens to the markets
+	var c := Vector3(1.45, 0, -1.55)
+	k.box(c + Vector3(0, 0, 0), Vector3(1.05, 4.7, 1.05), "ribdark", "")
+	k.box(c + Vector3(0, 4.7, 0), Vector3(1.2, 0.16, 1.2), "platefine", "steelflat", {"low": true})
+	k.box(c + Vector3(0, 4.86, 0), Vector3(1.0, 0.95, 1.0), "drum", "", {"fits": true})
+	k.box(c + Vector3(0, 5.81, 0), Vector3(1.2, 0.12, 1.2), "platefine", "steelflat", {"low": true})
+	for x: float in [-0.56, 0.56]:
+		for z: float in [-0.56, 0.56]:
+			k.finial(c + Vector3(x, 5.93, z), 1.1)
+	_pyramid(k, c + Vector3(0, 5.93, 0), 0.52, 1.7)
+	k.amber(c + Vector3(0, 7.72, 0), 1.0, Color(1.0, 0.2, 0.12), "redlamp")
+	# banners in blood red with the company's sign
+	_banner(k, Vector3(-0.98, 1.95, 1.36), R, 0.42, 1.15)
+	_banner(k, Vector3(1.45, 4.5, -1.01), R, 0.62, 1.35)
+	_unit(k, Vector3(-0.75, 3.77, -1.1), Vector3(0.8, 0.4, 0.65), true)
 	# lamps, pipes, clutter
-	k.amber(Vector3(-0.35, 1.2, 1.75), 1.2)
-	k.amber(Vector3(1.75, 1.25, 2.06), 1.2)
-	k.amber(Vector3(-0.35, 1.75, 1.32), 1.0)
-	k.amber(Vector3(-1.96, 0.75, 1.3), 1.0)
-	k.amber(Vector3(-1.95, 1.9, 0.0), 1.0)
-	k.pipe([Vector3(-0.42, 0, 2.02), Vector3(-0.42, 1.55, 2.02), Vector3(-0.42, 1.55, 0.4)], 0.06, "piperust")
-	k.pipe([Vector3(-2.08, 0, -0.4), Vector3(-2.08, 1.65, -0.4), Vector3(-2.08, 1.65, -1.3)], 0.07)
-	k.box(Vector3(0.95, 1.48, 1.6), Vector3(0.5, 0.18, 0.4), "platefine", "vent", {"fit_top": true})
-	_crate(k, Vector3(-0.85, 0, 2.3), 0.5, 0.15)
-	_crate(k, Vector3(-0.3, 0, 2.55), 0.42, -0.2)
-	k.container(Vector3(0.5, 0, 2.5), Vector3(0.62, 0.55, 0.55), 0.06, "ribblue")
-	_crate(k, Vector3(-2.3, 0, 0.3), 0.45, 0.3)
-	_barrel(k, Vector3(-2.35, 0, 1.0))
-	for x: float in [-1.62, -1.08]:       # lock bars on the blue one
-		k.box(Vector3(x, 0.12, 1.96), Vector3(0.05, 1.05, 0.05), "steelflat", "", {"noshade": 1})
-	k.box(Vector3(-0.25, 1.47, 1.02), Vector3(0.42, 0.3, 0.3), "platefine", "vent", {"fit_top": true})
-	k.pipe([Vector3(-0.1, 1.55, 0.95), Vector3(-0.1, 2.45, 0.95), Vector3(-0.1, 2.45, 0.4)], 0.04, "pipe", 4)
-	k.pipe([Vector3(1.9, 1.45, 1.3), Vector3(1.9, 1.62, 1.3), Vector3(0.2, 1.62, 1.3)], 0.04, "piperust", 4)
-	k.box(Vector3(-1.94, 0.35, 0.6), Vector3(0.12, 0.5, 0.35), "platefine", "steelflat", {"noshade": 1})
-	_barrel(k, Vector3(-2.3, 0, 1.4), "piperust")
-	real.append([Vector3(0.2, 2.4, 2.8), WARM, 2.2, 10.0])
-	real.append([Vector3(-2.6, 1.4, 1.2), Color(1.0, 0.6, 0.25), 1.2, 6.0])
+	k.amber(Vector3(1.85, 1.35, 1.42), 1.0)
+	k.amber(Vector3(-2.05, 1.35, -0.85), 1.0)
+	k.pipe([Vector3(-1.98, 0, -1.75), Vector3(-1.98, 2.0, -1.75), Vector3(-1.98, 2.0, -1.2)], 0.06, "piperust")
+	k.pipe([Vector3(2.05, 0, 0.2), Vector3(2.05, 2.5, 0.2), Vector3(1.9, 2.5, 0.0)], 0.06, "piperust")
+	_crate(k, Vector3(1.75, 0.2, 1.75), 0.45, 0.15)
+	_crate(k, Vector3(2.1, 0.2, 1.4), 0.38, -0.3)
+	_crate(k, Vector3(1.8, 0.61, 1.72), 0.3, 0.6)
+	_barrel(k, Vector3(-2.0, 0.2, 0.25), "piperust")
+	_barrel(k, Vector3(-2.02, 0.2, -0.1))
+	k.lamp(Vector3(0.22, 1.0, 2.4), WARM, 0.8, 1.9)
+	k.lamp(Vector3(0.3, 2.6, 0.9), WARM, 0.35, 1.6)
+	real.append([Vector3(0.2, 2.0, 3.0), WARM, 2.0, 10.0])
+	real.append([Vector3(-2.7, 1.4, 0.8), Color(1.0, 0.6, 0.25), 1.0, 6.0])
 	_cannon(k, Vector3(1.25, 3.77, -0.05))
-	if level >= 1:                        # a second mast, a neon strip in the company's colour
-		k.box(Vector3(0.25, 3.62, 0.62), Vector3(3.75, 0.1, 0.05), "neon", "neon", {"noshade": 1})
-		k.box(Vector3(-1.64, 3.62, -0.55), Vector3(0.05, 0.1, 2.3), "neon", "neon", {"noshade": 1})
-		k.can(Vector3(0.7, 4.12, -1.1), 0.1, 0.75, "tankband", "steelflat", 7)
-		k.container(Vector3(-1.35, 1.32, 1.3), Vector3(1.15, 0.75, 1.0), -0.1, "ribred")
-	if level >= 2:                        # another floor of glass
-		k.box(Vector3(-0.35, 3.8, -0.7), Vector3(2.3, 0.85, 1.4), "officewin", "", {"fits": true, "left": "officeside", "back": "ribdark"})
-		k.box(Vector3(-0.35, 4.65, -0.7), Vector3(2.6, 0.14, 1.65), "platefine", "plateroof", {"low": true})
-		k.box(Vector3(-0.35, 4.66, 0.14), Vector3(2.6, 0.1, 0.04), "neon", "neon", {"noshade": 1})
-		k.lamp(Vector3(-0.35, 4.1, 0.6), WARM, 1.0, 2.2)
-		_unit(k, Vector3(-0.9, 4.79, -0.8), Vector3(0.7, 0.35, 0.6), true)
-	if level >= 3:                        # the company's sign over everything
-		for x: float in [-0.95, 0.25]:
-			k.bar(Vector3(x, 4.79, -0.35), Vector3(x, 6.4, -0.35), 0.08)
-		k.box(Vector3(-0.35, 5.15, -0.3), Vector3(1.7, 1.25, 0.12), "ribdark", "platefine")
-		k.quad(Vector3(-1.1, 6.32, -0.23), Vector3(0.4, 6.32, -0.23), Vector3(0.4, 5.22, -0.23), Vector3(-1.1, 5.22, -0.23), "chevron", true, false)
-		k.box(Vector3(-0.35, 6.4, -0.3), Vector3(1.8, 0.08, 0.16), "neon", "neon", {"noshade": 1})
-		k.box(Vector3(-0.35, 5.09, -0.3), Vector3(1.8, 0.08, 0.16), "neon", "neon", {"noshade": 1})
-		k.can(Vector3(-1.45, 3.77, 0.1), 0.05, 1.5, "piperust", "", 5)
-		k.can(Vector3(2.0, 3.77, 0.1), 0.05, 1.5, "piperust", "", 5)
-		k.amber(Vector3(-1.45, 5.3, 0.1), 1.5)
-		k.amber(Vector3(2.0, 5.3, 0.1), 1.5)
+	if level >= 1:                         # a strip in the company's colour, and a smaller tower on the right
+		k.box(Vector3(0.3, 3.60, 0.56), Vector3(3.4, 0.07, 0.05), "neon", "neon", {"noshade": 1})
+		k.box(Vector3(-1.41, 3.60, -0.6), Vector3(0.05, 0.07, 2.3), "neon", "neon", {"noshade": 1})
+		var u := Vector3(2.12, 0, 0.75)
+		k.can(u, 0.42, 0.3, "stack", "steelflat", 9, 0.38)
+		k.can(u + Vector3(0, 0.3, 0), 0.33, 2.3, "tankband", "", 9, -1.0, 2.0)
+		k.can(u + Vector3(0, 2.6, 0), 0.34, 0.12, "piperust", "steelflat", 9, 0.44)
+		_cone(k, u + Vector3(0, 2.72, 0), 0.38, 1.15)
+	if level >= 2:                         # another floor of glass
+		k.box(Vector3(-0.45, 3.8, -0.8), Vector3(1.7, 0.85, 1.4), "officewin", "", {"fits": true, "left": "officeside", "back": "ribdark"})
+		k.gable(Vector3(-0.45, 4.65, -0.8), Vector3(1.7, 1.0, 1.4), "plateroof", "ribred")
+		k.box(Vector3(-0.45, 4.62, -0.08), Vector3(1.7, 0.07, 0.04), "neon", "neon", {"noshade": 1})
+	if level >= 3:                         # the company's sign over everything
+		for x: float in [-0.95, 0.05]:
+			k.bar(Vector3(x, 4.7, -0.2), Vector3(x, 6.6, -0.2), 0.08)
+		k.box(Vector3(-0.45, 5.45, -0.15), Vector3(1.5, 1.25, 0.12), "ribdark", "platefine")
+		k.quad(Vector3(-1.05, 6.62, -0.08), Vector3(0.15, 6.62, -0.08), Vector3(0.15, 5.52, -0.08), Vector3(-1.05, 5.52, -0.08), "chevron", true, false)
+		for y: float in [5.39, 6.7]:
+			k.box(Vector3(-0.45, y, -0.15), Vector3(1.6, 0.08, 0.16), "neon", "neon", {"noshade": 1})
+		k.finial(Vector3(-1.2, 6.75, -0.15), 1.3)
+		k.finial(Vector3(0.3, 6.75, -0.15), 1.3)
+
+
+## A pointed round roof
+static func _cone(k: Kit, p: Vector3, r: float, h: float) -> void:
+	var keep := k.at
+	var n := 12
+	for i in n:
+		var a := TAU * i / n
+		var b := TAU * (i + 1) / n
+		var low := p + Vector3(sin(a), 0, cos(a)) * r
+		var low2 := p + Vector3(sin(b), 0, cos(b)) * r
+		k.tri(p + Vector3(0, h, 0), low2, low, "plateroof")
+		if i % 2 == 0:
+			k.bar(low, p + Vector3(0, h, 0), 0.03, "steelflat")
+	k.finial(p + Vector3(0, h - 0.05, 0), 1.2)
+	k.at = keep
+
+
+## A pointed square roof
+static func _pyramid(k: Kit, p: Vector3, r: float, h: float) -> void:
+	var q := [Vector3(-r, 0, r), Vector3(r, 0, r), Vector3(r, 0, -r), Vector3(-r, 0, -r)]
+	for i in 4:
+		k.tri(p + Vector3(0, h, 0), p + q[(i + 1) % 4], p + q[i], "plateroof")
+		k.bar(p + q[i], p + Vector3(0, h, 0), 0.06, "steelflat")
+	k.finial(p + Vector3(0, h - 0.05, 0), 1.3)
+
+
+## A cloth that hangs from a rod: p = the middle of the rod
+static func _banner(k: Kit, p: Vector3, right: Vector3, w: float, h: float) -> void:
+	var x := right * w * 0.5
+	var out := Vector3.UP.cross(right).normalized() * -1.0
+	if out.dot(F + Vector3.LEFT) < 0.0:
+		out = -out
+	k.bar(p - x * 1.25, p + x * 1.25, 0.05, "piperust")
+	var a := p + out * 0.03
+	k.quad(a - x, a + x, a + x - Vector3(0, h * 0.8, 0), a - x - Vector3(0, h * 0.8, 0), "red", false, false)
+	k.tri(a - x - Vector3(0, h * 0.8, 0), a - Vector3(0, h, 0) , a + Vector3(0, -h * 0.8, 0), "red")
+	k.tri(a + Vector3(0, -h * 0.8, 0), a - Vector3(0, h, 0), a + x - Vector3(0, h * 0.8, 0), "red")
+	var s := w * 0.72
+	var b := a + out * 0.012 - Vector3(0, h * 0.22, 0)
+	k.quad(b - right * s * 0.5, b + right * s * 0.5, b + right * s * 0.5 - Vector3(0, s, 0), b - right * s * 0.5 - Vector3(0, s, 0), "chevron", true, false)
 
 
 ## The headquarters cannon on the roof: a turntable, a cradle and a long barrel pointing over the front of the house.
@@ -1577,3 +1638,38 @@ static func _mortar_tube(k: Kit) -> void:
 		k.bar(foot.lerp(mouth, 0.62), Vector3(0.5, 0.1, z * 0.42), 0.06, "beam")
 	k.box(Vector3(0.05, 0.12, 0.3), Vector3(0.16, 0.3, 0.1), "controls", "steelflat", {"fits": true})
 	k.move = Kit.STILL
+
+
+## The severance package a beaten boss leaves (sim/box.gd): an iron strongbox on lion's feet, strapped, with a wax seal over its lock.
+## Level 0 shut, level 1 open: the lid stands up behind it, the seal is broken and light comes out. Its six lamps are drawn by view/box.gd.
+static func _package(k: Kit, level: int) -> void:
+	var w := 1.8
+	var d := 1.0
+	var h := 0.72
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			k.box(Vector3(x * (w * 0.5 - 0.14), 0, z * (d * 0.5 - 0.12)), Vector3(0.26, 0.16, 0.22), "piperust", "piperust", {"in": Vector2(0.04, 0.04)})
+	k.box(Vector3(0, 0.12, 0), Vector3(w, 0.1, d), "beamrust", "beamrust")
+	k.box(Vector3(0, 0.22, 0), Vector3(w - 0.12, h - 0.14, d - 0.1), "ribdark", "dark")
+	k.box(Vector3(0, 0.12 + h, 0), Vector3(w, 0.09, d), "steelflat", "dark" if level == 1 else "steelflat")
+	for x: float in [-0.62, 0.62]:           # two straps with their buckles
+		k.box(Vector3(x, 0.12, 0), Vector3(0.17, h + 0.1, d + 0.05), "piperust", "piperust")
+		k.box(Vector3(x, 0.5, d * 0.5 + 0.03), Vector3(0.24, 0.16, 0.05), "orange", "orange")
+	k.box(Vector3(0, 0.3, d * 0.5 - 0.02), Vector3(0.62, 0.44, 0.08), "steelflat", "steelflat")      # the lock plate
+	var top := 0.12 + h + 0.09
+	if level == 0:
+		k.box(Vector3(0, top, 0), Vector3(w + 0.04, 0.14, d + 0.04), "ribdark", "platefine", {"in": Vector2(0.03, 0.03)})
+		k.box(Vector3(0, top + 0.14, 0), Vector3(w - 0.1, 0.13, d - 0.12), "steelflat", "platefine", {"in": Vector2(0.12, 0.12)})
+		for x: float in [-0.62, 0.62]:
+			k.box(Vector3(x, top, 0), Vector3(0.19, 0.29, d - 0.02), "piperust", "piperust", {"in": Vector2(0.0, 0.12)})
+		k.box(Vector3(0, top + 0.27, 0), Vector3(0.5, 0.05, 0.12), "piperust", "piperust")
+		k.box(Vector3(0, 0.42, d * 0.5 + 0.05), Vector3(0.12, 0.52, 0.05), "red", "red")      # the ribbon and the seal
+		k.box(Vector3(0, 0.44, d * 0.5 + 0.09), Vector3(0.3, 0.24, 0.07), "red", "red", {"in": Vector2(0.05, 0.02)})
+		return
+	k.box(Vector3(0, top - 0.06, 0.06), Vector3(w - 0.5, 0.07, d - 0.5), "winwarm", "winwarm", {"noshade": 1})      # what shines in it
+	k.box(Vector3(0, top, -d * 0.5 - 0.04), Vector3(w + 0.04, 0.8, 0.14), "platefine", "steelflat", {"front": "ribdark"})
+	k.box(Vector3(0, top + 0.12, -d * 0.5 + 0.05), Vector3(w - 0.3, 0.56, 0.03), "dark", "dark")
+	for x: float in [-0.62, 0.62]:
+		k.box(Vector3(x, top, -d * 0.5 + 0.0), Vector3(0.19, 0.84, 0.16), "piperust", "piperust")
+	k.box(Vector3(-0.1, 0.4, d * 0.5 + 0.09), Vector3(0.13, 0.2, 0.06), "red", "red")
+	k.box(Vector3(0.24, 0, d * 0.5 + 0.35), Vector3(0.18, 0.05, 0.14), "red", "red")

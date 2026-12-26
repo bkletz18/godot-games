@@ -1,13 +1,12 @@
 extends RefCounted
 ## 6.3: what the forge put on an item, as you see it on the item in the hand, and the hammer blow when something is forged.
-## company.forged = {weapon id: {ability id: level 1..3}}. Only a look: it reads, and changes nothing.
+## What is on it comes from Gear.Forge.on: {ability id: level 1..3}. Only a look: it reads, and changes nothing.
 
 ## Each ability's colour, and how many sparks a second level 1 lets go of. More with every level
 const LOOK := {
 	"bleed": [Color(0.55, 0.02, 0.05), 9.0], "stun": [Color(1.0, 0.88, 0.45), 6.0], "burn": [Color(0.95, 0.36, 0.06), 9.0], "frost": [Color(0.82, 0.92, 1.0), 6.0],
-	"spark": [Color(1.0, 0.97, 0.85), 5.0], "drain": [Color(0.6, 0.03, 0.08), 0.0], "knock": [Color(0.95, 0.88, 0.75), 0.0], "reload": [Color(0.93, 0.70, 0.34), 0.0],
-	"mag": [Color(0.93, 0.70, 0.34), 0.0], "pierce": [Color(1.0, 0.95, 0.82), 0.0], "reach": [Color(0.92, 0.94, 1.0), 0.0], "quick": [Color(0.95, 0.95, 0.9), 7.0],
-	"echo": [Color(0.86, 0.86, 0.95), 0.0], "free": [Color(1.0, 0.85, 0.5), 0.0]}
+	"spark": [Color(1.0, 0.97, 0.85), 5.0], "drain": [Color(0.6, 0.03, 0.08), 0.0], "reload": [Color(0.93, 0.70, 0.34), 0.0], "quick": [Color(0.95, 0.95, 0.9), 7.0],
+	"echo": [Color(0.86, 0.86, 0.95), 0.0]}
 const HAMMER := 0.34                   # seconds from the event until the hammer lands
 
 var _view: Node3D
@@ -23,12 +22,6 @@ func _init(view: Node3D) -> void:
 func clear() -> void:
 	_blows.clear()
 	_stars.clear()
-
-
-static func on(company: Dictionary, id: String) -> Dictionary:
-	var all: Variant = company.get("forged", {})
-	var mine: Variant = all.get(id, {}) if all is Dictionary else {}
-	return mine if mine is Dictionary else {}
 
 
 ## The item in a hand this frame. grip and tip in the world, chest = the middle of who holds it, reload = seconds left of reloading
@@ -73,30 +66,16 @@ func draw(has: Dictionary, grip: Vector3, tip: Vector3, chest: Vector3, reload: 
 				fx.line(10, tip, bow, 0.07 * k, Color(c, 0.75), 1.0)
 				fx.line(10, bow, chest, 0.07 * k, Color(c, 0.75), 1.0)
 				fx.glow(2, tip.lerp(chest, fmod(now * 1.3, 1.0)), 0.22 * k, 0.22 * k, c)
-			"knock":                      # a ring that opens at the tip
-				var open := fmod(now * 0.9, 1.0)
-				fx.glow(1, tip, (0.25 + 0.45 * open) * k, (0.25 + 0.45 * open) * k, Color(c, 0.35 * (1.0 - open)))
 			"reload":                     # sparks that run round, faster while he reloads
 				for i in 1 + lv:
 					var a := now * (18.0 if reload > 0.0 else 4.0) + TAU * i / (1 + lv)
 					fx.glow(2, grip.lerp(tip, 0.35) + Vector3(cos(a) * 0.17, sin(a) * 0.17, 0.08), 0.12, 0.12, c)
-			"mag":                        # rounds in a row under the barrel
-				for i in 2 + lv:
-					fx.line(11, grip.lerp(tip, 0.25 + 0.09 * i) - Vector3(0, 0.24, -0.06), grip.lerp(tip, 0.25 + 0.09 * i) - Vector3(0, 0.1, -0.06), 0.07, Color(c, 0.9))
-			"pierce":                     # a point of light before the muzzle
-				fx.line(11, tip - way / long * 0.3, tip + way / long * (0.25 + 0.1 * lv), 0.16, c)
-			"reach":                      # the ghost of a longer blade
-				fx.line(11, tip - way / long * 0.6, tip + way / long * (0.3 + 0.15 * lv), 0.24, Color(c, 0.4 + 0.1 * sin(now * 5.0)))
 			"quick":
 				if now_and_then:
 					fx.spark(p, -way / long * 1.6, 0.18, 0.16 * k, Color(c, 0.6), 2)
 			"echo":                       # a pale double beside it
 				var off := side * (0.12 + 0.03 * sin(now * 3.0)) + Vector3(0, 0, -0.05)
 				fx.line(10, grip + off, tip + off, 0.1 * k, Color(c, 0.6), 1.0)
-			"free":                       # runes that go round the tip
-				for i in lv + 1:
-					var a := now * 1.7 + TAU * i / (lv + 1)
-					fx.glow(2, tip + Vector3(cos(a) * 0.32, 0.1 * sin(a * 2.0), sin(a) * 0.2), 0.13, 0.2, c)
 
 
 ## {kind: "forged", ability, level, at}: a hammer comes down on the anvil, once for every level

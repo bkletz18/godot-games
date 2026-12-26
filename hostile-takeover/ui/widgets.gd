@@ -25,6 +25,7 @@ class Btn extends Button:
 		_paint()
 
 	func _go() -> void:
+		UiSkin.press(self)
 		if why != "":
 			if complain.is_valid():
 				complain.call(why)
@@ -55,8 +56,8 @@ class Btn extends Button:
 			kind = k
 			_paint()
 
-	## One wax red button for the main thing (kind "go", made big). Everything else is a plain word with a bronze line under it.
-	## Chosen ("on") has the blood red outline. Pages and tabs are words: the chosen page has the red diamond, the chosen tab a red line.
+	## One wax red button for the main thing (kind "go", made big). Everything else is a small iron plate. Chosen ("on") is blood red.
+	## Pages and tabs are words: the mark under the chosen one is drawn by UiPanel, so it can slide.
 	func _paint() -> void:
 		var c: Color = {"": UiSkin.TEXT, "go": UiSkin.BONE, "bad": UiSkin.RED, "warn": UiSkin.AMBER, "magic": UiSkin.VIOLET, "on": UiSkin.BONE, "tab": UiSkin.DIM, "tab_on": UiSkin.BONE, "page": UiSkin.DIM, "page_on": UiSkin.BONE}[kind]
 		var flat := kind.begins_with("tab") or kind.begins_with("page")
@@ -66,45 +67,51 @@ class Btn extends Button:
 		if kind == "go" and _big:
 			n = UiSkin.art("wax_off" if why != "" else "wax")
 			h = UiSkin.art("wax_off" if why != "" else "wax_hi")
-			c = UiSkin.DEAD if why != "" else Color("f3dfbd")
-		else:
-			var under := UiSkin.BRONZE
-			if kind == "on" or kind == "tab_on":
-				under = UiSkin.BLOOD
-			elif kind in ["bad", "warn", "magic"]:
-				under = c.darkened(0.35)
-			elif kind == "tab" or flat:
-				under = Color.TRANSPARENT
+			c = UiSkin.DEAD if why != "" else Color("1a150c")
+		elif flat:
+			n = UiSkin.box(Color.TRANSPARENT, Color.TRANSPARENT, 10, 4)
+			h = n
 			if why != "":
 				c = UiSkin.DEAD
-				under = Color("3a2c28") if not flat else Color.TRANSPARENT
-			var f := UiSkin.box(Color(UiSkin.CELL, 0.0 if flat else 0.9), under, 10 if flat else 12, 4, 2)
-			if kind == "on":
-				f.bg_color = Color("2a1016")
-			else:
-				f.border_width_left = 0
-				f.border_width_right = 0
-				f.border_width_top = 0
-			var g: StyleBoxFlat = f.duplicate()
-			if why == "":
-				g.bg_color = UiSkin.CELL_HI
-				if not flat and kind != "on":
-					g.border_color = c
-			n = f
-			h = g
+		else:
+			var plate := "btn_on" if kind == "on" else "btn"
+			n = UiSkin.art("wax_off" if why != "" else plate, 12, 4)
+			h = n if why != "" else UiSkin.art("btn_on" if kind == "on" else "btn_hi", 12, 4)
+			if why != "":
+				c = UiSkin.DEAD
 		add_theme_stylebox_override("normal", n)
 		add_theme_stylebox_override("hover", h)
 		add_theme_stylebox_override("pressed", h)
 		add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		add_theme_font_override("font", UiSkin.font("b"))
 		for k: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-			add_theme_color_override(k, Color.WHITE.lerp(c, 0.55) if k != "font_color" and why == "" and (flat or kind == "") else c)
+			add_theme_color_override(k, Color.WHITE.lerp(c, 0.3) if k != "font_color" and why == "" and (flat or kind == "") else c)
+		queue_redraw()
+
+	var _k := 0.0                         # how far the mouse has woken it, 0 to 1
+
+	func _process(dt: float) -> void:
+		var to := 1.0 if is_hovered() and why == "" and not disabled else 0.0
+		if is_equal_approx(_k, to):
+			return
+		_k = move_toward(_k, to, dt * 7.0) if UiSkin.motion() else to
 		queue_redraw()
 
 	func _draw() -> void:
-		if kind == "page_on":             # the red diamond before the chosen page
-			var w := get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, get_theme_font_size("font_size")).x
-			UiSkin.diamond(self, Vector2(maxf(6.0, (size.x - w) * 0.5 - 9.0), size.y * 0.5 + 1.0), 4.5)
+		var w := size.x
+		var flat := kind.begins_with("tab") or kind.begins_with("page")
+		if flat:                          # words: a line grows under them, and stays under the chosen one (UiPanel slides it over)
+			if _k > 0.0 and not kind.ends_with("_on"):
+				var t := w * 0.6 * _k
+				UiSkin.fade_line(self, Vector2((w - t) * 0.5, size.y - 2.0), t, UiSkin.BRONZE, false)
+			return
+		var edge: Color = {"bad": UiSkin.RED, "warn": UiSkin.AMBER, "magic": UiSkin.VIOLET}.get(kind, UiSkin.BRONZE)
+		if why == "" and kind in ["bad", "warn", "magic"]:
+			draw_rect(Rect2(8, size.y - 3.0, w - 16.0, 1.0), Color(edge, 0.8))
+		if _k > 0.0:                      # an ember runs out along the lower edge, and the ends light up
+			var t := (w - 12.0) * _k
+			if kind != "go":
+				draw_rect(Rect2((w - t) * 0.5, size.y - 2.0, t, 1.0), Color(UiSkin.GOLD if kind in ["", "on"] else edge, _k))
 
 
 ## A clickable table line that holds other controls.
@@ -126,20 +133,51 @@ class Line extends PanelContainer:
 		mouse_exited.connect(func() -> void: _over = false; _paint())
 		_paint()
 
+	var _k := 0.0
+
+	func _process(dt: float) -> void:
+		var to := 1.0 if _over and hit.get_connections().size() > 0 else 0.0
+		if not is_equal_approx(_k, to):
+			_k = move_toward(_k, to, dt * 8.0) if UiSkin.motion() else to
+			queue_redraw()
+
+	func _draw() -> void:
+		if on:
+			draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([Color(UiSkin.GOLD, 0.26), Color(UiSkin.GOLD, 0.0), Color(UiSkin.GOLD, 0.0), Color(UiSkin.GOLD, 0.26)]))
+			draw_rect(Rect2(0, 0, 2, size.y), UiSkin.GOLD)
+		elif _k > 0.0:
+			var w := size.x * (0.4 + 0.6 * _k)
+			draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, size.y), Vector2(0, size.y)]), PackedColorArray([Color(1, 1, 1, 0.09 * _k), Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.09 * _k)]))
+			draw_rect(Rect2(0, size.y * 0.5 * (1.0 - _k), 2, size.y * _k), UiSkin.TAN)
+
 	func _set_on(v: bool) -> void:
 		on = v
 		_paint()
 
 	func _paint() -> void:
-		var s := UiSkin.box(Color("2a1016") if on else (UiSkin.CELL_HI if _over else Color.TRANSPARENT), Color.TRANSPARENT, 8, get_meta("pad", 3))
-		if on:
-			s.border_color = UiSkin.BLOOD
-			s.border_width_left = 3
+		var s := UiSkin.box(Color.TRANSPARENT, Color.TRANSPARENT, 8, get_meta("pad", 3))
+		queue_redraw()
 		add_theme_stylebox_override("panel", s)
 
 	func _gui_input(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			if hit.get_connections().size() > 0:
+				UiSkin.press(self, 0.985)
 			hit.emit()
+
+
+## A line between two parts of a page: it thins out to both sides from a diamond. head: from a word to the right edge, so it only thins out there.
+class Rule extends Control:
+	var _head := false
+
+	func _init(head := false) -> void:
+		_head = head
+		custom_minimum_size.y = 9
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		UiSkin.fade_line(self, Vector2(0, size.y * 0.5), size.x, UiSkin.BRONZE if not _head else UiSkin.LINE.lightened(0.15), not _head, 0.5 if not _head else 0.02)
 
 
 class Meter extends Control:
@@ -160,10 +198,22 @@ class Meter extends Control:
 			col = c
 			queue_redraw()
 
+	var _seen := -1.0                     # what is drawn: it runs after v
+
+	func _process(dt: float) -> void:
+		if _seen < 0.0 or not UiSkin.motion():
+			if _seen != v:
+				_seen = v
+				queue_redraw()
+		elif not is_equal_approx(_seen, v):
+			_seen = move_toward(_seen, v, maxf(absf(v - _seen) * 6.0, 0.05) * dt)
+			queue_redraw()
+
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), UiSkin.LINE)
-		draw_rect(Rect2(1, 1, size.x - 2, size.y - 2), Color("120b0d"))
-		draw_rect(Rect2(1, 1, (size.x - 2) * v, size.y - 2), col)
+		var tall := minf(size.y, 3.0) if size.y <= 8.0 else size.y
+		var r := Rect2(0, roundf((size.y - tall) * 0.5), size.x, tall)
+		draw_rect(r, Color(1, 1, 1, 0.12))
+		UiSkin.pour(self, r, v if _seen < 0.0 else _seen, col)
 		if mark >= 0.0:
 			draw_rect(Rect2(size.x * mark - 1, -2, 2, size.y + 4), UiSkin.TEXT)
 
@@ -298,7 +348,7 @@ class Key extends Control:
 	static func paint(c: CanvasItem, at: Vector2, s: String, px_ := 14, col := UiSkin.BONE, bg := Color("3d322d")) -> float:
 		var w := cap_width(s, px_)
 		var r := Rect2(at, Vector2(w, px_ + 10))
-		if r.size.x >= 16.0 and r.size.y >= 16.0 and UiSkin.part("key") != null:
+		if r.size.x >= 16.0 and r.size.y >= 16.0 :
 			UiSkin.draw_art(c, r, "key", Color(1, 1, 1, col.a))
 		else:
 			UiSkin.plate(c, r, bg.darkened(0.45), Color(col, 0.55))
@@ -321,12 +371,14 @@ class Tool extends Button:
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		tooltip_text = tip
 		var n := UiSkin.box(Color.TRANSPARENT, Color.TRANSPARENT, 0, 0)
-		var h := UiSkin.box(UiSkin.CELL_HI, UiSkin.BRONZE, 0, 0)
+		var h := UiSkin.art("btn_hi", 0, 0)
 		for k: String in ["normal", "focus"]:
 			add_theme_stylebox_override(k, n)
 		for k: String in ["hover", "pressed"]:
 			add_theme_stylebox_override(k, h)
-		pressed.connect(cb)
+		pressed.connect(func() -> void:
+			UiSkin.press(self, 0.88)
+			cb.call())
 
 	func _set_badge(n: int) -> void:
 		if n != badge:
@@ -343,6 +395,7 @@ class Tool extends Button:
 
 ## One of the buttons at the bottom right: icon, name and key, with a badge when something waits there.
 class Nav extends Button:
+	const NAME_PX := 14
 	var id := ""
 	var on := false
 	var badge := 0
@@ -361,14 +414,22 @@ class Nav extends Button:
 		custom_minimum_size = Vector2(wide_for(label, action), 56)
 		for k: String in ["normal", "hover", "pressed", "focus"]:
 			add_theme_stylebox_override(k, StyleBoxEmpty.new())
-		pressed.connect(cb)
+		pressed.connect(func() -> void:
+			UiSkin.press(self, 0.92)
+			cb.call())
 
 	## Room for the name, the key cap and the diamond.
 	static func wide_for(label: String, action_: String) -> float:
-		return ceilf(maxf(UiSkin.font("b").get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 18.0, Key.cap_width(UiSkin.cap(action_), 12) + 34.0))
+		return ceilf(maxf(maxf(UiSkin.font("b").get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_PX).x + 10.0, Key.cap_width(UiSkin.cap(action_), 11) + 32.0), 54.0))
 
 	func glyph_id() -> String:
 		return "gear" if id == "character" else id
+
+	func _process(dt: float) -> void:
+		var to := 1.0 if is_hovered() and not on else 0.0
+		if hint or not is_equal_approx(_k, to):
+			_k = move_toward(_k, to, dt * 8.0) if UiSkin.motion() else to
+			queue_redraw()
 
 	func _set_small(v: bool) -> void:
 		if v != small:
@@ -376,35 +437,35 @@ class Nav extends Button:
 			custom_minimum_size = Vector2(40, 44) if v else Vector2(wide_for(get_meta("label"), action), 56)
 			queue_redraw()
 
-	func _process(_dt: float) -> void:
-		if hint:
-			queue_redraw()
+	var _k := 0.0
 
-	## A word and its key on ink. The open one is bone with the red diamond, a hint glows.
+	## Its sign, its name and its key straight on the world. A line grows under it, and stays under the open one.
 	func _draw() -> void:
 		var lit := on or is_hovered()
 		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
 		var r := Rect2(Vector2.ZERO, size)
-		draw_rect(r, Color(UiSkin.BG, 0.9 if lit else 0.78))
-		draw_rect(Rect2(0, size.y - 2, size.x, 2), UiSkin.BLOOD if on else (UiSkin.AMBER.lerp(Color.WHITE, pulse * 0.4) if hint else (UiSkin.BRONZE if lit else UiSkin.LINE)))
-		if hint:
-			draw_rect(r.grow(2 + pulse * 3), Color(UiSkin.AMBER, 0.65 * (1.0 - pulse)), false, 2.0)
-		var c := UiSkin.BONE if lit else (UiSkin.AMBER if hint else UiSkin.TEXT)
+		if _k > 0.0 or on or hint:
+			var g := Color(UiSkin.GOLD if on or hint else Color.WHITE, 0.2 if on else (0.2 * pulse if hint else 0.12 * _k))
+			draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([Color(g, 0.0), Color(g, 0.0), g, g]))
+		var c := UiSkin.BONE if lit else (UiSkin.GOLD if hint else UiSkin.TEXT)
 		var k := UiSkin.cap(action)
 		var f := UiSkin.font("b")
 		if small:
-			UiGlyph.draw(self, glyph_id(), Rect2(11, 4, 18, 18), c)
-			draw_string(f, Vector2(0, 38), k, HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, UiSkin.DIM)
+			UiGlyph.draw(self, glyph_id(), Rect2(Vector2(11, 4), Vector2(18, 18)), c)
+			draw_string(f, Vector2(0, 38), k, HORIZONTAL_ALIGNMENT_CENTER, size.x, 12, UiSkin.DIM)
 		else:
-			var kw := Key.cap_width(k, 12)
-			draw_string(f, Vector2(0, 20), get_meta("label"), HORIZONTAL_ALIGNMENT_CENTER, size.x, 16, c)
-			Key.paint(self, Vector2((size.x - kw) * 0.5, 27), k, 12, UiSkin.BONE if lit else UiSkin.TEXT)
-			if on:
-				UiSkin.diamond(self, Vector2((size.x - kw) * 0.5 - 10.0, 38), 4.5)
+			var kw := f.get_string_size(k, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			var at := Vector2((size.x - kw - 24.0) * 0.5, 8)
+			UiGlyph.draw(self, glyph_id(), Rect2(at, Vector2(18, 18)), c)
+			draw_string(f, at + Vector2(24, 13), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiSkin.DIM)
+			draw_string(f, Vector2(0, 44), get_meta("label"), HORIZONTAL_ALIGNMENT_CENTER, size.x, NAME_PX, c)
+		if _k > 0.0 or on:
+			var t := size.x * (1.0 if on else _k)
+			draw_rect(Rect2((size.x - t) * 0.5, r.end.y - 1.5, t, 1.5), UiSkin.GOLD if on else UiSkin.TEXT)
 		if badge > 0:
-			var at := Vector2(size.x - 9, 5) if small else Vector2(size.x - 12, 39)      # beside the key, so the name stays whole
+			var at := Vector2(size.x - 9, 5) if small else Vector2(size.x - 7, 5 - 4.0 * _k)      # on its corner, so the name and the key stay whole
 			draw_circle(at, 10, UiSkin.BG, true, -1.0, true)
-			draw_circle(at, 9, UiSkin.WAX, true, -1.0, true)
+			draw_circle(at, 8, UiSkin.BLOOD, true, -1.0, true)
 			draw_string(f, at + Vector2(-9, 5), str(mini(badge, 99)), HORIZONTAL_ALIGNMENT_CENTER, 18, 13, UiSkin.BONE)
 
 
@@ -430,6 +491,7 @@ class Tile extends Control:
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		hit.connect(cb)
+		clip_contents = false
 		mouse_entered.connect(func() -> void: _hot = true; over.emit(true); queue_redraw())
 		mouse_exited.connect(func() -> void: _hot = false; over.emit(false); queue_redraw())
 
@@ -445,24 +507,30 @@ class Tile extends Control:
 			dim = dim_
 			queue_redraw()
 
-	func _process(_dt: float) -> void:
-		if hint:
+	var _k := 0.0
+
+	func _process(dt: float) -> void:
+		var to := 1.0 if _hot else 0.0
+		if hint or not is_equal_approx(_k, to):
+			_k = move_toward(_k, to, dt * 8.0) if UiSkin.motion() else to
 			queue_redraw()
 
 	func _gui_input(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			UiSkin.press(self)
 			hit.emit()
 
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
-		UiSkin.draw_art(self, r, "slot_on" if on else "slot")
-		if _hot and not on:
-			draw_rect(r.grow(-2), Color(UiSkin.BRONZE, 0.9), false, 2.0)
+		UiSkin.draw_art(self, r, "slot_on" if on else ("slot_hot" if _hot else "slot"))
+		if _k > 0.0 or on:                # a glow rises behind the picture
+			var g := UiSkin.GOLD if on else Color.WHITE
+			draw_polygon(PackedVector2Array([Vector2(4, size.y * 0.35), Vector2(size.x - 4, size.y * 0.35), size - Vector2(4, 4), Vector2(4, size.y - 4)]), PackedColorArray([Color(g, 0.0), Color(g, 0.0), Color(g, 0.14 * maxf(_k, 1.0 if on else 0.0)), Color(g, 0.14 * maxf(_k, 1.0 if on else 0.0))]))
 		if hint and not on:
 			UiSkin.plate(self, r.grow(-3 - pulse * 2), Color.TRANSPARENT, Color(UiSkin.AMBER, 0.6 * pulse), 7, 2.0)
 		var px := size.y - 54.0
-		draw_texture_rect(UiSkin.tex(pic), Rect2((size.x - px) * 0.5, 7, px, px), false, Color(0.6, 0.56, 0.54) if dim else Color.WHITE)
+		draw_texture_rect(UiSkin.tex(pic), Rect2((size.x - px) * 0.5, 7, px, px).grow(2.0 * _k), false, Color(0.6, 0.56, 0.54) if dim else Color.WHITE)
 		if lock:
 			UiGlyph.draw(self, "locked", Rect2(size.x * 0.5 - 12, 7 + px * 0.5 - 12, 24, 24), UiSkin.AMBER)
 		var f := UiSkin.font("b")
@@ -475,7 +543,16 @@ class Tile extends Control:
 
 ## On or off.
 class Switch extends Button:
+	var _k := 0.0
+
+	func _process(dt: float) -> void:
+		var to := 1.0 if button_pressed else 0.0
+		if not is_equal_approx(_k, to):
+			_k = move_toward(_k, to, dt * 8.0) if UiSkin.motion() else to
+			queue_redraw()
+
 	func _init(on: bool, cb: Callable) -> void:
+		_k = 1.0 if on else 0.0
 		toggle_mode = true
 		button_pressed = on
 		focus_mode = Control.FOCUS_NONE
@@ -488,10 +565,13 @@ class Switch extends Button:
 			cb.call(v))
 
 	func _draw() -> void:
-		var c := UiSkin.BONE if button_pressed else UiSkin.DEAD
-		UiSkin.plate(self, Rect2(1, 3, size.x - 2, size.y - 6), Color("2a1016") if button_pressed else Color("120b0d"), UiSkin.BLOOD if button_pressed else (UiSkin.BRONZE if is_hovered() else UiSkin.LINE), 6, 2.0)
-		UiSkin.plate(self, Rect2(size.x - 28.0 if button_pressed else 5.0, 8, 23, size.y - 16), c, Color.TRANSPARENT, 4)
-		draw_string(UiSkin.font("b"), Vector2(8 if button_pressed else 32, size.y * 0.5 + 5), "On" if button_pressed else "Off", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UiSkin.BONE if button_pressed else UiSkin.DIM)
+		var r := Rect2(size.x - 42.0, size.y * 0.5 - 10.0, 38.0, 20.0)
+		var off := Color(1, 1, 1, 0.16 if is_hovered() else 0.1)
+		var body := StyleBoxFlat.new()
+		body.bg_color = off.lerp(UiSkin.GOLD, _k)
+		body.set_corner_radius_all(10)
+		draw_style_box(body, r)
+		draw_circle(Vector2(lerpf(r.position.x + 10.0, r.end.x - 10.0, _k), size.y * 0.5), 7.0, UiSkin.TEXT.lerp(Color("14110a"), _k), true, -1.0, true)
 
 
 ## Drag, or click anywhere on it. cb.call(value 0..1) runs while dragging.
@@ -523,11 +603,10 @@ class Slide extends Control:
 
 	func _draw() -> void:
 		var y := size.y * 0.5
-		draw_rect(Rect2(8, y - 5, size.x - 16, 10), UiSkin.LINE)
-		draw_rect(Rect2(10, y - 3, size.x - 20, 6), Color("120b0d"))
-		draw_rect(Rect2(10, y - 3, (size.x - 20) * v, 6), UiSkin.BONE)
 		var x := 10.0 + (size.x - 20) * v
-		UiSkin.plate(self, Rect2(x - 7, y - 11, 14, 22), UiSkin.TEXT, UiSkin.BG, 4)
+		draw_rect(Rect2(10, y - 1, size.x - 20, 2), Color(1, 1, 1, 0.16))
+		draw_rect(Rect2(10, y - 1, x - 10.0, 2), UiSkin.GOLD)
+		draw_circle(Vector2(x, y), 8.0 if _hold else 7.0, UiSkin.BONE, true, -1.0, true)
 
 
 ## Darkens the game behind a menu in the middle of the screen, and keeps that menu centred.
@@ -535,6 +614,10 @@ class Shade extends CenterContainer:
 	func _init() -> void:
 		set_anchors_preset(Control.PRESET_FULL_RECT)
 		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_VISIBILITY_CHANGED and is_visible_in_tree() and get_child_count() > 0 and get_child(0) is Control:
+			UiSkin.enter(get_child(0), Vector2(0, 18))
 
 	func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(UiSkin.BG, 0.72))

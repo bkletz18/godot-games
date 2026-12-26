@@ -153,7 +153,9 @@ func kept() -> void:
 	ok(p.spells == ["frost", "lance", "orb", ""] and p.gun == "wand" and p.weapon == "globe", "a new Mage: %s, %s and %s" % [p.spells, p.gun, p.weapon])
 	c.cash = 20000.0
 	c.stock["crystal"] = 100
-	ok(sim.command(pid, "spell_learn", {"id": "meteor"}) != "" and sim.command(pid, "spell_learn", {"id": "blizzard"}) == "" and p.spells[3] == "blizzard", "learns the Blizzard, not the Meteor, and it lands on the free key")
+	ok(sim.command(pid, "spell_learn", {"id": "meteor"}) != "" and sim.command(pid, "spell_learn", {"id": "blizzard"}) == Town.ONLY, "learns neither the Meteor nor the Blizzard: that one comes from a quest in the town")
+	c.known_spells.append("blizzard")      # as that quest does
+	p.spells[3] = "blizzard"
 	ok(sim.command(pid, "spell_set", {"slot": 0, "id": "bolt"}) != "" and sim.command(pid, "spell_set", {"slot": 0, "id": "blizzard"}) == "" and p.spells == ["blizzard", "lance", "orb", "frost"], "keys can be changed among its own")
 	ok(Gear.change(p, c, "medic") == "" and p.spells == ["heal", "ward", "transfuse", ""] and p.gun == "dart", "a change of class changes them: %s" % [p.spells])
 	p.spells = ["bolt", "frost", "chain", "heal"]

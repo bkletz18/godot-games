@@ -1,7 +1,7 @@
 shader_type spatial;
 // Flat marks on the ground, one draw for all: 0 soft shadow, 1 light pool, 4 company ring, 5 flickering glow, 6 wet reflection running towards the camera, 7 headlights running along x
 // They follow the land, and are pulled a little towards the camera so no bump swallows them.
-render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, world_vertex_coords;
+render_mode unshaded, fog_disabled, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, world_vertex_coords;
 #include "height.gdshaderinc"
 uniform float dim = 1.0;                  // what is left of the light (not of the shadows) when a boss has woken
 varying flat vec4 cu;
@@ -52,12 +52,13 @@ void fragment() {
 		k += smoothstep(0.35, 0.0, length(vec2((x - 0.08) * 7.0, abs(q.y) - 0.18) * vec2(0.5, 2.4))) * 0.7;
 		rgb = co.rgb * k * co.a;
 	} else {
-		vec2 g = floor(wp.xz * 32.0) / 32.0;
-		float rip = fract(sin(dot(vec2(floor(g.y * 11.0), floor(g.x * 2.0 + g.y * 0.7)), vec2(12.99, 78.23))) * 43758.5);
-		float wob = q.x + sin(g.y * 9.0 + TIME * 0.8) * 0.18;
+		vec2 g = wp.xz;                       // light lies on wet stone in soft patches that drift a little
+		float rip = sin(g.y * 6.1 + sin(g.x * 2.3 + TIME * 0.5) * 1.4) * sin(g.x * 4.7 - g.y * 1.9 + sin(g.y * 3.1) * 1.7) + 0.5 * sin(g.y * 13.0 + g.x * 7.0 + sin(g.x * 9.0) * 1.2);
+		float wob = q.x + sin(g.y * 4.0 + TIME * 0.8) * 0.12;
 		float k = smoothstep(1.0, 0.0, abs(wob)) * smoothstep(1.0, -0.2, UV.y) * smoothstep(0.0, 0.08, UV.y);
-		rgb = co.rgb * k * co.a * smoothstep(0.1, 0.7, rip) * 1.1;
+		rgb = co.rgb * k * k * co.a * mix(0.35, 1.0, smoothstep(-0.7, 0.9, rip));
 	}
+	if (OUTPUT_IS_SRGB) rgb *= 2.2;           // the simple renderer adds light darker
 	ALBEDO = rgb * dim;
 	ALPHA = a;
 }

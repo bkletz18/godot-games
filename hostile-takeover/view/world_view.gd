@@ -10,13 +10,15 @@ extends Node3D
 ## mouse_ground(screen) / world_to_screen(at, height)
 ## set_mode("play" | "build"), set_ghost(kind, cell, ok, why), zoom_by(steps), allow_zoom
 ## set_help(kind)                      good spots for a building while placing it, "" = off
-## inside                              you are in the Rift: the land is hidden and ViewRift (rift.gd) is shown, and the other way round
+## inside                              you are in the Rift or in the town: the land is hidden and ViewRift (rift.gd) or ViewTown (town.gd) is shown
+## in_town                             ... and it is the town
 ## rift_places()                       metres of the two gates and the chest in the Rift's "choose" moment
 ## lock = fid, cue = Fighter.incoming()   set both every frame
 ## Sounds go out through Audio.cue(), which does nothing when there is no Audio node.
 
 const FOV := 26.0
 const PLAY := {"pitch": 45.0, "dist": 36.0}
+const VISTA := {"pitch": 37.0, "dist": 46.0}      # in the town: flatter and further off, so the clouds and the towers are in the picture
 const BUILD := {"pitch": 58.0, "dist": 74.0}
 const LAMPS := 16                     # the most real lights besides the one that follows you. Settings.LEVELS says how many are used
 const ROW_FADE := 0.35                # how strongly one bomb of a row is drawn
@@ -63,13 +65,14 @@ const Tells := preload("tells.gd")
 const Freight := preload("freight.gd")
 const Siege := preload("siege.gd")
 const RaidView := preload("raid.gd")
+const BoxView := preload("box.gd")
 const Moves := preload("moves.gd")
 const Spells := preload("spells.gd")
 const Forged := preload("forged.gd")
 const Owns := preload("own.gd")
 const Pings := preload("ping.gd")
-const RIM_EDGE := 0.6                   # how bright the thin line in a player's colour round their fighter is
-const RIM_GLOW := 0.3                   # and the pool of that colour on the ground under them
+const RIM_EDGE := 1.15                  # how bright the thin line in a player's colour round their fighter is
+const RIM_GLOW := 0.9                   # and the pool of that colour on the ground under them
 const HEAVY: Array[String] = ["heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush", "light"]
 const BIG: Array[String] = ["warden", "foreman", "repo", "board"]
 const BULKY: Array[String] = ["brute", "bulwark", "warden", "foreman", "repo", "board", "mech"]
@@ -102,6 +105,7 @@ const REPORT := {"returner": [0.3, false, 0.05, "wind", 1.8], "cards": [0.0, fal
 	"sprayer": [0.0, false, 0.02, "spray", 1.3], "needle": [0.2, false, 0.15, "thrust", 1.3], "wand": [0.35, false, 0.05, "frost", 1.7], "shard": [0.4, false, 0.1, "glass", 1.7], "storm": [0.8, false, 0.2, "thunder", 1.8], "icicle": [0.6, false, 0.3, "frost", 1.2]}
 ## What a hit feels like by "how": number size and colour, seconds of hitstop, shake
 const FEEL := {
+	"spark": [15, Color("c9b6ff"), 0.0, 0.0],
 	"melee": [20, Color(1, 0.97, 0.92), 0.05, 0.1], "heavy": [28, Color(1, 0.9, 0.7), 0.06, 0.3], "gun": [18, Color(1.0, 0.85, 0.45), 0.012, 0.0], "spell": [22, Color(0.72, 0.82, 1.0), 0.02, 0.1],
 	"ult": [26, Color(1.0, 0.72, 0.95), 0.0, 0.0], "tower": [14, Color(0.45, 0.95, 0.85), 0.0, 0.0], "fence": [14, Color(0.5, 0.85, 1.0), 0.0, 0.0], "bleed": [13, Color(0.95, 0.25, 0.28), 0.0, 0.0], "burn": [13, Color(1.0, 0.55, 0.18), 0.0, 0.0]}
 
@@ -288,17 +292,21 @@ var fx: ViewFx
 var overlay: ViewOverlay
 var terrain: ViewTerrain
 var rift: ViewRift
-var inside := false                    # you stand in the Rift or in the ore depot: the land is hidden
+var town: ViewTown
+var inside := false                    # you stand in the Rift, in the town or in the ore depot: the land is hidden
+var in_town := false
 var hall := false                      # and this says it is the ore depot (halls.gd)
 var halls: ViewHalls
 var tells: Tells                       # elites, traits, raids, loot beams
 var freight: Freight                   # trucks and crates
+var deck: RefCounted                   # what the cards on a player's moves look like (view/deck.gd)
 var spells: Spells                     # 6.2: what every spell looks like
 var moves: Moves                       # 5.6: drawn attacks, the class ultimates and caught shots, for every player
 var owns: Owns                         # 6.3: the attacks that belong to one item
 var forged: Forged                     # 6.3: the forge's abilities on the item in the hand, and its hammer
 var siege: Siege                       # the lair, the Warden's hardening, anchors, shells, marks, a mate who is down
 var raid: RaidView                     # 5.12: the ore depot: walls, guns, spawners, the core and the marks on them
+var boxes: BoxView                    # the severance package a beaten boss leaves, and the light that climbs out of it
 var pings: Pings                       # what players point at
 var rim := 1.0                         # 0 = fighters without their colour on them (for a picture of before)
 var foes: Dictionary = {}              # fid -> FoeView
@@ -313,6 +321,7 @@ var ghost_ok := true
 var ghost_text := ""
 var here := Vector2i(-1, -1)                      # the plot the guide wants you to buy
 var allow_zoom := true
+var lesson := false                    # a lesson or a page of What's new: nothing about it is written down
 var lock := 0                          # fid of the locked target
 var cue: Dictionary = {}               # what is about to hit me: Fighter.incoming()
 var help: Help
@@ -446,7 +455,7 @@ func _ready() -> void:
 	_moon.directional_shadow_fade_start = 0.95
 	_moon.shadow_bias = 0.04
 	_moon.shadow_normal_bias = 1.2
-	_moon.shadow_opacity = 0.97
+	_moon.shadow_opacity = 0.84                 # a shadow is dark, never a hole: whoever stands in it can be seen
 	add_child(_moon)
 	_hand.light_color = Color("ffd0a0")
 	_hand.light_energy = 2.1
@@ -475,7 +484,9 @@ func _ready() -> void:
 	freight = Freight.new(self)
 	siege = Siege.new(self)
 	raid = RaidView.new(self)
+	boxes = BoxView.new(self)
 	moves = Moves.new(self)
+	deck = preload("deck.gd").new(self)
 	forged = Forged.new(self)
 	owns = Owns.new(self)
 	pings = Pings.new(self)
@@ -533,6 +544,8 @@ func _dress_up() -> void:
 	_lamp_n = Settings.look("lamps")
 	var moon := Settings.moon()
 	_moon.shadow_enabled = moon > 0
+	if terrain:
+		terrain.set_level(Settings.level())
 	if moon > 0:
 		RenderingServer.directional_shadow_atlas_set_size(moon, false)
 	var soft: int = [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][Settings.level()]
@@ -540,12 +553,14 @@ func _dress_up() -> void:
 	RenderingServer.positional_soft_shadow_filter_set_quality(mini(soft, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM))
 	var cast := Settings.casters()
 	_hand.shadow_enabled = cast > 1
+	_hand.shadow_caster_mask = 0xffffffff & ~ViewTerrain.SHADE_LAYER
 	for i in LAMPS:
+		_lamps[i].shadow_caster_mask = 0xffffffff & ~ViewTerrain.SHADE_LAYER
 		_lamps[i].shadow_enabled = i < cast - (1 if cast > 1 else 0)
 		if i >= _lamp_n:
 			_lamp_of[i] = {}
 			_lamps[i].visible = false
-	env.ambient_light_energy = 0.46 if Settings.plus() else 0.7      # the simple renderer mixes light darker
+	env.ambient_light_energy = 0.52 if Settings.plus() else 1.15      # the simple renderer mixes light darker
 	env.adjustment_contrast = 1.1 if Settings.plus() else 1.0
 	var ao: int = Settings.look("ao") if Settings.plus() else 0
 	env.ssao_enabled = ao > 0
@@ -556,7 +571,7 @@ func _dress_up() -> void:
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW if ao < 2 else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
 	var fog: bool = Settings.look("fog") and Settings.plus()
 	env.volumetric_fog_enabled = fog
-	env.volumetric_fog_density = 0.006
+	env.volumetric_fog_density = 0.0 if in_town else 0.006
 	env.volumetric_fog_albedo = Color("8fa4d0")
 	env.volumetric_fog_ambient_inject = 0.0
 	env.volumetric_fog_sky_affect = 0.0
@@ -584,20 +599,25 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 	_home = Node3D.new()
 	_root.add_child(_home)
 	inside = false
+	in_town = false
 	terrain = ViewTerrain.new()
 	_home.add_child(terrain)
-	terrain.build(world, _sprite, _mats)
+	terrain.build(world, _mats)
+	terrain.set_level(Settings.level())
 	RenderingServer.global_shader_parameter_set("height_size", Vector2(Defs.LAND) * Defs.CELL)
 	RenderingServer.global_shader_parameter_set("height_map", terrain.height_tex)
 	rift = ViewRift.new()
 	_root.add_child(rift)
 	rift.build(self, terrain.noise)
+	town = ViewTown.new()
+	_root.add_child(town)
+	town.build(self, terrain.noise)
 	halls = ViewHalls.new()
 	_root.add_child(halls)
 	halls.build(self)
 	_see_through = [terrain.ground, terrain.cliff]
 	for id: String in _mats:
-		if id.begins_with("rock_") or id.begins_with("tree_") or id.begins_with("deposit_") or id.begins_with("r:rift"):
+		if id.begins_with("rock_") or id.begins_with("tree_") or id.begins_with("deposit_") or id in ["grave", "iron"] or id.begins_with("r:rift"):
 			_see_through.append(_mats[id])
 	freight.build()
 	siege.build(world)
@@ -665,16 +685,20 @@ func clear() -> void:
 	freight.clear()
 	siege.clear()
 	raid.clear()
+	boxes.clear()
 	moves.clear()
+	deck.clear()
 	spells.clear()
 	forged.clear()
 	owns.clear(true)
 	pings.clear()
 	rift = null
+	town = null
 	halls = null
 	hall = false
 	_home = null
 	inside = false
+	in_town = false
 	lock = 0
 	cue = {}
 	ring = {}
@@ -710,10 +734,11 @@ func _mat(id: String) -> ShaderMaterial:
 		elif kind.begins_with("hero"):
 			m.set_shader_parameter("company", Color(Defs.COLORS[int(id.right(1))], 1.0))
 			m.set_shader_parameter("bright", 1.25)
-			m.set_shader_parameter("lift", 0.22)
+			m.set_shader_parameter("lift", 0.42)
 			m.set_shader_parameter("shine", 0.7)       # the slits of the masks
 		else:
 			m.set_shader_parameter("shine", 1.6)
+			m.set_shader_parameter("lift", 0.09 if kind in BIG else 0.13)
 			m.set_shader_parameter("tall", kind in BULKY)
 			(m.next_pass as ShaderMaterial).set_shader_parameter("tall", kind in BULKY)
 		_mats[id] = m
@@ -742,6 +767,8 @@ func _mat(id: String) -> ShaderMaterial:
 			m.set_shader_parameter("lift", 0.75)
 		elif id.begins_with("foe_"):
 			m.set_shader_parameter("lift", 0.5)
+		elif id.begins_with("spirit_"):          # what a card calls up, cut out of its painting
+			m.set_shader_parameter("lift", 0.38)
 		elif id.begins_with("held_"):
 			m.set_shader_parameter("lift", 0.35)
 			m.set_shader_parameter("dip", true)
@@ -958,8 +985,9 @@ func _scatter() -> void:
 	_loose.visible_instance_count = i
 
 
-var _grass: MultiMesh
+var _grass: Array[MultiMesh] = []      # one for each kind of tuft (flora.gd)
 var _grass_at := Vector2.INF
+var _grass_in := Rect2()
 
 
 ## The loose things on the ground go along with the camera
@@ -968,48 +996,53 @@ func _dress_land() -> void:
 	if inside:
 		_loose.visible_instance_count = 0
 		_loose_at = Vector2.INF
-		if _grass:
-			_grass.visible_instance_count = 0
+		for g in _grass:
+			g.visible_instance_count = 0
 		_grass_at = Vector2.INF
 		return
 	if _loose_at.distance_to(_focus) > 6.0:
 		_scatter()
-	if _grass_at.distance_to(_focus) > 8.0:
+	if _grass_at.distance_to(_focus) > 8.0 or not _grass_in.encloses(_seen):
 		_grow()
 
 
 func _grow() -> void:
 	_grass_at = _focus
-	if _grass == null:
-		_grass = MultiMesh.new()
-		_grass.transform_format = MultiMesh.TRANSFORM_3D
-		_grass.use_custom_data = true
-		_grass.mesh = _card
-		_grass.instance_count = 4000
-		var m := ShaderMaterial.new()
-		m.shader = preload("sprite.gdshader")
-		m.set_shader_parameter("tex", load("res://assets/art/grass.png"))
-		m.set_shader_parameter("sway", 0.08)
-		m.set_shader_parameter("rim_col", Color("1a1816"))
-		var n := MultiMeshInstance3D.new()
-		n.multimesh = _grass
-		n.material_override = m
-		ViewFx.wide(n)
-		add_child(n)
+	_grass_in = _seen.grow(9.0)            # only where you can see it before it grows anew
+	if _grass.is_empty():
+		var m := ViewTerrain.flora(terrain.noise)
+		m.set_shader_parameter("sway", 0.10)
+		m.set_shader_parameter("tint", Vector3.ONE * 0.62)
+		m.set_shader_parameter("cut", 0.0)
+		for nr: int in ViewTerrain.Flora.SHAPES.grass:
+			var g := MultiMesh.new()
+			g.transform_format = MultiMesh.TRANSFORM_3D
+			g.use_colors = true
+			g.use_custom_data = true
+			g.mesh = ViewTerrain.Flora.mesh("grass", nr)
+			g.instance_count = 2000
+			_grass.append(g)
+			var n := MultiMeshInstance3D.new()
+			n.multimesh = g
+			n.material_override = m
+			ViewFx.wide(n)
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(n)
 	var taken := {}
 	for b: Dictionary in _state.get("builds", {}).values():
 		for y in range(-1, 6):
 			for x in range(-1, 6):
 				taken[Vector2i(b.x + x, b.y + y)] = true
 	raid.take_cells(_state, taken)
-	var i := 0
-	var mid := Vector2i((_focus / 0.8).floor())
-	for y in range(-50, 40):
-		for x in range(-50, 51):
-			var c := mid + Vector2i(x, y)
+	var many := [0, 0, 0]
+	var from := Vector2i((_grass_in.position / 0.8).floor())
+	var to := Vector2i((_grass_in.end / 0.8).ceil())
+	for y in range(from.y, to.y):
+		for x in range(from.x, to.x):
+			var c := Vector2i(x, y)
 			var h := float(hash(c) % 1000) / 1000.0
 			var patch := sin(c.x * 0.11 + 1.3) * cos(c.y * 0.17) + sin(c.x * 0.05 - c.y * 0.07)
-			if h > patch * 0.34 or i >= 4000:
+			if h > patch * 0.34:
 				continue
 			var at := (Vector2(c) + Vector2(h, float(hash(c * 7) % 1000) / 1000.0)) * 0.8
 			if siege.lair.distance_to(at) < 24.0:
@@ -1017,18 +1050,24 @@ func _grow() -> void:
 			var cell := Vector2i((at / Defs.CELL).floor())
 			if taken.has(cell) or world.blocked(cell.x, cell.y) or world.steep(cell.x, cell.y) or world.deposit(cell.x, cell.y) != "":
 				continue
-			var s := 0.7 + 0.8 * float(hash(c * 13) % 100) / 100.0
-			_grass.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(s * 1.1, s * 0.75, 1.0)), Vector3(at.x, 0, at.y)))
-			_grass.set_instance_custom_data(i, Color(0, 0, 0, 0))
-			i += 1
-	_grass.visible_instance_count = i
+			var s := 0.75 + 0.75 * float(hash(c * 13) % 100) / 100.0
+			var nr := [0, 1, 0, 1, 0, 1, 0, 1, 2][hash(c * 5) % 9] as int      # now and then a rose among it
+			var i: int = many[nr]
+			if i >= _grass[nr].instance_count:
+				continue
+			_grass[nr].set_instance_transform(i, Transform3D(Basis(Vector3.UP, h * 40.0).scaled(Vector3(s, s, s)), Vector3(at.x, 0, at.y)))
+			_grass[nr].set_instance_color(i, Color.WHITE)
+			_grass[nr].set_instance_custom_data(i, Color(0, 0, 0, 0))
+			many[nr] += 1
+	for nr in _grass.size():
+		_grass[nr].visible_instance_count = many[nr]
 
 
 func _move_camera(delta: float) -> void:
 	build_k = move_toward(build_k, 1.0 if _mode == "build" else 0.0, delta * 3.2)
 	var k := smoothstep(0.0, 1.0, build_k)
 	var want := me_at
-	var far: float = PLAY.dist
+	var far: float = VISTA.dist if in_town else PLAY.dist
 	var close := 0.0
 	if _boss > 0.0 and foes.has(int(_state.get("boss", 0))):
 		var b: FoeView = foes[int(_state.boss)]
@@ -1048,11 +1087,13 @@ func _move_camera(delta: float) -> void:
 	var m := get_viewport().get_mouse_position().clamp(Vector2.ZERO, vp)
 	var lean := (m / vp - Vector2(0.5, 0.5)) * 2.0
 	want += Vector2(lean.x * 2.4, lean.y * 2.0) * lerpf(1.0, 6.0, k)
+	if in_town:
+		want.y -= 2.5
 	var cut := _focus == Vector2.INF
 	_focus = want if cut else _focus.lerp(want, 1.0 - exp(-delta * lerpf(14.0, 5.0, k)))
 	_dist = lerpf(_dist, lerpf(far, BUILD.dist, k) * zoom, 1.0 - exp(-delta * 6.0))
 	_push = lerpf(_push, close, 1.0 - exp(-delta * 1.6))
-	_pitch = lerpf(PLAY.pitch - 4.0 * _push, BUILD.pitch, k)
+	_pitch = lerpf(VISTA.pitch if in_town else PLAY.pitch - 4.0 * _push, BUILD.pitch, k)
 	var s := 1.0 / cos(deg_to_rad(_pitch))
 	if absf(s - _stretch) > 0.002:
 		_stretch = s
@@ -1175,13 +1216,15 @@ func show_state(state: Dictionary, delta: float) -> void:
 	_draw_fighters(state, delta, real)
 	if World.side(me_at) != _place():
 		_change_place()
-	elif inside and not hall and world.rift_key != rift.key:
+	elif inside and not hall and not in_town and world.rift_key != rift.key:
 		_lay_rift()
 	_move_camera(real)
 	if _pads_key == 0 and not inside:          # just arrived: the camera has only now got here
 		_scan_i = -1
 		_scan_builds(state, true)
-	if hall:
+	if in_town:
+		town.step(state, delta)
+	elif hall:
 		halls.step(Sim.Raid.base(state), delta)
 	elif inside:
 		rift.step(state, delta)
@@ -1199,12 +1242,14 @@ func show_state(state: Dictionary, delta: float) -> void:
 	_draw_foes(state, delta)
 	siege.step(state, delta, real)
 	raid.step(state, delta)
+	boxes.step(state, delta)
 	moves.step(delta)
 	forged.step(delta)
 	pings.step(real)
 	owns.step(state, delta)
 	_draw_shots(state, real)
 	_draw_zones(state, delta)
+	deck.step(delta)
 	owns.finish()
 	_draw_cues(real)
 	tells.step(state, delta, real)
@@ -1224,7 +1269,7 @@ func here_too(p: Vector2) -> bool:
 
 ## World.side of where you are, as it is drawn
 func _place() -> int:
-	return 2 if hall else 1 if inside else 0
+	return 3 if in_town else 2 if hall else 1 if inside else 0
 
 
 static func rift_places() -> Dictionary:
@@ -1235,9 +1280,12 @@ static func rift_places() -> Dictionary:
 func _change_place() -> void:
 	inside = World.off_land(me_at)
 	hall = World.side(me_at) == 2
+	in_town = World.side(me_at) == 3
 	_home.visible = not inside
-	rift.visible = inside and not hall
+	rift.visible = inside and not hall and not in_town
 	halls.visible = hall
+	town.visible = in_town
+	env.volumetric_fog_density = 0.0 if in_town else 0.006      # clear air up there
 	RenderingServer.global_shader_parameter_set("height_map", _flat if inside else terrain.height_tex)
 	near_builds.clear()
 	_flashes.clear()
@@ -1253,7 +1301,10 @@ func _change_place() -> void:
 	for i in LAMPS:
 		_lamp_of[i] = {}
 		_lamps[i].light_energy = 0.0
-	if hall:
+	if in_town:
+		town.lay()
+		fx.set_still(town.still)
+	elif hall:
 		fx.set_still([])
 	elif inside:
 		_lay_rift()
@@ -1315,16 +1366,20 @@ func _mood(delta: float) -> void:
 	_grade.set_shader_parameter("white", _white)
 	if v:
 		_grade.set_shader_parameter("tone", v.color)
-	env.adjustment_saturation = lerpf(1.08 if inside else 1.12, 0.0, _down)
+	env.adjustment_saturation = lerpf(0.94 if in_town else 1.08 if inside else 1.12, 0.0, _down)
 	env.adjustment_brightness = lerpf(1.0, 0.85, _down)
 	var heat := _anger * 0.6                # only the old anger turns the air violet: a boss takes the light away instead
 	if inside:
-		var m := halls.mood() if hall else rift.mood()
+		var m := town.mood() if in_town else halls.mood() if hall else rift.mood()
 		env.background_color = m.back
 		env.fog_light_color = m.fog
 		env.ambient_light_color = m.air
 		_moon.light_color = m.light
-		_moon.light_energy = 0.8 if hall else 1.7
+		_moon.light_energy = 0.8 if hall else m.get("sun", 1.7)
+		if in_town:
+			_moon.light_energy *= 1.0 if Settings.plus() else 0.85
+			env.fog_depth_begin = m.near
+			env.fog_depth_end = m.far
 	else:
 		_burn += delta
 		_moon.light_energy = MOON_E * lerpf(1.0, WAKE_AIR, wake)
@@ -1343,7 +1398,8 @@ func _mood(delta: float) -> void:
 			_moon.light_color = _moon.light_color.lerp(his[3], _boss)
 		_sky.set_shader_parameter("haze", haze)
 	Audio.ear = me_at
-	Audio.rift = rift.depth if inside and not hall else 0
+	Audio.rift = rift.depth if inside and not hall and not in_town else 0
+	Audio.town = in_town
 	Audio.boss = _boss_kind() if _boss > 0.0 else ""
 
 
@@ -1465,6 +1521,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 		if _rng.randf() < delta * 18.0:
 			fx.spark(Vector3(v.at.x + _rng.randf_range(-0.8, 0.8), _rng.randf_range(0.2, top), v.at.y + 0.3), Vector3(0, 1.5, 0), 0.5, 0.09, v.color.lightened(0.3), 0, -1.0)
 		return
+	deck.fighter(v, net)
 	if moves.fighter(v, net, act, delta, cid == me):      # 5.6: in the middle of Thousand Cuts nobody sees him, only the light
 		v.node.visible = false
 		if v.hold:
@@ -1669,7 +1726,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 		v.node.position = Vector3(q.x, lift, q.y + 0.02)
 		v.node.set_instance_shader_parameter("i_flip", v.flip)
 		v.foot = Vector3(q.x, lift + (Hero.TALL - Hero.FEET) * Hero.PER, q.y + 0.02)
-	v.node.set_instance_shader_parameter("i_fx", Vector4(v.flash, 1.1, 0.0, 0.3))
+	v.node.set_instance_shader_parameter("i_fx", Vector4(v.flash, 1.1, 0.0, 0.75))
 	if act == "flash" and v.t < Fighter.FLASH_TIME and not v.down:
 		moves.ghosts(v)
 	_draw_held(v, net, pose, v.foot, tilt, sq, delta)
@@ -1696,7 +1753,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 	var lit := rim * (0.45 if v.down else 1.0)      # their colour on them: a thin line round the figure and a soft pool under it
 	v.node.set_instance_shader_parameter("i_edge", Color(v.color.lightened(0.15), RIM_EDGE * lit))
 	if lit > 0.0:
-		fx.decal(q, Vector2(3.4, 2.6), Color(v.color, RIM_GLOW * 0.4 * lit), 1)
+		fx.decal(q, Vector2(5.4, 4.2), Color(v.color.lerp(Color(0.80, 0.84, 0.92), 0.55), RIM_GLOW * 0.36 * lit), 1)      # pale, so a dark figure has something light behind it wherever it goes
 	fx.foot(q + Vector2(0.05, 0.02), Vector2(1.25, 0.55) if not v.down else Vector2(2.2, 0.9), 0.85 * clampf(1.0 - lift - (Hero.TALL - Hero.FEET) * Hero.PER, 0.0, 1.0))
 	if cid != me:
 		_wants.append({"id": "f%d" % cid, "at": v.at, "h": 1.8, "c": v.color.lerp(Color.WHITE, 0.5), "e": 0.9, "r": 6.0, "w": 0.7})
@@ -1913,8 +1970,7 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 		if v.gun != "":
 			_fired(v, v.fire, v.hold.transform * Vector3(0.5, 1.0 - float(item.y), 0) if shooting else foot + Vector3(cos(v.fire), 1.1, sin(v.fire)))
 		v.fire = INF
-	var hone := int(Sim.look(_state, v.pid).get("hone", {}).get(id, 0))
-	var shine := clampf((hone - 2) / 3.0, 0, 1)
+	var shine := clampf((Gear.Forge.sharp(Sim.look(_state, v.pid), id) - 1.1) / 0.2, 0, 1)
 	var c := _trail_color(v) if not gun else v.color
 	var lv := clampi(int(v.power), 0, 3)       # built power glows on what he holds
 	if lv > 0:
@@ -1925,8 +1981,7 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 		shine = maxf(shine, 0.75)
 	v.hold.set_instance_shader_parameter("i_fx", Vector4(v.flash * 0.6 + v.charge * v.charge * (0.12 if solid else 0.35), 0.8 + 0.4 * shine + v.charge, 0.0, 0.3))
 	v.hold.set_instance_shader_parameter("i_edge", Color(c, maxf(maxf(shine * (0.45 + 0.15 * sin(fx.now * 3.0)), v.charge), lv * (0.22 + 0.06 * sin(fx.now * 6.0)))))
-	var firm: Dictionary = _state.get("companies", {}).get(int(Sim.look(_state, v.pid).get("cid", v.pid)), {})
-	var made := Forged.on(firm, id)
+	var made := Gear.Forge.on(Sim.look(_state, v.pid), id)
 	if not made.is_empty() and v.hold.visible and not v.down:
 		var line := 1.0 - float(item.y)
 		forged.draw(made, v.hold.transform * Vector3(float(item.x) - 0.5, line, 0), v.hold.transform * Vector3(0.5, line, 0), foot + Vector3(0, 1.2, 0.1), reload, delta)
@@ -2289,7 +2344,10 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 	var push := Vector2.ZERO
 	var lift := 0.0
 	var hot: Color = HOT.get(v.kind, VIOLET)
-	var edge := Color(1.0, 0.25, 0.42, 0.5) if not v.friend else Color(_color(v.cid), 0.4)     # an outline keeps dark creatures off the dark ground
+	var hired: bool = v.kind in ["guard", "thug", "enforcer"]
+	var edge := Color(_color(v.cid), 0.8) if v.friend else (Color(1.0, 0.86, 0.68, 0.75) if hired else Color(0.74, 0.46, 1.0, 0.95))     # an outline keeps dark creatures off the dark ground: violet the Land's, bone white hired people. Red and orange only ever mean "it strikes now"
+	if v.kind in BIG:                        # a boss is large enough: its own colour, thinly
+		edge = Color(hot, 0.35)
 	if v.from:
 		edge = Color(_color(v.from), 0.85)
 	elif v.elite:
@@ -2472,7 +2530,7 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 	if _bleeding(f) and _rng.randf() < delta * 16.0:
 		fx.spark(Vector3(v.at.x + _rng.randf_range(-0.25, 0.25) * v.top, v.top * _rng.randf_range(0.3, 0.7), v.at.y + 0.15), Vector3(0, 0.3, 0), 0.7, 0.13, Color(0.9, 0.05, 0.1), 0, 8.0)
 	v.node.set_instance_shader_parameter("i_flip", v.flip)
-	v.node.set_instance_shader_parameter("i_fx", Vector4(flash, glow, melt, 0.35))
+	v.node.set_instance_shader_parameter("i_fx", Vector4(flash, glow, melt, 0.35 if v.kind in BIG else 0.48))
 	v.node.set_instance_shader_parameter("i_tint", tint)
 	v.node.set_instance_shader_parameter("i_edge", edge)
 	var w := v.top * (0.62 if v.kind != "crawler" else 1.6)
@@ -2494,7 +2552,9 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 		fx.decal(v.at, Vector2(1.2, 1.2) * (1.0 if v.kind != "enforcer" else 1.5), Color(_color(v.from if v.from else v.cid), 0.6 if v.friend else 0.9), 4, 0.0, 0.06)
 	else:
 		if v.kind not in ["guard", "thug", "enforcer"]:      # violet is the Land's: hired people have no part in it
-			fx.decal(v.at + Vector2(0, 0.6), Vector2(3.2, 2.6), Color(0.55, 0.2, 1.0, 0.07 * glow), 1)
+			fx.decal(v.at + Vector2(0, 0.3), Vector2(2.6 + w, 2.0 + w * 0.8), Color(0.55, 0.3, 1.0, 0.13 * glow), 1)
+		else:
+			fx.decal(v.at, Vector2(3.6, 2.8), Color(1.0, 0.86, 0.70, 0.12), 1)
 
 
 func w_of(v: FoeView) -> float:            # half its width on the ground, roughly
@@ -2790,6 +2850,9 @@ func _draw_zones(state: Dictionary, delta: float) -> void:
 	for z: Dictionary in state.get("zones", []):
 		var at := Vector2(z.x, z.y)
 		if not here_too(at):
+			continue
+		if z.kind == "card":
+			deck.zone(z, delta)
 			continue
 		if spells.zone(z, delta):
 			continue
@@ -3491,7 +3554,7 @@ func _flash_lamps(from: int, n: int) -> void:
 func _look_lamps(delta: float, most: int) -> void:
 	# the best few candidates near the camera get the real lights
 	var best: Array[Dictionary] = []
-	for list: Array[Dictionary] in [_wants, _spots]:
+	for list: Array[Dictionary] in [_wants, town.spots if in_town else _spots]:
 		for s: Dictionary in list:
 			var at: Vector2 = s.at
 			if not _seen.grow(6.0).has_point(at):
@@ -3663,8 +3726,33 @@ func play_event(e: Dictionary) -> void:
 				overlay.word("TAKEOVER", rc.lightened(0.3), 0.9)
 		"kit":                                 # 6.1: chilled, frozen, shattered
 			moves.six.kit(e, at, near)
+		"card":
+			deck.event(e, _who(e) == me, near)
 		"move":
 			moves.event(e, at, _color_of(_who(e)), _who(e) == me, near)
+			if e.get("what", "") == "counter":   # the town's Counter-offer: a parry everybody around feels
+				var cr: float = e.get("r", 4.0)
+				fx.ring(at, cr, 0.3, Color(1.0, 0.86, 0.5))
+				fx.burst(at, 0.9, 18, 8.0, 0.4, 0.12, Color(1.0, 0.9, 0.6), 2)
+				flash(at, 1.4, Color(1.0, 0.85, 0.5), 5.0, 9.0, 0.25)
+		"town":
+			if e.get("what", "") == "dose":
+				fx.ring(at, 2.4, 0.4, Color(0.5, 1.0, 0.7))
+				fx.burst(at, 1.0, 18, 3.0, 0.9, 0.11, Color(0.6, 1.0, 0.75), 0, -2.0)
+				Audio.cue("item_1", at)
+			elif e.get("what", "") == "buy":
+				Audio.cue("item_0", at)
+		"quest":
+			if e.get("what", "") == "done":
+				fx.ring(at, 5.0, 0.6, GOLD)
+				fx.burst(at, 1.2, 40, 6.0, 1.2, 0.13, GOLD, 0, 6.0)
+				flash(at, 2.0, GOLD, 6.0, 12.0, 0.5)
+				Audio.cue("item_3", at)
+		"mastery":                         # 6.3: a weapon taught somebody its signature ability, or the next rank of it
+			fx.ring(at, 4.6, 0.6, GOLD)
+			fx.burst(at, 1.2, 34, 5.5, 1.1, 0.13, GOLD, 3, 4.0)
+			flash(at, 1.8, GOLD, 6.0, 11.0, 0.5)
+			Audio.cue("item_3" if int(e.get("rank", 1)) >= 3 else "item_2", at)
 		"beam":
 			if e.get("what", "") == "start":
 				flash(at, 1.4, BEAM_COL, 8.0, 14.0, 0.5)
@@ -3768,6 +3856,15 @@ func play_event(e: Dictionary) -> void:
 			fx.burst(at, 0.9, 26 if not gone or not gone.elite else 50, 6.0, 0.9, 0.13, ash, 0, 8.0)
 			shake(0.25 * near)
 			flash(at, 1.2, ash, 3.0, 7.0, 0.35)
+		"forge":                          # an ability took hold (combat/forged.gd)
+			if foes.has(e.get("fid", -1)):
+				var v: FoeView = foes[e.fid]
+				if e.get("what", "") == "echo":
+					v.flash = 0.5
+					fx.ring(v.at, 0.9, 0.3, Gear.Forge.ABILITIES.echo.color)
+					return
+				v.flash = 0.8             # the stars are in view/forged.gd
+				overlay.number(v.at, v.top + 0.4, "STUNNED" if float(e.get("t", 0.0)) > 0.0 else "SHAKEN", Color("ffe08a"), 20, 0.9)
 		"stagger":
 			if foes.has(e.get("fid", -1)):
 				var v: FoeView = foes[e.fid]
@@ -3787,6 +3884,11 @@ func play_event(e: Dictionary) -> void:
 				elif e.get("to", at) != at:
 					spells.blink(at, e.to)
 		"chain":
+			if e.get("small", false):         # a Chain spark from the forge: several a second
+				var pts: Array = e.pts
+				for i in pts.size() - 1:
+					fx.bolt(pts[i], pts[i + 1], Color(0.75, 0.55, 1.0))
+				return
 			spells.chain(e.pts)
 			shake(0.3 * near)
 		"tower":

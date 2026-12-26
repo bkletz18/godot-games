@@ -84,7 +84,7 @@ func _kept() -> void:
 		if first_:
 			body.add_child(UiSkin.head("From the Rift. Not for sale"))
 			first_ = false
-		var use: String = {"essence": "Tonics, and changing traits", "voidglass": "Relicware, and changing traits", "heartstone": "Rare. Keep them"}[g]
+		var use: String = {"essence": "Tonics, and forging found weapons", "voidglass": "Relicware, and forging rare weapons", "heartstone": "Rare. Keep them"}[g]
 		body.add_child(UiW.Line.new([UiSkin.icon("icon_" + g, 24), UiSkin.lab(UiSkin.good(g), UiSkin.TEXT, 14, true), UiSkin.grow(use, UiSkin.DIM), UiSkin.lab(str(_have(g)), UiSkin.TEXT, 15, true)], Callable(), 8, 1))
 
 

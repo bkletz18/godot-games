@@ -55,7 +55,7 @@ func _ready() -> void:
 		for e: Dictionary in list:
 			var k := "%s:%s" % [e.kind, e.get("what", "")]
 			_seen[k] = int(_seen.get(k, 0)) + 1)
-	var before := _files("user://")
+	var before := _on_disk("user://")
 	var all: Array = Fresh.LIST[0].things.map(func(x: Dictionary) -> String: return x.id)
 	for v: Dictionary in Fresh.LIST.slice(1, 9 if a.size() > 1 and a[1] != "-" else 1):      # by name, the version before too
 		all.append_array(v.things.map(func(x: Dictionary) -> String: return x.id))
@@ -87,20 +87,20 @@ func _ready() -> void:
 		await ways(all)
 	main._on_menu("menu", {})
 	await frames(5)
-	var after := _files("user://")
+	var after := _on_disk("user://")
 	ok(before == after, "nothing was written to the player's folder%s" % ["" if before == after else "   before %s after %s" % [before, after]])
 	print("%d FAILED" % bad if bad > 0 else "ALL GOOD")
 	get_tree().quit(1 if bad > 0 else 0)
 
 
 ## Every file and what is in it. Not the engine's own: logs and shaders.
-func _files(at: String) -> Dictionary:
+func _on_disk(at: String) -> Dictionary:
 	var got := {}
 	for n in DirAccess.get_files_at(at):
 		got[at + n] = FileAccess.get_md5(at + n)
 	for d in DirAccess.get_directories_at(at):
 		if not d in ["logs", "shader_cache", "vulkan"]:
-			got.merge(_files(at + d + "/"))
+			got.merge(_on_disk(at + d + "/"))
 	return got
 
 
@@ -296,6 +296,74 @@ func hit(x: Dictionary) -> void:
 
 
 # ---------------------------------------------------------------- one for each new thing
+
+func _town() -> void:
+	await wait(0.5)
+	ok(SimTown.inside(ui.state, ui.pid) and SimTown.open(ui.state), "you stand in the town")
+	for who: String in ["smith", "merchant", "doctor", "chef"]:
+		await switch("pick", who)
+		await wait(0.5)
+		ok(SimTown.near(ui.state, ui.pid) == who, "%s is within reach" % who)
+	card("town")
+
+
+func _cards() -> void:
+	await wait(0.5)
+	var p: Dictionary = ui.state.players[ui.pid]
+	ok(p.get("packs", []).size() == 3 and ui._panels["cards"].visible, "three packs and the page of cards")
+	ok(SimPacks.can_open(ui.state, ui.pid) == "" and SimDeck.can_change(ui.state, ui.pid) == "", "they can be opened and used here: %s %s" % [SimPacks.can_open(ui.state, ui.pid), SimDeck.can_change(ui.state, ui.pid)])
+	for x: Dictionary in p.packs.duplicate():
+		main.session.command("pack", {"id": x.id})
+		await wait(0.3)
+	p = ui.state.players[ui.pid]
+	ok(p.get("packs", []).is_empty() and SimDeck.every(p).size() > 5, "%d cards came out" % SimDeck.every(p).size())
+	card("cards")
+
+
+func _box() -> void:
+	ok(await until(func() -> bool: return Sim.Box.pending(ui.state, ui.pid), 4.0), "a box lands")
+	ok(await until(func() -> bool: return Sim.Box.near(ui.state, ui.pid, f.pos) != 0, 12.0, func() -> void:
+		for b: Dictionary in Sim.Box.all(ui.state).values():
+			walk(Vector2(b.x, b.y), 1.5)), "you can walk up to it")
+	hands_off()
+	key("use")
+	ok(await until(func() -> bool: return seen("box:open") > 0, 2.0), "and open it")
+	ok(await until(func() -> bool: return not ui.state.players[ui.pid].get("packs", []).is_empty(), 15.0), "a pack is in it")
+	ok(await until(func() -> bool: return Sim.Box.pending(ui.state, ui.pid), 25.0), "and the next box lands")
+	card("box")
+
+
+func _files() -> void:
+	for n: String in ["3", "5"]:
+		await switch("pick", n)
+		await wait(0.4)
+		ok(ui.state.files.found.size() == int(n) and ui._panels["files"].visible, "%s files on the page" % n)
+	ok(Sim.Files.whole(ui.state) and Sim.Files.has(ui.state, "anchors"), "with all of them the Warden is weaker")
+	card("files")
+
+
+func _sign() -> void:
+	for k: String in Gear.STARTERS:
+		if school.klass != k:
+			await switch("klass", k)
+		await wait(0.3)
+		var id: String = school.pick
+		ok(Gear.can_hold(k, id) and Gear.Signature.rank(ui.state.players[ui.pid], id) == Gear.Signature.MOST, "%s: %s is mastered" % [k, id])
+	ok(await until(func() -> bool: return f.built >= 2.0, 6.0), "the charge fills up")
+	card("sign")
+
+
+func _merger() -> void:
+	for sam: String in ["medic", "engineer", "gun"]:
+		await switch("pick", sam)
+		var was := seen("move:merger")
+		ok(await until(func() -> bool: return ui.state.fighters.has(2) and not main.session.sim.foes.mv.offers.is_empty(), 14.0), "Sam the %s fires first" % sam)
+		await wait(0.4)
+		press("ultimate")
+		ok(await until(func() -> bool: return seen("move:merger") > was, 2.0), "and yours joins")
+		await wait(2.0)
+	card("merger")
+
 
 func _depot() -> void:
 	var st: Dictionary = ui.state

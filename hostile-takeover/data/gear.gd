@@ -2,6 +2,9 @@ class_name Gear
 extends RefCounted
 ## Everything a fighter can hold, cast or learn. Owned by the combat agent. Defs passes WEAPONS, ARMOR and SPELLS on.
 
+const Forge := preload("res://data/forge.gd")      # 6.3: abilities a player puts on a weapon
+const Signature := preload("res://data/signature.gd")      # and the one each weapon can do that no other can, which is earned
+
 ## needs = goods taken from your own stock, so your industry arms you. relic = a boss drop money can't buy.
 ## heavy: what the held attack does. "swing" wide blow, "thrust" long narrow stab, "flurry" three quick cuts, "slam" circle in front, "spin" all round you, "saw" keeps cutting while held
 const WEAPONS := {
@@ -183,13 +186,6 @@ static func own_spells(p: Dictionary, c: Dictionary, f: String) -> void:
 	if p.spells.size() != 4 or p.spells.any(func(id: Variant) -> bool: return String(id) != "" and not can_cast(f, String(id))):
 		p.spells = spell_keys(f, c)
 
-
-## Honing the weapon or gun in hand: +10% damage a step
-const HONE_MOST := 5
-const HONE_DMG := 0.10
-static func hone_cost(id: String, level: int) -> Dictionary:   # {"cash","needs"} for the next step
-	var d: Dictionary = WEAPONS.get(id, GUNS.get(id, {}))
-	return {"cash": roundi((600.0 + float(d.get("cost", 0)) * 0.6) * pow(1.9, level) / 50.0) * 50, "needs": {"steel": 8 * (level + 1)} if level < 2 else {"parts": 3 * level, "crystal": 6 * level}}
 
 ## branch -> skills in order. A skill opens once "after" points are spent in its branch. add: what each rank adds to fighter or company stats
 const BRANCHES := {"fight": "Fighter", "gun": "Gunner", "magic": "Mage", "trade": "Tycoon"}
@@ -448,7 +444,7 @@ static func roll_item(rng: RandomNumberGenerator, tier: int, base := "", classes
 	return {"base": base, "traits": traits, "tier": tier}
 
 
-## One trait that isn't in have. best: only from the item's own tier, as long as there is one. Also for rerolling a slot: pass all of the item's traits as have
+## One trait that isn't in have. best: only from the item's own tier, as long as there is one.
 static func roll_trait(rng: RandomNumberGenerator, tier: int, base: String, have: Array = [], best := false) -> String:
 	var pool := TRAITS.keys().filter(func(id: String) -> bool: return fits(id, base, tier) and not id in have)
 	var top := pool.filter(func(id: String) -> bool: return TRAITS[id].tier >= mini(tier, 2))      # there are few of the very best

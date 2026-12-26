@@ -98,6 +98,8 @@ func party(world_seed: int, n: int, mortar: int, scale: float) -> Dictionary:
 	for i in 6:
 		sim.step(DT)
 	sim.drain_events()
+	if OS.has_environment("FILES"):       # as in test/sim_wins.gd
+		sim.state.files.found = Sim.Files.ALL.keys().slice(0, int(OS.get_environment("FILES")))
 	sim.command(pid, "siege", {"do": "start"})
 	var free := func(_at: Vector2) -> bool: return false
 	var t := 0.0

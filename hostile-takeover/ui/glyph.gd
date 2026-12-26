@@ -214,5 +214,39 @@ static func draw(c: CanvasItem, id: String, r: Rect2, col: Color) -> void:
 			ln.call([12, 3, 18, 9, 15, 21, 9, 21, 6, 9, 12, 3], 1.2)
 			ln.call([12, 9, 12, 15])
 			ln.call([9, 12, 15, 12])
+		"star", "star_off":
+			var pts: Array = []
+			for i in 11:
+				var q := Vector2.from_angle(-PI / 2 + i * PI / 5.0) * (10.0 if i % 2 == 0 else 4.4) + Vector2(12, 12.6)
+				pts.append_array([q.x, q.y])
+			if id == "star":
+				fill.call(pts.slice(0, 20))
+			else:
+				ln.call(pts, 1.2)
+		"f_bleed":
+			fill.call([12, 2.5, 17.5, 11.5, 18, 15.5, 15.5, 19.5, 12, 21, 8.5, 19.5, 6, 15.5, 6.5, 11.5])
+		"f_stun":
+			fill.call([12, 6, 13.6, 10.4, 18, 12, 13.6, 13.6, 12, 18, 10.4, 13.6, 6, 12, 10.4, 10.4])
+			for q: Vector2 in [Vector2(1, -1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				ln.call([12 + q.x * 5.5, 12 + q.y * 5.5, 12 + q.x * 8.5, 12 + q.y * 8.5], 1.3)
+		"f_burn":
+			fill.call([13, 2, 14.5, 7, 18.5, 11, 18.5, 16, 15.5, 20.5, 12, 21.5, 8, 20, 5.5, 16, 6.5, 11, 9, 12.5, 10, 7])
+		"f_frost":
+			for i in 3:
+				var u := Vector2.from_angle(PI / 2 + i * PI / 3.0)
+				var side := u.orthogonal()
+				ln.call([12 - u.x * 9.5, 12 - u.y * 9.5, 12 + u.x * 9.5, 12 + u.y * 9.5], 1.2)
+				for g: float in [-1.0, 1.0]:
+					var tip := Vector2(12, 12) + u * 6.0 * g
+					var out := tip + u * 2.6 * g
+					ln.call([out.x + side.x * 2.6, out.y + side.y * 2.6, tip.x, tip.y, out.x - side.x * 2.6, out.y - side.y * 2.6])
+		"f_drain":
+			fill.call([12, 20.5, 4, 12, 3.5, 8, 6, 5, 9.5, 5, 12, 8, 14.5, 5, 18, 5, 20.5, 8, 20, 12])
+		"f_reload":
+			c.draw_arc(o + Vector2(12, 12.5) * k, 7.5 * k, -0.9, PI * 1.25, 24, col, w * 1.3, true)
+			fill.call([13, 2.5, 20, 6.5, 13.5, 11])
+		"f_quick":
+			for x: float in [4.0, 11.0]:
+				ln.call([x, 5, x + 8, 12, x, 19], 1.6)
 		_:
 			ring.call(12, 12, 6)

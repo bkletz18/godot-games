@@ -159,6 +159,33 @@ func inside() -> bool:
 	return rift().get("party", []).has(ui.pid)
 
 
+## I am in the town behind the portal. inside() is the Rift alone.
+func in_town() -> bool:
+	return World.in_town(me_at())
+
+
+## Who I can talk to where I stand: a row of Town.PEOPLE, "gate" or ""
+func folk() -> String:
+	return SimTown.near(ui.state, ui.pid) if in_town() and not ui.in_hospital() else ""
+
+
+## Why I can't go to the town now, or ""
+func town_why() -> String:
+	return SimTown.can_enter(ui.state, ui.pid) if at_portal() else "Walk to the portal in the middle of the Lowlands first"
+
+
+## My quests: [{"id", "title", "line", "ready", "to": who gets it}]
+func quests() -> Array:
+	var out := []
+	var on: Dictionary = SimTown.book(ui.my()).on
+	for id: String in on:
+		if Town.QUESTS.has(id):
+			var ok := Town.ready(id, int(on[id]), ui.me().get("stock", {}))
+			var to := String(Town.PEOPLE[Town.QUESTS[id].to].title)
+			out.append({"id": id, "title": Town.QUESTS[id].title, "line": "Take it to %s" % to if ok else Town.progress(id, int(on[id]), ui.me().get("stock", {})), "ready": ok, "to": Town.QUESTS[id].to})
+	return out
+
+
 func depth() -> int:
 	return int(rift().get("depth", 1))
 
@@ -316,11 +343,6 @@ func trait_of(id: String) -> Dictionary:
 func held(gun: bool) -> String:
 	var i := item(int(ui.my().get("gun_item" if gun else "item", 0)))
 	return String(i.get("base", "")) if not i.is_empty() else String(ui.my().get("gun" if gun else "weapon", ""))
-
-
-## What another go at one trait takes from your storage.
-func reroll_cost(i: Dictionary) -> Dictionary:
-	return ask("items", "reroll_cost", [ui.state, ui.cid, i], {"essence": 6 + 4 * tier(i), "voidglass": 1 + tier(i)})
 
 
 func scrap_gives(i: Dictionary) -> int:

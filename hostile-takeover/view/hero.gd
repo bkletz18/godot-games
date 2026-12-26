@@ -51,7 +51,7 @@ static func material(tone: Color) -> ShaderMaterial:
 	m.shader = preload("hero.gdshader")
 	m.set_shader_parameter("tex", _tex)
 	m.set_shader_parameter("pal", ImageTexture.create_from_image(im))
-	m.set_shader_parameter("lift", 0.26)
+	m.set_shader_parameter("lift", 0.55)
 	m.set_shader_parameter("dip", true)
 	return m
 
@@ -172,7 +172,7 @@ static func move(act: String, t: float, steps: float, pace: float, now: float) -
 			return ["roll", _at(t / Fighter.ROLL, 24)]
 		"beam", "storm", "volley", "dash":       # 5.6: the arm out, as in a shot or a thrust
 			return ["s2", 5.0]
-		"draw", "call":                               # a hand raised while the line is drawn
+		"draw", "call", "merge":                               # a hand raised while the line is drawn
 			return ["cast", lerpf(4.0, 10.0, smoothstep(0.0, 0.2, t))]
 		"lob":
 			return ["cast", lerpf(8.0, 21.0, clampf(t / Fighter.LOB_TIME, 0, 1))]

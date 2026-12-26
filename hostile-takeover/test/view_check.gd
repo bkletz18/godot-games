@@ -17,7 +17,7 @@ func _initialize() -> void:
 	root.add_child(audio)
 	await process_frame
 	var world := World.new(7)
-	var c := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 0, "robots": false, "cash": 9000.0, "research": [], "pow_made": 10, "pow_used": 2, "hone": {"sabre": 4}, "hq_level": 0, "policy": {}, "insured": false, "stock": {}, "chapter": 1, "items": [{"id": 1, "base": "sabre", "traits": ["inflammatory", "coldcalling"], "tier": 2}], "item": 1, "gun_item": 0, "feud": {2: 999.0}}
+	var c := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 0, "robots": false, "cash": 9000.0, "research": [], "pow_made": 10, "pow_used": 2, "forged": {"sabre": {"bleed": 3, "reach": 3}}, "hq_level": 0, "policy": {}, "insured": false, "stock": {}, "chapter": 1, "items": [{"id": 1, "base": "sabre", "traits": ["inflammatory", "coldcalling"], "tier": 2}], "item": 1, "gun_item": 0, "feud": {2: 999.0}}
 	var net := {"x": 27.0, "y": 27.5, "dir": 0.3, "hp": 100.0, "max": 100.0, "act": "idle", "act_t": 0.0, "down": false, "weapon": "sabre", "armor": "suit", "gun": "pistol"}
 	var brute := {"kind": "brute", "x": 30.0, "y": 27.0, "dir": 3.1, "hp": 100.0, "max": 190.0, "posture": 10.0, "cid": 0, "act": "attack", "act_t": 0.1, "atk": Attacks.make("swipe", Vector2(30, 27), 3.1, 1), "stag": 0.0, "slow": 0.0, "phase": 1}
 	var state := {"policy": {}, "market": {}, "t": 0.0, "seed": 7, "anger": 30.0, "companies": {1: c}, "claims": {"1,1": 1, "2,1": 1, "0,1": 1}, "left": {}, "builds": {}, "foes": {1: brute}, "shots": [], "zones": [], "fighters": {}, "boss": 0}
@@ -151,7 +151,7 @@ func _initialize() -> void:
 	state.fighters[2] = mate
 	for i in 3: view.show_state(state, 0.05)
 	var edge: Color = view.fighters[2].node.get_instance_shader_parameter("i_edge")
-	_ok("a team mate wears their own colour", edge.a > 0.0 and edge.a <= 0.7 and edge.is_equal_approx(Color(Defs.COLORS[1].lightened(0.15), edge.a)))
+	_ok("a team mate wears their own colour", edge.a > 0.8 and edge.a <= 1.2 and edge.is_equal_approx(Color(Defs.COLORS[1].lightened(0.15), edge.a)))
 	view.rim = 0.0
 	view.show_state(state, 0.05)
 	_ok("and none with it switched off", (view.fighters[2].node.get_instance_shader_parameter("i_edge") as Color).a == 0.0)
@@ -251,7 +251,7 @@ func _initialize() -> void:
 	view.show_state(state, 0.02)
 	_ok("one that just vanishes still dissolves from the start", view.foes.has(71) and (view.foes[71].node.get_instance_shader_parameter("i_fx") as Vector4).z < 0.2)
 	for i in 20: view.show_state(state, 0.1)
-	for kind: String in ["guard", "thug", "enforcer", "repo", "board", "foreman"]:      # people with a body of their own: every blow they know has a move, and it lands on time
+	for kind: String in ["guard", "thug", "enforcer", "repo", "board", "foreman", "bulwark", "needler", "spitter", "stalker"]:      # everybody with a body of their own: every blow they know has a move, and it lands on time
 		var good: bool = WorldView.Body.has(kind) and WorldView.Beast.has(kind)
 		var moves: Array = Attacks.FOES[kind].moves.duplicate()
 		for m: String in moves:                  # a list that grows while it is read: what follows a blow counts too
@@ -264,7 +264,7 @@ func _initialize() -> void:
 			a.name = m
 			var got: Array = WorldView.Beast.blow(kind, a.windup - 0.0001, a)
 			good = good and WorldView.Body._all[kind].clips.has(got[0]) and absf(float(got[1]) - WorldView.Beast._all[kind].hits[got[0]]) < 0.1
-		for clip: String in ["idle", "walk", "stagger", "down", "roar" if kind in WorldView.BIG else "hurt"]:
+		for clip: String in ["idle", "walk", "stagger", "down", "roar" if kind in WorldView.BIG else "hurt" if kind != "bulwark" else "run"]:      # nothing makes the Bulwark flinch
 			good = good and WorldView.Beast.count(kind, "f_" + clip) == int(WorldView.Body._all[kind].clips[clip][1])
 		_ok("the %s's body has a move for each of %d blows, landing on time" % [kind, moves.size()], good)
 	var plain: Mesh = WorldView.Body._all.hero.mesh
@@ -299,7 +299,7 @@ func _initialize() -> void:
 		missing = Audio.NAMES.filter(func(id: String) -> bool: return not audio._wav.has(id))
 	_ok("every sound made, missing: %s" % [missing], missing.is_empty())
 	view.clear()                                 # another run or another region: the blades went with the old land
-	_ok("no thrown blade is kept from the old land", view.owns._props.is_empty())
+	_ok("no thrown blade is kept from the old land", shown.call() == 0)
 	print("FAILED %d" % bad if bad else "all good")
 	audio.queue_free()
 	await process_frame

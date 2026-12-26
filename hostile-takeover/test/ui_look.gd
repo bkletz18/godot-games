@@ -239,7 +239,7 @@ func game_pages() -> void:
 	for b: UiW.Nav in ui._nav.get_children():
 		if b.visible:
 			var f := UiSkin.font("b")
-			ok(f.get_string_size(b.get_meta("label"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x <= b.size.x - 8.0, "the name %s fits its button" % b.get_meta("label"))
+			ok(f.get_string_size(b.get_meta("label"), HORIZONTAL_ALIGNMENT_LEFT, -1, UiW.Nav.NAME_PX).x <= b.size.x - 8.0, "the name %s fits its button" % b.get_meta("label"))
 	ok(ui._nav.get_global_rect().position.x > 400.0 or ui.size.x < 1160.0, "the buttons stay right of your health plate")
 	whole("the calm HUD")
 	await shot("h1_calm")
@@ -247,9 +247,10 @@ func game_pages() -> void:
 	# each button opens its menu, the same button shuts it
 	for id: String in ["build", "company", "market", "character", "map"]:
 		var b: UiW.Nav = ui._nav_btns[id]
+		await no_cards()
 		await click(b.get_global_rect().get_center())
 		await frames(6)
-		ok(ui.nav_on(id) and b.on, "the %s button opens it" % id)
+		ok(ui.nav_on(id) and b.on, "the %s button opens it%s" % [id, "" if ui.nav_on(id) else ", under the pointer is %s" % get_viewport().gui_get_hovered_control()])
 		if id == "map":                   # the map fills the screen: right click or its key shuts it
 			ui.right_click()
 		else:
@@ -290,16 +291,17 @@ func game_pages() -> void:
 		await shot("c3_bank_%s" % t[0])
 	ui.right_click()
 	await frames(3)
+	await no_cards()
 	await click(ui._nav_btns["company"].get_global_rect().get_center())
 	await frames(6)
 	ok(bank.visible, "the Company button comes back to the page it was left on")
 	ui.right_click()
 
-	# Character: Class, Gear with its tabs, Skills
+	# Character: Class, Gear with its tabs, Skills, Cards
 	ui.open("gear", "kit")
 	await frames(8)
 	var gear: UiPanel = ui._panels["gear"]
-	ok(gear.title.text == "Character" and pages_of(gear).map(func(b: Node) -> String: return b.text) == ["Class", "Gear", "Skills"], "Character has the pages %s" % [pages_of(gear).map(func(b: Node) -> String: return b.text)])
+	ok(gear.title.text == "Character" and pages_of(gear).map(func(b: Node) -> String: return b.text) == ["Class", "Gear", "Skills", "Cards"], "Character has the pages %s" % [pages_of(gear).map(func(b: Node) -> String: return b.text)])
 	ok(ui.page_open("character") == "kit" and tabs_of(gear).is_empty(), "Class is a page of its own")
 	whole("Character, Class", gear)
 	await shot("p1_class")
@@ -318,6 +320,11 @@ func game_pages() -> void:
 	ok(skills.visible and not gear.visible and skills.title.text == "Character", "Skills is a page of Character")
 	whole("Character, Skills", skills)
 	await shot("p3_skills")
+	for tb: String in ["build", "all", "trade"]:
+		ui.open("cards", tb)
+		await frames(8)
+		whole("Character, Cards, %s" % tb, ui._panels["cards"])
+		await shot("p4_cards_%s" % tb)
 	ui.right_click()
 
 	# the old keys still open their pages
@@ -396,12 +403,12 @@ func game_pages() -> void:
 		ui.right_click()
 
 	# the look: fonts and colours come from the skin
-	ok(UiSkin.font("n") is FontFile and String((UiSkin.font("n") as FontFile).resource_path).contains("Jacquard"), "names are in Jacquard 24")
-	ok(UiSkin.font("") is FontVariation and String(((UiSkin.font("") as FontVariation).base_font).resource_path).contains("Alegreya"), "everything you read is in Alegreya")
+	ok(UiSkin.font("n") is FontVariation and String(((UiSkin.font("n") as FontVariation).base_font).resource_path).contains("Cormorant"), "names are in Cormorant Garamond")
+	ok(UiSkin.font("") is FontVariation and String(((UiSkin.font("") as FontVariation).base_font).resource_path).contains("SourceSans3"), "everything you read is in Source Sans")
 	ok(co.title.get_theme_font_size("font_size") >= UiSkin.NAME_PX, "a menu's name is %d px, never under %d" % [co.title.get_theme_font_size("font_size"), UiSkin.NAME_PX])
 	ok(UiSkin.TEAL == UiSkin.BONE and UiSkin.YOU != UiSkin.BONE, "teal is no menu colour")
 	for kind: String in UiSkin.PARTS:
-		ok(UiSkin.part(kind) != null, "the drawn part %s is in the game" % kind)
+		ok(UiSkin.LOOKS.has(kind), "the box %s has its colours" % kind)
 
 	# pause menu and settings
 	ui.open_menu()
@@ -440,6 +447,13 @@ func game_pages() -> void:
 	await frames(4)
 	whole("siege")
 	await shot("f2_siege")
+	net.join = pid                        # a friend fired their ultimate: the same key joins it
+	ui.show_fighter(net)
+	await frames(4)
+	ok(UiHud.cuts.is_empty(), "the call to join is not cut off %s" % [UiHud.cuts])
+	await shot("f6_join")
+	net.erase("join")
+	ui.show_fighter(net)
 
 	# a camp with too few rations says so, and the rush delivery counts down beside its shells
 	var camp := fake("camp", Vector2i(int(lair.x) - 6, int(lair.y) + 8), {"store": {"shell": 6, "ration": SimSiege.WAKE_COST - 1}})
@@ -488,3 +502,14 @@ func game_pages() -> void:
 	st.foes[fid].act = "sleep"
 	await frames(30)
 	ok(not hud._down_tone.visible, "and comes back when you are up")
+
+
+## Puts away the cards that come by themselves. With big menus on a small screen the row of buttons is hidden while one is up.
+func no_cards() -> void:
+	for i in 40:
+		ui._cards._queue.clear()
+		if ui._cards.visible:
+			ui._cards.close()
+		if ui._nav.visible and not ui._cards.visible:
+			return
+		await frames(3)

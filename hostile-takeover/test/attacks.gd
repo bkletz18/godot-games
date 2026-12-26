@@ -79,7 +79,7 @@ func fresh(gear := {}) -> Fighter:
 func game(gear := {}) -> Dictionary:
 	var sim := FakeSim.new()
 	sim.foes = Foes.new(sim)
-	var c := {"weapon": "sabre", "armor": "suit", "ceo": "", "gun": "pistol", "stock": {"ammo": 200}, "skills": {}, "hone": {}, "kit": []}
+	var c := {"weapon": "sabre", "armor": "suit", "ceo": "", "gun": "pistol", "stock": {"ammo": 200}, "skills": {}, "kit": []}
 	c.merge(gear, true)
 	var f := Fighter.new(1, c)
 	f.pos = Vector2(50, 50)

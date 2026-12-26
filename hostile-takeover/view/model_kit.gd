@@ -22,6 +22,8 @@ const SWING := 9                      # hangs from the pivot and swings in the w
 const SAG := 10                       # sinks and leans once damage passes `speed` / 8: cloth and tents
 const KICK := 11                      # slides by i_aim times the pivot, which holds a direction here: a gun that recoils
 
+const CRESTED := ["plateroof", "roofrib"]      # a roof of these gets points along its edges by itself ("bare": it does not)
+
 var tiles := {}
 var at := Transform3D()               # where the next pieces go, in picture metres
 var move := STILL
@@ -30,6 +32,7 @@ var pivot := Vector3.ZERO
 var seg := 1.3                        # faces longer than this are cut up so the baked light has something to sit on
 var lamps: Array[Dictionary] = []     # {"at","color","power","range"}: baked into the vertices
 var smoke: Array[Dictionary] = []
+var whole := false                    # keep the sides that face away: for somebody who turns round
 var turn := 0.0                       # the whole building's own turn, radians
 
 var pos := PackedVector3Array()
@@ -139,8 +142,83 @@ func box(p: Vector3, s: Vector3, side: String, top: String = "", o: Dictionary =
 		quad(t[0], t[1], t[2], t[3], top, o.get("fit_top", false))
 	if o.get("low", false):
 		quad(b[3], b[2], b[1], b[0], "dark", false, false)
+	if top in CRESTED and move == STILL and not o.has("bare") and minf(s.x, s.z) - lean.x * 2.0 > 0.7:
+		crest(Vector3(p.x, y1, p.z), Vector2(h.x - lean.x, h.z - lean.y))
 	if not o.has("noshade") and move == STILL:
 		block(Vector3(p.x, y0 + s.y * 0.5, p.z), Vector3(h.x - lean.x * 0.5, h.y, h.z - lean.y * 0.5))
+
+
+## A pointed bit of iron with four sides
+func spike(p: Vector3, r: float, h: float, tile: String = "steelflat", lean: Vector3 = Vector3.ZERO) -> void:
+	var tip := p + Vector3(0, h, 0) + lean
+	var q := [p + Vector3(0, 0, r), p + Vector3(r, 0, 0), p + Vector3(0, 0, -r), p + Vector3(-r, 0, 0)]
+	for i in 4:
+		tri(tip, q[(i + 1) % 4], q[i], tile)
+
+
+## What crowns the corner of a roof, a pillar or a tower: a foot, a ball of gold and a long point
+func finial(p: Vector3, big: float = 1.0) -> void:
+	can(p, 0.075 * big, 0.09 * big, "steelflat", "", 6, 0.045 * big)
+	dome(p + Vector3(0, 0.09 * big, 0), 0.075 * big, 0.10 * big, "piperust", 6, 2)
+	spike(p + Vector3(0, 0.15 * big, 0), 0.055 * big, 0.42 * big)
+
+
+## The edge of a flat roof: a moulding, a row of points and a finial at every corner. p = the middle of the roof, h = half its size
+func crest(p: Vector3, h: Vector2) -> void:
+	for z: float in [-1.0, 1.0]:
+		box(Vector3(p.x, p.y - 0.09, p.z + z * h.y), Vector3(h.x * 2.0 + 0.10, 0.13, 0.10), "platefine", "steelflat", {"noshade": 1, "low": true})
+	for x: float in [-1.0, 1.0]:
+		box(Vector3(p.x + x * h.x, p.y - 0.09, p.z), Vector3(0.10, 0.13, h.y * 2.0), "platefine", "steelflat", {"noshade": 1, "low": true})
+	for side in 4:
+		var along := Vector3(1, 0, 0) if side < 2 else Vector3(0, 0, 1)
+		var half := h.x if side < 2 else h.y
+		var edge := Vector3(0, 0.04, (h.y if side == 0 else -h.y)) if side < 2 else Vector3((h.x if side == 2 else -h.x), 0.04, 0)
+		var many := maxi(2, roundi(half * 2.0 / 0.21))
+		for i in range(1, many):
+			spike(p + edge + along * lerpf(-half, half, float(i) / many), 0.032, 0.17 if i % 2 else 0.11)
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			finial(p + Vector3(x * h.x, 0.03, z * h.y), 0.8)
+
+
+## A steep roof over a rectangle, its ridge running along x (or along z), with the walls under its two ends
+func gable(p: Vector3, s: Vector3, roof: String, end: String, along_z := false, over := 0.10) -> void:
+	var keep := at
+	at = on(p, -PI * 0.5 if along_z else 0.0)
+	var x := (s.z if along_z else s.x) * 0.5
+	var z := (s.x if along_z else s.z) * 0.5
+	var drop := Vector3(0, over * s.y / z, over)
+	var up := Vector3(0, s.y, 0)
+	quad(Vector3(-x - over, 0, 0) + up, Vector3(x + over, 0, 0) + up, Vector3(x + over, 0, z) + Vector3(0, -drop.y, over), Vector3(-x - over, 0, z) + Vector3(0, -drop.y, over), roof)
+	quad(Vector3(x + over, 0, 0) + up, Vector3(-x - over, 0, 0) + up, Vector3(-x - over, 0, -z) - drop, Vector3(x + over, 0, -z) - drop, roof)
+	for e: float in [-1.0, 1.0]:
+		var a := Vector3(e * x, 0, z)
+		var b := Vector3(e * x, 0, -z)
+		if e > 0.0:
+			tri(Vector3(x, s.y, 0), b, a, end)
+		else:
+			tri(Vector3(-x, s.y, 0), a, b, end)
+		var o := Vector3(e * over * 1.05, 0.02, 0)
+		bar(a + o + Vector3(0, -drop.y, over), Vector3(e * x, s.y, 0) + o, 0.075, "steelflat")
+		bar(b + o - drop, Vector3(e * x, s.y, 0) + o, 0.075, "steelflat")
+		finial(Vector3(e * (x + over), s.y - 0.02, 0), 0.9)
+	var many := maxi(2, roundi(x * 2.0 / 0.2))
+	for i in range(1, many):
+		spike(Vector3(lerpf(-x, x, float(i) / many), s.y - 0.01, 0), 0.03, 0.15)
+	block(Vector3(0, s.y * 0.3, 0), Vector3(x, s.y * 0.3, z * 0.6))
+	at = keep
+
+
+## A pillar that leans against a wall in steps, with a point on it. p = its foot, dir = away from the wall
+func buttress(p: Vector3, dir: Vector3, h: float, wide: float = 0.2) -> void:
+	var keep := at
+	at = on(p, atan2(dir.x, dir.z))
+	box(Vector3(0, 0, 0.16), Vector3(wide * 1.25, h * 0.45, 0.34), "platefine", "steelflat", {"noshade": 1, "back": ""})
+	box(Vector3(0, h * 0.45, 0.10), Vector3(wide, h * 0.55, 0.22), "platefine", "steelflat", {"noshade": 1, "back": ""})
+	at = keep
+	at = on(p + dir * 0.10 + Vector3(0, h, 0))
+	finial(Vector3.ZERO, 0.85)
+	at = keep
 
 
 ## Something here that keeps light away
@@ -411,7 +489,7 @@ func bake() -> ArrayMesh:
 			continue
 		n = n.normalized()
 		var m := int(mov[i * 4 + 3])
-		if m == TURN or m == AIM or m == ROLL or n.dot(Vector3(0, 0.72, 0.6)) + absf(n.x) * 0.52 > -0.02:
+		if whole or m == TURN or m == AIM or m == ROLL or n.dot(Vector3(0, 0.72, 0.6)) + absf(n.x) * 0.52 > -0.02:
 			keep.append(i)
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)

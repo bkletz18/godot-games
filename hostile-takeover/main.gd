@@ -186,8 +186,8 @@ func _on_events(list: Array) -> void:
 			fighter.special_landed()         # 5.9: a Flying slash or a Sticky charge that hit
 		elif fighter and e.kind == "move" and e.get("what", "") == "load" and int(e.get("pid", 0)) == session.my_pid:
 			fighter.loaded(String(e.gun))    # 5.10: the host put a bullet back in for a blade hit
-		elif fighter and e.kind == "move" and e.has("for"):
-			fighter.helped(e)                # 6.1: a Medic's shield, mending or Nobody Dies
+		elif fighter and (e.kind == "move" or e.kind == "card") and e.has("for"):
+			fighter.helped(e)                # 6.1: a Medic's shield, mending or Nobody Dies. And what a card gives
 		if fighter and e.kind == "foe_hit" and e.get("item", "") == fighter.own_id and int(e.get("pid", 0)) == session.my_pid and fighter.own_id != "" and not e.has("plain"):
 			fighter.own_landed(float(e.get("n", 0.0)))             # 6.3: an item's own attack that hit
 		elif fighter and e.kind == "own" and int(e.get("up", 0)) == session.my_pid and fighter.down:
@@ -211,6 +211,11 @@ func _siege_here() -> bool:
 	if not Sim.together(st) or not st.get("siege", {}).is_empty() and st.siege.get("phase", "") == "fight":
 		return false
 	return SimSiege.can_start(st, session.my_pid) == ""
+
+
+## The box of a beaten boss that I can open from here, 0 for none
+func _box_here() -> int:
+	return 0 if fighter == null or fighter.down else Sim.Box.near(session.state, session.my_pid, fighter.pos)
 
 
 ## Near enough to headquarters to man its cannon?
@@ -241,7 +246,7 @@ func _travelling() -> Dictionary:
 
 ## Changes whenever something the fighter carries or knows changes. c: Sim.look
 func _gear_key(c: Dictionary) -> String:
-	return "%s|" % [c.get("kit", [])] + "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [c.weapon, c.armor, c.get("gun", ""), c.get("spells", []), c.get("hone", {}), c.get("skills", {}), c.get("item", 0), c.get("gun_item", 0), hash(c.get("items", []))]
+	return "%s|%s|" % [c.get("kit", []), [c.get("boons", []), c.get("town", {}).get("has", []), c.get("town", {}).get("dose", ""), c.get("meal", {}).get("id", "")]] + "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [c.weapon, c.armor, c.get("gun", ""), c.get("spells", []), "", [c.get("forged", {}), c.get("skills", {})], c.get("item", 0), c.get("gun_item", 0), hash(c.get("items", []))]
 
 
 ## The rocks inside the Rift depend on its seed and depth, so this machine lays them out itself.
@@ -320,6 +325,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pressed[&"use"] = true          # the Takeover comes before doors
 		elif SimSiege.can_help(session.state, session.my_pid) != 0:
 			pass                             # the key is held for a friend who is down
+		elif _box_here() != 0:
+			session.command("box", {"id": _box_here()})
 		elif _siege_here() and _nearest(5.0) <= 0:
 			session.command("siege", {"do": "start"})
 		else:
@@ -511,6 +518,8 @@ func _show_prompt() -> void:
 			text = "%s   Take over the %s" % [UiSkin.key("use"), String(state_foe(fighter.take_target()).get("kind", "brute"))]
 		elif SimSiege.can_help(session.state, session.my_pid) != 0:
 			text = _help_text(SimSiege.can_help(session.state, session.my_pid))
+		elif _box_here() != 0:
+			text = "%s   Open your severance package" % UiSkin.key("use")
 		elif not trip.is_empty():
 			text = "Travelling to %s in %d   Move to stay" % ["headquarters" if trip.get("to", "") == "hq" else "the camp", ceili(maxf(0.0, float(trip.get("at", 0.0)) - float(session.state.t)))]
 		elif not at_portal.is_empty():
@@ -760,6 +769,7 @@ func _process(delta: float) -> void:
 	var state := session.state
 	view.lock = _lock
 	view.allow_zoom = _lock == 0
+	view.lesson = ui.school.on()
 	view.cue = fighter.incoming() if not fighter.down else {}
 	if not view.cue.is_empty():
 		view.cue["window"] = fighter.parry_window()

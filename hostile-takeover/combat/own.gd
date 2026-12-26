@@ -8,6 +8,7 @@ extends RefCounted
 
 const Six := preload("res://combat/six.gd")
 const Spells := preload("res://combat/spells.gd")
+const Signature := preload("res://combat/signature.gd")
 const POWER := [1.0, 1.15, 1.3, 1.5]  # what a heavy attack is worth at each level of power
 const BLOWN := 6.0                    # metres "throws them" means
 
@@ -119,14 +120,14 @@ static func timing(id: String, what: String) -> Dictionary:
 
 
 static func fresh() -> Dictionary:
-	return {"used": {}, "queue": [], "owe": {}, "n": {}}
+	return {"used": {}, "queue": [], "owe": {}, "n": {}, "first": {}}
 
 
 # ---- what every attack goes through ----
 
 ## What this item does in the hands of this player: honing and skills
 static func worth(h: Foes, pid: int, id: String) -> float:
-	return (1.0 + Arsenal.stat(h, pid, "spell" if magic(id) else ("gun" if is_gun(id) else "melee"))) * Arsenal.hone(h, pid, id)
+	return (1.0 + Arsenal.stat(h, pid, "spell" if magic(id) else ("gun" if is_gun(id) else "melee"))) * Arsenal.hone(h, pid, id) * (1.0 + float(h.mv.own.first.get(pid, 0.0)))
 
 
 static func how_of(id: String, light := false) -> String:
@@ -218,6 +219,7 @@ static func tell(h: Foes, pid: int, id: String, what: String, at: Vector2, more 
 	var e := {"kind": "own", "id": id, "what": what, "cid": pid, "at": at}
 	e.merge(more)
 	h.emit(e)
+	Signature.told(h, pid, id, what, at, more)
 
 
 static func zone(h: Foes, pid: int, id: String, what: String, at: Vector2, r: float, left: float, power: float, more := {}) -> Dictionary:
@@ -552,7 +554,7 @@ static func shot_hit(h: Foes, s: Dictionary, info: Dictionary, fid: int, n: floa
 			var other := nearest(h, there, T.tie_far, [fid])
 			if live and other != 0:
 				zone(h, pid, id, "tie", there, 0.5, T.tie_left, w, {"fids": [fid, other]})
-				tell(h, pid, id, "tie", there, {"to": place(h, other)})
+				tell(h, pid, id, "tie", there, {"to": place(h, other), "fids": [fid, other]})
 		"ledger/light":
 			if live:
 				if on(h.st.foes[fid], id) <= 0.0:
@@ -624,7 +626,7 @@ static func shot_step(h: Foes, s: Dictionary, info: Dictionary, dt: float) -> vo
 		for z: Dictionary in zones_of(h, int(s.cid), "flamer", "patch"):
 			if Vector2(z.x, z.y).distance_to(at) < 1.8 and z.left > 0.05:
 				z.left = 0.0
-				Arsenal.boom(h, Vector2(z.x, z.y), 2.2, 26.0 * worth(h, s.cid, "flamer"), 14.0, s.cid, "blast")
+				Arsenal.boom(h, Vector2(z.x, z.y), 2.2, 26.0 * worth(h, s.cid, "flamer"), 14.0, s.cid, "blast", 0.0, 1.0, {"item": info.own[0]})
 	if info.has("again"):                 # it may bite the same one again after a moment
 		info.again -= dt
 		if info.again <= 0.0:
@@ -660,6 +662,8 @@ static func shot_over(h: Foes, s: Dictionary, info: Dictionary, wall: bool, met:
 			s.left = 0.22
 		return s.left > 0.0
 	match id + "/" + String(info.own[1]):
+		"cannon/light":
+			Signature.shell(h, pid, at)
 		"icicle/light":
 			zone(h, pid, id, "wall", at, 1.6, T.wall_left, 1.0, {"dir": s.dir})
 	return false
@@ -987,7 +991,7 @@ static func _heavy(h: Foes, pid: int, id: String, me: Dictionary, at: Vector2, d
 				if debts > 0.0:
 					var old := clampf(h.t - float(h._mind(fid, h.st.foes[fid]).get("debt", h.t)), 0.0, T.debt_old)
 					loose(h.st.foes[fid], id)
-					tell(h, pid, id, "burst", place(h, fid), {"n": debts})
+					tell(h, pid, id, "burst", place(h, fid), {"n": debts, "fid": fid})
 					area(h, pid, id, place(h, fid), 1.5, debts * (T.debt + T.debt_more * old * 0.5) * w * 0.7, 10.0, more)
 		"daggers":
 			line(h, pid, id, at, to, 0.9, n * 2.0, 24.0, more)
@@ -1025,7 +1029,7 @@ static func _heavy(h: Foes, pid: int, id: String, me: Dictionary, at: Vector2, d
 				var spot := at + Vector2.from_angle(dir + TAU * i / 6.0) * 3.2
 				later(h, 0.7 + i * 0.07, func() -> void:
 					tell(h, pid, id, "land", spot)
-					Arsenal.boom(h, spot, 1.8, d.dmg * w * 2.0, 18.0, pid, "blast"))
+					Arsenal.boom(h, spot, 1.8, d.dmg * w * 2.0, 18.0, pid, "blast", 0.0, 1.0, {"item": id}))
 		"cannon":
 			clear(h, pid, id, "gate")
 			clear(h, pid, id, "foot")
@@ -1047,7 +1051,7 @@ static func _heavy(h: Foes, pid: int, id: String, me: Dictionary, at: Vector2, d
 			for fid: int in lit:
 				if alive(h, fid):
 					h.st.foes[fid].burn = 0.0
-					Arsenal.boom(h, place(h, fid), 2.4, 46.0 * w, 26.0, pid, "blast")
+					Arsenal.boom(h, place(h, fid), 2.4, 46.0 * w, 26.0, pid, "blast", 0.0, 1.0, {"item": id})
 			area(h, pid, id, at, 3.0, n * 0.8, 20.0, more)
 		"pipe":
 			_bat(h, pid, id, at, dir, 3.2, 1.6)
@@ -1364,7 +1368,7 @@ static func step_zone(h: Foes, z: Dictionary, dt: float) -> void:
 				z.y = on_.y
 			if z.left <= 0.0:
 				tell(h, pid, id, "burst", Vector2(z.x, z.y), {"r": z.r})
-				Arsenal.boom(h, Vector2(z.x, z.y), z.r, d.dmg * 5.0 * w, 46.0, pid, "blast")
+				Arsenal.boom(h, Vector2(z.x, z.y), z.r, d.dmg * 5.0 * w, 46.0, pid, "blast", 0.0, 1.0, {"item": id})
 		"flamer/patch":
 			if _due(z, dt, 0.5):
 				for fid: int in h.near(at, z.r):
@@ -1412,7 +1416,7 @@ static func step_zone(h: Foes, z: Dictionary, dt: float) -> void:
 					var gap := absf(float(p.hp) / maxf(1.0, p.max) - float(o.hp) / maxf(1.0, o.max))
 					if gap > 0.06:
 						_mend_one(h, pid, low, 5.0)
-						h.emit({"kind": "move", "what": "give", "cid": pid, "at": at, "for": [mate if low == pid else pid], "n": 3.0})
+						h.emit({"kind": "move", "what": "take", "cid": pid, "at": at, "for": [mate if low == pid else pid], "n": 3.0})
 					else:
 						_mend_one(h, pid, pid, 1.0)
 						_mend_one(h, pid, mate, 1.0)
@@ -1471,4 +1475,4 @@ static func lob(h: Foes, pid: int, id: String, from: Vector2, spot: Vector2, n: 
 	tell(h, pid, id, "lob", from, {"to": spot, "t": 0.6})
 	later(h, 0.6, func() -> void:
 		tell(h, pid, id, "land", spot, {"r": r})
-		Arsenal.boom(h, spot, r, n, 26.0, pid, "blast"))
+		Arsenal.boom(h, spot, r, n, 26.0, pid, "blast", 0.0, 1.0, {"item": id}))

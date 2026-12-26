@@ -6,7 +6,6 @@ var pick := {}             # tab -> id
 var slot := 0              # which spell key is being filled
 var item := 0              # the picked thing with traits
 var _sure := 0             # the item you are asked about before it is scrapped
-var _swap := -1            # the trait you are asked about before it is changed
 var _changing := false     # the Class page shows the question "change class?"
 var _to := ""              # the class picked in that question
 var _choosing := false     # the bottom shows the special moves for the picked weapon instead of the weapon itself
@@ -73,28 +72,25 @@ func _own(id: String) -> bool:
 	return ui.me().get(KINDS.get(tab, ""), "") == id or int(_table()[id]["cost"]) == 0 or ui.me()["owned_gear"].has(id)
 
 
-func _hone(id: String) -> int:
-	return int(ui.me().get("hone", {}).get(id, 0))
+## What the blacksmith put on the plain one of these
+func _forged(id: String) -> Dictionary:
+	return Gear.Forge.of(ui.me(), id)
 
 
 func sig() -> String:
 	var m := ui.me()
 	var p := ui.my()                    # what I hold is mine, what can be held is the company's
-	var armory := false
-	if tab in ["melee", "guns"]:
-		for b: Dictionary in ui.state["builds"].values():
-			armory = armory or (int(b["cid"]) == ui.cid and b["kind"] == "armory")
 	if tab == "kit":
 		var have := {}
 		for g: String in m.get("stock", {}):
 			if g.begins_with("k_"):
 				have[g] = int(m["stock"][g])
 		var plan: Dictionary = SimSiege.make_plan(ui.state, ui.pid) if ui.together() else {}
-		return "kit|%s|%s|%s|%s|%s|%s|%s|%s|%d|%s|%s" % [p.get("kit", []), have, ui.venture.kit_place()[0], ui.venture.store(), p.get("pick", "?"),
+		return str(Boons.of(p)) + "kit|%s|%s|%s|%s|%s|%s|%s|%s|%d|%s|%s" % [p.get("kit", []), have, ui.venture.kit_place()[0], ui.venture.store(), p.get("pick", "?"),
 			p.get(Gear.KLASS, "?"), _changing, _to, _drop, [plan.get("fix", ""), plan.get("why", ""), plan.get("pre", "")], _change_why() == ""]
 	if tab == "items":
-		return "items|%s|%d|%d|%d|%s|%s|%s" % [ui.facts.items(), item, _sure, _swap, p.get("item", 0), p.get("gun_item", 0), [p["weapon"], p.get("gun", ""), m.get("hone", {})]]
-	return "%s|%s|%d|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [tab, pick, slot, p["weapon"], p["armor"], p.get("gun", ""), m["owned_gear"], m.get("hone", {}), _spells(), m.get("known_spells", []), armory, [p.get("item", 0), p.get("gun_item", 0), ui.facts.chapter(), p.get("moves", []), p.get("move_on", {}), _move_why() == "", _choosing]]
+		return "items|%s|%d|%d|%s|%s|%s" % [ui.facts.items(), item, _sure, p.get("item", 0), p.get("gun_item", 0), [p["weapon"], p.get("gun", ""), p.get("mastery", {})]]
+	return "%s|%s|%d|%s|%s|%s|%s|%s|%s|%s|%s" % [tab, pick, slot, p["weapon"], p["armor"], p.get("gun", ""), m["owned_gear"], [m.get("forged", {}), p.get("mastery", {})], _spells(), m.get("known_spells", []), [p.get("item", 0), p.get("gun_item", 0), ui.facts.chapter(), p.get("moves", []), p.get("move_on", {}), _move_why() == "", _choosing]]
 
 
 func build() -> void:
@@ -196,6 +192,8 @@ func _line(id: String) -> void:
 			state_.add_theme_color_override("font_color", UiSkin.BONE)
 		elif _known(id):
 			state_.text = "Known"
+		elif _quest(id):
+			state_.text = "Quest"
 		else:
 			price = true
 	elif _plain(id):
@@ -203,6 +201,8 @@ func _line(id: String) -> void:
 		state_.add_theme_color_override("font_color", UiSkin.BONE)
 	elif _own(id):
 		state_.text = "Yours"
+	elif _quest(id):
+		state_.text = "Quest"
 	else:
 		price = true
 	if price:
@@ -210,8 +210,9 @@ func _line(id: String) -> void:
 			state_.text = Defs.fmt(d["cost"])
 			state_.add_theme_color_override("font_color", UiSkin.DEAD if _why(d) != "" else UiSkin.TEXT))
 	var kids: Array = [UiSkin.icon(("spell_" if tab == "spells" else "gear_") + id, 32), UiSkin.grow(d["title"], UiSkin.TEXT, 15, true)]
-	if _hone(id) > 0:
-		kids.append(UiSkin.lab("+%d" % _hone(id), UiSkin.AMBER, 15, true))
+	if tab in ["melee", "guns"]:
+		for a: String in _forged(id):
+			kids.append(UiW.Glyph.new(String(Gear.Forge.ABILITIES[a].sign), 18, Gear.Forge.ABILITIES[a].color))
 	if price and int(d.get("relic", 0)) > int(ui.me()["relics"]):
 		kids.append(UiW.Glyph.new("locked", 16, UiSkin.DEAD))
 	kids.append(state_)
@@ -223,30 +224,36 @@ func _line(id: String) -> void:
 	body.add_child(l)
 
 
+## Nobody can make this one or teach it: it is what a quest in the town pays
+func _quest(id: String) -> bool:
+	return ui.together() and Town.only_from(id) != ""
+
+
 func _why(d: Dictionary) -> String:
 	var miss := int(d.get("relic", 0)) - int(ui.me()["relics"])
 	return first(["Beat a boss to get %s" % ("a relic" if miss == 1 else "%d relics" % miss) if miss > 0 else "", short_goods(d["needs"]), short_of(d["cost"])])
 
 
 ## name, value, best there is, unit text, lower is better
-func _stats(id: String, kind := tab) -> Array:
+## it: the found one of this kind, {} for the plain one
+func _stats(id: String, kind := tab, it := {}) -> Array:
 	var d: Dictionary = {"melee": Gear.WEAPONS, "guns": Gear.GUNS, "armor": Gear.ARMOR}[kind][id]
-	var up := 1.0 + Gear.HONE_DMG * _hone(id) + Gear.own_part(Gear.klass_of(ui.my()), id)
+	var up := Gear.Forge.worth(Gear.Forge.of(ui.me(), id, it)) + Gear.own_part(Gear.klass_of(ui.my()), id)
 	match kind:
 		"melee": return [["Damage", float(d["dmg"]) * up, 60.0, "%d"], ["Speed", float(d["speed"]) * 100.0, 170.0, "%d%%"], ["Reach", d["reach"], 4.2, "%.1f m"], ["Breaks guard", d["posture"], 32.0, "%d"]]
 		"guns": return [["Damage", float(d["dmg"]) * int(d["shots"]) * up, 90.0, "%d"], ["Rate of fire", 1.0 / float(d["wait"]), 3.2, "%.1f"], ["Range", d["range"], 28.0, "%d m"], ["Magazine", d["mag"], 9.0, "%d"], ["Breaks guard", int(d["posture"]) * int(d["shots"]), 52.0, "%d"]]
 	return [["Damage blocked", float(d["guard"]) * 100.0, 40.0, "%d%%"], ["Extra health", d["hp"], 60.0, "+%d"]]
 
 
-func _compare(id: String, kind := tab) -> Control:
+func _compare(id: String, kind := tab, it := {}) -> Control:
 	var g := GridContainer.new()
 	g.columns = 3 if kind == "guns" else 2
 	g.add_theme_constant_override("h_separation", 22)
 	g.add_theme_constant_override("v_separation", 7)
 	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var worn := _worn(kind)
-	var old := _stats(worn, kind) if worn != "" and worn != id else []
-	var mine := _stats(id, kind)
+	var old := _stats(worn, kind, Gear.item_of(ui.me(), int(ui.my().get("gun_item" if kind == "guns" else "item", 0))) if kind != "armor" else {}) if worn != "" and worn != id else []
+	var mine := _stats(id, kind, it)
 	for i in mine.size():
 		var s: Array = mine[i]
 		var diff := 0.0 if old.is_empty() else float(s[1]) - float(old[i][1])
@@ -274,7 +281,9 @@ func _detail(id: String) -> void:
 		kids[0].add_child(away)
 	if tab == "spells":
 		kids.append(UiSkin.lab("Costs %d mana" % roundi(Gear.mana_cost(ui.my().get("skills", {}), id)), Color("9aa3ff"), 14, true))
-		if not _known(id):
+		if not _known(id) and _quest(id):
+			kids.append(note("todo", Town.ONLY, UiSkin.AMBER))
+		elif not _known(id):
 			if not d["needs"].is_empty():
 				kids.append(needs(d["needs"]))
 			kids.append(act("Learn it", func() -> void: ui.cmd("spell_learn", {"id": id}), func() -> float: return float(d["cost"]), func() -> String: return _why(d)))
@@ -289,13 +298,18 @@ func _detail(id: String) -> void:
 		for i in 2:                       # 6.3: every item has its own two attacks
 			kids.append(UiSkin.row([UiSkin.lab(UiSkin.key(["attack", "heavy"][i]), UiSkin.AMBER, 14, true), UiSkin.grow(Gear.ATTACKS[id][i], UiSkin.TEXT, 14)], 8))
 	kids.append(_compare(id))
+	if tab in ["melee", "guns"] and _own(id):
+		kids.append(_forged_row(_forged(id)))
+		_signature_row(kids, id)
 	if ui.together() and tab in ["melee", "guns"] and _own(id):      # 5.9: which special move it holds; "Change" shows the choice
 		var m := Fighter.Specials.on(ui.my(), id)
 		kids.append(UiSkin.row([UiW.Glyph.new(String(Fighter.Specials.MOVES[m].sign), 18, Fighter.Specials.color(m)), UiSkin.grow("Special move: %s" % Fighter.Specials.title(m), UiSkin.TEXT, 14, true),
 			UiW.Btn.new("Change", func() -> void:
 				_choosing = true
 				_redo_soon(), "tab")], 8))
-	if not _own(id):
+	if not _own(id) and _quest(id):
+		kids.append(note("todo", Town.ONLY, UiSkin.AMBER))
+	elif not _own(id):
 		if not d["needs"].is_empty():
 			kids.append(needs(d["needs"]))
 		kids.append(act("Make it", func() -> void: ui.cmd("gear", {"id": id}), func() -> float: return float(d["cost"]), func() -> String: return _why(d)))
@@ -305,38 +319,25 @@ func _detail(id: String) -> void:
 		elif _table().has(_worn()):
 			kids.append(UiSkin.lab("White marks show your %s" % String(_table()[_worn()]["title"]).to_lower(), UiSkin.DIM))
 		kids.append(act("Use the plain one" if _worn() == id else "Use it", func() -> void: ui.cmd("equip", {"id": id}), func() -> float: return -1.0, func() -> String: return ""))
-	elif tab != "armor":
-		_hone_row(kids, id)
 	foot.add_child(UiSkin.card(kids, 8))
 
 
-## Five marks, and what the next step costs.
-func _hone_row(kids: Array, id: String) -> void:
-	var lv := _hone(id)
-	var marks := UiSkin.row([UiSkin.lab("Honed", UiSkin.DIM)], 4)
-	for i in Gear.HONE_MOST:
-		var m := UiW.Meter.new(8, UiSkin.AMBER, 24)
-		m.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		m.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		m.put(1.0 if i < lv else 0.0)
-		marks.add_child(m)
-	if lv >= Gear.HONE_MOST:
-		marks.add_child(UiSkin.lab("as sharp as it gets", UiSkin.AMBER))
-		kids.append(marks)
+## What the blacksmith put on it, or where he is found
+func _forged_row(mine: Dictionary) -> Control:
+	var none := mine.is_empty()
+	return UiSkin.row([UiW.Glyph.new("make", 18, UiSkin.DIM if none else UiSkin.AMBER), UiSkin.grow(("The blacksmith in the town adds abilities to it" if SimTown.open(ui.state) else "Abilities for it come with the town's blacksmith") if none else "Forged: %s" % Gear.Forge.line(mine), UiSkin.DIM if none else UiSkin.TEXT, 14, not none)], 8)
+
+
+## The ability only this weapon has, or how far you are with earning it
+func _signature_row(kids: Array, id: String) -> void:
+	if not Gear.Signature.has(id):
 		return
-	kids.append(UiSkin.rule())
-	var c := Gear.hone_cost(id, lv)
-	var goods := needs(c["needs"]) as HFlowContainer
-	goods.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	goods.alignment = FlowContainer.ALIGNMENT_END
-	marks.add_child(goods)
-	kids.append(marks)
-	kids.append(act("Hone, +%d%% damage" % roundi(Gear.HONE_DMG * 100.0), func() -> void: ui.cmd("hone", {"id": id}), func() -> float: return float(c["cash"]),
-		func() -> String:
-			var has := lv < 2
-			for b: Dictionary in ui.state["builds"].values():
-				has = has or (int(b["cid"]) == ui.cid and b["kind"] == "armory")
-			return first([("" if has else ("This step takes an armory, and that opens in chapter %d" % ui.facts.locked("armory") if ui.facts.locked("armory") > 0 else "Build an armory to go further")), short_goods(c["needs"]), short_of(c["cash"])]), "warn"))
+	var b := Gear.Signature.book(ui.my(), id)
+	var at: int = b[0]
+	var line := "%s, %s" % [Gear.Signature.ALL[id].title, String(Gear.Signature.NAMES[at]).to_lower()]
+	if at < Gear.Signature.MOST:
+		line += ". %s: %d of %d" % [Gear.Signature.task(id, at), mini(b[1], Gear.Signature.need(id, at)), Gear.Signature.need(id, at)]
+	kids.append(UiSkin.row([UiW.Glyph.new("star" if at > 0 else "star_off", 18, UiSkin.AMBER if at > 0 else UiSkin.DIM), UiSkin.para(line, UiSkin.TEXT if at > 0 else UiSkin.DIM, 14)], 8))
 
 
 func _ammo() -> void:
@@ -387,7 +388,6 @@ func _items() -> void:
 	if ui.facts.item(item).is_empty():
 		item = int(list[0]["id"])
 		_sure = 0
-		_swap = -1
 	body.add_child(UiSkin.row([UiSkin.grow("Better ones have more traits", UiSkin.DIM), UiSkin.lab("%d of %d" % [list.size(), ui.facts.items_most()], UiSkin.AMBER if list.size() >= ui.facts.items_most() - 2 else UiSkin.DIM, 14, true)]))
 	for i: Dictionary in list:
 		_item_line(i)
@@ -410,7 +410,6 @@ func _item_line(i: Dictionary) -> void:
 	var l := UiW.Line.new(kids, func() -> void:
 		item = id
 		_sure = 0
-		_swap = -1
 		_redo_soon(), 10, 2)
 	l.on = item == id
 	body.add_child(l)
@@ -423,33 +422,20 @@ func _item(i: Dictionary) -> void:
 	var kind := "guns" if gun else "melee"
 	var col := UiFacts.TIER_COL[UiFacts.tier(i)]
 	var held := _worn(kind)
-	var kids: Array = [UiSkin.row([UiSkin.icon("gear_" + base, 48), words(ui.facts.title(i), "%s %s" % [UiFacts.TIERS[UiFacts.tier(i)], "gun" if gun else "weapon"] + ("" if _hone(base) == 0 else ", honed +%d" % _hone(base)), col)], 10)]
+	var kids: Array = [UiSkin.row([UiSkin.icon("gear_" + base, 48), words(ui.facts.title(i), "%s %s" % [UiFacts.TIERS[UiFacts.tier(i)], "gun" if gun else "weapon"], col)], 10)]
 	var slots: Array = i.get("traits", [])
 	for n in slots.size():
 		kids.append(_trait_row(i, n))
 	if gun and not slots.is_empty():
 		kids.append(UiSkin.lab(Gear.GUN_NOTE, UiSkin.DIM, 13))
-	if _swap >= 0 and _swap < slots.size():
-		var cost: Dictionary = ui.facts.reroll_cost(i)
-		kids.append(UiSkin.rule())
-		kids.append(UiSkin.para("Swap \"%s\" for a random other trait? You can't get it back." % ui.facts.trait_of(slots[_swap])["title"], UiSkin.TEXT, 15))
-		kids.append(needs(cost))
-		var yes := UiW.Btn.new("Swap it", func() -> void:
-			ui.cmd("item_reroll", {"id": id, "slot": _swap})
-			_swap = -1
-			_redo_soon(), "magic").big(0, 42, 15).wide()
-		live(func() -> void: yes.put("Swap it", short_goods(cost)))
-		kids.append(UiSkin.row([yes, UiW.Btn.new("Keep it", func() -> void:
-			_swap = -1
-			_redo_soon()).big(0, 42, 15).wide()], 8))
-		foot.add_child(UiSkin.card(kids, 8, col.darkened(0.5)))
-		return
+	kids.append(_forged_row(Gear.Forge.of(ui.me(), base, i)))
+	_signature_row(kids, base)
 	if held != "" and held != base:
-		kids.append(_compare(base, kind))          # the white marks are what you hold, as on the other tabs
+		kids.append(_compare(base, kind, i))          # the white marks are what you hold, as on the other tabs
 	elif held == "":
-		kids.append(_compare(base, kind))
+		kids.append(_compare(base, kind, i))
 	else:
-		kids.append(UiSkin.lab("You are holding this one" if ui.facts.in_hand(i) else "Hits as hard as the one you hold. The traits are the difference", UiSkin.DIM))
+		kids.append(UiSkin.lab("You are holding this one" if ui.facts.in_hand(i) else "The same kind as the one you hold. Traits and forging are the difference", UiSkin.DIM))
 	if _sure == id:
 		kids.append(UiSkin.rule())
 		kids.append(UiSkin.para("Break it up for %d essence? It is gone for good." % ui.facts.scrap_gives(i), UiSkin.TEXT, 15))
@@ -473,10 +459,7 @@ func _trait_row(i: Dictionary, n: int) -> Control:
 	var t := ui.facts.trait_of(i["traits"][n])
 	var v := UiSkin.col([UiSkin.lab(t["title"], UiSkin.TEXT, 14, true), UiSkin.para(t["about"])], 0)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	return UiSkin.row([UiSkin.icon("trait_" + String(i["traits"][n]), 28), v, UiW.Btn.new("Swap...", func() -> void:
-		_swap = n
-		_sure = 0
-		_redo_soon())], 10)
+	return UiSkin.row([UiSkin.icon("trait_" + String(i["traits"][n]), 28), v], 10)
 
 
 # ---- the kit: six carried items that make your class ----
@@ -601,7 +584,26 @@ func _kit() -> void:
 	body.add_child(UiSkin.card(rows, 4))
 	_next_item(me, st, kit)
 	_slots6(me, st, kit)
+	_lasting()
 	_others(kit)
+
+
+## What I keep for the rest of the game: from the town (data/boons.gd). Best first.
+func _lasting() -> void:
+	var list := Boons.of(ui.my()).duplicate()
+	if list.is_empty():
+		return
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.tier) > int(b.tier))
+	body.add_child(UiSkin.head("Yours for the rest of the game"))
+	for b: Dictionary in list:
+		var d := Boons.row(b)
+		if d.is_empty():
+			continue
+		var text := UiSkin.col([UiSkin.grow(String(d["title"]), Boons.COLORS[int(b.tier)].lightened(0.15), 15, true), UiSkin.para(String(d["about"]))], 0)
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var l := UiW.Line.new([UiSkin.icon(String(d["icon"]), 32), text, UiSkin.lab(Boons.TIERS[int(b.tier)], Boons.COLORS[int(b.tier)], 13, true)], Callable(), 8, 3)
+		l.set_meta("boon", b.id)
+		body.add_child(l)
 
 
 ## The one next item: what it gives, what it costs, and the one button.

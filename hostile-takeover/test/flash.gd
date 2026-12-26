@@ -39,7 +39,7 @@ func game(klass := "", gear := {}, rocks := [], mode := "together") -> Dictionar
 	for c: Vector2i in rocks:
 		sim.world.rocks[c] = true
 	sim.foes = Foes.new(sim)
-	var c := {"weapon": "sabre", "armor": "suit", "ceo": "", "gun": "pistol", "stock": {"ammo": 200}, "skills": {}, "hone": {}, "kit": KITS[klass].duplicate()}
+	var c := {"weapon": "sabre", "armor": "suit", "ceo": "", "gun": "pistol", "stock": {"ammo": 200}, "skills": {}, "kit": KITS[klass].duplicate()}
 	c.merge(gear, true)
 	var f := Fighter.new(1, c)
 	f.pos = Vector2(50, 50)
