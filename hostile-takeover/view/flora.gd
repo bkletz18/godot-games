@@ -406,7 +406,7 @@ func _cap(at: Vector3, rad: float, high: float) -> void:
 
 
 func _grass(_kind: int, nr: int) -> void:
-	for i in 15:
+	for i in 12:
 		var a := i * 2.399 + nr
 		var out := Vector3(cos(a), 0, sin(a))
 		var foot := out * r.randf_range(0.0, 0.13)
@@ -416,10 +416,10 @@ func _grass(_kind: int, nr: int) -> void:
 		var k := r.randf_range(0.6, 1.25)
 		var col := Color(0.30 * k, 0.225 * k, 0.145 * k, 0.06)
 		var last := foot
-		for j in 4:
-			var e := (j + 1) / 4.0
+		for j in 3:
+			var e := (j + 1) / 3.0
 			var next := foot + out * far * e * e + Vector3(0, high * (e - 0.22 * e * e), 0)
-			var w0 := wide * (1.0 - j / 4.0)
+			var w0 := wide * (1.0 - j / 3.0)
 			var w1 := wide * (1.0 - e)
 			_face(last - w0, next - w1, next + w1, last - out, col.darkened(0.55 * (1.0 - e)))
 			_face(last - w0, next + w1, last + w0, last - out, col.darkened(0.55 * (1.0 - e)))
@@ -445,7 +445,7 @@ func _rubble_round(rad: float, many: int, big: float, col: Color, veins := Color
 			for k in 24:                        # the dice stay where they are
 				r.randf()
 			continue
-		_stone(Vector3(cos(a), 0, sin(a)) * rad * r.randf_range(0.8, 1.25) + Vector3(0, s * 0.35, 0), Vector3(s, s * 0.8, s * 0.9), col, 0 if i % 2 else 1, 7, veins)
+		_stone(Vector3(cos(a), 0, sin(a)) * rad * r.randf_range(0.8, 1.25) + Vector3(0, s * 0.35, 0), Vector3(s, s * 0.8, s * 0.9), col, 0, 7, veins)
 
 
 func _rock(kind: int, nr: int) -> void:
@@ -488,7 +488,7 @@ func _iron_ore(_k: int, nr: int) -> void:
 	for i in 6:
 		var a := i * 2.399 + nr * 1.3
 		var s := r.randf_range(0.30, 0.46) * (1.35 if i == 0 else 1.0)
-		_stone(Vector3(cos(a), 0, sin(a) * 0.85) * (0.0 if i == 0 else 0.55) + Vector3(0, s * (1.15 if i == 0 else 0.5), 0), Vector3(s, s * 1.15, s), Color(0.085, 0.072, 0.072, 0.18), 2 if i < 3 else 1, 10, rust)
+		_stone(Vector3(cos(a), 0, sin(a) * 0.85) * (0.0 if i == 0 else 0.55) + Vector3(0, s * (1.15 if i == 0 else 0.5), 0), Vector3(s, s * 1.15, s), Color(0.085, 0.072, 0.072, 0.18), 2 if i == 0 else 1, 10, rust)
 	for i in 5:                               # bare iron breaks out of it
 		var a := i * 2.399 + 0.8 + nr
 		var foot := Vector3(cos(a), 0.12, sin(a) * 0.8) * 0.48
@@ -501,7 +501,7 @@ func _coal(_k: int, nr: int) -> void:
 	for i in 8:
 		var a := i * 2.399 + nr * 1.3
 		var s := r.randf_range(0.24, 0.40) * (1.4 if i == 0 else 1.0)
-		_stone(Vector3(cos(a), 0, sin(a) * 0.85) * (0.0 if i == 0 else r.randf_range(0.4, 0.65)) + Vector3(0, s * (1.2 if i == 0 else 0.5), 0), Vector3(s, s * 1.05, s * 0.9), black, 2 if i < 2 else 1, 8)
+		_stone(Vector3(cos(a), 0, sin(a) * 0.85) * (0.0 if i == 0 else r.randf_range(0.4, 0.65)) + Vector3(0, s * (1.2 if i == 0 else 0.5), 0), Vector3(s, s * 1.05, s * 0.9), black, 2 if i == 0 else 1, 8)
 	for i in 6:
 		var a := i * 2.399 + 1.0 + nr
 		var foot := Vector3(cos(a), 0.1, sin(a) * 0.8) * 0.4

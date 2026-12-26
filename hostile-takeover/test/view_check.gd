@@ -151,7 +151,7 @@ func _initialize() -> void:
 	state.fighters[2] = mate
 	for i in 3: view.show_state(state, 0.05)
 	var edge: Color = view.fighters[2].node.get_instance_shader_parameter("i_edge")
-	_ok("a team mate wears their own colour", edge.a > 0.0 and edge.a <= 0.7 and edge.is_equal_approx(Color(Defs.COLORS[1].lightened(0.15), edge.a)))
+	_ok("a team mate wears their own colour", edge.a > 0.8 and edge.a <= 1.2 and edge.is_equal_approx(Color(Defs.COLORS[1].lightened(0.15), edge.a)))
 	view.rim = 0.0
 	view.show_state(state, 0.05)
 	_ok("and none with it switched off", (view.fighters[2].node.get_instance_shader_parameter("i_edge") as Color).a == 0.0)

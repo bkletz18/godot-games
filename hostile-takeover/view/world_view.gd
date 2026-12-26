@@ -986,6 +986,7 @@ func _scatter() -> void:
 
 var _grass: Array[MultiMesh] = []      # one for each kind of tuft (flora.gd)
 var _grass_at := Vector2.INF
+var _grass_in := Rect2()
 
 
 ## The loose things on the ground go along with the camera
@@ -1000,12 +1001,13 @@ func _dress_land() -> void:
 		return
 	if _loose_at.distance_to(_focus) > 6.0:
 		_scatter()
-	if _grass_at.distance_to(_focus) > 8.0:
+	if _grass_at.distance_to(_focus) > 8.0 or not _grass_in.encloses(_seen):
 		_grow()
 
 
 func _grow() -> void:
 	_grass_at = _focus
+	_grass_in = _seen.grow(9.0)            # only where you can see it before it grows anew
 	if _grass.is_empty():
 		var m := ViewTerrain.flora(terrain.noise)
 		m.set_shader_parameter("sway", 0.10)
@@ -1032,10 +1034,11 @@ func _grow() -> void:
 				taken[Vector2i(b.x + x, b.y + y)] = true
 	raid.take_cells(_state, taken)
 	var many := [0, 0, 0]
-	var mid := Vector2i((_focus / 0.8).floor())
-	for y in range(-50, 40):
-		for x in range(-50, 51):
-			var c := mid + Vector2i(x, y)
+	var from := Vector2i((_grass_in.position / 0.8).floor())
+	var to := Vector2i((_grass_in.end / 0.8).ceil())
+	for y in range(from.y, to.y):
+		for x in range(from.x, to.x):
+			var c := Vector2i(x, y)
 			var h := float(hash(c) % 1000) / 1000.0
 			var patch := sin(c.x * 0.11 + 1.3) * cos(c.y * 0.17) + sin(c.x * 0.05 - c.y * 0.07)
 			if h > patch * 0.34:
