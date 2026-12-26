@@ -10,6 +10,7 @@ const BLAST_SKILL := 38.0
 const METEOR_MAX := 14.0
 const Spells := preload("res://combat/spells.gd")      # 6.2: the classes' own
 const Own := preload("res://combat/own.gd")            # 6.3: the attacks of every item
+const MAIN_GUN := 0.35                # how much of what armour keeps from a bullet gets through all the same, when guns are your main weapon
 const FEED_MOST := 2.0                # blade hits that may load a bullet at once: a guest's messages can bunch up
 const REST := 8.0                     # seconds between the end of one ultimate and the start of the next that the host accepts
 
@@ -375,7 +376,10 @@ static func _chain(h: Foes, cid: int, at: Vector2, dir: float, power: float) -> 
 static func gun_part(h: Foes, cid: int, f: Dictionary, flown: float) -> float:
 	if f.act == "stagger" or f.act == "held":
 		return 1.0 + stat(h, cid, "gun_stagger")
-	return Attacks.FOES[f.kind].get("gun", 1.0) * (clampf(1.0 - (flown - FAR) / FAR, FAR_LEAST, 1.0) if Attacks.FOES[f.kind].get("boss", false) else 1.0)
+	var share: float = Attacks.FOES[f.kind].get("gun", 1.0)
+	if Gear.main_hand(Gear.klass_of(h.company(cid))) == "gun":
+		share = lerpf(share, 1.0, MAIN_GUN)      # 6.3: who shoots for a living gets through more armour
+	return share * (clampf(1.0 - (flown - FAR) / FAR, FAR_LEAST, 1.0) if Attacks.FOES[f.kind].get("boss", false) else 1.0)
 
 
 ## Bosses only feel the traits of a gun while its owner fights them hand to hand: for a few seconds after a parry.
@@ -388,7 +392,7 @@ static func earned(h: Foes, cid: int, f: Dictionary) -> bool:
 ## extra: how much of dmg comes from a gun's traits, as a factor
 ## how: "gun" = a blast out of a gun (bosses shrug it off like bullets), "blast" = any other explosion, "spell" = a meteor. The first two count as "blast" damage.
 ## Two blast items in the kit of whoever set it off: it cracks what it hits
-static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid: int, how: String, flown := 0.0, extra := 1.0) -> void:
+static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid: int, how: String, flown := 0.0, extra := 1.0, more := {}) -> void:
 	h.emit({"kind": "boom", "at": at, "r": r})
 	var gun := how == "gun"
 	var kind := "blast" if how in ["gun", "blast"] else how
@@ -400,7 +404,9 @@ static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid
 			part *= LIGHT
 		if gun and not earned(h, cid, f):
 			part /= extra
-		h.damage(fid, dmg * part, cid, posture * (Attacks.FOES[f.kind].get("gun_sway", 1.0) if gun else 1.0), kind)
+		h.damage(fid, dmg * part, cid, posture * (Attacks.FOES[f.kind].get("gun_sway", 1.0) if gun else 1.0), kind, more.duplicate())
+		if more.has("fired"):
+			h.add_power(cid, Fighter.POWER_GUN * 2.0 / float(more.fired))
 		if cracks:
 			h.brand(fid, "crack", cid)
 	if kind == "blast":
@@ -489,7 +495,7 @@ static func step_shots(h: Foes, dt: float) -> void:
 		if gone or s.left <= 0.0:
 			Foes.Moves.lead_shot_ends(h, s, Vector2(s.x, s.y))
 			if info.get("blast", 0.0) > 0.0:
-				boom(h, Vector2(s.x, s.y), info.blast, info.dmg, info.posture, s.cid, String(info.get("how", "gun")), info.flown, info.get("extra", 1.0))
+				boom(h, Vector2(s.x, s.y), info.blast, info.dmg, info.posture, s.cid, String(info.get("how", "gun")), info.flown, info.get("extra", 1.0), _said(info, false).merged({} if info.has("heavy") or info.has("lvl") or s.cid <= 0 or s.fid != 0 or String(info.get("how", "gun")) != "gun" else {"fired": int(info.get("of", 1))}))
 			if info.has("splash"):
 				boom(h, Vector2(s.x, s.y), Spells.T.bolt_r, info.splash, 8.0, s.cid, "blast")
 			if info.has("last"):

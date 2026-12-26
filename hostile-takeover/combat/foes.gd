@@ -1637,7 +1637,7 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 	if boost > 1.0:
 		n *= boost
 		more = _with(more, "boost", true)
-	var family: String = Gear.FAMILY_OF.get(how, "")
+	var family: String = "gun" if more.has("fired") else Gear.FAMILY_OF.get(how, "")      # fired: a shell out of somebody's own gun
 	if boss and family != "" and family == hard():
 		n *= Gear.HARD
 		posture *= Gear.HARD

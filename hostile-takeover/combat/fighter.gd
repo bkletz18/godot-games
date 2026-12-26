@@ -11,6 +11,7 @@ const FLASKS := 3
 ## Mana (5.7): a swing pays once, however many it touches. First guesses
 const MANA_HIT := 2.0                 # a normal blow that lands (3 before 5.8: the bar came back too fast)
 const MANA_HEAVY := 4.0               # a heavy one (was 6). A move with several hits pays a third of this for each
+const MANA_GUN := 3.0                 # for each second of shots that land, when a gun is your main weapon (6.3)
 const MANA_PARRY := 8.0               # a clean parry
 const MANA_TIME := 1.0                # a second, by itself
 const MANA_TIME_MAGE := 1.5           # the Battle Mage
@@ -264,7 +265,7 @@ const WARD_TIME := 8.0
 const BLINK := 5.0
 const RIPOSTE_TIME := 2.0
 ## What fills the ultimate, out of 100
-const FILL := {"parry": 5.0, "perfect": 7.5, "hit": 0.55, "kill": 3.0}
+const FILL := {"parry": 5.0, "perfect": 7.5, "hit": 0.55, "kill": 3.0, "gun": 1.5}
 const EDGE_FILL := 1.6                # the Warden's edge: perfect parries count for more
 ## Seconds at weapon speed 1. dmg and posture multiply the weapon's own, half multiplies its arc.
 ## hits + gap: more than one cut. extra: metres added to the reach. ahead + r: a circle in front instead of an arc
@@ -599,7 +600,12 @@ func _gain(n: float) -> void:
 ## The host says one of our bullets landed (main passes the foe_hit on)
 func shot_landed() -> void:
 	hit_landed()
-	_gain(POWER_GUN / maxf(1.0, float(Gear.GUNS.get(gun, {}).get("shots", 1))))
+	var g: Dictionary = Gear.GUNS.get(gun, {})
+	var part := 1.0 / maxf(1.0, float(g.get("shots", 1)))
+	_gain(POWER_GUN * part)
+	if Gear.main_hand(klass) == "gun" and not down:      # 6.3: who shoots for a living gets mana and the big move from it, about as fast as from blows
+		mana = minf(max_mana, mana + MANA_GUN * float(g.get("wait", 0.0)) * part)
+		_fill(FILL.gun * float(g.get("wait", 0.0)) * part)
 
 
 ## 6.1: the host's word on what a Medic of our company did ("move" events with "for": one pid, or a list of them)

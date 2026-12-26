@@ -180,8 +180,8 @@ func _on_events(list: Array) -> void:
 		elif e.kind == "camp" and e.get("what", "") == "mend" and int(e.get("pid", 0)) == session.my_pid and fighter and not fighter.down:
 			fighter.heal(float(e.get("heal", 0.0)) * fighter.max_hp)       # the camp sends a share of full health
 			fighter.flasks = mini(fighter.flasks + int(e.get("flask", 0)), _most_flasks())
-		elif e.kind == "foe_hit" and e.get("how", "") == "gun" and int(e.get("pid", 0)) == session.my_pid and fighter and not e.has("lvl") and not e.has("beam"):
-			fighter.shot_landed()            # bullets that land build power, as blows do
+		elif e.kind == "foe_hit" and (e.get("how", "") == "gun" or e.has("fired")) and int(e.get("pid", 0)) == session.my_pid and fighter and not e.has("lvl") and not e.has("beam"):
+			fighter.shot_landed()            # bullets and shells that land build power, as blows do
 		elif fighter and int(e.get("pid", 0)) == session.my_pid and (e.kind == "foe_hit" and e.has("special") or e.kind == "move" and e.get("what", "") == "stick_burst" and int(e.get("hit", 0)) > 0):
 			fighter.special_landed()         # 5.9: a Flying slash or a Sticky charge that hit
 		elif fighter and e.kind == "move" and e.get("what", "") == "load" and int(e.get("pid", 0)) == session.my_pid:

@@ -8,7 +8,7 @@ extends RefCounted
 
 const Six := preload("res://combat/six.gd")
 const Spells := preload("res://combat/spells.gd")
-const POWER := [1.0, 1.2, 1.45, 1.8]  # what a heavy attack is worth at each level of power
+const POWER := [1.0, 1.15, 1.3, 1.5]  # what a heavy attack is worth at each level of power
 const BLOWN := 6.0                    # metres "throws them" means
 
 ## Seconds: w = until it comes, end = the whole move. sta: stamina of something in the melee slot. cost: bullets of something in the gun slot (99: all).
@@ -90,15 +90,15 @@ const LIGHT := {
 const SWUNG := ["bayonet", "wrench", "pipe", "fan"]
 ## The bite of the things that follow or stay
 const T := {
-	"flag_r": 5.0, "flag_left": 6.0, "flag": 0.2, "rift_wait": 1.0, "rift": 0.4, "tear_left": 1.6, "tear_len": 6.0,
+	"flag_r": 5.0, "flag_left": 6.0, "flag": 0.2, "rift_wait": 1.0, "rift": 0.3, "tear_left": 1.6, "tear_len": 6.0,
 	"scales_far": 11.0, "scales_part": 1.2, "scales_most": 60.0, "scales_time": 9.0, "tie_left": 7.0, "tie_far": 7.0, "tie_part": 0.4,
-	"circle_left": 2.0, "cards_most": 12, "card": 7.0,
+	"circle_left": 2.0, "cards_most": 12, "card": 8.5,
 	"fourth": 2.0, "ball_time": 6.0, "ball_crit": 2.2, "ball_r": 10.0, "coins": 60.0, "debt": 9.0, "debt_more": 5.0, "debt_old": 6.0, "debt_time": 14.0,
 	"parcel_left": 8.0, "patch_left": 3.0, "gate_left": 9.0, "small": 130.0, "swallow": 3,
-	"armour_time": 8.0, "armour": 0.2, "poles": 2.2, "stash": 2.0, "stash_more": 1.25, "rivets_most": 10, "rivet": 8.0, "fence_left": 5.0, "spikes_left": 6.0, "tube_every": 0.9,
-	"poison": 3.5, "poison_time": 5.0, "sick_time": 7.0, "sleep_left": 4.0, "acid_time": 5.0, "acid": 0.2, "beat": 0.8, "beat_in": 0.2, "link_left": 6.0, "drip_r": 2.6, "drip_left": 10.0, "drip": 1.6,
+	"armour_time": 8.0, "armour": 0.2, "poles": 2.2, "stash": 2.0, "stash_more": 1.25, "rivets_most": 10, "rivet": 12.0, "fence_left": 5.0, "spikes_left": 6.0, "tube_every": 0.9,
+	"poison": 3.5, "poison_boss": 0.3, "poison_time": 5.0, "sick_time": 7.0, "sleep_left": 4.0, "acid_time": 5.0, "acid": 0.2, "beat": 0.8, "beat_in": 0.2, "link_left": 6.0, "drip_r": 2.6, "drip_left": 10.0, "drip": 1.6,
 	"deep": 0.07, "deep_most": 8, "deep_time": 5.0, "limb_time": 12.0, "limb": 0.5, "up_r": 4.0, "up_cd": 25.0,
-	"rune_left": 5.0, "rune_every": 0.45, "splinters_most": 10, "splinter": 9.0, "wall_left": 4.0, "globe_left": 4.0, "trap": 3.0, "orb_left": 7.0, "orb_every": 0.7, "crystal_left": 9.0, "crystal": 7.0, "trail_left": 3.0}
+	"rune_left": 5.0, "rune_every": 0.45, "splinters_most": 10, "splinter": 12.0, "wall_left": 4.0, "globe_left": 4.0, "trap": 3.0, "orb_left": 7.0, "orb_every": 0.7, "crystal_left": 9.0, "crystal": 7.0, "trail_left": 3.0}
 
 
 static func is_gun(id: String) -> bool:
@@ -836,7 +836,7 @@ static func _heavy(h: Foes, pid: int, id: String, me: Dictionary, at: Vector2, d
 	match id:
 		# ---- the Lawyer
 		"sabre":
-			line(h, pid, id, at, reach(h, at, at + ahead * (t.dash + 1.2)), 1.2, n * 2.2, 40.0, more)
+			line(h, pid, id, at, reach(h, at, at + ahead * (t.dash + 1.2)), 1.2, n * 2.0, 34.0, more)
 		"spear":
 			clear(h, pid, id, "flag")
 			zone(h, pid, id, "flag", at + ahead * 1.2, T.flag_r, T.flag_left, 1.0)
@@ -1013,13 +1013,13 @@ static func _heavy(h: Foes, pid: int, id: String, me: Dictionary, at: Vector2, d
 		"wrench":
 			var fid := _ahead(h, at, dir, 2.9, 0.8)
 			if fid != 0:
-				hit(h, pid, id, fid, n * 1.1, 24.0, at, more)
+				hit(h, pid, id, fid, n * 0.8, 20.0, at, more)
 				if alive(h, fid):
 					h.st.foes[fid].open = maxf(h.st.foes[fid].get("open", 0.0), 2.0)
 					Spells.hold(h, fid, 0.7)
 					cling(h, fid, id, T.armour_time)
 					tell(h, pid, id, "clamp", place(h, fid), {"fid": fid})
-					later(h, 0.4, func() -> void: hit(h, pid, id, fid, n * 1.5, 26.0, Vector2.INF, more))
+					later(h, 0.4, func() -> void: hit(h, pid, id, fid, n * 1.1, 22.0, Vector2.INF, more))
 		"breaker":
 			var end := reach(h, at, at + ahead * 9.0)
 			tell(h, pid, id, "split", at, {"to": end})
@@ -1074,7 +1074,7 @@ static func _heavy(h: Foes, pid: int, id: String, me: Dictionary, at: Vector2, d
 				if much > 0.0:
 					loose(h.st.foes[fid], id)
 					tell(h, pid, id, "overdose", place(h, fid), {"fid": fid, "n": much})
-					hit(h, pid, id, fid, much * T.poison * T.poison_time * 0.8 * w, 5.0 * much, Vector2.INF, more)
+					hit(h, pid, id, fid, much * T.poison * T.poison_time * w, 5.0 * much, Vector2.INF, more)
 		"flushot":
 			var sick := h.near(at, 14.0).filter(func(o: int) -> bool: return on(h.st.foes[o], id) > 0.0)
 			for fid: int in sick:
@@ -1235,7 +1235,7 @@ static func step(h: Foes, dt: float) -> void:
 			a["poison"] = float(a.get("poison", 0.0)) + dt
 			if a.poison >= 0.5:
 				a.poison = 0.0
-				h.damage(fid, T.poison * 0.5 * float(f.own.dart), int(a.get("hit_by", 0)), 0.0, "bleed", {"plain": true, "item": "dart"})
+				h.damage(fid, T.poison * 0.5 * float(f.own.dart) * (T.poison_boss if big(f) else 1.0), int(a.get("hit_by", 0)), 0.0, "bleed", {"plain": true, "item": "dart"})
 				if not alive(h, fid):
 					continue
 		for id: String in f.own.keys():
@@ -1367,7 +1367,7 @@ static func step_zone(h: Foes, z: Dictionary, dt: float) -> void:
 				if fid == 0:
 					z.tick = 0.15
 				else:
-					shot(h, pid, id, "spark", at, (place(h, fid) - at).angle(), d.dmg * 0.75 * w, 3.0, d.speed, 12.0, {"after": fid})
+					shot(h, pid, id, "spark", at, (place(h, fid) - at).angle(), d.dmg * 0.65 * w, 3.0, d.speed, 12.0, {"after": fid})
 		"icicle/wall":
 			var across := side.orthogonal()
 			for i in range(h.st.shots.size() - 1, -1, -1):

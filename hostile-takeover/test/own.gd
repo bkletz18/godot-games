@@ -105,7 +105,7 @@ func lawyer() -> void:
 	var x := still(g, "brute", Vector2(53, 50))
 	var y := still(g, "brute", Vector2(54, 50.6))
 	heavy(g, MID)
-	ok(g.f.pos.x > 53.4 and lost(g, x) > 50.0 and lost(g, y) > 50.0, "the sabre's heavy cuts through a row and comes out behind: x %.1f, %.0f and %.0f" % [g.f.pos.x, lost(g, x), lost(g, y)])
+	ok(g.f.pos.x > 53.4 and lost(g, x) > 40.0 and lost(g, y) > 40.0, "the sabre's heavy cuts through a row and comes out behind: x %.1f, %.0f and %.0f" % [g.f.pos.x, lost(g, x), lost(g, y)])
 	g = holds("sabre")
 	x = still(g, "brute", NEAR)
 	for i in 400:
@@ -644,8 +644,8 @@ func table() -> void:
 				var x := still(g, "brute", Vector2(50 + far, 50), 99999.0)
 				var aim := Vector2(50 + far, 50)
 				for i in 600:
-					var h: bool = hv and i % 90 < 3
+					var h: bool = hv and i % 240 < 3
 					g.f.pos = Vector2(50, 50) if not g.f.act == "own" else g.f.pos
-					tick(g, {"attack": not h, "attack_hit": not h and i % 6 == 0, "heavy": h, "heavy_hit": h and i % 90 == 0, "aim": aim, "reload_hit": g.f.mag == 0})
+					tick(g, {"attack": not h, "attack_hit": not h and i % 6 == 0, "heavy": h, "heavy_hit": h and i % 240 == 0, "aim": aim, "reload_hit": g.f.mag == 0})
 				out.append(lost(g, x, 99999.0) / 10.0)
 			print("%-9s %-9s %5.0f light  %5.0f with heavies" % [f, id, out[0], out[1]])
