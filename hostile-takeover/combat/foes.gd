@@ -1630,17 +1630,20 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 	if how == "gun":
 		posture *= d.get("gun_sway", 1.0)
 	if cid > 0:
-		if f.get("ice", 0.0) > 0.0 and (how in ["heavy", "blast", "ult"] or how == "gun" and more.has("lvl")):      # 6.2: a heavy shot counts as a heavy blow
+		if f.get("ice", 0.0) > 0.0 and (how in ["heavy", "blast", "ult"] or how in ["gun", "spell"] and more.has("lvl")):      # 6.2: a heavy shot counts as a heavy blow
 			Moves.Six.shatter(self, fid, f, cid)      # 6.1: the ice around it bursts first
 			if not st.foes.has(fid) or f.act == "dead" or f.hp <= 0.0:
 				return 0.0
 		if t < float(mv.saved.get(firm(cid), -9.0)) and how != "bleed" and how != "burn":
 			n *= 1.0 + Fighter.NOBODY_MORE
-	var boost := Gear.marked(f, how)
+	n = Arsenal.Own.before(self, fid, f, n, cid, how, more)      # 6.3: what other items left on it
+	if n < 0.0:
+		return 0.0                        # it stands still in time: this lands later
+	var boost := Gear.marked(f)
 	if boost > 1.0:
 		n *= boost
 		more = _with(more, "boost", true)
-	var family: String = Gear.FAMILY_OF.get(how, "")
+	var family: String = "gun" if more.has("fired") else Gear.FAMILY_OF.get(how, "")      # fired: a shell out of somebody's own gun
 	if boss and family != "" and family == hard():
 		n *= Gear.HARD
 		posture *= Gear.HARD
@@ -1681,6 +1684,7 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 			_act(f, "flinch")
 	if cid > 0 and f.hp > 0.0:
 		Moves.Six.after(self, fid, cid, how, more)      # 6.1: chills and doses
+	Arsenal.Own.after(self, fid, f, n, cid, more)
 	return n
 
 
@@ -1906,9 +1910,9 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			manas[cid] = [manas.get(cid, [150.0, t])[0] + 10.0 * part, manas.get(cid, [150.0, t])[1]]
 			var n: float = part * w.dmg * mult
 			var posture := clampf(float(e.get("posture", 0)), 0.0, w.posture * maxf(blow.posture, 1.0) * 1.02)
-			var more := {}
+			var more := {"item": weapon}
 			if lvl > 0:
-				more = {"lvl": lvl}
+				more["lvl"] = lvl
 			if act == "swing3" and not heavy:
 				more.third = true
 			posture *= Attacks.power_posture(f.kind, lvl)      # 5.8 (tune, T5): a full-power blow shakes the Warden more. lvl is the host's own count
@@ -1938,6 +1942,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 				_mind(fid, f).bleed_by = cid
 			if damage(fid, n, cid, posture, "heavy" if heavy else "melee", more) > 0.0 and not more.has("blocked"):
 				Arsenal.feed_blow(self, cid, weapon, e.get("blow"))      # 5.10: blade hits load the gun
+				Arsenal.Own.struck(self, cid, weapon, fid, n, act == "swing3", heavy, at)
 			if st.foes.has(fid) and f.act != "dead" and not more.has("blocked"):
 				var push: Variant = e.get("push")
 				if push is Vector2 and push.is_finite() and (heavy and lvl > 0 or act in Fighter.LAUNCHERS or Fighter.SHAPES.get(shape, {}).has("pull")):
@@ -2006,6 +2011,8 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 		"hurt", "block":
 			var who: Dictionary = st.foes.get(int(e.get("by", 0)), {})
 			_fought[cid] = t
+			if e.kind == "hurt" and not who.is_empty():
+				Arsenal.Own.owed(self, cid, int(e.by), float(e.get("n", 0.0)))
 			if _ai.has(int(e.get("by", 0))):
 				_ai[int(e.by)].touch = t      # it landed a blow, or had one guarded: the chase is still a fight
 			if not who.is_empty() and has(who, "clawback") and who.act != "dead" and who.hp > 0.0 and _now_and_then("claw%d" % int(e.by), 0.3):
@@ -2044,6 +2051,8 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			Arsenal.ult(self, cid, me, at, e)
 		"move":
 			Moves.from_fighter(self, cid, me, at, e)
+		"own":                            # 6.3: an item's own attack
+			Arsenal.Own.use(self, cid, me, at, e)
 		"down":
 			for a: Dictionary in _ai.values():
 				a.heat.erase(cid)

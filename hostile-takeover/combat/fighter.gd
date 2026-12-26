@@ -11,6 +11,7 @@ const FLASKS := 3
 ## Mana (5.7): a swing pays once, however many it touches. First guesses
 const MANA_HIT := 2.0                 # a normal blow that lands (3 before 5.8: the bar came back too fast)
 const MANA_HEAVY := 4.0               # a heavy one (was 6). A move with several hits pays a third of this for each
+const MANA_GUN := 3.0                 # for each second of shots that land, when a gun is your main weapon (6.3)
 const MANA_PARRY := 8.0               # a clean parry
 const MANA_TIME := 1.0                # a second, by itself
 const MANA_TIME_MAGE := 1.5           # the Battle Mage
@@ -37,7 +38,12 @@ const LAUNCHERS := ["swing3", "rise", "crush"]
 ## What a moving mouse makes of a basic blow (input "shape"). half, dmg, step multiply; extra adds reach; pull drags what is hit towards you
 const SHAPES := {"wide": {"half": 1.6, "dmg": 0.9}, "stab": {"half": 0.55, "extra": 0.9, "dmg": 1.15, "step": 1.5}, "yank": {"dmg": 0.8, "pull": 2.5}, "spin": {"half": 9.0, "dmg": 0.85, "step": 0.3}}
 ## The gun's heavy shot by level: bullets it takes, damage, more creatures it goes through. Level 3 is the beam
-const GUN_HEAVY := [{"cost": 2, "dmg": 1.6, "pierce": 0}, {"cost": 2, "dmg": 2.2, "pierce": 3}, {"cost": 3, "dmg": 3.0, "pierce": 6}]
+## 5.17: a light shot is quick and small. A heavy one goes through, throws what it hits (push, metres), shakes its balance and kicks you back
+const GUN_HEAVY := [{"cost": 2, "dmg": 2.0, "pierce": 1, "push": 3.0}, {"cost": 2, "dmg": 2.5, "pierce": 3, "push": 4.5}, {"cost": 3, "dmg": 3.2, "pierce": 6, "push": 6.0}]
+const GUN_HEAVY_POSTURE := 3.0        # times the posture damage of a light shot, not on a boss
+const GUN_HEAVY_BLAST := 1.3          # a gun that bursts: times the size of the burst
+const GUN_KICK := 7.0                 # metres a second it kicks you back, for a moment
+const GUN_KICK_TIME := 0.12
 const GUN_HEAVY_WAIT := 1.5           # times the gun's own wait before the next shot
 const BEAM_TIME := 0.9
 const BEAM_TICK := 0.1                # seconds between its bites
@@ -55,7 +61,7 @@ const TAKE_SAFE := 0.8                # seconds nothing hurts you after you leap
 const TAKE_MOVES := {"light": "swipe", "heavy": "slam"}
 const TAKE_AGAIN := 0.25              # seconds between two orders to the body
 ## Solo only: the world slows for a blink. what -> [speed, seconds]. See slow_time()
-const SLOW := {"light": [0.3, 0.3], "takeover": [0.3, 0.45], "beam": [0.5, 0.3], "draw": [0.3, 2.6], "call": [0.3, 1.4]}
+const SLOW := {"light": [0.3, 0.3], "takeover": [0.3, 0.45], "beam": [0.5, 0.3], "draw": [0.3, 2.6]}
 
 ## 5.6: the meter has three bars. One buys a drawn attack, all three the ultimate of your class
 const BARS := 3
@@ -86,6 +92,7 @@ const FLASH_TIME := 0.15              # seconds on the way. Nothing can hurt you
 const FLASH_END := 0.34               # the whole move with a blade: the way, the strike and a short breath
 const FLASH_GAP := 0.35               # you land this far from its edge
 const FLASH_DMG := 1.25               # the strike, times a basic blow (or one pull of the trigger)
+const FLASH_KILL := 0.65               # 5.17: opened by a kill it finishes what is already hurt, and fells nothing that is whole
 const FLASH_POSTURE := 1.6
 const FLASH_COUNTER := 1.45           # opened by a parry it is worth the Counter it takes the place of
 const FLASH_COUNTER_POSTURE := 2.2
@@ -258,7 +265,7 @@ const WARD_TIME := 8.0
 const BLINK := 5.0
 const RIPOSTE_TIME := 2.0
 ## What fills the ultimate, out of 100
-const FILL := {"parry": 5.0, "perfect": 7.5, "hit": 0.55, "kill": 3.0}
+const FILL := {"parry": 5.0, "perfect": 7.5, "hit": 0.55, "kill": 3.0, "gun": 1.5}
 const EDGE_FILL := 1.6                # the Warden's edge: perfect parries count for more
 ## Seconds at weapon speed 1. dmg and posture multiply the weapon's own, half multiplies its arc.
 ## hits + gap: more than one cut. extra: metres added to the reach. ahead + r: a circle in front instead of an arc
@@ -293,6 +300,14 @@ const FEEL := {
 	"ripper": {"swing3": {"w": 0.24, "a": 0.24, "end": 0.78, "dmg": 0.8, "posture": 0.9, "hits": 2, "gap": 0.15}},
 	"glaive": {"swing2": {"w": 0.19, "end": 0.46, "dmg": 1.05}, "swing3": {"w": 0.32, "end": 0.84, "half": 1.35, "dmg": 1.6}}}
 
+## 6.3: the moves of combat/own.gd
+const Own := preload("res://combat/own.gd")
+const WATCH_BACK := 3.0               # seconds the Clockwork watch winds you back
+const WATCH_STEP := 0.25
+const SPIN_UP := 1.2                  # seconds until a gun with "fast" fires as fast as it can
+const FISTS := 0.07                   # the Brass bonus is this much faster for every hit in a row
+const FISTS_MOST := 0.42
+
 static var _blows := {}
 
 var cid := 0                          # the company I fight for
@@ -309,6 +324,7 @@ var act := "idle"
 var act_t := 0.0
 var combo := 0                        # last swing of the running combo, 0..3
 var down := false
+var helping := false                  # the use key is held for a friend who is down (SimSiege._downs reads it)
 var iframes := 0.0
 var guard_t := 99.0                   # seconds since the guard went up
 var weapon := "pipe"
@@ -388,6 +404,20 @@ var _cur_act := ""
 var _ride_ok := false                 # the host has said yes
 var _ride_wait := 0.0
 var _beam_t := 0.0
+var own_id := ""                      # act "own": whose attack, and which
+var own_what := ""
+var _own := {}                        # its line in Own.HEAVY or Own.LIGHT
+var _own_end := -1.0                  # when the key was let go (or the blow came), in act_t
+var _own_tick := 0.0
+var _own_held := 0.0
+var _own_go := 0.0                    # metres a second it carries you, until
+var _own_go_end := 0.0
+var _own_due := false                 # the first creature it hurts still counts for mana and the chain
+var _own_rest := {}                   # id/what -> seconds until it works again
+var _spin := 0.0                      # 0..1: how fast a Money counter runs
+var _past := []                       # where we were: [[seconds ago, pos, hp], ...], for the watch
+var _near_zones := []
+var _kicks := false                   # the shot on its way out is a heavy one
 var _att_t := 0.0                     # seconds the attack button has been down
 var _stun := 0.0
 var _roll := Vector2.RIGHT
@@ -574,7 +604,12 @@ func _gain(n: float) -> void:
 ## The host says one of our bullets landed (main passes the foe_hit on)
 func shot_landed() -> void:
 	hit_landed()
-	_gain(POWER_GUN / maxf(1.0, float(Gear.GUNS.get(gun, {}).get("shots", 1))))
+	var g: Dictionary = Gear.GUNS.get(gun, {})
+	var part := 1.0 / maxf(1.0, float(g.get("shots", 1)))
+	_gain(POWER_GUN * part)
+	if Gear.main_hand(klass) == "gun" and not down:      # 6.3: who shoots for a living gets mana and the big move from it, about as fast as from blows
+		mana = minf(max_mana, mana + MANA_GUN * float(g.get("wait", 0.0)) * part)
+		_fill(FILL.gun * float(g.get("wait", 0.0)) * part)
 
 
 ## 6.1: the host's word on what a Medic of our company did ("move" events with "for": one pid, or a list of them)
@@ -587,6 +622,11 @@ func helped(e: Dictionary) -> void:
 			cover(float(e.get("n", 0.0)), float(e.get("t", 0.0)))
 		"mend":
 			heal(float(e.get("n", 0.0)))
+		"mana":                       # a crystal of the Crystal mace
+			mana = minf(max_mana, mana + float(e.get("n", 0.0)))
+		"give":                       # the Beating heart takes from the healthier one
+			if not down:
+				hp = maxf(1.0, hp - float(e.get("n", 0.0)))
 		"nobody":
 			save_me(float(e.get("t", 0.0)))
 
@@ -625,10 +665,10 @@ func loaded(id: String) -> void:
 func to_net() -> Dictionary:
 	return {"x": pos.x, "y": pos.y, "dir": dir, "hp": hp, "max": max_hp, "sta": stamina, "mana": mana, "flasks": flasks, "act": act, "act_t": act_t, "combo": combo, "chain": chain,
 		"hand": hand, "power": built, "lvl": _lvl, "shape": _shape, "ride": ride, "rmx": ride_move.x, "rmy": ride_move.y,
-		"down": down, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
+		"down": down, "help": helping, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
 		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0),
 		"klass": klass, "caught": caught, "pts": path, "marks": marks, "cuts": _cut_n, "armed": _carpet_left > 0.0,
-		"saved": saved, "flash": flash_left, "flash_fid": flash_fid, "special": special(), "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW, "bull": bull}
+		"saved": saved, "flash": flash_left, "flash_fid": flash_fid, "special": special(), "own": own_id, "own_what": own_what, "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW, "bull": bull}
 
 
 ## Resting at headquarters: call it every tick while there. Flasks come back after a second of it
@@ -644,7 +684,7 @@ func refill(delta: float) -> void:
 		insured = true
 
 
-## In a siege nobody gets up by themselves: this does nothing while stays_down() (see revive and warp)
+## In a siege, and while a friend may still come, nobody gets up by themselves: this does nothing while stays_down() (see revive and warp)
 func respawn(at: Vector2) -> void:
 	if stays_down():
 		return
@@ -653,7 +693,7 @@ func respawn(at: Vector2) -> void:
 
 ## Down in a siege: only a team mate (revive) or the host's warp gets us up
 func stays_down() -> bool:
-	return down and _state.get("siege", {}).get("phase", "") == "fight"
+	return down and (_state.get("siege", {}).get("phase", "") == "fight" or _state.get("fallen", {}).has(pid))
 
 
 ## The host's {"kind": "revive", "pid": me}: up where we lie, with part of our health
@@ -739,7 +779,13 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	var ev := []
 	dt = clampf(dt, 0.0, 0.1)
 	_fast -= dt
-	act_t += dt * (Gear.TUNE.fast if _fast > 0.0 and SWINGS.has(act) else 1.0)
+	act_t += dt * (Gear.TUNE.fast if _fast > 0.0 and SWINGS.has(act) else 1.0) * (1.0 + minf(FISTS_MOST, FISTS * chain) if weapon == "knuckles" and SWINGS.has(act) else 1.0)
+	_near_zones = zones
+	for k: String in _own_rest.keys():
+		_own_rest[k] -= dt
+		if _own_rest[k] <= 0.0:
+			_own_rest.erase(k)
+	_remember(dt)
 	if not _resting:
 		_rest = 0.0
 	_resting = false
@@ -749,13 +795,16 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 		set_gear({"kit": me.kit, Gear.KLASS: me[Gear.KLASS]} if me.has(Gear.KLASS) else {"kit": me.kit})     # picked up or dropped a kit item, or changed class
 	if me is Dictionary and me.has("moves"):
 		_moves = {"moves": me.moves, "move_on": me.get("move_on", {})}
+	helping = false
 	if down:
 		return ev
+	helping = input.get("help", false) and act in ["idle", "walk"]
 	guard_t += dt
 	_press += dt
 	_since_press += dt
 	_since_hit += dt
 	_gun_wait -= dt
+	_spin = move_toward(_spin, 1.0 if hand == "gun" and mag > 0 and input.get("attack", false) and act in ["shoot", "idle", "walk"] else 0.0, dt / (SPIN_UP if input.get("attack", false) else 0.4))
 	bull = maxf(0.0, bull - dt)
 	_next_blow -= dt
 	_riposte -= dt
@@ -1017,8 +1066,10 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 				_go("idle")
 		"slash", "toss":
 			_special_out(input, ev)
+		"own":
+			_owning(dt, input, ev)
 		"shoot":
-			if act_t >= SHOOT_TIME:
+			if act_t >= minf(SHOOT_TIME, Gear.GUNS.get(gun, {}).get("fast", SHOOT_TIME)):
 				_go("idle")
 		"beam":
 			_beam_t -= dt
@@ -1104,6 +1155,10 @@ func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 				if perks.quick:
 					_top_up(input, ev)
 				return
+		"attack" when Own.LIGHT.has(weapon):      # 6.3: a magic item, or a saw that runs
+			_take()
+			if _begin_own(weapon, "light", input, ev):
+				return
 		"attack":
 			_take()
 			var next := combo % 3 + 1 if _combo_left > 0.0 else 1
@@ -1139,6 +1194,10 @@ func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 				if lvl >= Specials.FROM_POWER and not Specials.is_first(special()):
 					if _pay(SP_STA / Defs.WEAPONS[weapon].speed, ev):
 						_begin_special(special(), lvl, input, ev)
+						return
+					want = ""
+				elif Own.HEAVY.has(weapon):      # 6.3: every weapon has its own
+					if _begin_own(weapon, "heavy", input, ev):
 						return
 					want = ""
 				var big: String = HEAVY_ACT[Defs.WEAPONS[weapon].heavy]
@@ -1243,7 +1302,7 @@ func _begin(blow: String, shape: String, input: Dictionary) -> void:
 
 ## Blade to gun and back. A click uses what is in the hand
 func _swap(ev: Array) -> void:
-	if act == "ult" or act == "beam" or act in BUSY or SP_ACTS.has(act):
+	if act == "ult" or act == "beam" or act == "own" or act in BUSY or SP_ACTS.has(act):
 		return
 	if gun == "":
 		ev.append({"kind": "fx", "what": "no_gun", "at": pos})
@@ -1275,6 +1334,9 @@ func _turn(aim: Vector2, dt: float) -> void:
 		dir = to.angle()
 	elif act == "saw":
 		dir = rotate_toward(dir, to.angle(), (AIM_TURN if act_t < _swing().w else AIM_TURN_CUT) * dt)
+	elif act == "own":
+		if act_t >= _own_go_end and (act_t < _own.w or _own.has("hold") and _own_end < 0.0):
+			dir = rotate_toward(dir, to.angle(), AIM_TURN * dt)
 	elif SP_ACTS.has(act):
 		if act_t < SP_ACTS[act].w:
 			dir = rotate_toward(dir, to.angle(), AIM_TURN * dt)
@@ -1300,10 +1362,17 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 				else:
 					_yank = Vector2.INF
 		"roll": v = _roll * 10.0 * (1.0 - 0.6 * act_t / ROLL)
-		"shoot": v = move * speed * 0.5
+		"shoot":
+			v = move * speed * 0.5
+			if _kicks and act_t < GUN_KICK_TIME:
+				v = -Vector2.from_angle(dir) * GUN_KICK
 		"draw", "volley", "lob", "call": v = move * speed * DRAW_MOVE
 		"storm": v = move * speed * STORM_MOVE
 		"slash", "toss": v = move * speed * SWING_MOVE
+		"own":
+			v = move * speed * (0.0 if _own.get("still", false) else (0.6 if _own.has("hold") else SWING_MOVE))
+			if act_t < _own_go_end:
+				v = Vector2.from_angle(dir) * _own_go
 		"beam": v = -Vector2.from_angle(dir) * BEAM_RECOIL * clampf(act_t / 0.15, 0.0, 1.0) if act_t < BEAM_TIME else Vector2.ZERO
 		"swing1", "swing2", "swing3", "rush", "counter", "heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush", "light":
 			var s := _swing()
@@ -1319,7 +1388,7 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 					v = to.normalized() * 20.0
 	_run = move_toward(_run, 1.0 if act == "walk" and move.length() > 0.5 and _calm(foes) else 0.0, dt * (3.0 if act == "walk" else 8.0))
 	_shove = Vector2.ZERO
-	if act != "roll" and act != "dash" and act != "cuts" and act != "sheathe" and not (act == "flash" and act_t < FLASH_TIME):
+	if act != "roll" and act != "dash" and not (act == "own" and act_t < _own_go_end) and act != "cuts" and act != "sheathe" and not (act == "flash" and act_t < FLASH_TIME):
 		# bodies are solid, unless you roll past them
 		for f: Dictionary in foes.values():
 			if Attacks.on_side(f, cid) or f.act == "dead":
@@ -1363,6 +1432,8 @@ func _strike(foes: Dictionary, ev: Array) -> void:
 		return
 	if not _done and is_heavy(act):
 		built = 0.0                   # the heavy blow lets it all out
+	elif not _done and weapon in Own.SWUNG:
+		ev.append({"kind": "own", "id": weapon, "what": "swing", "at": pos, "dir": dir, "n": combo})
 	_done = true                      # at least one check, however long the frame was
 	var i := mini(s.hits - 1, int((act_t - s.w) / s.gap)) if s.hits > 1 else 0
 	if _hit_i < i:
@@ -1480,11 +1551,14 @@ func _shoot(input: Dictionary, ev: Array) -> bool:
 	if not free:
 		mag -= 1
 	hot = maxi(0, hot - 1)
-	_gun_wait = Gear.GUNS[gun].wait * (Arsenal.Spells.T.bull_wait if bull > 0.0 else 1.0)
+	_kicks = gun == "shotgun"             # a Golden handshake shoves you too
+	_gun_wait = lerpf(Gear.GUNS[gun].wait, Gear.GUNS[gun].get("fast", Gear.GUNS[gun].wait), _spin) * (Arsenal.Spells.T.bull_wait if bull > 0.0 else 1.0)
 	if aim_at.distance_to(pos) > 0.05:
 		dir = (aim_at - pos).angle()
 	_go("shoot")
 	var shot := {"kind": "shoot", "gun": gun, "at": pos, "dir": dir, "lock": lock}
+	if Own.magic(gun):
+		shot.to = aim_at
 	if blood:
 		shot.blood = true
 	if free:
@@ -1500,6 +1574,8 @@ func _heavy_shot(input: Dictionary, ev: Array) -> bool:
 	if sp == "sticky":                    # thrown by hand: it needs no bullet
 		_begin_special(sp, level(), input, ev)
 		return true
+	if Own.HEAVY.has(gun) and gun != "rail" and sp != "ricochet":      # 6.3: every gun has its own. The Rail rifle's is the beam
+		return _begin_own(gun, "heavy", input, ev)
 	if mag <= 0:
 		if reload_left <= 0.0:
 			ev.append({"kind": "fx", "what": "dry", "at": pos})
@@ -1520,7 +1596,7 @@ func _heavy_shot(input: Dictionary, ev: Array) -> bool:
 		ev.append({"kind": "shoot", "gun": gun, "at": pos, "dir": dir, "lock": lock, "heavy": lvl, "special": sp})
 		ev.append({"kind": "fx", "what": "shoot", "at": pos + Vector2.from_angle(dir) * 0.8, "gun": gun, "dir": dir, "heavy": lvl})
 		return true
-	if lvl >= POWER_MAX:
+	if lvl >= POWER_MAX or gun == "rail":
 		mag = 0                       # the beam drinks what is left in the gun
 		_beam_t = 0.12
 		_gun_wait = BEAM_TIME + 0.3
@@ -1532,9 +1608,173 @@ func _heavy_shot(input: Dictionary, ev: Array) -> bool:
 	hot = maxi(0, hot - 1)
 	_gun_wait = Gear.GUNS[gun].wait * GUN_HEAVY_WAIT
 	_go("shoot")
+	_kicks = true
 	ev.append({"kind": "shoot", "gun": gun, "at": pos, "dir": dir, "lock": lock, "heavy": lvl})
 	ev.append({"kind": "fx", "what": "shoot", "at": pos + Vector2.from_angle(dir) * 0.8, "gun": gun, "dir": dir, "heavy": lvl})
 	return true
+
+
+# ---- an item's own attack (6.3) ----
+
+## what: "light" or "heavy". False: no breath, no bullets, or it still rests
+func _begin_own(id: String, what: String, input: Dictionary, ev: Array) -> bool:
+	var d := Own.timing(id, what)
+	if _own_rest.has(id + what):
+		ev.append({"kind": "fx", "what": "not_ready", "at": pos, "left": _own_rest[id + what]})
+		return false
+	if d.has("sta"):
+		if not _pay(d.sta, ev):
+			return false
+		reload_left = 0.0
+	else:
+		if mag <= 0:
+			if reload_left <= 0.0:
+				ev.append({"kind": "fx", "what": "dry", "at": pos})
+				_start_reload(input, ev)
+			return false
+		reload_left = 0.0
+		_gun_wait = d.end
+	var aim: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
+	if aim.distance_to(pos) > 0.05:
+		dir = (aim - pos).angle()
+	own_id = id
+	own_what = what
+	_own = d
+	_own_end = -1.0
+	_own_held = 0.0
+	_own_tick = 0.0
+	_own_go_end = 0.0
+	_lvl = level() if what == "heavy" else 0
+	_shape = ""
+	_rolled = 99.0
+	combo = 0
+	_go("own")
+	ev.append({"kind": "fx", "what": "own", "id": id, "own": what, "at": pos})
+	if _lvl > 0:
+		ev.append({"kind": "fx", "what": "power", "at": pos, "lvl": _lvl})
+	return true
+
+
+func _own_say(step: String, input: Dictionary, ev: Array) -> void:
+	var aim: Vector2 = input.get("aim", pos + Vector2.from_angle(dir) * 5.0)
+	var e := {"kind": "own", "id": own_id, "what": own_what, "at": pos, "dir": dir, "to": aim, "lvl": _lvl, "held": _own_held}
+	if step != "":
+		e.step = step
+	ev.append(e)
+
+
+func _owning(dt: float, input: Dictionary, ev: Array) -> void:
+	var d := _own
+	if act_t < d.w:
+		if _wants_out():                  # before it comes a roll or a guard still gets you out, and you keep your power
+			_go("idle")
+		return
+	if not _done:
+		_done = true
+		if own_what == "heavy":
+			built = 0.0
+		if d.has("cost"):
+			mag = maxi(0, mag - int(d.cost))
+			_gun_wait = float(d.wait) + d.end - d.w
+		if d.has("cd"):
+			_own_rest[own_id + own_what] = float(d.cd)
+		if d.has("safe"):
+			iframes = maxf(iframes, d.safe)
+		_own_due = true
+		var from := pos
+		if d.has("dash"):
+			var far: float = d.dash
+			if d.get("leap", false):
+				far = clampf(Vector2(input.get("aim", pos)).distance_to(pos), 0.5, far)
+			_own_go = far / float(d.dash_t)
+			_own_go_end = act_t + float(d.dash_t)
+		if own_id == "stormorb" and own_what == "heavy":
+			for z: Dictionary in _near_zones:
+				if z.kind == "own" and z.id == "stormorb" and z.what == "orb" and int(z.cid) == pid and _open(Vector2(z.x, z.y)):
+					pos = Vector2(z.x, z.y)
+		elif own_id == "watch" and not _past.is_empty():
+			var then: Array = _past[0]
+			if _open(then[1]):
+				pos = then[1]
+			hp = maxf(hp, float(then[2]))
+			_past.clear()
+		elif d.has("warp"):
+			var to: Vector2 = pos + (Vector2(input.get("aim", pos)) - pos).limit_length(d.warp)
+			for i in 20:
+				var q := pos.lerp(to, 1.0 - i * 0.05)
+				if _open(q):
+					pos = q
+					break
+		if from != pos:
+			ev.append({"kind": "fx", "what": "blink", "from": from, "at": pos})
+			var e := {"kind": "own", "id": own_id, "what": own_what, "at": from, "dir": dir, "to": pos, "lvl": _lvl, "held": 0.0}
+			ev.append(e)
+		else:
+			_own_say("", input, ev)
+	if d.has("hold") and _own_end < 0.0:
+		_own_held += dt
+		_own_tick -= dt
+		var spent := false
+		while d.has("tick") and _own_tick <= 0.0 and not spent:
+			_own_tick += float(d.tick)
+			if d.has("tick_sta"):
+				stamina = maxf(0.0, stamina - float(d.tick_sta))
+				_wait = REGEN_WAIT
+				spent = stamina <= 0.0
+			if d.has("tick_cost"):
+				spent = mag <= 0
+				mag = maxi(0, mag - int(d.tick_cost))
+			if not spent:
+				_own_due = _own_due or own_what == "light"
+				_own_say("tick", input, ev)
+		if spent or _own_held >= float(d.hold) or not input.get("heavy" if own_what == "heavy" else "attack", false) or _wants_out():
+			_own_end = act_t
+			if d.has("let"):
+				_own_say("let", input, ev)
+			if d.has("cost"):
+				_gun_wait = float(d.wait)
+		return
+	if d.has("land") and _own_end < 0.0:
+		if act_t < _own_go_end:
+			return
+		_own_end = act_t
+		_own_say("land", input, ev)
+	var since := act_t - (_own_end if _own_end >= 0.0 else float(d.w))
+	if act_t < _own_go_end:
+		return
+	if since >= d.end - d.w or (since >= 0.14 and (_wants_out() or _flash_waits(input) or own_what == "light" and _breaks_off(input))):
+		_next_blow = maxf(0.0, d.end - d.w - since)
+		_go("idle")
+
+
+## The host says something of ours hurt somebody (main passes it on): worth what one blow gives, once for each attack
+func own_landed(n := 0.0) -> void:
+	hit_landed()
+	if _stats.leech > 0.0 and not down:
+		heal(n * _stats.leech)
+	if not _own_due or down:
+		return
+	_own_due = false
+	var heavy := own_what == "heavy"
+	mana = minf(max_mana, mana + mana_for(heavy, 1))
+	_fill(FILL.hit * (2.0 if heavy else 1.0))
+	if not heavy:
+		_gain(POWER_GAIN)
+	stacks += 1
+	chain += 1
+	_chain_left = CHAIN_TIME
+
+
+## Where we were during the last seconds
+func _remember(dt: float) -> void:
+	if gun != "watch":
+		return
+	for p: Array in _past:
+		p[0] += dt
+	if _past.is_empty() or _past[-1][0] >= WATCH_STEP:
+		_past.append([0.0, pos, hp])
+	while _past.size() > 1 and _past[1][0] >= WATCH_BACK:
+		_past.pop_front()
 
 
 # ---- special moves (5.9) ----
@@ -1898,7 +2138,7 @@ func _mouse(input: Dictionary, far := DRAW_FAR) -> Vector2:
 
 ## Alone the world is slow while we draw, so our own clock is counted up to match real seconds
 func _real_k(input: Dictionary, what: String) -> float:
-	return float(SLOW[what][0]) if input.get("solo", false) else 1.0
+	return float(slow_time(what, input.get("solo", false))[0])
 
 
 func _begin_draw(input: Dictionary, ev: Array) -> void:
@@ -2456,6 +2696,12 @@ func _incoming(from: Vector2, atk: Dictionary, by: int, extra: Dictionary, ev: A
 			stamina = minf(max_stamina, stamina + _stats.slip)
 			_slip(by, extra, ev)
 		return false
+	if act == "swing3" and weapon == "sabre" and act_t < _swing().w + _swing().a + 0.05 and not atk.red and absf(angle_difference(dir, (from - pos).angle())) <= FRONT:
+		ev.append({"kind": "fx", "what": "clash", "at": pos + Vector2.from_angle(dir) * 0.7})      # 6.3: its last cut turns a blow aside
+		var turned := {"kind": "parry", "fid": by, "perfect": false}
+		turned.merge(extra)
+		ev.append(turned)
+		return true
 	var front := from.distance_to(pos) < 0.05 or absf(angle_difference(dir, (from - pos).angle())) <= FRONT
 	if (act == "guard" or act == "parry") and front and not atk.red:
 		if guard_t <= _window(_spam):
@@ -2537,6 +2783,8 @@ func _timing(ev: Array) -> void:
 
 func _harm(n: float, by: int, extra: Dictionary, ev: Array) -> float:
 	n *= easing.hurt
+	if Own.on(_foes.get(by, {}), "bonesaw") > 50.0:
+		n *= Own.T.limb                   # the Medic took a limb of it
 	if (act == "draw" or act == "call") and not _last_input.get("solo", false):
 		n *= DRAW_GUARD                   # with friends nothing slows for you, so you draw behind a shield
 	if shield > 0.0 and n > 0.0:

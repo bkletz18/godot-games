@@ -50,7 +50,7 @@ func reloads() -> void:
 		var shoots := Gear.main_hand(f) == "gun"
 		var p := {"klass": f, "stock": {"ammo": 0}, "kit": []}
 		ok((SimSiege.ammo_for({"mode": "versus", "companies": {1: p}, "players": {1: p}}, 1) > 0) == shoots, "%s, no ammo in storage: %s" % [Gear.FAMILIES[f].title, "reloads all the same" if shoots else "cannot reload"])
-		var g := game(f, {"klass": f, "gun": Gear.STARTERS[f].gun, "stock": {"ammo": 5}})
+		var g := game(f, {"klass": f, "gun": {"blade": "returner", "engineer": "rivet"}.get(f, Gear.STARTERS[f].gun), "stock": {"ammo": 5}})      # 6.3: a magic item there needs no ammo at all, see test/own.gd
 		g.f.mag = 0
 		g.sim.foes.mags[1] = {"gun": g.f.gun, "n": 0, "t": 0.0}
 		tick(g, {"reload_hit": true})
@@ -150,7 +150,7 @@ func kept() -> void:
 	var pid := sim.add_player(cid, "Ann", "", "mage")
 	var c: Dictionary = sim.state.companies[cid]
 	var p: Dictionary = sim.state.players[pid]
-	ok(p.spells == ["frost", "lance", "orb", ""] and p.gun == "wand" and p.weapon == "cane", "a new Mage: %s, %s and %s" % [p.spells, p.gun, p.weapon])
+	ok(p.spells == ["frost", "lance", "orb", ""] and p.gun == "wand" and p.weapon == "globe", "a new Mage: %s, %s and %s" % [p.spells, p.gun, p.weapon])
 	c.cash = 20000.0
 	c.stock["crystal"] = 100
 	ok(sim.command(pid, "spell_learn", {"id": "meteor"}) != "" and sim.command(pid, "spell_learn", {"id": "blizzard"}) == "" and p.spells[3] == "blizzard", "learns the Blizzard, not the Meteor, and it lands on the free key")

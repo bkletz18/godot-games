@@ -10,7 +10,7 @@ const OUTPOST_COST := 1.6
 const CAMP_NEAR := 22.0               # a siege camp stands this far from the lair at least, in metres
 const CAMP_FAR := 60.0                # and at most
 const CAMP_GROUND := 16.0             # round a camp the open ground counts as the company's for these:
-const ON_CAMP: Array[String] = ["tower", "fence", "barracks", "mortar"]
+const ON_CAMP: Array[String] = ["tower", "fence", "barracks", "mortar", "warp_pad"]
 
 
 ## "" = fine, otherwise the reason to show.
@@ -156,7 +156,7 @@ static func spot(state: Dictionary, world: World, cid: int, kind: String, x: int
 	if World.by_anchor(mid):
 		return "The ground stirs here. Nothing holds on it"
 	var camp := Vector2.INF               # where this company's siege camp stands
-	if (kind == "camp" or kind == "mortar") and not Sim.together(state):
+	if (kind == "camp" or kind == "mortar" or kind == Sim.Warp.KIND) and not Sim.together(state):
 		return "You can't build that"
 	if Sim.together(state) and (kind == "camp" or kind in ON_CAMP):
 		camp = camp_at(state, cid)
@@ -178,6 +178,13 @@ static func spot(state: Dictionary, world: World, cid: int, kind: String, x: int
 		return Sim.Raid.mortar_no(state, mid)      # 5.12: before there is a camp, for the raid on the ore depot
 	elif kind == "mortar" and SimGrowth.has_build(state, cid, "mortar"):
 		return "One mortar per camp. Upgrade the one you have"
+	elif kind == Sim.Warp.KIND:
+		if camp == Vector2.INF:
+			return "Set a siege camp first. The warp pad goes beside it"
+		if mid.distance_to(camp) > CAMP_GROUND:
+			return "A warp pad stands within %d m of your siege camp" % int(CAMP_GROUND)
+		if Sim.Warp.one(state, cid, camp) != "":
+			return Sim.Warp.one(state, cid, camp)
 	if Sim.Raid.in_way(state, Rect2i(x, y, size.x, size.y)):
 		return "The ore depot stands here"
 	var loose: bool = kind == "mortar" and camp == Vector2.INF and Defs.region_at(Vector2i(x, y)).get("id", "") == "hills"
@@ -530,7 +537,7 @@ static func help_cells(state: Dictionary, world: World, cid: int, kind: String) 
 	var f := _facts(state, world, cid, kind)
 	if kind == "camp" or kind == "mortar" or (kind in ON_CAMP and Sim.together(state)):
 		_help_camp(f, kind, out)
-		if kind == "camp" or kind == "mortar":
+		if kind == "camp" or kind == "mortar" or kind == Sim.Warp.KIND:
 			return out
 	var own: Array[Vector2i] = []
 	for i in f.land.size():

@@ -170,8 +170,7 @@ func _combos() -> void:
 	var hit := UiSkin.key("attack")
 	var big := UiSkin.key("heavy")
 	body.add_child(UiSkin.head("Combos, with any weapon"))
-	var rows: Array = [["Combo", "%s, three times" % hit, "The third blow is the hard one"], ["Heavy", big, "Your weapon's own big attack"],
-			["Uppercut", "Click, then %s" % big, "Shakes them hard, good for a stagger"], ["Finisher", "Click, click, then %s" % big, "Hits everything in front of you"],
+	var rows: Array = [["Combo", "%s, three times" % hit, "The third blow is the hard one"], ["Heavy", big, "A different big attack for every weapon"],
 			["Rush", "%s right after a roll, or while running" % hit, "Closes the distance"], ["Counter", "%s right after a parry" % hit, "Fast, and costs almost no stamina"],
 			["Flash", "%s right after a kill or perfect parry" % hit, "Takes you to an enemy up to 10 m away"]]
 	if ui.together():
@@ -286,6 +285,9 @@ func _detail(id: String) -> void:
 				func() -> String: return "Already on key %s" % key if at == slot else ""))
 		foot.add_child(UiSkin.card(kids, 8))
 		return
+	if Gear.ATTACKS.has(id):
+		for i in 2:                       # 6.3: every item has its own two attacks
+			kids.append(UiSkin.row([UiSkin.lab(UiSkin.key(["attack", "heavy"][i]), UiSkin.AMBER, 14, true), UiSkin.grow(Gear.ATTACKS[id][i], UiSkin.TEXT, 14)], 8))
 	kids.append(_compare(id))
 	if ui.together() and tab in ["melee", "guns"] and _own(id):      # 5.9: which special move it holds; "Change" shows the choice
 		var m := Fighter.Specials.on(ui.my(), id)

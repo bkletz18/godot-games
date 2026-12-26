@@ -2,6 +2,7 @@ extends SceneTree
 ## Films the hero's true body in its moves, one row of pictures each, to look for a weapon in the wrong place or a move that points the wrong way.
 ## xvfb-run -a godot --path . --resolution 480x360 --fixed-fps 60 -s test/bodies_film.gd -- <folder> [weapon] [moves, by commas]
 ## KLASS=blade (or gun, blast, engineer, mage, medic) puts on the outfit of that class.
+## FORGED=bleed,burn shows abilities of the forge on what he holds.
 ## Every move is filmed facing right, towards the camera and away from it.
 var view: WorldView
 
@@ -17,6 +18,9 @@ func _initialize() -> void:
 	view.set_mode("play")
 	view.zoom = float(OS.get_environment("ZOOM")) if OS.has_environment("ZOOM") else 0.7      # 0.25 to look at his hands
 	var co := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 1, "robots": false, "hone": {}, "cash": 0.0, "research": [], "weapon": weapon, "armor": "suit", "hq_level": 0, "policy": {}, "stock": {}, "chapter": 4, "feud": {}, "items": [], "item": 0, "gun_item": 0}
+	for id in OS.get_environment("FORGED").split(",", false):      # as company.forged has it
+		co.get_or_add("forged", {}).get_or_add(weapon, {})[id] = 3
+		co.forged.get_or_add(OS.get_environment("GUN"), {})[id] = 3
 	var net := {"x": 27.0, "y": 27.0, "dir": 0.0, "act": "idle", "act_t": 0.0, "hp": 100.0, "max": 100.0, "down": false, "weapon": weapon, "gun": OS.get_environment("GUN") if OS.has_environment("GUN") else "shotgun", "reload": 0.0, "klass": OS.get_environment("KLASS")}
 	var state := {"t": 0.0, "seed": 7, "anger": 0.0, "companies": {1: co}, "claims": {}, "left": {}, "builds": {}, "foes": {}, "shots": [], "zones": [], "fighters": {}, "boss": 0}
 	var step := func(dt: float) -> void:

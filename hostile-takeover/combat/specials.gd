@@ -1,6 +1,6 @@
 extends RefCounted
 ## The special moves of 5.9: what comes out on the heavy key once there is enough power, and the leaders who carry them.
-## Every weapon and every gun holds one move. The line of light (blades) and the gun beam (guns) belong to everybody and stay as they were:
+## Every weapon and every gun holds one move. "line" (blades) and "beam" (guns) belong to everybody and mean the item's own heavy attack (6.3, combat/own.gd):
 ## nothing at power 2, the big blow at power 3. The others are won from a leader, once for each player, and work from power 2 on.
 ## A move fits by what is in the hand, whatever your class: "blade", "gun" or both.
 ## On a player: "moves" [ids won], "move_on" {weapon or gun id: move id}. The host owns both. Missing (versus, old saves) = the first moves.
@@ -9,8 +9,8 @@ extends RefCounted
 const FROM_POWER := 2                 # levels of power from which a won move comes out. At Fighter.POWER_MAX it is at full size
 ## klass: the class whose own move it is (a leader rather carries what somebody's class can use). sign: UiGlyph id. first: owned by everybody
 const MOVES := {
-	"line": {"title": "Line of light", "fits": ["blade"], "klass": "blade", "sign": "melee", "first": true, "about": "At full power: a blade of light, 9 m long"},
-	"beam": {"title": "Gun beam", "fits": ["gun"], "klass": "gun", "sign": "gun", "first": true, "about": "At full power: a beam of light, 14 m long"},
+	"line": {"title": "The weapon's own", "fits": ["blade"], "klass": "blade", "sign": "melee", "first": true, "about": "The big attack only this weapon has"},
+	"beam": {"title": "The gun's own", "fits": ["gun"], "klass": "gun", "sign": "gun", "first": true, "about": "The big attack only this gun has"},
 	"slash": {"title": "Flying slash", "fits": ["blade"], "klass": "blade", "sign": "wave", "about": "A cutting wave flies 8 m. At full power 12 m, and wider"},
 	"ricochet": {"title": "Ricochet", "fits": ["gun"], "klass": "gun", "sign": "skip", "about": "One shot jumps between up to 4 enemies"},
 	"sticky": {"title": "Sticky charge", "fits": ["blade", "gun"], "klass": "blast", "sign": "blast", "about": "Thrown up to 9 m, it sticks, then bursts"}}

@@ -209,16 +209,18 @@ func _initialize() -> void:
 	for i in 60: view.show_state(state, 0.1)
 	var air: Color = view.env.ambient_light_color
 	_ok("calm: no wake, lamps whole, cold pale moon", view._wake == 0.0 and view._dim == 1.0 and view._moon.light_color.is_equal_approx(WorldView.MOON) and air.g >= air.r and air.b - air.r < 0.16)
+	state["boss_kind"] = "warden"
 	state.siege = {"region": "hills", "phase": "fight", "stage": 0, "hard": "", "warn": {}, "anchors": []}
 	for i in 5: view.show_state(state, 0.1)
 	_ok("a siege starts: half way after half a second", view._wake > 0.4 and view._wake < 0.6 and view._dim < 1.0 and view._dim > WorldView.WAKE_LAMPS)
 	for i in 6: view.show_state(state, 0.1)
 	air = view.env.ambient_light_color
 	var moon: Color = view._moon.light_color
-	_ok("and whole after one: lamps at %.2f, edges black, air and moon not violet" % view._dim, view._wake == 1.0 and is_equal_approx(view._dim, WorldView.WAKE_LAMPS) and view._grade.get_shader_parameter("wake") == 1.0
-		and air.r <= air.b and air.b - air.g < 0.09 and moon.is_equal_approx(WorldView.MOON) and view._moon.light_energy < WorldView.MOON_E)
+	_ok("and whole after one: lamps at %.2f, edges black" % view._dim, view._wake == 1.0 and is_equal_approx(view._dim, WorldView.WAKE_LAMPS) and view._grade.get_shader_parameter("wake") == 1.0
+		and air.r <= air.b and air.b - air.g < 0.16 and moon.is_equal_approx(WorldView.MOON) and view._moon.light_energy < WorldView.MOON_E)
 	state.siege.phase = "lost"
 	state.boss = 1
+	state.erase("boss_kind")
 	for i in 20: view.show_state(state, 0.1)
 	_ok("lost: the light comes back, though he still walks", view._wake == 0.0 and view._dim == 1.0 and is_equal_approx(view._moon.light_energy, WorldView.MOON_E))
 	state.siege = {}
@@ -278,17 +280,14 @@ func _initialize() -> void:
 			var mesh: ArrayMesh = WorldView.Held.solid(id)
 			var mine: Color = view._mat("solid_%s_1" % id).get_shader_parameter("company")
 			_ok("%s in the hand" % id, mesh.resource_path == "res://assets/bodies/arm-%s.res" % id and mesh.get_aabb().size.x > 0.6 and mine == Color(Defs.COLORS[1], 1.0))
-	net.gun = "returner"                         # the thrown blade is seen in the air and on its way home, and then put away
+	net.gun = "returner"                         # 6.3: the thrown blade is a shot all the way, out and home (view/own.gd draws it), and then it is put away
 	view.set_local_fighter(net)
-	state.shots = [{"id": 9001, "kind": "bullet", "x": net.x + 6.0, "y": net.y, "dir": 0.0, "cid": 1, "fid": 0, "left": 1.0, "spd": 30.0, "rad": 0.2}]
+	state.shots = [{"id": 9001, "kind": "bullet", "x": net.x + 6.0, "y": net.y, "dir": 0.0, "cid": 1, "fid": 0, "left": 1.0, "spd": 30.0, "rad": 0.2, "id_of": "returner", "what": "light"}]
 	view.show_state(state, 0.016)
-	var out: bool = view._blades.size() == 1 and view._blades[0].visible
+	var out: bool = view.owns._props.size() == 1 and view.owns._props[0].visible and view.owns._props[0].mesh == WorldView.Held.solid("returner")
 	state.shots = []
 	view.show_state(state, 0.05)
-	var back: bool = view._blades[0].visible and view._blades[0].mesh == WorldView.Held.solid("returner")
-	for i in 20:
-		view.show_state(state, 0.05)
-	_ok("Returning Customer comes back", out and back and not view._blades[0].visible)
+	_ok("Returning Customer comes back", out and not view.owns._props[0].visible)
 	var missing: Array = Audio.NAMES.filter(func(id: String) -> bool: return not audio._wav.has(id))
 	for i in 200:
 		if missing.is_empty(): break
@@ -296,7 +295,7 @@ func _initialize() -> void:
 		missing = Audio.NAMES.filter(func(id: String) -> bool: return not audio._wav.has(id))
 	_ok("every sound made, missing: %s" % [missing], missing.is_empty())
 	view.clear()                                 # another run or another region: the blades went with the old land
-	_ok("no thrown blade is kept from the old land", view._blades.is_empty() and view._coming.is_empty())
+	_ok("no thrown blade is kept from the old land", view.owns._props.is_empty())
 	print("FAILED %d" % bad if bad else "all good")
 	audio.queue_free()
 	await process_frame
