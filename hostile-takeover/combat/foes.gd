@@ -11,9 +11,9 @@ const DROP := 18.0
 const TOKENS := 2                     # creatures allowed to swing at one fighter at the same time
 const TOKENS_BOSS := 1                # fewer while a boss is on them
 const ARENA := 34.0
-## The siege with four or more players: he lobs a charge at somebody he is NOT fighting. It lies there, then bursts (Attacks.STUCK): walk or roll away
 const TEAM_HURT := 0.1                 # and how much harder his blows land in a siege for each fighter past the second: friends help each other up
 const TEAM_SIEGE := 0.95               # of his health for each more fighter in a siege, 0.7 for bosses met any other way
+## The siege with four or more players: he lobs a charge at somebody he is NOT fighting. It lies there, then bursts (Attacks.STUCK): walk or roll away
 const THROW_FROM := 4                 # players
 const THROW_EVERY := 7.0              # seconds with four, THROW_LESS fewer for each more
 const THROW_LESS := 1.0
