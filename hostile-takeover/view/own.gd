@@ -67,6 +67,7 @@ var _away := {}                        # "pid/item": thrown out of the hand, see
 var _shapes := {}
 var _mats := {}
 var _clock := 0.0
+var _named := {}                       # item -> when the name of its signature ability was last shown
 
 
 func _init(view: Node3D) -> void:
@@ -526,9 +527,29 @@ func _goes_on(v: RefCounted, id: String, heavy: bool, past: float, d: Dictionary
 
 # ---- the host's events ----
 
+## A signature ability came (combat/signature.gd): a ring in the item's colour with its sparks, a line from where it came. Its name now and then, over your own
+func _signature(id: String, at: Vector2, r: float, e: Dictionary, mine: bool, fid: int) -> void:
+	var fx: Node3D = _view.fx
+	var c := col(id)
+	var kind := int(LOOK[id][1]) if LOOK.has(id) else 0
+	if e.get("from") is Vector2:
+		fx.cut(12, v3(e.from), v3(at), 0.26, 0.22, c)
+	if r >= 1.5:
+		fx.ring(at, r * 1.15, 0.32, c)
+		fx.ring(at, r * 0.6, 0.2, Color.WHITE.lerp(c, 0.5))
+		_view.flash(at, 0.9, c, 3.0, 6.0, 0.16)
+	fx.burst(at, maxf(0.5, _top(fid) * 0.5), clampi(int(5 + r * 4.0), 6, 20), 3.0 + r, 0.4, 0.12, c, kind, 3.0)
+	if mine and fx.now - float(_named.get(id, -99.0)) > 6.0:
+		_named[id] = fx.now
+		_view.overlay.number(at, _top(fid) + 0.9, String(Gear.Signature.ALL[id].title).to_upper(), c.lightened(0.25), 18, 1.0)
+
+
 func event(e: Dictionary, at: Vector2, near: float) -> void:
 	var fx: Node3D = _view.fx
 	var id := String(e.get("id", ""))
+	if e.get("what", "") == "sig":
+		_signature(id, at, float(e.get("r", 1.4)), e, int(e.get("cid", 0)) == _view.me, int(e.get("fid", 0)))
+		return
 	if not LOOK.has(id):
 		return
 	var pid := int(e.get("cid", 0))
@@ -925,7 +946,7 @@ func event(e: Dictionary, at: Vector2, near: float) -> void:
 					fx.burst(p, 0.1, 4, 4.0, 0.5, 0.14, IRON.lightened(0.1), 0, 13.0)
 					fx.dust(p, 2, 0.9))
 			_shake(at, 0.4)
-		"tube/lob":
+		"tube/lob", "cluster/lob":
 			_throw(at, to, float(e.get("t", 0.6)), 6.0, "bomb", EMBER)
 			fx.spark(v3(at, 1.5), Vector3.ZERO, 0.1, 1.5, EMBER, 3)
 			fx.spark(v3(at, 1.5), Vector3(0, 1.4, 0), 0.9, 0.9, SMOKE, 1)
@@ -1181,6 +1202,10 @@ func shot(s: Dictionary, at: Vector2, delta: float) -> bool:
 			fx.spark(p, Vector3(_r() * 3.0, _r(0, 2), _r() * 3.0), 0.3, 0.09, EMBER, 2, 6.0)
 		"returner/light":
 			_turning(id, pid, at, 30.0, 1.0)
+		"case/bone":                          # what the case did not want
+			var turn := Vector3(cos(t * 20.0 + odd), sin(t * 20.0 + odd), 0) * 0.26
+			fx.line(18, p - turn, p + turn, 0.14, BONE)
+			light = 0.0
 		"contract/light":                     # a rolled deed on a red ribbon
 			fx.line(18, p - g * 0.4, p + g * 0.4, 0.3, PAPER.darkened(0.15))
 			fx.line(18, p - g * 0.07, p + g * 0.07, 0.34, WAX)
@@ -1332,7 +1357,7 @@ func shot(s: Dictionary, at: Vector2, delta: float) -> bool:
 			fx.line(11, p - g * 1.4 * k, p, 0.24 * k, ICE)
 			fx.spark(p, Vector3(_r(), _r(), _r()) * 0.5, 0.35, 0.2, ICE, 3)
 			light = 0.5
-		"shard/light":                        # splinters, never the same way up
+		"shard/light", "shard/chip":          # splinters, never the same way up
 			var a := t * 7.0 + odd
 			var up := Vector3(-d.y * cos(a), sin(a), d.x * cos(a)) * 0.12
 			_spike("ice", p - g * 0.32, p + g * 0.5 + up, 0.2)

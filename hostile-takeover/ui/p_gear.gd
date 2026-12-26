@@ -89,8 +89,8 @@ func sig() -> String:
 		return str(Boons.of(p)) + "kit|%s|%s|%s|%s|%s|%s|%s|%s|%d|%s|%s" % [p.get("kit", []), have, ui.venture.kit_place()[0], ui.venture.store(), p.get("pick", "?"),
 			p.get(Gear.KLASS, "?"), _changing, _to, _drop, [plan.get("fix", ""), plan.get("why", ""), plan.get("pre", "")], _change_why() == ""]
 	if tab == "items":
-		return "items|%s|%d|%d|%s|%s|%s" % [ui.facts.items(), item, _sure, p.get("item", 0), p.get("gun_item", 0), [p["weapon"], p.get("gun", "")]]
-	return "%s|%s|%d|%s|%s|%s|%s|%s|%s|%s|%s" % [tab, pick, slot, p["weapon"], p["armor"], p.get("gun", ""), m["owned_gear"], m.get("forged", {}), _spells(), m.get("known_spells", []), [p.get("item", 0), p.get("gun_item", 0), ui.facts.chapter(), p.get("moves", []), p.get("move_on", {}), _move_why() == "", _choosing]]
+		return "items|%s|%d|%d|%s|%s|%s" % [ui.facts.items(), item, _sure, p.get("item", 0), p.get("gun_item", 0), [p["weapon"], p.get("gun", ""), p.get("mastery", {})]]
+	return "%s|%s|%d|%s|%s|%s|%s|%s|%s|%s|%s" % [tab, pick, slot, p["weapon"], p["armor"], p.get("gun", ""), m["owned_gear"], [m.get("forged", {}), p.get("mastery", {})], _spells(), m.get("known_spells", []), [p.get("item", 0), p.get("gun_item", 0), ui.facts.chapter(), p.get("moves", []), p.get("move_on", {}), _move_why() == "", _choosing]]
 
 
 func build() -> void:
@@ -300,6 +300,7 @@ func _detail(id: String) -> void:
 	kids.append(_compare(id))
 	if tab in ["melee", "guns"] and _own(id):
 		kids.append(_forged_row(_forged(id)))
+		_signature_row(kids, id)
 	if ui.together() and tab in ["melee", "guns"] and _own(id):      # 5.9: which special move it holds; "Change" shows the choice
 		var m := Fighter.Specials.on(ui.my(), id)
 		kids.append(UiSkin.row([UiW.Glyph.new(String(Fighter.Specials.MOVES[m].sign), 18, Fighter.Specials.color(m)), UiSkin.grow("Special move: %s" % Fighter.Specials.title(m), UiSkin.TEXT, 14, true),
@@ -325,6 +326,18 @@ func _detail(id: String) -> void:
 func _forged_row(mine: Dictionary) -> Control:
 	var none := mine.is_empty()
 	return UiSkin.row([UiW.Glyph.new("make", 18, UiSkin.DIM if none else UiSkin.AMBER), UiSkin.grow(("The blacksmith in the town adds abilities to it" if SimTown.open(ui.state) else "Abilities for it come with the town's blacksmith") if none else "Forged: %s" % Gear.Forge.line(mine), UiSkin.DIM if none else UiSkin.TEXT, 14, not none)], 8)
+
+
+## The ability only this weapon has, or how far you are with earning it
+func _signature_row(kids: Array, id: String) -> void:
+	if not Gear.Signature.has(id):
+		return
+	var b := Gear.Signature.book(ui.my(), id)
+	var at: int = b[0]
+	var line := "%s, %s" % [Gear.Signature.ALL[id].title, String(Gear.Signature.NAMES[at]).to_lower()]
+	if at < Gear.Signature.MOST:
+		line += ". %s: %d of %d" % [Gear.Signature.task(id, at), mini(b[1], Gear.Signature.need(id, at)), Gear.Signature.need(id, at)]
+	kids.append(UiSkin.row([UiW.Glyph.new("star" if at > 0 else "star_off", 18, UiSkin.AMBER if at > 0 else UiSkin.DIM), UiSkin.para(line, UiSkin.TEXT if at > 0 else UiSkin.DIM, 14)], 8))
 
 
 func _ammo() -> void:
@@ -416,6 +429,7 @@ func _item(i: Dictionary) -> void:
 	if gun and not slots.is_empty():
 		kids.append(UiSkin.lab(Gear.GUN_NOTE, UiSkin.DIM, 13))
 	kids.append(_forged_row(Gear.Forge.of(ui.me(), base, i)))
+	_signature_row(kids, base)
 	if held != "" and held != base:
 		kids.append(_compare(base, kind, i))          # the white marks are what you hold, as on the other tabs
 	elif held == "":

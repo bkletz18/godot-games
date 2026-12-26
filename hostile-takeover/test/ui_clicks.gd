@@ -574,7 +574,7 @@ func _rest() -> void:
 	ui.open("forge")
 	await process_frame
 	ui._panels.forge._pick("sabre", 0)
-	t.call(await _one("forge", "", "Forge it on"), "forge")
+	t.call(await _one("forge", "forge", "Forge it on"), "forge")
 	ui.practice = false
 	sim.hid.practice = false
 	gear.pick.melee = "pipe"

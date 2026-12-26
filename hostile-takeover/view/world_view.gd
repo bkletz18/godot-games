@@ -1768,7 +1768,7 @@ func _trail_color(v: FighterView) -> Color:
 
 ## The pose for this moment of a blow. Also sets where the weapon points and plays the cut once it lands.
 func _swing_pose(v: FighterView, act: String, delta: float) -> String:
-	var s := Fighter.longer(_swing(act, v.weapon, v.shape), Gear.Forge.num(Sim.look(_state, v.pid), v.weapon, "reach"))
+	var s := _swing(act, v.weapon, v.shape)
 	var w: float = s.w
 	var a: float = s.a
 	var heavy := act in HEAVY
@@ -3724,6 +3724,11 @@ func play_event(e: Dictionary) -> void:
 				fx.burst(at, 1.2, 40, 6.0, 1.2, 0.13, GOLD, 0, 6.0)
 				flash(at, 2.0, GOLD, 6.0, 12.0, 0.5)
 				Audio.cue("item_3", at)
+		"mastery":                         # 6.3: a weapon taught somebody its signature ability, or the next rank of it
+			fx.ring(at, 4.6, 0.6, GOLD)
+			fx.burst(at, 1.2, 34, 5.5, 1.1, 0.13, GOLD, 3, 4.0)
+			flash(at, 1.8, GOLD, 6.0, 11.0, 0.5)
+			Audio.cue("item_3" if int(e.get("rank", 1)) >= 3 else "item_2", at)
 		"beam":
 			if e.get("what", "") == "start":
 				flash(at, 1.4, BEAM_COL, 8.0, 14.0, 0.5)

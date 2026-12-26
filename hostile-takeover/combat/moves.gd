@@ -21,7 +21,7 @@ static func fresh() -> Dictionary:
 		"flash": {}, "flashes": [], "mute": {}}      # 5.8: pid -> [open until, opened by], the flashes on their way, pid -> no window opens before this time
 	out.merge(Six.fresh())
 	out.merge(Mergers.fresh())
-	out["own"] = {"used": {}, "queue": [], "owe": {}, "n": {}}      # 6.3: see combat/own.gd
+	out["own"] = {"used": {}, "queue": [], "owe": {}, "n": {}, "first": {}}      # 6.3: see combat/own.gd
 	return out
 
 
