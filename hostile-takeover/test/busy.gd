@@ -77,6 +77,8 @@ func _also(i: int) -> void:
 	var mid := World.lair("hills") if boss.is_empty() else Vector2(boss.x, boss.y)
 	if not boss.is_empty():
 		boss.hp = maxf(boss.hp, boss.max * 0.4)      # he hardens and calls his packs, but never falls
+	if main.fighter.pos.distance_to(mid) > 11.0:      # stays with the others, so all six are in the picture
+		main.fighter.warp(mid + (main.fighter.pos - mid).normalized() * 7.0)
 	var n := 0
 	for pid: int in mates:
 		var f: Dictionary = st.fighters[pid]

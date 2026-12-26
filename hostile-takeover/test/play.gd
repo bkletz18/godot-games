@@ -84,11 +84,13 @@ func _begin(a: PackedStringArray) -> void:
 	Settings.put("quality", a[0] if a.size() > 0 else "high")
 	Settings.put("fps_limit", int(a[1]) if a.size() > 1 else 0)
 	Settings.put("render_scale", float(a[2]) if a.size() > 2 else 0.0)
+	if OS.has_environment("WINDOW"):
+		Settings.put("window", OS.get_environment("WINDOW"))      # full, exclusive or window
 	main._on_menu("solo", {"name": "T", "me": "D", "ceo": "mage", "seed": 5, "klass": "blade", "slot": 1})
 	await create_timer(6.0).timeout
 	rid = root.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(rid, true)
-	print("PLAY card %s, %s, %s, limit %d, vsync %d, %dx%d at %.2f" % [RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name(), Settings.v("quality"), Engine.max_fps, DisplayServer.window_get_vsync_mode(), root.size.x, root.size.y, root.scaling_3d_scale])
+	print("PLAY card %s, %s, queue %d, images %d, %s, limit %d, vsync %d, %dx%d at %.2f" % [RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name(), ProjectSettings.get_setting("rendering/rendering_device/vsync/frame_queue_size"), ProjectSettings.get_setting("rendering/rendering_device/vsync/swapchain_image_count"), Settings.v("quality"), Engine.max_fps, DisplayServer.window_get_vsync_mode(), root.size.x, root.size.y, root.scaling_3d_scale])
 	process_frame.connect(_count)
 
 
