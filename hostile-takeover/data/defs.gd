@@ -125,7 +125,7 @@ const RESEARCH := {
 	"line": {"title": "Assembly lines", "cost": 4000, "about": "Plants work 25% faster"}, "quiet": {"title": "Quiet machines", "cost": 3500, "about": "You anger the land 30% less"},
 	"ward": {"title": "Ward stones", "cost": 3000, "about": "Your buildings take 30% less damage"}, "tame": {"title": "Taming", "cost": 5000, "about": "Beaten creatures sometimes join your guards"}}
 ## Words that differ in a shared game: the old ones talk about anger and rivals, which are not there. The menus ask these three.
-const RESEARCH_TOGETHER := {"quiet": "In a siege, half as many packs come for your trucks"}
+const RESEARCH_TOGETHER := {"quiet": "In a siege, half as many creatures come for your trucks"}
 
 
 ## What a piece of research does, in this kind of game.

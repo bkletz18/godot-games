@@ -62,6 +62,12 @@ func _of(seen: Array, what: String) -> Array:
 	return seen.filter(func(e: Dictionary) -> bool: return e.kind == "file" and e.what == what)
 
 
+## The counterattack is over, and the depot has handed out everything it owes.
+func _settle(sim: Sim) -> Array:
+	Raid.base(sim.state).storm = {}
+	return _run(sim, Sim.Spoils.APART * (Sim.Spoils.REST.size() + 0.5))
+
+
 func _part(sim: Sim, kind: String) -> int:
 	return range(Raid.PARTS.size()).filter(func(i: int) -> bool: return Raid.kind(i) == kind)[0]
 
@@ -98,7 +104,8 @@ func _found() -> void:
 	var one := _of(_run(sim, 0.1), "found")
 	ok(one.size() == 1 and one[0].id == "box" and one[0].pid == g[2] and one[0].n == 1, "the strongbox holds one")
 	Raid._lose(sim, b, Raid.CORE, 9999.0, g[3], "melee")
-	var two := _of(_run(sim, 0.1), "found")
+	ok(_of(_run(sim, 0.1), "found").is_empty() and Files.where(s, "vault").contains("counterattack") and not Files.moved(s, "vault"), "the vault stays shut until the counterattack is over")
+	var two := _of(_settle(sim), "found")
 	ok(two.size() == 1 and two[0].id == "vault" and two[0].pid == g[3] and Raid.ours(s), "taking the depot gives the second, to the whole company")
 	ok(Files.locked(s) and Files.why(s).ends_with("1 more company file"), "two are not enough: %s" % Files.why(s))
 	_burn(sim, g[3])
@@ -238,7 +245,7 @@ func _never_stuck() -> void:
 	var s := sim.state
 	var b := Raid.base(s)
 	Raid._lose(sim, b, Raid.CORE, 9999.0, g[2], "melee")
-	_run(sim, 0.1)
+	_settle(sim)
 	ok(Files.found(s) == ["vault"] and Files.moved(s, "box") and Files.where(s, "box").contains("moved"), "a missed strongbox: %s" % Files.where(s, "box"))
 	for i in 3:
 		_burn(sim, g[2])
@@ -249,6 +256,7 @@ func _never_stuck() -> void:
 	sim = g[0]
 	s = sim.state
 	Raid._lose(sim, Raid.base(s), Raid.CORE, 9999.0, g[2], "melee")
+	_settle(sim)
 	for id: int in s.nests:
 		s.nests[id].merge({"hp": 0.0, "gone": true}, true)
 	var n := 0

@@ -13,7 +13,7 @@ var _main: VBoxContainer
 
 const NAMES := {"move_up": "Walk up", "move_down": "Walk down", "move_left": "Walk left", "move_right": "Walk right", "attack": "Attack or shoot, and place", "heavy": "Heavy attack", "guard": "Guard and parry", "roll": "Roll",
 	"swap": "Swap blade and gun", "shoot": "Quick shot, no swap", "reload": "Reload", "ultimate": "Ultimate", "draw": "Drawn attack (hold and draw)", "lock": "Lock on a target", "flask": "Drink a flask", "spell_1": "Spell 1", "spell_2": "Spell 2", "spell_3": "Spell 3", "spell_4": "Spell 4",
-	"chapter": "Venture and goals", "mail": "Mail", "map": "Map of the world", "use": "Use, open the portal", "hunt": "Call a pack to hunt", "cannon": "Man the headquarters cannon", "ride": "Travel between the warp pad and headquarters", "orders": "Siege orders (hold)", "ping": "Ping a spot (hold: call the cannon)", "build": "Build", "market": "Market", "bank": "Company, on Bank", "stocks": "Stocks", "assets": "Company, on Buildings", "company": "Company", "gear": "Character, on Gear", "skills": "Character, on Skills", "mute": "Sound on or off", "fullscreen": "Full screen"}
+	"chapter": "Venture and goals", "mail": "Mail", "map": "Map of the world", "use": "Use, open the portal", "hunt": "Call creatures to hunt", "cannon": "Man the headquarters cannon", "ride": "Travel between the warp pad and headquarters", "orders": "Siege orders (hold)", "ping": "Ping a spot (hold: call the cannon)", "build": "Build", "market": "Market", "bank": "Company, on Bank", "stocks": "Stocks", "assets": "Company, on Buildings", "company": "Company", "gear": "Character, on Gear", "skills": "Character, on Skills", "mute": "Sound on or off", "fullscreen": "Full screen"}
 const GUARD_ABOUT := {"key": "Guard is on F. Right click is the heavy attack", "click": "Guard is on right click. F is the heavy attack", "": "You gave guard a key of your own on the Keys page"}
 const VERSUS_ONLY: Array[String] = ["stocks"]      # menus that have no button in the shared game
 const GROUPS := [["Fight", ["attack", "heavy", "guard", "roll", "swap", "shoot", "reload", "ultimate", "draw", "lock", "flask", "spell_1", "spell_2", "spell_3", "spell_4"]],
@@ -149,7 +149,7 @@ func _graphics() -> void:
 	var lines := get_window().size.y
 	_choice("quality", "Quality", {"low": "No shadows. For small or old graphics cards", "medium": "Moon shadows and more lamps", "high": "Lamps throw shadows too, dark corners, smooth edges", "ultra": "Everything, with mist that catches the light. For strong cards"}.get(Settings.v("quality"), ""),
 		[["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]])
-	_choice("window", "Window", "", [["window", "Window"], ["full", "Full screen"], ["exclusive", "Exclusive"]])
+	_choice("window", "Window", "Can stutter with vertical sync on some screens. Full screen runs more evenly" if Settings.v("window") == "exclusive" else "", [["window", "Window"], ["full", "Full screen"], ["exclusive", "Exclusive"]])
 	if Settings.v("window") == "window":
 		var most := DisplayServer.screen_get_size()
 		var sizes := [["", "Free"]]

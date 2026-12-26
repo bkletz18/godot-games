@@ -379,7 +379,7 @@ func _todo(id: String) -> Dictionary:
 			return {"id": id, "line": "Set a camp near the lair", "more": "Open ground in the hills, inside the ring round his lair. Trucks fill it with shells, rations and items.", "nav": "build", "tab": "siege"}
 		"mortar": return {"id": id, "line": "Bring a mortar", "more": "Build it inside the ring round your camp. It lobs a shell every 4 s for as long as the camp has some.", "nav": "build", "tab": "siege"}
 		"files":
-			return {"id": id, "line": Sim.Files.count(ui.state), "more": "The lair is sealed, and %d of our files open it. They lie in the ore depot, in nests in the hills and with pack leaders. The marker shows the nearest." % Sim.Files.NEED}
+			return {"id": id, "line": Sim.Files.count(ui.state), "more": "The lair is sealed, and %d of our files open it. They lie in the ore depot, in nests in the hills and with leaders of creatures. The marker shows the nearest." % Sim.Files.NEED}
 	return {"id": "start", "line": "Start the siege", "more": "Walk to the lair. Within %d m, start it here, or just hit him. It costs nothing, and losing only pushes you back.%s" % [int(rule("START_REACH", 20.0)), " More company files make him weaker." if Sim.Files.on(ui.state) and Sim.Files.found(ui.state).size() < Sim.Files.MOST else ""]}
 
 

@@ -5,7 +5,7 @@ extends RefCounted
 
 const ALL := {
 	"short": {"title": "Short supply", "icon": "truck", "bad": "The siege camp starts with half its shells", "good": "Emergency deliveries are ready twice as often"},
-	"night": {"title": "Night shift", "icon": "melee", "bad": "Every pack brings one more shooter", "good": "Leaders with special moves come twice as often"},
+	"night": {"title": "Night shift", "icon": "melee", "bad": "Every group of creatures brings one more shooter", "good": "Leaders with special moves come twice as often"},
 	"thick": {"title": "Thick hide", "icon": "boss", "bad": "The Warden starts the siege hardened against %s", "good": "You know it now, so you can plan for it"},
 	"roads": {"title": "Bad roads", "icon": "warn", "bad": "Your trucks drive a quarter slower", "good": "You get a second factory for free"}}
 const WORDS := {"blade": "blades", "gun": "bullets", "blast": "blasts"}

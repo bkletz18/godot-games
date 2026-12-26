@@ -939,6 +939,15 @@ Two players of one company press the ultimate key one after the other and the tw
 - **Keys.** M opens the map, X the market. `Settings._old_places` keeps the old two for somebody who put another action on M or X.
 - **First start.** `Settings.guard_asked` is false until the title page got an answer to what right click does. It is only asked while there is no settings file and no saved game yet, and nobody has to answer.
 
+## Easier to learn, part two notes (5.19)
+New players met too many new things at the same moment, and some words meant two things.
+- **The first pack of cards** waits until `state.guide_done` (sim/deck.gd `step`, `p.first_pack` = it was given). The cannon's prompt at headquarters waits for the same; the key works before.
+- **The depot's rewards** come one at a time after the counterattack, whichever way it went: `Sim.Spoils.REST` (pack, file, town), `APART` seconds between them. The event is `base` / `rest` with `part`; sim/packs.gd, sim/files.gd and sim/town.gd listen to it, no longer to `won`. `Sim.Spoils.owes(state, part)` says what is still to come. A save from before has no `rest` and owes nothing.
+- **Get stronger next** (ui/next_up.gd, top of the Class page): at most `MOST` things that can be done now, best first. A new system that makes a player stronger gets a function and a place in `list`.
+- **One name, one thing.** Skills, signatures, spells, cards, ultimates and boxes share no name any more. "Pack" only means cards; creatures come in groups. Ids in the code and in saves are the old ones. `Gear.HEAVY` has a short name for the heavy attack of every weapon and gun.
+- **Three lessons**: cards, the ore depot, the company files (ui/lessons.gd). The depot stays standing in its lesson, weakened by `ease_depot` in ui/school.gd.
+- **Tests.** test/school.tscn, test/fresh.tscn (`next`), test/files.gd, test/packs.gd, test/catchup.gd.
+
 ## Company files notes
 - **What they are.** Pages of the story that are also keys (`sim/files.gd`, no class_name: `Sim.Files`). `MOST` 5 are hidden in a run and any `NEED` 3 open the Warden's siege, the last fight of a shared game. They belong to the company and can't be lost, sold or missed. Not in lessons, practice or versus.
 - **State.** `state.files` {} (no lock) or `{"found": [ids], "free": bool}`. `free`: the lock is off for good, for saves that had already come that far, and for `Sim.Raid.take` (tests, lessons, "What's new"). A test that wants the lock after `take` sets `free` false.

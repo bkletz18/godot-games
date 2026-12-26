@@ -14,6 +14,8 @@ extends RefCounted
 ##   "foes": as in a lesson, or a function that gives them ("apart": metres between them), "point", "hint": as in a lesson}
 
 const LIST := [
+	{"version": "5.19", "things": [
+		{"id": "next", "title": "What to do next", "icon": "skills", "about": "Three things that make you stronger now"}]},
 	{"version": "5.18", "things": [
 		{"id": "town", "title": "The town", "icon": "portal", "about": "Six people, shops, quests and a blacksmith"},
 		{"id": "cards", "title": "Cards on your moves", "icon": "bag", "about": "Rip open packs, then stack the cards"},
@@ -44,7 +46,7 @@ const LIST := [
 		{"id": "storm", "title": "Hold the depot", "icon": "people", "about": "Pick a prize, then they come back"},
 		{"id": "flash", "title": "Flash strikes", "icon": "melee", "about": "New moves, one for each class"},
 		{"id": "special", "title": "Special moves", "icon": "wave", "about": "All three are yours, charge fills up"},
-		{"id": "leaders", "title": "Pack leaders", "icon": "boss", "about": "Three of them, one after the other"},
+		{"id": "leaders", "title": "Leaders of creatures", "icon": "boss", "about": "Three of them, one after the other"},
 		{"id": "both", "title": "Blade and gun together", "icon": "gun", "about": "The blade loads the gun"},
 		{"id": "people", "title": "Guard, Thug, Enforcer", "icon": "warn", "about": "New looks. Pick who fights you"},
 		{"id": "outfits", "title": "Class outfits", "icon": "people", "about": "Change class and look at yourself"},
@@ -99,6 +101,20 @@ func step(id: String) -> Dictionary:
 	return out
 
 
+# ---------------------------------------------------------------- 5.19, easier to learn
+
+func _next() -> Dictionary:
+	return {"klass": true, "start": func() -> Vector2: return s.home() + Vector2(6, 6),
+		"enter": func() -> void:
+			s.points(3)
+			SimPacks.give(s.sim(), s.ui.pid, "rare", "farm")
+			SimTown.unlock(s.sim())
+			s.ui.open("gear", "kit"),
+		"lines": func() -> Array: return ["The Class page begins with what makes you stronger next. Do one thing and another comes up.",
+			"The first pack waits for the first steps, and the ore depot gives its rewards one by one.",
+			"Learn to play has three new lessons: cards, the ore depot, company files."]}
+
+
 # ---------------------------------------------------------------- 5.18, the town and what came with it
 
 func _town() -> Dictionary:
@@ -148,7 +164,7 @@ func _files() -> Dictionary:
 		"enter": func() -> void:
 			s.sim().state["files"] = {"found": Sim.Files.ALL.keys().slice(0, int(s.pick))}
 			s.ui.open("files"),
-		"lines": func() -> Array: return ["In a real game you find these in the ore depot, in nests and with pack leaders. Here you can read them right away.",
+		"lines": func() -> Array: return ["In a real game you find these in the ore depot, in nests and with leaders of creatures. Here you can read them right away.",
 			"Three open the Warden's lair. The fourth and the fifth each take a strength from him.",
 			"With all five he drops a Legendary weapon."]}
 

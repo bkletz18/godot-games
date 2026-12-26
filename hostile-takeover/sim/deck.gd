@@ -278,16 +278,19 @@ static func reach(sim: Sim, cid: int, step: int) -> void:
 		_tell(sim, "step", pid, "", {"step": step})
 
 
-## Twice a second: the siege camp, and the first pack of whoever has none yet
+## Twice a second: the siege camp, and the first pack of whoever has none yet. It waits until the start guide is over, so it comes with the free factory
 static func step(sim: Sim) -> void:
 	var s := sim.state
 	if not Sim.together(s) or sim.hid.get("practice", false) or s.has("school"):
 		return
-	if s.get("bases", {}).get("depot", {}).get("held", "") == "ours":      # a save from before the cards
+	if s.get("bases", {}).get("depot", {}).get("held", "") == "ours" and not Sim.Spoils.owes(s, "pack"):      # a save from before the cards
 		reach(sim, SimSiege._cid(sim), 2)
 	for pid: int in s.players:
 		var p: Dictionary = s.players[pid]
-		if p.get("on", true) and not p.has("deck") and s.fighters.has(pid):
+		if not p.has("first_pack"):       # settled on the first look, so a pack found during the guide does not count as this one
+			p["first_pack"] = p.has("deck")
+		if s.get("guide_done", false) and p.get("on", true) and not p.first_pack and s.fighters.has(pid):
+			p["first_pack"] = true
 			book(p)
 			SimPacks.give(sim, pid, "basic", "", false, "first")
 	for b: Dictionary in s.builds.values():

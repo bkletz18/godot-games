@@ -6,6 +6,7 @@ extends Node
 ##   XDG_DATA_HOME=/tmp/fresh-test xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 --rendering-method gl_compatibility --resolution 1600x900 --fixed-fps 60 res://test/fresh.tscn -- <folder> [things]
 ## Lines that begin with FAIL are what to read. Every thing must have a function here with its name, so a new one without a check fails.
 
+const NextUp := preload("res://ui/next_up.gd")
 const Fresh := preload("res://ui/fresh.gd")
 const Raid := preload("res://sim/raid.gd")
 const Body := preload("res://view/body.gd")
@@ -133,12 +134,12 @@ func start(id: String) -> void:
 	else:
 		ui._title.page("fresh")
 	await frames(3)
-	if not Fresh.LIST[0].things.any(func(x: Dictionary) -> bool: return x.id == id):      # a version before: its button first
-		for b in ui._title.find_children("*", "Button", true, false):
-			if b.get_meta("version", "") == Fresh.LIST.filter(func(v: Dictionary) -> bool: return v.things.any(func(x: Dictionary) -> bool: return x.id == id))[0].version:
-				b.pressed.emit()
-				break
-		await frames(3)
+	var of: String = Fresh.LIST.filter(func(v: Dictionary) -> bool: return v.things.any(func(x: Dictionary) -> bool: return x.id == id))[0].version
+	for b in ui._title.find_children("*", "Button", true, false):      # its version first: the page stays on the one you looked at last
+		if b.get_meta("version", "") == of:
+			b.pressed.emit()
+			break
+	await frames(3)
 	for b in ui._title.find_children("*", "Button", true, false):
 		if b.get_meta("fresh", "") == id:
 			b.pressed.emit()
@@ -583,6 +584,25 @@ func _alts() -> void:
 func _tree() -> void:
 	ok(ui._panels["skills"].visible and int(ui.state.players[ui.pid].points) == 12, "the tree is open, with 12 points")
 	card("tree")
+
+
+func _next() -> void:
+	var rows := func() -> Array: return NextUp.list(ui).map(func(x: Dictionary) -> String: return x.id)
+	await wait(0.5)
+	var page: UiPanel = ui._panels["gear"]
+	ok(page.visible and page.tab == "kit" and rows.call().size() == NextUp.MOST and rows.call().slice(0, 2) == ["points", "pack"], "the Class page is open and says what to do: %s" % [rows.call()])
+	var links: Array = page.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.has_meta("next_up"))
+	ok(links.map(func(b: Button) -> String: return b.get_meta("next_up")).slice(0, 2) == ["points", "pack"], "with a button for each")
+	links[0].pressed.emit()
+	ok(ui._panels["skills"].visible, "the first opens the skills")
+	school.me().points = 0
+	for x: Dictionary in school.me().packs.duplicate():
+		main.session.command("pack", {"id": x.id})
+	await wait(0.5)
+	ok(not "points" in rows.call() and not "pack" in rows.call() and not rows.call().is_empty(), "what is done makes room for the next: %s" % [rows.call()])
+	ui.open("gear", "kit")
+	await wait(0.3)
+	card("next")
 
 
 func _easier() -> void:

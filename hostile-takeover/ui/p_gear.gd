@@ -11,6 +11,7 @@ var _to := ""              # the class picked in that question
 var _choosing := false     # the bottom shows the special moves for the picked weapon instead of the weapon itself
 var _drop := -1            # the slot you are asked about before its item goes back
 
+const NextUp := preload("res://ui/next_up.gd")
 const TABS := [["melee", "Melee"], ["guns", "Guns"], ["items", "Loot"], ["armor", "Armor"], ["spells", "Spells"], ["kit", "Kit"]]
 ## Together your class is the first thing here: it comes from the six items you carry (the tab's id stays "kit")
 const TABS_TOGETHER := [["kit", "Class"], ["melee", "Melee"], ["guns", "Guns"], ["items", "Loot"], ["armor", "Armor"], ["spells", "Spells"]]
@@ -87,7 +88,7 @@ func sig() -> String:
 				have[g] = int(m["stock"][g])
 		var plan: Dictionary = SimSiege.make_plan(ui.state, ui.pid) if ui.together() else {}
 		return str(Boons.of(p)) + "kit|%s|%s|%s|%s|%s|%s|%s|%s|%d|%s|%s" % [p.get("kit", []), have, ui.venture.kit_place()[0], ui.venture.store(), p.get("pick", "?"),
-			p.get(Gear.KLASS, "?"), _changing, _to, _drop, [plan.get("fix", ""), plan.get("why", ""), plan.get("pre", "")], _change_why() == ""]
+			p.get(Gear.KLASS, "?"), _changing, _to, _drop, [plan.get("fix", ""), plan.get("why", ""), plan.get("pre", "")], _change_why() == ""] + str(NextUp.list(ui).map(func(x: Dictionary) -> String: return x.text))
 	if tab == "items":
 		return "items|%s|%d|%d|%s|%s|%s" % [ui.facts.items(), item, _sure, p.get("item", 0), p.get("gun_item", 0), [p["weapon"], p.get("gun", ""), p.get("mastery", {})]]
 	return "%s|%s|%d|%s|%s|%s|%s|%s|%s|%s|%s" % [tab, pick, slot, p["weapon"], p["armor"], p.get("gun", ""), m["owned_gear"], [m.get("forged", {}), p.get("mastery", {})], _spells(), m.get("known_spells", []), [p.get("item", 0), p.get("gun_item", 0), ui.facts.chapter(), p.get("moves", []), p.get("move_on", {}), _move_why() == "", _choosing]]
@@ -563,6 +564,7 @@ func _kit() -> void:
 	live(func() -> void: swap.put("Change class", _change_why()))
 	pinned.add_child(UiSkin.row([UiW.Glyph.new(UiSiege.SIGNS.get(f, "people"), 24, col), words("You are %s" % Gear.a_klass(f), line + "." + _who(String(ui.my().get("ceo", ""))), UiSkin.BONE), swap], 10))
 	_drop_ask(st, kit)
+	_stronger()
 	# the three ranks, on one card
 	var rows: Array = []
 	for r in [1, 2, 3]:
@@ -586,6 +588,25 @@ func _kit() -> void:
 	_slots6(me, st, kit)
 	_lasting()
 	_others(kit)
+
+
+## The short answer to "how do I get stronger?" (ui/next_up.gd): at most three things that can be done now
+func _stronger() -> void:
+	var list: Array = NextUp.list(ui)
+	if list.is_empty():
+		return
+	var rows: Array = [UiSkin.head("Get stronger next")]
+	for x: Dictionary in list:
+		var text := UiSkin.col([UiSkin.grow(String(x.text), UiSkin.TEXT, 15, true), UiSkin.para(String(x.why), UiSkin.DIM, 13)], 0)
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var kids: Array = [UiW.Glyph.new(String(x.icon), 22, UiSkin.AMBER), text]
+		if (x.go as Callable).is_valid():
+			var b := UiW.Btn.new("Show me", x.go)
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			b.set_meta("next_up", x.id)
+			kids.append(b)
+		rows.append(UiSkin.row(kids, 10))
+	body.add_child(UiSkin.card(rows, 6))
 
 
 ## What I keep for the rest of the game: from the town (data/boons.gd). Best first.

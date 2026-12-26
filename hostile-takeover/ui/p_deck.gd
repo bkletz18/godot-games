@@ -104,7 +104,7 @@ func _build() -> void:
 		no.text = SimDeck.can_change(ui.state, ui.pid))
 	body.add_child(UiSkin.row([UiSkin.lab("Your hand", UiSkin.TEXT, 17, true), UiSkin.lab("%d" % hand.size(), UiSkin.DIM, 15), UiSkin.grow(""), no], 8))
 	if hand.is_empty():
-		body.add_child(UiSkin.para("Every card you have is on a move. Tough enemies, nests, crates and bosses hold more packs.", UiSkin.DIM))
+		body.add_child(UiSkin.para("You have no cards yet. Tough enemies, nests, crates and bosses hold packs of them." if SimDeck.every(ui.my()).is_empty() else "Every card you have is on a move. Tough enemies, nests, crates and bosses hold more packs.", UiSkin.DIM))
 	else:
 		body.add_child(_flow_of(hand, HAND_W if high > 130.0 else 96.0, func(k: Dictionary) -> void: _choose(int(k.c)), func(k: Dictionary) -> bool: return int(k.c) == pick, func(k: Dictionary) -> bool: return _fits_nowhere(k)))
 	_detail()

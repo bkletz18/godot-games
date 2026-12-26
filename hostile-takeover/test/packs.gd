@@ -90,6 +90,9 @@ func _opening() -> void:
 	var sim := _fresh()
 	var p: Dictionary = sim.state.players[1]
 	SimDeck.step(sim)
+	ok(Packs.of(p).is_empty(), "no pack while the first steps are still to do")
+	sim.state["guide_done"] = true
+	SimDeck.step(sim)
 	ok(Packs.of(p).size() == 1 and p.packs[0].kind == "basic", "everybody starts with one Basic pack")
 	SimDeck.step(sim)
 	ok(Packs.of(p).size() == 1, "and gets it once")
@@ -187,7 +190,7 @@ func _finding() -> void:
 	ok([1, 2, 3].map(func(pid: int) -> int: return Packs.of(sim.state.players[pid]).size()) == [3, 2, 2], "small finds go round the table")
 	sim.emit_event({"kind": "nest", "what": "dead", "id": 1, "at": Vector2(1000, 100), "cid": 1, "tier": 1, "dealt": {1: 9.0}})
 	ok([1, 2, 3].all(func(pid: int) -> bool: return Packs.of(sim.state.players[pid]).any(func(x: Dictionary) -> bool: return x.world == Packs.world_at(Vector2(1000, 100)))) and Deck.is_open(sim.state.companies[1], "roll"), "a nest gives everybody one, and opens Roll")
-	sim.emit_event({"kind": "base", "what": "won", "at": Vector2(1000, 100), "cid": 1, "pid": 1})
+	sim.emit_event({"kind": "base", "what": "rest", "part": "pack", "at": Vector2(1000, 100), "cid": 1, "pid": 1})
 	ok(Packs.of(sim.state.players[3])[0].kind == "rare" and Deck.is_open(sim.state.companies[1], "spell"), "the depot a Rare one, and Spell")
 	ok(Packs.world_at(Vector2(100, 100)) == "farm" and Packs.world_at(Vector2(12.5, 1) * Defs.CLAIM * Defs.CELL) == "hills", "a pack belongs to the land it was found on")
 

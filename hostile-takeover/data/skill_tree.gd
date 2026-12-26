@@ -38,10 +38,10 @@ const CLASSES := {
 			"3a": ["Bloodthirst", "leech", {"leech": 0.05}, "Heal 5% of the melee damage you deal"],
 			"3": ["Closing argument", "blade", {"roll_hit": 0.2}, "For 1.5 s after a roll your blows and shots hit 20% harder"],
 			"3b": ["Precedent", "parry", {"parry_sta": 12.0}, "A parry gives back 12 more stamina"],
-			"4": ["Class action", "sweep", {"parry_all": 1.0}, "A parry exposes every enemy within 4 m, not only the one you parried"]},
+			"4": ["Joint claim", "sweep", {"parry_all": 1.0}, "A parry exposes every enemy within 4 m, not only the one you parried"]},
 		"s": {"3a": ["Sustained", "sp_blink", {"less_blink": 0.3}, "Objection costs 30% less mana"],
 			"3": ["Small letters", "sp_blades", {"sp_blades": 0.3}, "Fine print cuts 30% deeper"],
-			"3b": ["Contempt of court", "sp_injunction", {"long_injunction": 1.0}, "Injunction holds an enemy 1 s longer"],
+			"3b": ["Longer sentence", "sp_injunction", {"long_injunction": 1.0}, "Injunction holds an enemy 1 s longer"],
 			"4": ["Highest court", "sp_verdict", {"ult": 0.15, "sp_verdict": 0.3}, "Your ultimate charges and hits 15% harder. Final verdict hits 30% harder"]},
 		"v": ["Good terms", "terms", {"loan": 0.25}, "The company's loans cost 25% less interest"]},
 	"gun": {
@@ -55,22 +55,22 @@ const CLASSES := {
 			"4": ["Explosive exit", "burst", {"gun_blast": 1.0}, "Enemies you shoot dead explode"]},
 		"s": {"3a": ["Loose change", "sp_coins", {"sp_coins": 0.3}, "Coin toss hits 30% harder"],
 			"3": ["Long rally", "sp_bull", {"long_bull": 3.0}, "Bull market lasts 3 s longer"],
-			"3b": ["Offshore", "sp_smoke", {"long_smoke": 2.0}, "Shell company lasts 2 s longer"],
+			"3b": ["Offshore", "sp_smoke", {"long_smoke": 2.0}, "Smoke screen lasts 2 s longer"],
 			"4": ["Black Monday", "sp_crash", {"ult": 0.15, "sp_crash": 0.3}, "Your ultimate charges and hits 15% harder. Market crash hits 30% harder"]},
 		"v": ["Insider tips", "deals", {"sell": 0.05}, "The company sells goods for 5% more"]},
 	"blast": {
-		"w": {"1": ["Black powder", "burst", {"blast": 0.1}, "+10% damage from your bombs"],
+		"w": {"1": ["Dry powder", "burst", {"blast": 0.1}, "+10% damage from your bombs"],
 			"2a": ["Wide berth", "radius", {"blast_r": 0.15}, "Your bombs reach 15% further"],
 			"2": ["Structural damage", "crack", {"crack_long": 2.0}, "Enemies you expose with blasts and heavy blows stay exposed 2 s longer"],
 			"2b": ["Launcher drill", "aim", {"gun": 0.09}, "+9% gun damage, the launcher too"],
 			"3a": ["Quick fuse", "charge", {"charge_wait": -1.0}, "A new roll bomb is ready 1 s sooner"],
 			"3": ["Double notice", "sweep", {"charge_two": 1.0}, "A roll leaves a second bomb, 1.5 m further on"],
 			"3b": ["Exit strategy", "aim", {"roll_hit": 0.2}, "For 1.5 s after a roll your blows and shots hit 20% harder"],
-			"4": ["Severance package", "charge", {"charge_dmg": 0.6}, "The bomb a roll leaves hits 60% harder"]},
+			"4": ["Parting gift", "charge", {"charge_dmg": 0.6}, "The bomb a roll leaves hits 60% harder"]},
 		"s": {"3a": ["Hot desk", "sp_bolt", {"sp_bolt": 0.3}, "Fire bolt hits 30% harder"],
 			"3": ["Immediate effect", "sp_mines", {"sp_mines": 0.3}, "Notice period's mines hit 30% harder"],
 			"3b": ["Hard landing", "sp_shock", {"sp_shock": 0.4}, "Golden parachute hits 40% harder"],
-			"4": ["Act of God", "sp_meteor", {"ult": 0.15, "sp_meteor": 0.3}, "Your ultimate charges and hits 15% harder. Meteor hits 30% harder"]},
+			"4": ["Force majeure", "sp_meteor", {"ult": 0.15, "sp_meteor": 0.3}, "Your ultimate charges and hits 15% harder. Meteor hits 30% harder"]},
 		"v": ["Procurement", "frugal", {"build_cost": -0.1}, "The company's buildings cost 10% less"]},
 	"engineer": {
 		"w": {"1": ["Firm grip", "wrench", {"melee": 0.08}, "+8% melee damage"],
@@ -78,9 +78,9 @@ const CLASSES := {
 			"2": ["Short circuit", "short", {"short_long": 2.0}, "What your turrets hit stays exposed 2 s longer"],
 			"2b": ["Rivet drill", "aim", {"gun": 0.1}, "+10% gun damage"],
 			"3a": ["Spare parts", "gears", {"turret_wait": -1.5}, "A new turret is ready 1.5 s sooner"],
-			"3": ["Second shift", "turret", {"turret_more": 1.0}, "You can have one more turret at a time"],
+			"3": ["Extra hands", "turret", {"turret_more": 1.0}, "You can have one more turret at a time"],
 			"3b": ["Rush job", "aim", {"roll_hit": 0.2}, "For 1.5 s after a roll your blows and shots hit 20% harder"],
-			"4": ["Overtime", "turret", {"turret_left": 5.0, "turret": 0.2}, "Your turrets stay 5 s longer and hit 20% harder"]},
+			"4": ["Double time", "turret", {"turret_left": 5.0, "turret": 0.2}, "Your turrets stay 5 s longer and hit 20% harder"]},
 		"s": {"3a": ["High voltage", "sp_chain", {"sp_chain": 0.3}, "Chain lightning hits 30% harder"],
 			"3": ["Spare battery", "sp_coil", {"long_coil": 4.0}, "Tesla coil lasts 4 s longer"],
 			"3b": ["Packet loss", "sp_barrier", {"long_barrier": 4.0}, "Firewall lasts 4 s longer"],
@@ -93,7 +93,7 @@ const CLASSES := {
 			"2b": ["Scalpel", "blade", {"melee": 0.1}, "+10% melee damage"],
 			"3a": ["On the rounds", "aim", {"roll_hit": 0.2}, "For 1.5 s after a roll your blows and shots hit 20% harder"],
 			"3": ["Bedside manner", "health", {"parry_heal": 6.0}, "A parry heals you for 6"],
-			"3b": ["Blood bank", "leech", {"leech": 0.05}, "Heal 5% of the melee damage you deal"],
+			"3b": ["Blood drive", "leech", {"leech": 0.05}, "Heal 5% of the melee damage you deal"],
 			"4": ["Full coverage", "shield", {"cover": 0.6}, "The shields your parries give soak up 60% more"]},
 		"s": {"3a": ["Long visit", "sp_heal", {"long_heal": 3.0}, "Healing circle lasts 3 s longer"],
 			"3": ["Rich blood", "sp_transfuse", {"sp_transfuse": 0.35}, "Transfusion hits 35% harder"],
@@ -117,7 +117,7 @@ const CLASSES := {
 
 const WIND_WAIT := 180.0              # Walk it off: seconds until it works again
 const WIND_HP := 30.0
-const PARRY_ALL := 4.0                # Class action: metres
+const PARRY_ALL := 4.0                # Joint claim: metres
 const FREE_EVERY := 5                 # Buy four, get one free
 const ROLL_HIT := 1.5                 # seconds after a roll in which "roll_hit" counts
 const ROLL_CHILL := 2.5               # Cold shoulder: metres

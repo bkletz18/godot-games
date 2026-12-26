@@ -2058,7 +2058,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 				f.served = Gear.TUNE.mark_time
 			if kit(cid).mark:
 				brand(fid, "mark", cid)
-			if Arsenal.stat(self, cid, "parry_all") > 0.0:      # 6.3, the skill Class action
+			if Arsenal.stat(self, cid, "parry_all") > 0.0:      # 6.3, the skill Joint claim
 				for o: int in near(at, SkillTree.PARRY_ALL):
 					brand(o, "mark", cid)
 			# the slow, heavy blows cost it more when they're turned. Read now: the sweep below may stagger it, and then its attack is gone

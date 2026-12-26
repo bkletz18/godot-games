@@ -71,7 +71,7 @@ static func saw(sim: Sim, e: Dictionary) -> void:
 			if e.get("what", "") == "open" and sim.rnd() < CRATE:
 				find(sim, int(e.cid), "basic", e.at, "crate")
 		"base":
-			if e.get("what", "") == "won":
+			if e.get("what", "") == "rest" and e.get("part", "") == "pack":
 				all(sim, int(e.cid), "rare", e.at, "depot")
 				SimDeck.reach(sim, int(e.cid), 2)
 

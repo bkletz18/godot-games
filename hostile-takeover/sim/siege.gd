@@ -770,7 +770,7 @@ static func _send(sim: Sim, cid: int, aim: Vector2, what: String, power: float, 
 			n += 1
 	if n > 0:
 		sim.emit_event({"kind": "siege", "what": "pack", "stage": g.stage, "family": g.hard, "at": from, "to": what, "n": n,
-			"text": "A pack is coming for the %s" % {"road": "trucks", "camp": "camp"}[what]})
+			"text": "Creatures are coming for the %s" % {"road": "trucks", "camp": "camp"}[what]})
 		sim.emit_event({"kind": "wave", "what": "start", "cid": cid, "at": from})
 
 

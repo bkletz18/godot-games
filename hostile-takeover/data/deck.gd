@@ -48,7 +48,7 @@ const CARDS := {
 	"grow": ["Compound interest", 2, false, "", "Growth", "{10}% stronger each time you use it, until you get hurt.", "Patience is just greed with a calendar.", ""],
 	"boom": ["Liquidation", 2, false, "", "Blast", "Enemies it kills explode.", "Everything must go.", "hit"],
 	"gold": ["Golden clause", 3, false, "", "Power", "{100}% stronger, but costs 5 health.", "My signature costs blood. Mostly yours.", ""],
-	"join": ["Merger", 3, false, "", "Fusion", "Put a second effect card on top and both happen.", "Two terrible ideas, one logo.", ""],
+	"join": ["Joint venture", 3, false, "", "Fusion", "Put a second effect card on top and both happen.", "Two terrible ideas, one logo.", ""],
 	"crop": ["Crop duster", 0, true, "farm", "Poison", "Leaves a cloud that poisons enemies for 4 seconds.", "Organic. Technically.", "hit area stay ground"],
 	"crow": ["Scarecrow", 0, true, "farm", "Lure", "Enemies attack the scarecrow first for 3 seconds.", "He was outstanding in his field.", "area stay ground"],
 	"fork": ["Pitchfork mob", 0, true, "farm", "Crew", "Three farmhands rush in and hit once each.", "They were promised a pizza party.", "hit"],
@@ -113,7 +113,7 @@ const CARDS := {
 	"whet": ["Whetstone", 1, false, "hills", "Blade", "Enemies bleed for another {30}% over 3 seconds.", "Sharp suit. Sharper everything.", "hit"],
 	"double": ["Double shift", 1, false, "hills", "Timing", "{50}% stronger right after a parry.", "Clock in. Clock them.", ""],
 	"blast": ["Blasting cap", 1, false, "hills", "Blast", "It ends with a small explosion.", "Fire in the whole department.", ""],
-	"refine": ["Refinery", 1, false, "hills", "Mana", "Enemies it hits charge your ultimate.", "Pain in, power out.", "hit"],
+	"refine": ["Refined violence", 1, false, "hills", "Mana", "Enemies it hits charge your ultimate.", "Pain in, power out.", "hit"],
 	"hazard": ["Hazard pay", 1, false, "hills", "Rage", "{8}% stronger for each enemy near you, up to {40}%.", "Danger money. Emphasis on danger.", ""],
 	"golem": ["Golem on loan", 2, true, "hills", "Machine", "A stone golem fights beside you for 6 seconds.", "Return with a full tank.", "hit area stay"],
 	"cave": ["Cave-in", 2, true, "hills", "Earth", "Rocks fall over a wide area for 3 seconds.", "The ceiling has been reached.", "hit area stay ground"],
@@ -236,7 +236,7 @@ static func why_not(company: Dictionary, on: Array, slot: String, id: String) ->
 	if not is_effect(id) and on.is_empty():
 		return "Start with an effect card. Boosters go on top of it"
 	if is_effect(id) and effects > 0 and (effects > 1 or not on.any(func(x: Dictionary) -> bool: return x.id == "join")):
-		return "Only one effect in a stack. Merger lets a second one in"
+		return "Only one effect in a stack. Joint venture lets a second one in"
 	if tier(id) == TIERS.size() - 1 and on.any(func(x: Dictionary) -> bool: return tier(x.id) == TIERS.size() - 1):
 		return "Only one Legendary in a stack"
 	return ""
