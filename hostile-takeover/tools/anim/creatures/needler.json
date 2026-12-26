@@ -1,5 +1,6 @@
 {
 	"kind": "needler",
+	"tone": [0.06, 1.0, 0.9],
 	"height": 2.55,
 	"wide": 330,
 	"tall": 300,
@@ -17,7 +18,7 @@
 	"nod": {"Spine": 8, "Spine01": 8, "neck": -16, "Head": -20},
 	"arms": {"move": "down", "at": 0.8},
 	"always": {"LeftArm": [-38, 0, 8], "LeftForeArm": [-34, 0, 0], "LeftUpLeg": [-14, 0, 0], "LeftLeg": [24, 0, 0], "RightUpLeg": [-8, 0, 0], "RightLeg": [22, 0, 0]},
-	"held": {"bow": {"joint": "LeftHand", "at": [0.06, 0, 0], "rest": [0, -90, 0], "side": [1, 0, 0], "flat": 2.4, "path": [[-0.42, 1.12, 0, 0.006], [-0.12, 0.86, 0, 0.026], [0.06, 0.5, 0, 0.036], [0.12, 0.12, 0, 0.034], [0.12, -0.12, 0, 0.034], [0.06, -0.5, 0, 0.036], [-0.12, -0.86, 0, 0.026], [-0.42, -1.12, 0, 0.006]], "color": "86bcd6", "plates": 40, "glow": "d4f0fc", "cracks": 9}, "arrow": {"joint": "RightHand", "rest": [0, 0, 0], "hidden": true, "round": false, "path": [[0, 0, -0.02, 0.012], [0, 0, 0.82, 0.012], [0, 0, 0.8, 0.05], [0, 0, 1.02, 0.004]], "color": "dcecf4", "plates": 5}},
+	"held": {"bow": {"joint": "LeftHand", "at": [0.06, 0, 0], "rest": [0, -90, 0], "side": [1, 0, 0], "flat": 2.4, "path": [[-0.42, 1.12, 0, 0.006], [-0.12, 0.86, 0, 0.026], [0.06, 0.5, 0, 0.036], [0.12, 0.12, 0, 0.034], [0.12, -0.12, 0, 0.034], [0.06, -0.5, 0, 0.036], [-0.12, -0.86, 0, 0.026], [-0.42, -1.12, 0, 0.006]], "color": "a89c8a", "plates": 40, "glow": "e8d4b0", "cracks": 3}, "arrow": {"joint": "RightHand", "rest": [0, 0, 0], "hidden": true, "round": false, "path": [[0, 0, -0.02, 0.012], [0, 0, 0.82, 0.012], [0, 0, 0.8, 0.05], [0, 0, 1.02, 0.004]], "color": "dcecf4", "plates": 5}},
 	"clips": {
 		"idle": {"move": "idle", "loop": true, "n": 20, "breath": 4},
 		"walk": {"move": "walk", "loop": true, "n": 28, "steps": true, "arms": {"move": "down", "at": 0.8, "swing": 18}},

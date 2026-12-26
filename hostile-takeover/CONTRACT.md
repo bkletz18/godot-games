@@ -485,7 +485,7 @@ The hero, the Warden, the Brute and the Crawler are true 3D bodies, on ground wi
 - **Making a body.** tools/anim/bodies.py and then bodies_bake.gd, see tools/anim/README.md. The models themselves are not in the repository.
 - **Ground.** view/terrain.gd, ground.gdshader, cliff.gdshader, grass and foot prints; ground_*_h.png are the heights in the ground pictures. `MOON`, `MOON_E`, `AIR`, `WARM`, `LAMP_E`, `LAMP_R` in world_view.gd are the light.
 - **Tests.** test/bodies_film.gd (sheets of every hero move in three directions), test/beast_film.gd (a creature's whole life; EVERY=n films one picture in n), test/siege_film.tscn (the real game with real keys). view_check.gd's numbers for the calm light follow `MOON_E`.
-- **Not done.** Thug, Enforcer, Repo Man, Foreman, Chairman, Bulwark, Needler, Guard, Spitter and Stalker are still cards. Speed on a real graphics card has not been measured.
+- **Every creature and person is a body now.** The Bulwark, Needler, Spitter and Stalker were the last cards, see "The last four bodies". No foe of the game is a card any more; the card code stays for a new kind that has no body yet.
 
 ## Version 5.6 moves notes
 Drawn attacks, a class ultimate for each fighting class and Throw it back. The fighter (combat/fighter.gd) still runs on each player's own machine; the host's part is new in combat/moves.gd and the pictures in view/moves.gd.
@@ -948,3 +948,12 @@ Two players of one company press the ultimate key one after the other and the tw
 - **Shown.** Nothing until the first is found or they are the next step. Then a banner, a line in the Venture menu, the page `ui/p_files.gd`, and a marker on the way, the map and the small map. Nothing opens by itself, so a page never stops a fight. Events `file` with `what` "found" (`id`, `n`, `count`, `opens`) and "sealed".
 - **Measured** (`test/files_time.gd`, 6 lands each, Normal, alone): from the taken depot to the nearest nest, the fight and back takes 1.5 minutes with the sword, 2.1 with guns, 1.3 with explosives, never falling. That is with the strongbox broken; without it a second nest or a leader is needed.
 - **Tests.** `test/files.gd` (headless), the way through them in `test/guide.gd` and `test/four.gd`, pictures with `test/files_shots.tscn -- <folder>`.
+
+## The last four bodies notes
+The Bulwark, Needler, Spitter and Stalker are true 3D bodies like the Brute and the Crawler. Only assets/, tools/anim and tests changed: no rule, time, reach or damage.
+- **Files.** `assets/bodies/<kind>.res` and `.webp`, made with tools/anim/bodies.py from `tools/anim/creatures/<kind>.json` and the same models their pictures came from. The models are not in the repository; they are in the Higgsfield history of 24 December. Their picture sheets `beast_<kind>.png` are gone, `beast_<kind>.json` still says how long each move is and when a blow lands.
+- **Size.** 12,000 to 14,600 points and 24 to 29 bones each, about as much as the Brute.
+- **Seen on dark ground.** All four skins were lightened with `tone`. The Stalker was nearly black and got lost. Compare with the Brute and the Crawler before making one lighter or darker.
+- **Colours.** Violet cracks for the Bulwark (the Land), green for the Spitter's orb, dark red blades for the Stalker, plain bone for the Needler's bow. None may be teal, which only means players.
+- **The Bulwark's shield** is not from a model: `boulder` in tools/anim/held.py carves it. The Needler's bow and arrow come from the same file, and the tails from `tail` in the json.
+- **Tests.** `test/view_check.gd` (every blow has a move that lands on time), `test/foe_look.gd` and `test/beast_film.gd` for pictures.

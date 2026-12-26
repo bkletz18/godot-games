@@ -51,6 +51,40 @@ def slab(thing):
     return points, np.array(faces), uv
 
 
+def boulder(thing):
+    """A slab broken out of rock. rough: how far its plates stand out, bulge: how much thicker its middle is, curl: how far its sides bend back"""
+    edge = np.array(thing["outline"], float)
+    n = 4                                                     # points on each side of the outline
+    edge = np.concatenate([edge + (np.roll(edge, -1, 0) - edge) * k / n for k in range(n)], 1).reshape(-1, 2)
+    middle, m = edge.mean(0), len(edge)
+    low, size = edge.min(0), np.ptp(edge, axis=0)
+    rnd = np.random.default_rng(thing.get("seed", 1))
+    at, lift = rnd.random((thing.get("plates", 60), 2)), rnd.random(thing.get("plates", 60))
+    points, faces, rings = [], [], [1.0, 0.93, 0.8, 0.66, 0.52, 0.38, 0.24, 0.1]
+    for side in (1, -1):
+        base = len(points)
+        for r in rings:
+            for x, y in middle + (edge - middle) * r:
+                u, w = ([x, y] - low) / size
+                far = np.hypot(at[:, 0] - u, at[:, 1] - 1 + w)
+                one, two = np.sort(far)[:2]
+                plate = (0.35 + 0.65 * lift[far.argmin()]) * min(1, (two - one) * 14)      # the gaps between plates lie deep
+                z = side * (thing["thick"] * (0.22 if r == 1 else 0.36) + (thing["bulge"] * (1 - r * r) + thing["rough"] * plate * min(1, (1 - r) * 8)) * (1 if side > 0 else 0.5))
+                points.append([x, y, z - thing["curl"] * ((u - 0.5) * 2) ** 2])
+        for i in range(len(rings) - 1):
+            for k in range(m):
+                a, b, c, d = base + i * m + k, base + i * m + (k + 1) % m, base + (i + 1) * m + k, base + (i + 1) * m + (k + 1) % m
+                faces += [[a, b, c], [b, d, c]] if side > 0 else [[a, c, b], [b, c, d]]
+        last = base + (len(rings) - 1) * m
+        faces += [[last, last + k, last + k + 1] if side > 0 else [last, last + k + 1, last + k] for k in range(1, m - 1)]
+    back = len(rings) * m
+    faces += [f for k in range(m) for f in ([k, back + k, (k + 1) % m], [(k + 1) % m, back + k, back + (k + 1) % m])]
+    points = np.array(points)
+    uv = (points[:, :2] - low) / size
+    uv[:, 1] = 1 - uv[:, 1]
+    return points, np.array(faces), uv
+
+
 def _cells(n, seed):
     """Broken plates: how light each one is, and how near each pixel is to an edge between two of them"""
     rnd = np.random.default_rng(seed)
@@ -68,6 +102,11 @@ def patch(thing):
     base, seed = rgb(thing["color"]), thing.get("seed", 1)
     light, edge = _cells(thing.get("plates", 60), seed)
     skin = base * (0.75 + 0.5 * light)[..., None] * np.clip(0.35 + edge * 40, 0.35, 1)[..., None]
+    if "rough" in thing:                                    # stone: worn pale along the edges of its plates, pitted, with scratches across
+        rnd = np.random.default_rng(seed + 2)
+        grain = sum(np.asarray(Image.fromarray((rnd.random((n, n)) * 255).astype(np.uint8)).resize((PATCH, PATCH), Image.BICUBIC)).astype(float) / 255 - 0.5 for n in (12, 40, 130, 300)) / 2
+        skin *= (1 + 0.9 * grain)[..., None]
+        skin += base * (1.1 * np.exp(-((edge - 0.022) / 0.007) ** 2) * (0.6 + grain))[..., None]
     shine = np.zeros_like(skin)
     down = np.linspace(0, 1, PATCH)[:, None]
     if "glow" in thing:
@@ -80,18 +119,18 @@ def patch(thing):
     return np.clip(skin, 0, 255).astype(np.uint8), shine.astype(np.uint8)
 
 
-def give(body, model, things, metre):
-    """Puts the things in the creature's hands. metre: metres in one of the model's units"""
-    body["bare"] = len(body["p"])
+def give(body, model, things, metre, first_spot=0):
+    """Puts the things in the creature's hands. metre: metres in one of the model's units. first_spot: how many it has already"""
+    body.setdefault("bare", len(body["p"]))
     for name, thing in things.items():
-        points, faces, uv = (slab if "outline" in thing else tube)(thing)
+        points, faces, uv = (tube if "path" in thing else boulder if "rough" in thing else slab)(thing)
         hand = model.names.index(thing["joint"])
         k, first = len(model.names), len(body["p"])
         model.names = model.names + [name]
         model.rest = np.concatenate([model.rest, [model.rest[hand]]])
         pull = np.zeros((len(points), body["w"].shape[1]))
         pull[:, 0] = 1
-        spot = list(things).index(name)
+        spot = first_spot + list(things).index(name)
         uv = (0.02 + 0.96 * uv + [spot, 0]) * PATCH           # pixels in the band under the skin; `paint` turns them into places
         for key, more in {"p": points / metre + model.rest[hand], "f": faces + first, "uv": uv, "j": np.full(pull.shape, k), "w": pull}.items():
             body[key] = np.concatenate([body[key], more])

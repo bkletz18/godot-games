@@ -1,5 +1,6 @@
 {
 	"kind": "spitter",
+	"tone": [0.04, 0.95, 1.0],
 	"height": 2.35,
 	"wide": 280,
 	"tall": 265,

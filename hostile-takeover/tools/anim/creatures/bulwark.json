@@ -1,5 +1,6 @@
 {
 	"kind": "bulwark",
+	"tone": [0.05, 0.92, 0.6],
 	"height": 2.95,
 	"wide": 380,
 	"tall": 385,
@@ -19,7 +20,7 @@
 	"spread": {"RightArm": -16, "LeftArm": -10},
 	"arms": {"move": "down", "at": 0.8},
 	"always": {"LeftArm": [-46, -20, 0], "LeftForeArm": [-40, -10, 0], "RightArm": [-6, 0, 0]},
-	"held": {"slab": {"joint": "LeftHand", "at": [-0.24, -0.05, 0.52], "outline": [[-0.72, -1.15], [0.66, -1.2], [0.74, -0.3], [0.7, 0.75], [0.5, 1.12], [0.28, 0.95], [0.08, 1.22], [-0.2, 0.98], [-0.42, 1.08], [-0.7, 0.72], [-0.76, -0.2]], "thick": 0.34, "bevel": 0.12, "color": "3c3843", "plates": 46, "glow": "8a3cff", "cracks": 5, "wide": 0.009}},
+	"held": {"slab": {"joint": "LeftHand", "at": [-0.24, -0.05, 0.52], "outline": [[-0.72, -1.15], [0.66, -1.2], [0.74, -0.3], [0.7, 0.75], [0.5, 1.12], [0.28, 0.95], [0.08, 1.22], [-0.2, 0.98], [-0.42, 1.08], [-0.7, 0.72], [-0.76, -0.2]], "thick": 0.34, "bevel": 0.12, "rough": 0.11, "bulge": 0.12, "curl": 0.26, "color": "37343e", "plates": 30, "glow": "7a34e0", "cracks": 9, "wide": 0.007, "seed": 3}},
 	"clips": {
 		"idle": {"move": "idle", "loop": true, "n": 20, "breath": 3},
 		"walk": {"move": "walk", "loop": true, "n": 30, "steps": true, "arms": {"move": "down", "at": 0.8, "swing": 14}},

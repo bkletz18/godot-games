@@ -11,15 +11,16 @@ import sys
 import types
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.modules.setdefault("bpy", types.ModuleType("bpy"))      # film.py films with Blender, but its moves need none
 import film
+import held
 import legs
 import rig
-from rig import Model, copy_move, mix
+from rig import Model, add_tail, copy_move, mix, turn
 
 ART = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "bodies"))
 # The hero's moves are pieces of the kept ones: which move, from and to which of its pictures, how many pictures the game counts, whether it goes round
@@ -32,6 +33,8 @@ BLADE = np.array([0.051, -0.579, 0.794]) / 0.984      # the way a blade points, 
 PALM, HOLE, BIG = 0.115, 0.052, 1.3    # a fist: metres from the wrist to where the fingers fold, from the palm's middle to the middle of the handle, and how much bigger the hand gets
 ROLL = np.arctan2(-BLADE[1], BLADE[2])      # the hand turns on the wrist until its fist lies round the blade's handle
 GRIP = np.array([-PALM, -HOLE * np.cos(ROLL), -HOLE * np.sin(ROLL)])      # metres from the wrist to the middle of the handle
+
+TAIL = np.linspace(0, 1, 5)            # the pieces of a tail, root to tip
 
 
 def fist(model, body, name, metre, roll, fold):
@@ -83,6 +86,16 @@ def creature(model, body, spec):
     if "legs" in spec:
         legs.skin(model, body, spec)
     metre = spec["height"] / np.ptp(body["p"][:, 1])
+    body["own"], body["parts"] = len(body["f"]), []
+    trunk = len(body["p"])                                    # tails and what it carries never lift it off the ground
+    if "tail" in spec:
+        body["parts"].append(len(body["f"]))
+        which, along = add_tail(body, model, [[v / metre for v in m] for m in spec["tail"]["path"]])
+    if "held" in spec:
+        for name, thing in spec["held"].items():
+            body["parts"].append(len(body["f"]))
+            held.give(body, model, {name: thing}, metre, list(spec["held"]).index(name))
+    only = {k: v[:trunk] if k in "pjw" else v for k, v in body.items()}
     out, clips, first, kept, bend = [], {}, 0, [], rig.bend
 
     def watch(b, rest, q, p):                                 # film.py works the poses out: note down each one it asks for
@@ -94,11 +107,25 @@ def creature(model, body, spec):
         kept.clear()
         n = len((legs.poses(model, body, clip, spec, metre) if "legs" in spec else film.poses(model, body, clip, moves, spec))[0])
         for q, p in kept:
-            low = spec["floor"] if "legs" in spec else bend(body, model.rest, q, p)[:, 1].min()
-            out.append((q, p - [0, low, 0]))
+            low = spec["floor"] if "legs" in spec else bend(only, model.rest, q, p)[:, 1].min()
+            q, p = np.array(q), p - [0, low, 0]
+            if "tail" in spec:                                # each piece sways a little later than the one before it
+                hips, t = model.names.index("Hips"), len(out) - first
+                sway = [spec["tail"].get("aside", 0) + spec["tail"].get("swing", 14) * k * np.sin(2 * np.pi * (t / n * spec["tail"].get("times", 1) - k * 0.3)) for k in TAIL]
+                q = np.concatenate([q, [q[hips] @ turn([0, 1, 0], a) for a in sway]])
+                p = np.concatenate([p, [p[hips]] * len(TAIL)])
+            out.append((q, p))
         clips[name] = [first, n, int(bool(clip.get("loop")))]
         first += n
     rig.bend = film.bend = bend
+    if "tail" in spec:                                        # its points hang on pieces of their own
+        base, at = len(model.names), along * (len(TAIL) - 1)
+        low = np.minimum(at.astype(int), len(TAIL) - 2)
+        body["j"][which], body["w"][which] = base, 0
+        body["j"][which, 0], body["j"][which, 1] = base + low, base + low + 1
+        body["w"][which, 0], body["w"][which, 1] = 1 - (at - low), at - low
+        model.rest = np.concatenate([model.rest, [model.rest[model.names.index("Hips")]] * len(TAIL)])
+        model.names = model.names + ["Tail%d" % k for k in range(len(TAIL))]
     return out, metre, {"clips": clips}
 
 
@@ -124,8 +151,15 @@ def main():
     else:
         spec = json.load(open(what))
         kind, (poses, metre, info) = spec["kind"], creature(model, body, spec)
+    skin, also = (held.paint(body, model.picture(), spec["held"]) if "held" in spec else (model.picture(), None))      # this moves the places on the skin too
     v = body["p"] * metre
     f = body["f"]
+    way = lambda g: np.sign(np.einsum("ij,ij->", v[f[g, 0]] - v[f[g]].mean((0, 1)), np.cross(v[f[g, 1]] - v[f[g, 0]], v[f[g, 2]] - v[f[g, 0]])))
+    own = body.get("own", len(f))                             # a tail and things it carries are wound like the model itself, or they would be seen from inside
+    for a, b in zip(body.get("parts", []), body.get("parts", [])[1:] + [len(f)]):
+        g = np.arange(a, b)
+        if way(g) != way(np.arange(own)):
+            f[g] = f[g][:, ::-1]
     key = np.unique(np.round(body["p"], 5), axis=0, return_inverse=True)[1].ravel()      # smooth across the seams of the skin
     flat, normal = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), np.zeros((key.max() + 1, 3))
     for k in range(3):
@@ -150,7 +184,6 @@ def main():
             out.write(a.tobytes())
     json.dump(info, open(os.path.join(raw, kind + ".json"), "w"))
     size = 2048 if spec.get("height", 0) > 5 else 1024
-    skin = model.picture()
     if kind == "hero":                                        # the model's coat has shirt-white stains on its back: cloth over them
         back, size0 = Image.new("L", skin.size), skin.size[0]
         draw = ImageDraw.Draw(back)
@@ -163,6 +196,16 @@ def main():
         a[on] = np.clip(a[on].mean(1, keepdims=True) * 0.06 + [32, 32, 33], 0, 255)
         skin = Image.fromarray(a)
     glow = shine(skin, spec["glow"]) if "glow" in spec else Image.new("L", skin.size)
+    if also is not None:                                      # and what shines on the things it carries
+        glow = ImageChops.lighter(glow, also.convert("L").point(lambda x: 255 if x > 40 else 0))
+    if "tone" in spec:                                        # [darkest, brightest, how much of its own colour is left]: a body too black for the dark land
+        lo, hi, rich = spec["tone"]
+        a = np.asarray(skin).astype(np.float32) / 255
+        grey = a.max(2, keepdims=True)
+        on = 1 - np.asarray(glow.resize(skin.size)).astype(np.float32)[..., None] / 255
+        want = lo + (hi - lo) * np.clip(grey, 0, 1) ** spec.get("curve", 0.8)
+        new = (a.mean(2, keepdims=True) * (1 - rich) + a * rich) / np.maximum(grey, 1e-3) * want
+        skin = Image.fromarray((np.clip(a * (1 - on) + new * on, 0, 1) * 255).astype(np.uint8))
     skin = skin.convert("RGBA")
     skin.putalpha(Image.eval(glow, lambda x: 255 - x * 225 // 255))      # partly see-through is what glows; never wholly, or the import would repaint it
     r, g, b, a = [c.resize((size, size), Image.LANCZOS) for c in skin.split()]
