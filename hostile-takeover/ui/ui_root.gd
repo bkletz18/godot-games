@@ -69,6 +69,7 @@ const LOW := 72.0          # and end this far above the bottom
 const BODY_W := 404.0      # the plate with your health, bottom left: the menu buttons stay right of it
 const Wheel := preload("res://ui/wheel.gd")
 var pad: Control = null               # the controller (ui/pad.gd), put here by main.gd
+var _caught_up := false               # "While you were away" has opened by itself since you sat down
 const MORE := [["chapter", KEY_J], ["mail", KEY_P]]      # menus without a button in the row, and the key each has unless the project gives it one
 ## The five menu buttons: [id, name, the action whose key it shows]. Stocks is a sixth, only in a game against other companies.
 const NAV := [["build", "Build", "build"], ["company", "Company", "company"], ["market", "Market", "market"], ["character", "Character", "gear"], ["map", "Map", "map"], ["stocks", "Stocks", "stocks"]]
@@ -102,7 +103,7 @@ func _ready() -> void:
 	add_child(_notes)
 	for p: Array in [["build", UiBuild.new(self, 480)], ["market", UiMarket.new(self, 480)], ["bank", UiBank.new(self, 480)],
 			["stocks", UiStocks.new(self, 480)], ["assets", UiAssets.new(self, 480)], ["company", UiCompany.new(self, 480)], ["gear", UiGear.new(self, 480)], ["skills", UiSkills.new(self, 480)], ["target", UiTarget.new(self, 340)],
-			["chapter", UiChapter.new(self, 480)], ["venture", UiVenturePanel.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)]]:
+			["chapter", UiChapter.new(self, 480)], ["venture", UiVenturePanel.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)], ["catchup", UiCatchup.new(self, 480)]]:
 		var n: UiPanel = p[1]
 		_panels[p[0]] = n
 		add_child(n)
@@ -239,6 +240,7 @@ func setup(my_pid: int, my_cid := 0) -> void:
 	ensure_keys()
 	_cards.fresh()
 	_notes.fresh()
+	_caught_up = false
 	if hosting:
 		_cards.push({"kind": "invite"})
 	while not _stack.is_empty():
@@ -953,6 +955,9 @@ func _process(dt: float) -> void:
 		_mini.slow()
 		_nav.visible = _stage_clear() and not (_cards.visible and size.y < 600.0)      # big menus on a small screen: the card needs the room
 		_nav_rows()
+		if not _caught_up and not practice and _stack.is_empty() and _stage_clear() and not _cards.visible and UiCatchup.waiting(my()):
+			_caught_up = true             # once each time you sit down: the host clears the page when it hears it was seen
+			open("catchup")
 		_notes.tick(not _cards.visible and not practice and facts.calm())
 		for p in _stack:
 			p.tick()

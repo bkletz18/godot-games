@@ -11,6 +11,7 @@ var _fight: Control
 var _goal_x: UiW.Tool
 var _menu_x: UiW.Tool
 var _mail_x: UiW.Tool
+var _missed_x: UiW.Tool              # only there while you have missed boxes to pick from
 var _map_x: UiW.Tool
 var _chap := Control.new()        # the chapter line under the top bar
 var _tips: Array[Control] = []       # hover areas in the top bar
@@ -106,6 +107,9 @@ func _ready() -> void:
 	add_child(_menu_x)
 	_mail_x = UiW.Tool.new("mail", func() -> void: ui.toggle("mail"), "Mail")
 	add_child(_mail_x)
+	_missed_x = UiW.Tool.new("bag", func() -> void: ui.toggle("catchup"), "Mystery boxes you missed")
+	_missed_x.visible = false
+	add_child(_missed_x)
 	_map_x = UiW.Tool.new("map", func() -> void: ui.toggle("map"), "Map")
 	add_child(_map_x)
 	_chap.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -542,6 +546,12 @@ func _draw_top() -> void:
 	_map_x.visible = not ui.practice and w >= 1000.0      # with very big menus the key has to do
 	var tools := 140.0 if _map_x.visible else 100.0
 	_map_x.position = Vector2(w - 122, 7)
+	var missed := SimCatchup.owed(ui.my()).size() if ui.together() and not ui.practice else 0
+	_missed_x.visible = missed > 0
+	_missed_x.position = Vector2(w - tools - 22.0, 7)
+	_missed_x.badge = missed
+	if missed > 0:
+		tools += 40.0
 	_map_x.tooltip_text = "Map (%s)" % UiSkin.key("map")
 	_chap.visible = not ui.practice and not ui.left_taken() and not ui.facts.inside() and not ui.on_stage() and hills_shown()
 	if ui.practice:             # no company to run here

@@ -255,6 +255,7 @@ func add_player(cid: int, name: String, ceo: String, klass := "") -> int:
 				p.color = _free_color(taken)
 			Gear.seat(p, state.companies[cid], klass, false)
 			_perks_changed(cid, p.ceo)
+			SimCatchup.seat(self, pid, false)
 			return pid
 	if crew(state, cid).size() >= MOST_PLAYERS:
 		return 0
@@ -266,6 +267,7 @@ func add_player(cid: int, name: String, ceo: String, klass := "") -> int:
 		"weapon": "pipe", "armor": "suit", "gun": "", "item": 0, "gun_item": 0, "spells": SimGrowth.SPELLS_FIRST.duplicate(), "kit": [], "stats": {}, "moves": [], "move_on": {}}
 	Gear.seat(state.players[pid], state.companies[cid], klass, true)      # the class's weapon and two of its items
 	_perks_changed(cid, ceo)
+	SimCatchup.seat(self, pid, true)
 	return pid
 
 
@@ -317,6 +319,7 @@ func drop_player(pid: int) -> void:
 		state.fighters.erase(pid)
 		return
 	state.players[pid].on = false
+	SimCatchup.left(self, pid)
 	state.fighters.erase(pid)
 	_perks_changed(int(state.players[pid].cid))
 	news("%s has left. %s carries on" % [state.players[pid].name, state.companies[state.players[pid].cid].name])
@@ -1408,6 +1411,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return Gear.pick_command(p, c, word(args, "id"), together(state))
 		"klass_change":                      # 5.7: another class, only at headquarters (or anywhere in a practice fight)
 			return SimSiege.klass_change(self, pid, word(args, "id"))
+		"catchup":                           # what a friend who missed time picks from the boxes they missed
+			return SimCatchup.command(self, pid, args)
 		"special_set":                       # 5.9: which special move is on a weapon or gun
 			return SimHunt.slot(self, pid, word(args, "on"), word(args, "id"))
 		"klass_make":                        # 5.7: set a factory to the next item of my class
@@ -1697,6 +1702,7 @@ func from_save(d: Dictionary) -> bool:
 		Raid.loaded(self)
 		SimSiege.loaded(self)
 		Warp.loaded(self)
+		SimCatchup.loaded(self)
 	return true
 
 
