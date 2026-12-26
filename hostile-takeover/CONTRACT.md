@@ -1007,3 +1007,9 @@ Only pictures again: no rule, time, reach or save changed.
 - **Ticket.** Each machine has a random ticket in `user://seat-ticket.txt` and sends it with `_join`. The same ticket under the same name takes its own seat back even while the host still thinks it is taken (`_leave_old_seat`). It is kept in `Session._tickets`, never in the state, because guests see the state. Two copies on one PC share a ticket: give them different names.
 - **Versions.** `_join` also sends `application/config/version`, and the host refuses any other one with a sentence for both sides (`_refuse`). So every build that friends get needs its own number. Don't add or rename `@rpc` functions in Session without need: they are numbered by name, and old builds would call the wrong ones.
 - **Test.** test/rejoin.gd.
+
+## Why three pictures wait in line (5.20)
+project.godot sets rendering_device/vsync/frame_queue_size=3 (Godot's own value is 2). With 2, an RX 6650 XT kept clocking itself down in the middle of play:
+40 to 75 W instead of 142 W, and frames took two to three times as long, more often the lighter the picture was. With 3 the card always has work waiting: 1 low clock
+reading of 266, against 41 of 149. The price is up to one frame more between a key and the picture. D3D12, a frame limit and a fourth swapchain image did not do it.
+Measured with test/busy.gd and test/play.gd, with a log of the card's clock beside them.
