@@ -3615,6 +3615,9 @@ func play_event(e: Dictionary) -> void:
 				Audio.cue("gun_rail", at)
 		"boom":
 			var r: float = e.get("r", 2.5)
+			if e.get("how", "") == "gun" and _state.fighters.get(int(e.get("by", 0)), {}).get("klass", "") == "mage":
+				owns.shatter(at, r, near)
+				return
 			fx.ring(at, r + 1.0, 0.4, Color(1.0, 0.6, 0.25))
 			fx.play(at, r + 0.6, _rng.randf() * TAU, 0.06, 1.6, {"shape": 16, "r": r, "col": Color(1.0, 0.4, 0.1)})
 			fx.spark(Vector3(at.x, 0.9, at.y + 0.3), Vector3.ZERO, 0.22, r * 2.6, Color(1.0, 0.8, 0.5), 3)

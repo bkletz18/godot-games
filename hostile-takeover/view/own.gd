@@ -248,6 +248,22 @@ func _strike(a: Vector3, b: Vector3, w: float, life: float, c: Color, wild := 0.
 		was = p
 
 
+## A shell of ice going off: the mage's blasts burst in splinters, not in fire
+func shatter(at: Vector2, r: float, near: float) -> void:
+	var fx: RefCounted = _view.fx
+	fx.ring(at, r + 0.8, 0.4, ICE.darkened(0.25))
+	_crack(at, r, ICE.darkened(0.5), 1.6)
+	fx.spark(v3(at, 0.9), Vector3.ZERO, 0.18, r * 1.5, ICE, 3)
+	for i in 12:
+		var a := Vector2.from_angle(TAU * i / 12.0 + _r() * 0.25)
+		fx.cut(18, v3(at + a * 0.3, 0.1), v3(at + a * r * _r(0.55, 0.95), _r(0.7, 1.7)), 0.34, 0.4, ICE)
+		fx.spark(v3(at + a * 0.5, 0.5), Vector3(a.x * _r(4, 9), _r(3, 7), a.y * _r(4, 9)), 0.8, _r(0.1, 0.22), ICE, 0, 13.0)
+	fx.dust(at, int(4 + r * 2), 1.0 + r * 0.4)
+	_view.flash(at, 1.6, ICE, 6.0 + r, r * 2.2 + 5.0, 0.4)
+	_view.shake(minf(1.0, 0.25 + r * 0.16) * near)
+	_view.hitstop(0.04 * near)
+
+
 ## A lick of flame: soft, not a spark
 func _fire(at: Vector3, vel: Vector3, life: float, size: float) -> void:
 	_view.fx.spark(at, vel, life, size * 1.25, Color(0.62, 0.05 + 0.12 * _rng.randf(), 0.008, 0.5), 1, -2.0, 1.0)
@@ -964,16 +980,16 @@ func event(e: Dictionary, at: Vector2, near: float) -> void:
 					_shake(at, 0.6))
 		"heart/pulse", "heart/beat":          # lub. On the beat: dub, and it gives something back
 			var good: bool = e.what == "beat"
-			fx.ring(at, r, 0.32, Color(0.75, 0.04, 0.06) if good else BLOOD)
+			fx.ring(at, r, 0.32, Color(0.34, 0.012, 0.025) if good else Color(0.2, 0.008, 0.016))
 			if good:
-				_later(0.11, func() -> void: fx.ring(at, r + 0.6, 0.35, Color(0.9, 0.22, 0.16)))
+				_later(0.11, func() -> void: fx.ring(at, r + 0.6, 0.35, Color(BONE, 0.5)))
 				fx.burst(at, 0.8, 10, 3.0, 0.8, 0.12, Color(0.85, 0.08, 0.1), 0, -2.0)
 				_view.flash(at, 1.3, Color(0.9, 0.1, 0.1), 4.0, 8.0, 0.25)
 				if mine:
 					_view.overlay.number(at, 2.7, "BEAT", Color(1.0, 0.5, 0.42), 19, 0.5)
 			Audio.cue("heartbeat", at, 1.0 if good else 0.85)
 		"heart/heavy":
-			fx.ring(at, 1.8, 0.35, Color(0.8, 0.05, 0.08))
+			fx.ring(at, 1.8, 0.35, Color(0.3, 0.012, 0.025))
 			Audio.cue("heartbeat", at, 0.7)
 		"drip/heavy":
 			fx.ring(at + d * 0.8, 2.6, 0.45, BONE)
@@ -1025,7 +1041,7 @@ func event(e: Dictionary, at: Vector2, near: float) -> void:
 		"storm/bolt":                         # one step of lightning after another, away from him
 			_strike(v3(at + Vector2(_r() * 1.5, 0), 11.0), v3(at, 0.0), 0.9, 0.28, LIGHTNING, 0.9)
 			fx.ring(at, r, 0.25, LIGHTNING)
-			_crack(at, r * 0.8, EMBER.darkened(0.4))
+			_crack(at, r * 0.8, SILVER.darkened(0.5))
 			fx.burst(at, 0.2, 9, 7.0, 0.4, 0.11, LIGHTNING, 2, 9.0)
 			_view.flash(at, 2.4, LIGHTNING, 8.0, 11.0, 0.2)
 			Audio.cue("thunder", at, _r(1.0, 1.25))
@@ -1048,7 +1064,7 @@ func event(e: Dictionary, at: Vector2, near: float) -> void:
 		"stormorb/thunder":                   # both ends of the jump
 			_strike(v3(at + Vector2(_r(), 0), 9.0), v3(at, 0.0), 1.1, 0.3, LIGHTNING, 0.8)
 			fx.ring(at, r, 0.3, LIGHTNING)
-			_crack(at, r * 0.7, EMBER.darkened(0.4))
+			_crack(at, r * 0.7, SILVER.darkened(0.5))
 			fx.burst(at, 0.4, 14, 7.0, 0.45, 0.12, LIGHTNING, 2, 8.0)
 			_view.flash(at, 2.0, LIGHTNING, 9.0, 12.0, 0.25)
 			_shake(at, 0.5)
@@ -1588,14 +1604,14 @@ func zone(z: Dictionary, i: int) -> void:
 					var way := (q - at).orthogonal() * 1.7
 					fx.spark(v3(q, _r(0.3, 2.4)), Vector3(way.x, -0.5, way.y), 0.6, 0.1, Color.WHITE if k else ICE, 0)
 			fx.play(at, r + 0.2, t * 4.0, 1.0, 0.05, {"shape": 6, "r": r, "half_a": 1.6, "col": ICE, "style": 1, "soft": 0.25})
-			fx.glow(1, v3(at, 1.4), r * 1.9, 3.4, Color(ICE, 0.28 * up), 1.0)
 			fx.mark(at, r + 0.3, 0.0, 0.07, {"shape": 12, "r": r, "col": ICE, "fade": 0.2 * up})
 			lamp = 1.0
 		"stormorb/orb":                       # a small thundercloud in a ball
 			var p := v3(at, 1.7 + 0.12 * sin(t * 2.6))
-			_ball("void", p, 0.62 * up)
-			fx.glow(1, p, 1.1 * up, 1.1 * up, LIGHTNING, 1.0)
-			fx.glow(2, p, 1.5, 1.5, Color(LIGHTNING, 0.3 + 0.3 * float(_rng.randf() < 0.15)))
+			_ball("iron", p, 0.5 * up)
+			if _rng.randf() < delta * 26.0:
+				fx.spark(p + Vector3(_r() * 0.45, _r() * 0.25, _r() * 0.3), Vector3(_r() * 0.3, 0.05, 0), 0.7, _r(0.6, 0.95), Color(0.13, 0.14, 0.19, 0.6), 1)
+			fx.glow(2, p, 1.3, 1.3, Color(LIGHTNING, 0.12 + 0.5 * float(_rng.randf() < 0.12)))
 			for k in 2:
 				if _rng.randf() < 0.4:
 					_jag(p, p + Vector3(_r(), _r(), _r() * 0.3).normalized() * 0.75, 0.1, LIGHTNING, 0.12)
