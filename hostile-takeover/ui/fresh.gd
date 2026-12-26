@@ -24,7 +24,7 @@ const LIST := [
 		{"id": "ink", "title": "The land in black ink", "icon": "map", "about": "Home, the Iron Hills, the lair"},
 		{"id": "arms", "title": "Twelve weapon looks", "icon": "melee", "about": "Pick any one and swing it"}]},
 	{"version": "5.14", "things": [
-		{"id": "depot", "title": "Raid the ore depot", "icon": "defend", "about": "Mortar in place, 40 shells"},
+		{"id": "depot", "title": "Break into the ore depot", "icon": "defend", "about": "Six rooms, two locks and a vault"},
 		{"id": "storm", "title": "Hold the depot", "icon": "people", "about": "Pick a prize, then they come back"},
 		{"id": "flash", "title": "Flash strikes", "icon": "melee", "about": "New moves, one for each class"},
 		{"id": "special", "title": "Special moves", "icon": "wave", "about": "All three are yours, power fills up"},
@@ -191,10 +191,10 @@ func _depot() -> Dictionary:
 		"lines": func() -> Array:
 			if Sim.Raid.ours(s.ui.state):
 				return ["The ore depot is yours, and the mortar has moved in. In a real game the siege camp goes here now.", "Start over puts it all back up."]
-			return ["Point at a wall, a gun or a spawner and press {ping}. The mortar fires 4 shells at it.",
-				"Hold {ping} on it instead and the big cannon at home fires. You have %d shells for both." % SHELLS,
-				"The core only falls to you. Go in and break it.",
-				"Guns draw a red line before they shoot. Two workers rebuild what you broke, so stop them."],
+			return ["Break the gate, cross the yard and break the door of the building. Guards wait in every room.",
+				"Point at an outer wall or a yard gun. {ping} fires the mortar, hold {ping} for the big cannon. %d shells for both." % SHELLS,
+				"The vault is locked. Break both power locks in the back rooms, left and right, then the core.",
+				"A strongbox stands in the stores. Guns draw a red line before they shoot."],
 		"point": func() -> Array:
 			var b: Dictionary = Sim.Raid.base(s.ui.state)
 			if b.get("held", "") != "them" or Sim.Raid.off(b, s.pos()) < 14.0:

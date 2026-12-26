@@ -240,12 +240,12 @@ static func raid(sim: Sim, pid: int) -> Vector2:
 	var walk := Sim.Raid._walk(sim.world, hills, Vector2i(((gate + way * 3.0) / Defs.CELL).floor()), {})      # where you can come from
 	var best := gate + way * 12.0
 	var least := INF
-	for r in range(24, 60, 2):
+	for r in range(24, 80, 2):
 		for i in 25:
 			var turn := (i - 12) * 0.13
 			var p := gate + way.rotated(turn) * r
 			var off := Sim.Raid.off(b, p) - Sim.Raid.WAKES - RAID_OFF
-			if off < 0.0 or off + absf(turn) * 4.0 >= least or not walk.has(Vector2i((p / Defs.CELL).floor())):
+			if off < 0.0 or off + absf(turn) * 12.0 >= least or not walk.has(Vector2i((p / Defs.CELL).floor())):
 				continue
 			var clear := not hard(sim, p)
 			for j in 12:
@@ -253,7 +253,7 @@ static func raid(sim: Sim, pid: int) -> Vector2:
 			for j in range(1, r - 3):         # and nothing in the way to the gate
 				clear = clear and not hard(sim, p.move_toward(gate, j))
 			if clear:
-				least = off + absf(turn) * 4.0
+				least = off + absf(turn) * 12.0
 				best = p
 	var spot := {}
 	var near := INF

@@ -2272,7 +2272,7 @@ func _refresh_builds() -> void:
 					_built.append(c)
 	if base.get("held", "") == "them":
 		for i in Sim.Raid.PARTS.size():
-			if not Sim.Raid.kind(i) in ["wall", "gun", "core"] or not Sim.Raid.alive(base, i):
+			if not Sim.Raid.stops(Sim.Raid.kind(i)) or not Sim.Raid.alive(base, i):
 				continue
 			var r: Rect2i = Sim.Raid.cells(base, i)
 			for y in range(r.position.y, r.end.y):

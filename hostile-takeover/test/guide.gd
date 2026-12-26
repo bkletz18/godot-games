@@ -114,7 +114,7 @@ func _init() -> void:
 						kit_set = what == "kit"
 						if what == "shells" and c.stock.get("shell", 0) < 4 or what == "kit": continue
 					"depot":                      # 5.12: walk there and take it. The raid itself is test/raid_wins.gd: here it counts as won on arrival
-						var mid := Sim.Raid.middle(sim.state); var gate := Sim.Raid.spot(Sim.Raid.base(sim.state), Vector2(6, 9)) + Sim.Raid.out_way(Sim.Raid.base(sim.state)) * 6.0
+						var mid := Sim.Raid.middle(sim.state); var gate := Sim.Raid.spot(Sim.Raid.base(sim.state), Sim.Raid.GATE) + Sim.Raid.out_way(Sim.Raid.base(sim.state)) * 6.0
 						if not SimSiege.next_step(sim.state, a).contains("ore depot"): bad.append("the hills line does not name the depot: " + SimSiege.next_step(sim.state, a))
 						if best(Checks.help_cells(sim.state, sim.world, a, "camp")).size() != 0: bad.append("a camp could be set before the depot is taken")
 						if at.distance_to(gate) > 4.0:

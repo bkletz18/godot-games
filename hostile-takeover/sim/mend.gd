@@ -5,6 +5,7 @@ extends RefCounted
 
 const AFTER := 75.0                   # seconds a wall or gun lies broken before a crew comes for it. Only counted by the clock, people have to be near
 const AGAIN := 30.0                   # between the end of one crew and the next
+const MOST := 3                       # crews in one raid: the rest of what is broken stays so (5.17)
 const WORK := 10.0                    # seconds of work for one worker. Two of them take half of that
 const REACH := 3.5                    # metres from their spot at which they work
 const BACK := 0.6                     # of its health a rebuilt part has
@@ -66,7 +67,7 @@ static func _over(sim: Sim, h: Dictionary, t: float) -> void:
 
 
 static func _call(sim: Sim, b: Dictionary, h: Dictionary, t: float) -> void:
-	if t < float(h.get("fix_at", 0.0)) or sim.state.foes.size() > 60 or h.fids.any(func(x: Array) -> bool: return x[1] == "m"):
+	if int(h.get("crews", 0)) >= MOST or t < float(h.get("fix_at", 0.0)) or sim.state.foes.size() > 60 or h.fids.any(func(x: Array) -> bool: return x[1] == "m"):
 		return
 	var pick := -1
 	var first := INF
@@ -84,8 +85,7 @@ static func _call(sim: Sim, b: Dictionary, h: Dictionary, t: float) -> void:
 	if at == Vector2.INF or from < 0:
 		h.fell.erase(pick)
 		return
-	var out := Sim.Raid.at_of(b, from)
-	out += out.direction_to(Sim.Raid.spot(b, Vector2(6, 6))) * 2.2
+	var out: Vector2 = Sim.Raid.beside(b, from)
 	var n := 0
 	for k in CREW.size():
 		var fid: int = Sim.Raid._send(sim, h, CREW[k], out + Vector2(k * 1.4, 0), "m", 0)
@@ -96,6 +96,7 @@ static func _call(sim: Sim, b: Dictionary, h: Dictionary, t: float) -> void:
 			f.home = at
 			n += 1
 	if n > 0:
+		h["crews"] = int(h.get("crews", 0)) + 1
 		h.fix = {"i": pick, "at": at, "left": WORK, "seen": false}
 		sim.emit_event({"kind": "base", "what": "mend", "part": pick, "at": out, "to": at, "text": "A repair crew is out for the broken %s" % Sim.Raid.kind(pick)})
 
