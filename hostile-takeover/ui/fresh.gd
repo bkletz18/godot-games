@@ -15,6 +15,12 @@ extends RefCounted
 
 const LIST := [
 	{"version": "5.18", "things": [
+		{"id": "town", "title": "The town", "icon": "portal", "about": "Six people, shops, quests and a blacksmith"},
+		{"id": "cards", "title": "Cards on your moves", "icon": "bag", "about": "Rip open packs, then stack the cards"},
+		{"id": "box", "title": "Severance package", "icon": "bag", "about": "The box a boss leaves behind"},
+		{"id": "files", "title": "Company files", "icon": "mail", "about": "Five pages that open the Warden's lair"},
+		{"id": "sign", "title": "Signature abilities", "icon": "melee", "about": "What a weapon learns when you fight with it"},
+		{"id": "merger", "title": "Merger ultimates", "icon": "people", "about": "Join a friend's ultimate with yours"},
 		{"id": "depot", "title": "Break into the ore depot", "icon": "defend", "about": "Nine rooms, four bells and a ballroom"},
 		{"id": "own", "title": "Weapons of each class", "icon": "melee", "about": "61 weapons, guns and magic items"},
 		{"id": "spells", "title": "Spells of each class", "icon": "spells", "about": "Four of its own, all with new looks"},
@@ -44,6 +50,7 @@ const LIST := [
 		{"id": "outfits", "title": "Class outfits", "icon": "people", "about": "Change class and look at yourself"},
 		{"id": "map", "title": "The new map", "icon": "map", "about": "The big map and the Iron Hills"},
 		{"id": "warden", "title": "Siege of the Warden", "icon": "camp", "about": "Camp, mortar and shells in place"}]}]
+const Mergers := preload("res://combat/mergers.gd")
 const MARK := "new_"                   # before the id where a lesson has its own, so the two never mix
 const NOTE := "Six players: host a game and share the code. A controller works in all of these"      # what one player can't try alone, said on the page
 
@@ -55,6 +62,7 @@ const COMES := 25                      # seconds until the counterattack here
 
 var s                                  # the runner, ui/school.gd
 var _spent := 0.0
+var _ask := 0.0                       # seconds until Sam fires again
 var _ups := 0                         # how often Sam was helped up
 var _empty := 0.0                      # seconds the round meter has not been full
 var _gone := 0.0                       # seconds without the boss
@@ -89,6 +97,124 @@ func step(id: String) -> Dictionary:
 	out["id"] = id
 	out["title"] = info(id).title
 	return out
+
+
+# ---------------------------------------------------------------- 5.18, the town and what came with it
+
+func _town() -> Dictionary:
+	return {"klass": true, "pick_name": "Go to", "picks": [["door", "Square"], ["smith", "Smith"], ["merchant", "Shop"], ["doctor", "Apothecary"], ["chef", "Caterer"]],
+		"start": func() -> Vector2:
+			SimTown.unlock(s.sim())
+			SimTown._restock(s.sim())
+			s.have({"steel": 120, "coal": 60, "fuel": 60, "bread": 60, "pizza": 30, "crystal": 60, "parts": 40, "essence": 30})
+			return Town.spot("door"),
+		"enter": func() -> void: s.go(Town.spot(s.pick) + (Vector2.ZERO if s.pick == "door" else (Town.spot("door") - Town.spot(s.pick)).normalized() * 2.5)),
+		"lines": func() -> Array: return ["Stand beside somebody and press {use} to talk. Everybody sells something else, and most have a quest.",
+			"The smith puts abilities on your weapon. You have money and goods here.",
+			"In a real game the portal leads here once you have taken the ore depot."]}
+
+
+func _cards() -> Dictionary:
+	return {"klass": true, "start": func() -> Vector2: return s.home() + Vector2(6, 6),
+		"enter": func() -> void:
+			SimDeck.reach(s.sim(), s.ui.cid, Deck.STEPS.size() - 1)
+			for kind: String in ["basic", "rare", "legend"]:
+				SimPacks.give(s.sim(), s.ui.pid, kind, "hills")
+			s.ui.open("cards"),
+		"foes": [["crawler", {"hp": 60.0, "still": true, "apart": 2.4}, 5, 36.0]],
+		"point": func() -> Array:
+			var foe: Array = s._mine()
+			return [] if foe.is_empty() or s.ui.panel_open() else s.marker(Vector2(foe[0].x, foe[0].y), "melee", "Try it here"),
+		"lines": func() -> Array: return ["Three packs wait for you. Rip them open, then put cards on a move: attack, parry, roll, spell or ultimate.",
+			"The lowest card in a stack is what happens, the others make it stronger.",
+			"Then close the page and try it on the creatures at the sign. Cards can't be changed in a fight."]}
+
+
+func _box() -> Dictionary:
+	return {"tick": func() -> void:
+			if not Sim.Box.pending(s.ui.state, s.ui.pid) and s.ago("ev:box:open") > 7.0:
+				Sim.Box.drop(s.sim(), s.beside(3.0), "warden", [s.ui.pid]),
+		"point": func() -> Array:
+			for b: Dictionary in Sim.Box.all(s.ui.state).values():
+				if Sim.Box.waits(b, s.ui.pid):
+					return s.marker(Vector2(b.x, b.y), "bag", "The box")
+			return [],
+		"lines": func() -> Array: return ["Every boss leaves one of these, with a pack of cards for everybody who was there.",
+			"Walk up to it and press {use}. The higher the light climbs, the better the pack. A new one lands a little later."]}
+
+
+func _files() -> Dictionary:
+	return {"pick_name": "Files found", "picks": [["1", "1"], ["3", "3"], ["4", "4"], ["5", "All 5"]],
+		"enter": func() -> void:
+			s.sim().state["files"] = {"found": Sim.Files.ALL.keys().slice(0, int(s.pick))}
+			s.ui.open("files"),
+		"lines": func() -> Array: return ["In a real game you find these in the ore depot, in nests and with pack leaders. Here you can read them right away.",
+			"Three open the Warden's lair. The fourth and the fifth each take a strength from him.",
+			"With all five he drops a Legendary weapon."]}
+
+
+func _sign() -> Dictionary:
+	return {"klass": true, "pick_name": "Weapon",
+		"picks": func() -> Array: return (Gear.WEAPONS.keys() + Gear.GUNS.keys()).filter(func(id: String) -> bool: return Gear.made_for(id) == s.klass and Gear.Signature.has(id)).map(func(id: String) -> Array: return [id, _name(id)]),
+		"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"foes": [["crawler", {"hp": 45.0, "still": true, "apart": 2.4}, 5, 6.0]],
+		"enter": func() -> void:
+			s.hold(s.pick)
+			s.me()["mastery"] = {s.pick: [Gear.Signature.MOST, 0]}
+			s.wear()
+			s.power_up(),
+		"tick": func() -> void:
+			s.have({"ammo": 60})
+			_power(),
+		"lines": func() -> Array:
+			var d: Dictionary = Gear.Signature.ALL[s.pick]
+			return ["%s: %s." % [d.title, Gear.Signature.say(s.pick, Gear.Signature.MOST)], "Mastered: %s." % String(d.twist).trim_suffix("."),
+				"Yours is mastered here. In a real game it begins with a deed: %s." % String(d.task).to_lower()]}
+
+
+func _merger() -> Dictionary:
+	return {"klass": true, "pick_name": "Sam is",
+		"picks": [["medic", "Medic"], ["engineer", "Engineer"], ["gun", "Gunner"]],
+		"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"foes": [["brute", {"hp": 400.0, "still": true, "apart": 3.0}, 3, 5.0]],
+		"enter": func() -> void:
+			s.friend()
+			_ask = 3.0,
+		"tick": func() -> void: _sam(),
+		"lines": func() -> Array: return ["Sam fires an ultimate every few seconds. Press {ultimate} within 2 seconds, near Sam, and the two become one.",
+			"This one is called %s. All 21 pairs have a name and a look of their own." % Mergers.title(s.pick, s.klass),
+			"Your meter is always full here. With friends either of you can go first."]}
+
+
+## Sam stands beside you and begins the ultimate of their class, again and again
+func _sam() -> void:
+	var sim: Sim = s.sim()
+	var f: Fighter = s.fighter()
+	if not f.down and f.hp < f.max_hp * 0.6:
+		f.hp = f.max_hp
+	if f._free():
+		f.ult = 100.0
+	var h: Foes = sim.foes
+	if h == null or not sim.state.fighters.has(2):
+		return
+	h.ult_end.erase(s.ui.pid)
+	var sam: Dictionary = sim.state.fighters[2]
+	sim.state.players[2]["klass"] = s.pick
+	_ask -= s.get_physics_process_delta_time()
+	if _ask > 0.0 or not f._free():
+		return
+	_ask = 9.0
+	var to: Vector2 = s.beside(3.0)
+	sam.x = to.x
+	sam.y = to.y
+	sam.down = false
+	sam.hp = float(sam.max)
+	h.ult_end.erase(2)
+	h.mv.bars[s.ui.pid] = [float(Fighter.BARS), h.t]
+	h.mv.bars[2] = [float(Fighter.BARS), h.t]
+	var foe: Array = s._mine()
+	var at: Vector2 = to if foe.is_empty() else Vector2(foe[0].x, foe[0].y)
+	sim.fighter_event(2, {"kind": "move", "what": {"medic": "nobody", "engineer": "mech", "gun": "storm"}[s.pick], "to": at})
 
 
 # ---------------------------------------------------------------- 5.17

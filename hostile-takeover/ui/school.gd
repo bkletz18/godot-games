@@ -167,6 +167,7 @@ func _ready() -> void:
 	_free_row = UiSkin.col([UiSkin.row([UiW.Btn.new("Next new thing", func() -> void: leave_for(Fresh.MARK + Fresh.after(Fresh.bare(id))), "go").big(146, 34, 15), UiW.Btn.new("Start over", again)], 6),
 		UiW.Btn.new("Back to What's new", func() -> void: leave_for("fresh"))], 6)
 	_card = UiSkin.paper([_marks, _name, _words, _switches, _count, _how, _hint, _row, _free_row], 6)
+	_card.add_theme_stylebox_override("panel", UiSkin.art("frame", 14, 12))      # it stands over the world, not on a sheet
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card.custom_minimum_size.x = WIDE
 	_name.add_theme_color_override("font_color", UiSkin.PAPER_RED)
@@ -666,7 +667,7 @@ func _apart(far: float, least: float) -> Vector2:
 ## Open ground about that far away, on the part of the screen that no sheet covers.
 func _in_view(turn: float, far: float) -> Vector2:
 	var free := Rect2(LEFT + WIDE + 60.0, UiHud.BAR + 80.0, 0, 0)
-	free.end = Vector2(ui.free_right() - 60.0, size.y - 150.0)
+	free.end = Vector2(ui.free_right() - 60.0, size.y - 150.0).max(free.position)      # an open page can cover all of it
 	for i in 16:
 		var a := turn + (0.4 * ceilf(i / 2.0) * (1.0 if i % 2 == 0 else -1.0))
 		var to := Rules.beside(sim(), pos(), a, far)
@@ -1175,6 +1176,7 @@ func _finish() -> void:
 	row.add_child(UiW.Btn.new("All lessons", func() -> void: leave_for("learn")).big(120, 44))
 	row.add_child(UiW.Btn.new("New game", func() -> void: leave_for("solo"), "" if next != "" else "go").big(110, 44))
 	_end = UiSkin.paper([UiSkin.lab("Lesson done", UiSkin.DIM, 15), head] + lines + [UiSkin.lab("", UiSkin.DIM, 6), row], 8)
+	_end.add_theme_stylebox_override("panel", UiSkin.art("frame"))
 	_end.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_end)
 

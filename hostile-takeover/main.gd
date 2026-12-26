@@ -769,6 +769,7 @@ func _process(delta: float) -> void:
 	var state := session.state
 	view.lock = _lock
 	view.allow_zoom = _lock == 0
+	view.lesson = ui.school.on()
 	view.cue = fighter.incoming() if not fighter.down else {}
 	if not view.cue.is_empty():
 		view.cue["window"] = fighter.parry_window()

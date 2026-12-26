@@ -118,7 +118,7 @@ func event(e: Dictionary, at: Vector2, own: bool, near: float) -> bool:
 			Audio.cue("finisher", at, 0.2)
 			_view.shake(0.6 * near)
 			if own or b == _view.me:
-				if _merged_before() < TOLD_ENOUGH:
+				if not _view.lesson and _merged_before() < TOLD_ENOUGH:
 					_merged_before(1)
 				_view.overlay.word(Mergers.title(String(e.get("a", "")), String(e.get("b", ""))).to_upper(), ca.lerp(cb, 0.5).lightened(0.25), 1.5, "Merger")
 		"pulse":
