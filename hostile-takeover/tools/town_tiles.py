@@ -1,4 +1,4 @@
-"""Paints what the town (view/town.gd) is made of: white marble, gold, flowers and water, and the sea of clouds under it.
+"""Paints what the town (view/town.gd) is made of: bone-white marble, tarnished gold, black iron, roses and blood-red water, and the sea of clouds under it.
 Writes assets/models/town_atlas.png, town_glow.png and town_tiles.json (everything the common atlas has, and the town's own tiles below it),
 and assets/art/town_clouds.png (seamless: red = how high, green and blue = which way it faces, alpha = drawn lines).
 python3 tools/town_tiles.py, then test/models_bake.gd for the kinds that begin with town_"""
@@ -22,7 +22,7 @@ def rgb(h):
     return np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], np.float32)
 
 
-MARBLE, SHADE, DEEP, GOLD, GOLD_LOW = rgb("ddd0b8"), rgb("9fa3b4"), rgb("46557c"), rgb("cf9a44"), rgb("70461c")
+MARBLE, SHADE, DEEP, GOLD, GOLD_LOW = rgb("b9b2a6"), rgb("6f6c72"), rgb("1a1a22"), rgb("a87c3c"), rgb("46290f")
 
 
 def noise(w, h, n, seed):
@@ -39,11 +39,11 @@ def noise(w, h, n, seed):
 def marble(w, h, seed=1):
     v = np.abs(noise(w, h, 4, seed) - 0.5)
     a = MARBLE * (0.95 + 0.07 * noise(w, h, 6, seed + 50))[..., None]
-    a = a * (1 - 0.13 * np.clip(1 - v * 22, 0, 1))[..., None] + rgb("8090b0") * (0.04 * np.clip(1 - v * 22, 0, 1))[..., None]
+    a = a * (1 - 0.24 * np.clip(1 - v * 22, 0, 1))[..., None] + rgb("6a3030") * (0.05 * np.clip(1 - v * 22, 0, 1))[..., None]
     y, x = np.mgrid[0:h, 0:w]
     bend = noise(w, h, 2, seed + 90)
     cut = np.abs(((y + bend * 14) / 4.0) % 1.0 - 0.5) < 0.13       # fine lines cut into the stone, as in an engraving
-    a = a * (1 - 0.075 * (cut & (bend > 0.42)))[..., None]
+    a = a * (1 - 0.13 * (cut & (bend > 0.42)))[..., None]
     return a + rng.normal(0, 1.6, (h, w, 1))
 
 
@@ -76,7 +76,7 @@ def arcade():
         hole = (dx < r) & ((y > 34) | (np.hypot(dx, (y - 34) * 0.85) < r))
         if k == 0.0:
             deep = np.clip((y - 20) / 70, 0, 1)[..., None]
-            back = rgb("1b2747") * (1 - deep) + rgb("56698f") * deep
+            back = rgb("08080c") * (1 - deep) + rgb("241c22") * deep
             back = back * (0.94 + 0.1 * (np.abs((x % 11) - 5) < 1))[..., None]
             a = np.where(hole[..., None], back, a)
         else:
@@ -104,12 +104,12 @@ def gothic():
     a[inside(11.5)] = SHADE * 0.8
     a[inside(10)] = GOLD * 0.85
     pane = inside(8.5)
-    warm = rgb("ffcf80") * (0.55 + 0.45 * noise(w, h, 3, 8))[..., None]
+    warm = rgb("ffb060") * (0.55 + 0.45 * noise(w, h, 3, 8))[..., None]
     bars = (dx < 1) | ((y % 13) < 1.5)
     a[pane] = (warm * 0.8)[pane]
-    a[pane & bars] = rgb("4a4a60")
+    a[pane & bars] = rgb("15131a")
     g = np.zeros((h, w, 3), np.float32)
-    g[pane & ~bars] = (warm * np.array([1.0, 0.72, 0.36]) * 0.75)[pane & ~bars]
+    g[pane & ~bars] = (warm * np.array([1.0, 0.60, 0.28]) * 0.95)[pane & ~bars]
     return a, g
 
 
@@ -155,16 +155,16 @@ def scales(c, seed):
     return a
 
 
-put("terra", scales("a8603f", 1))
-put("slate", scales("4a5a78", 2))
+put("terra", scales("43181a", 1))
+put("slate", scales("2c2e37", 2))
 
 
 def cloth(c):
     a = robe()
-    return a / 215.0 * rgb(c) * 1.12
+    return a / 190.0 * rgb(c) * 1.12
 
 
-for name, c in (("clothblue", "3a527e"), ("clothred", "8f3530"), ("clothink", "2b2a36"), ("clothgold", "c4934a"), ("clothgrey", "8d8f9c"), ("clothgreen", "4d6650")):
+for name, c in (("clothblue", "2c3a40"), ("clothred", "6e1214"), ("clothink", "1e1d24"), ("clothgold", "8a6a3a"), ("clothgrey", "77747a"), ("clothgreen", "26342c")):
     put(name, cloth(c))
 
 
@@ -176,11 +176,11 @@ def rose_window():
     a[d < 30] = GOLD_LOW
     a[d < 28] = GOLD
     pane = (d < 26) & (d > 7) & (np.abs(np.sin(t * 6)) > 0.22) & (np.abs(d - 17) > 1.2) | (d < 5)
-    a[d < 26] = rgb("3b3a50")
-    hue = np.where((np.floor(t / (np.pi / 6)) % 2 == 0)[..., None], rgb("ffc46a"), rgb("6f9be0"))
+    a[d < 26] = rgb("121016")
+    hue = np.where((np.floor(t / (np.pi / 6)) % 2 == 0)[..., None], rgb("ffa850"), rgb("a81c22"))
     a[pane] = hue[pane]
     g = np.zeros((h, w, 3), np.float32)
-    g[pane] = hue[pane] * 0.55
+    g[pane] = hue[pane] * 0.8
     return a, g
 
 
@@ -193,13 +193,13 @@ def ribs():
     w, h = 32, 64
     y, x = np.mgrid[0:h, 0:w]
     a = marble(w, h, 15)
-    a[(x % 8) < 3] = rgb("33405f")
+    a[(x % 8) < 3] = rgb("1d1c24")
     a[(x % 8) == 3] *= 1.1
-    a[(x % 8) == 2] = rgb("1f2944")
+    a[(x % 8) == 2] = rgb("0b0a0f")
     lit = ((x % 8) < 2) & ((y // 4 * 7 + x // 8 * 13) % 11 < 3) & (y % 4 < 3)
     a[lit] = rgb("ffce80")
     g = np.zeros((h, w, 3), np.float32)
-    g[lit] = rgb("ffb050") * 0.6
+    g[lit] = rgb("ff9040") * 0.8
     a[y % 32 == 0] = GOLD * 0.9
     return a, g
 
@@ -216,13 +216,13 @@ def ribbed(c, low, n=8):
     a = c * (1.10 - 0.45 * np.clip((x - 12) / 36, 0, 1))[..., None]
     a = mix(low[None, None] * np.ones((h, w, 1)), a, np.clip(rib * 1.7, 0, 1))
     shine = np.exp(-((x - 14) / 4.5) ** 2) * 0.55
-    return mix(a, rgb("fff4d4")[None, None], shine) + rng.normal(0, 2, (h, w, 1))
+    return mix(a, rgb("e8dccb")[None, None], shine) + rng.normal(0, 2, (h, w, 1))
 
 
 put("domegold", ribbed(GOLD, GOLD_LOW, 12))
 put("domewhite", ribbed(MARBLE, SHADE, 12))
-put("domeblue", ribbed(rgb("3d5a80"), rgb("1c2d4c"), 13))
-put("domered", ribbed(rgb("8c2f2b"), rgb("4d1616"), 13))
+put("domeblue", ribbed(rgb("33353f"), rgb("0c0c11"), 13))
+put("domered", ribbed(rgb("5a1216"), rgb("1c0406"), 13))
 
 
 def ashlar():
@@ -244,26 +244,26 @@ put("marble", marble(64, 64, 12))
 def water():
     n = noise(64, 64, 5, 21)
     v = np.clip(1 - np.abs(n - 0.5) * 16, 0, 1)
-    a = mix(np.ones((64, 64, 1)) * rgb("0d3f5c"), np.ones((64, 64, 1)) * rgb("1f7f92"), noise(64, 64, 3, 22))
-    a = mix(a, np.ones((64, 64, 1)) * rgb("c4ecee"), v * 0.6)
+    a = mix(np.ones((64, 64, 1)) * rgb("26040a"), np.ones((64, 64, 1)) * rgb("640a0e"), noise(64, 64, 3, 22))
+    a = mix(a, np.ones((64, 64, 1)) * rgb("d8503e"), v * 0.6)
     return a
 
 
 a = water()
-put("water", a, light=a * 0.16)
+put("water", a, light=a * 0.34)
 
 
 def fall():
     w, h = 64, 64
     n = noise(w, h, 9, 31)
     streak = np.repeat(noise(w, 1, 14, 32), h, 0) * 0.6 + n * 0.5
-    a = mix(np.ones((h, w, 1)) * rgb("6fb9d6"), np.ones((h, w, 1)) * rgb("f6feff"), np.clip((streak - 0.35) * 2.4, 0, 1))
+    a = mix(np.ones((h, w, 1)) * rgb("6a0a10"), np.ones((h, w, 1)) * rgb("b02a24"), np.clip((streak - 0.35) * 2.4, 0, 1))
     x = np.arange(w)[None] * np.ones((h, 1))
     return a, (streak > 0.42) | ((x > 7) & (x < w - 8))
 
 
 a, s = fall()
-put("fall", a, s, light=a * 0.14)
+put("fall", a, s, light=a * 0.34)
 
 
 def leaves(green, bloom, much, seed, w=32, h=32):
@@ -282,10 +282,10 @@ def leaves(green, bloom, much, seed, w=32, h=32):
     return a
 
 
-put("cypress", leaves("2e4a34", "000000", 0, 41))
-put("bush", leaves("3d5a35", "d9738c", 16, 42))
-put("bloom", leaves("3d5a35", "e08298", 60, 43))
-put("lawn", leaves("4c6636", "f3f0e0", 3, 44))
+put("cypress", leaves("1c2b24", "000000", 0, 41))
+put("bush", leaves("23322a", "80141a", 16, 42))
+put("bloom", leaves("23322a", "86161c", 60, 43))
+put("lawn", leaves("28332a", "a5161c", 3, 44))
 
 
 def gold(seed=51):
@@ -330,11 +330,11 @@ def stripes(c):
     return a
 
 
-put("silk", stripes("e6dcc6"))
-put("silkgold", stripes("c08a3a"))
-put("silkblue", stripes("3d5271"))
-put("silkred", stripes("8a3a32"))
-put("rose", stripes("d5798e"))
+put("silk", stripes("cfc6b6"))
+put("silkgold", stripes("4a3c28"))
+put("silkblue", stripes("25262e"))
+put("silkred", stripes("641418"))
+put("rose", stripes("a81a20"))
 put("skin", stripes("b98a68"))
 put("ink", stripes("20202c"))
 

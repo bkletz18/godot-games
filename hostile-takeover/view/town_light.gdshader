@@ -12,7 +12,7 @@ void fragment() {
 	float thread = smoothstep(0.6, 1.0, t) * step(0.35, hash(row + 5.0));
 	float side = 1.0 - pow(abs(q.x - 0.5) * 2.0, 3.0);
 	float foot = smoothstep(-0.1, 1.0, q.y);
-	vec3 c = mix(color * vec3(0.9, 0.62, 0.42), color * 1.25, foot) * (0.45 + 0.65 * side);
-	c += vec3(1.0, 0.95, 0.8) * (pow(foot, 3.0) * 0.5 * side + thread * 0.4);
+	vec3 c = mix(color * vec3(0.9, 0.62, 0.42), color * 1.25, foot) * (0.30 + 0.50 * side);
+	c += vec3(1.0, 0.95, 0.8) * (pow(foot, 3.0) * 0.35 * side + thread * 0.4);
 	ALBEDO = c * (0.95 + 0.05 * sin(TIME * 2.2));
 }

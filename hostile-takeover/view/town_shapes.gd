@@ -711,8 +711,8 @@ static func _bed(k: Kit, level: int) -> void:
 ## Whoever lives here. A robe, a hood or hair, and something to carry. They turn round, so nothing of them is left out
 static func _folk(k: Kit, level: int) -> void:
 	k.whole = true
-	var cloth: String = ["robe", "clothblue", "clothred", "clothink", "clothgold", "clothgrey", "clothgreen", "robe"][level]
-	var over: String = ["silkgold", "silk", "gold", "gold", "silk", "silkblue", "silkgold", "silkred"][level]
+	var cloth: String = ["robe", "clothink", "clothred", "clothink", "robe", "clothgrey", "clothred", "robe"][level]
+	var over: String = ["silkgold", "silkred", "gold", "gold", "silkred", "silk", "silk", "gold"][level]
 	k.can(Vector3.ZERO, 0.30, 0.5, cloth, "", 9, 0.23)
 	k.can(Vector3(0, 0.5, 0), 0.23, 0.22, cloth, "", 9, 0.19)
 	k.can(Vector3(0, 0.71, 0), 0.2, 0.05, over, "", 9)          # the belt
@@ -722,18 +722,21 @@ static func _folk(k: Kit, level: int) -> void:
 	k.can(Vector3(0, 1.07, 0.02), 0.075, 0.07, "skin", "", 6)
 	k.can(Vector3(0, 1.12, 0.02), 0.09, 0.1, "skin", "", 8, 0.115)
 	k.dome(Vector3(0, 1.22, 0.02), 0.115, 0.1, "skin", 8, 2)
-	match level % 4:
-		0:                                # hair and a wreath
-			k.dome(Vector3(0, 1.2, -0.01), 0.128, 0.135, "ink", 8, 2)
-			k.can(Vector3(0, 1.21, 0.01), 0.135, 0.03, "gold", "", 8)
-		1:                                # a hood
-			k.can(Vector3(0, 1.04, -0.05), 0.17, 0.16, cloth, "", 8, 0.155)
-			k.dome(Vector3(0, 1.2, -0.05), 0.155, 0.19, cloth, 8, 2)
-		2:                                # a wide hat
-			k.can(Vector3(0, 1.25, 0.01), 0.27, 0.03, over, over, 10, 0.24)
-			k.dome(Vector3(0, 1.28, 0.01), 0.13, 0.13, over, 8, 2)
-		_:                                # a tall one, for somebody who was a director
-			k.can(Vector3(0, 1.24, 0.0), 0.125, 0.26, "ink", "gold", 8, 0.15)
+	if level == 3:                        # a tall hat, for somebody who was a director
+		k.dome(Vector3(0, 1.2, -0.01), 0.128, 0.135, "ink", 8, 2)
+		k.can(Vector3(0, 1.24, 0.0), 0.125, 0.26, "ink", "gold", 8, 0.15)
+	else:                                 # a hood that leaves the face in the dark
+		k.can(Vector3(0, 1.03, -0.05), 0.2, 0.18, cloth, "", 9, 0.165)
+		k.dome(Vector3(0, 1.21, -0.045), 0.165, 0.2, cloth, 9, 3)
+	if level in [0, 4, 7]:                # a red cloth slung round the hips, over white
+		k.can(Vector3.ZERO, 0.315, 0.62, "clothred", "", 9, 0.225)
+		k.bar(Vector3(-0.2, 0.62, 0.16), Vector3(0.2, 0.98, 0.17), 0.09, "clothred")
+	if level in [0, 5]:                   # a crown of thorns in old metal
+		k.can(Vector3(0, 1.26, -0.04), 0.178, 0.05, "gold", "", 9, 0.185)
+		for i in 9:
+			var a := TAU * i / 9.0
+			var foot := Vector3(sin(a) * 0.18, 1.3, cos(a) * 0.18 - 0.04)
+			k.bar(foot, foot + Vector3(sin(a) * 0.05, [0.2, 0.11, 0.15][i % 3], cos(a) * 0.05), 0.035, "gold")
 	k.bar(Vector3(-0.23, 0.98, 0.03), Vector3(-0.17, 0.72, 0.22), 0.1, cloth)
 	k.bar(Vector3(0.23, 0.98, 0.03), Vector3(0.17, 0.72, 0.22), 0.1, cloth)
 	match level:

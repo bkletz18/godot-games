@@ -5,8 +5,8 @@ extends Node3D
 ## The ground is town.gdshader, the clouds town_sky.gdshader, everything that stands is a model from town_shapes.gd.
 
 const Body := preload("body.gd")
-const DAY := {"back": Color("3f6fc4"), "fog": Color("86a9e0"), "air": Color("7d9be0"), "light": Color("ffe0ae"), "sun": 1.2, "near": 62.0, "far": 330.0}
-const GATE := Color(1.0, 0.80, 0.46)
+const NIGHT := {"back": Color("060408"), "fog": Color("0e0a10"), "air": Color("5a6a70"), "light": Color("d8dcea"), "sun": 0.68, "near": 62.0, "far": 330.0}
+const GATE := Color(1.0, 0.72, 0.56)
 const LAMPS := [Vector2(-9.6, -6.6), Vector2(9.6, -6.6), Vector2(-9.0, 4.4), Vector2(8.2, 4.4), Vector2(-20.4, 11.0), Vector2(14.4, 13.4), Vector2(-24.0, -3.4), Vector2(24.0, -3.4)]
 ## [place, shape]: what stands in the garden round the square, off the pavement
 const HOUSES := [[Vector2(0.0, -23.0), 1], [Vector2(-7.4, -21.0), 4], [Vector2(7.4, -21.0), 4], [Vector2(-14.6, -20.4), 3], [Vector2(14.6, -20.4), 3], [Vector2(-23.4, -17.6), 0], [Vector2(23.4, -17.6), 0],
@@ -150,14 +150,14 @@ func _raise(kind: String, level: int, off: Vector2) -> Node3D:
 	_things.append(n)
 	for l: Dictionary in BuildModels.lamps(kind, level):
 		var q := at + Vector2(l.at.x, l.at.z)
-		spots.append({"id": "t%d" % spots.size(), "at": q, "h": l.at.y, "c": l.color, "e": l.energy * 0.45, "r": l.range, "w": 3.0 if kind != "town_house" else 1.0})
+		spots.append({"id": "t%d" % spots.size(), "at": q, "h": l.at.y, "c": l.color, "e": l.energy * 0.95, "r": l.range, "w": 3.0 if kind != "town_house" else 1.0})
 	for p: Dictionary in BuildModels.smoke(kind, level):
 		_puffs.append([n.position + p.at, p.kind, 0.0])
 	return n
 
 
 func mood() -> Dictionary:
-	return DAY
+	return NIGHT
 
 
 ## Metres above the ground for a name over somebody's head
@@ -204,7 +204,7 @@ func step(state: Dictionary, delta: float) -> void:
 		fx.spark(Vector3(q.x, 0.1, q.y), Vector3((g.x - q.x) * 0.8, 2.2, 0), 1.3, 0.11, GATE, 0, 0.0)
 	if _rng.randf() < delta * 2.5:              # petals blow across the square
 		var q: Vector2 = view.me_at + Vector2(-16.0, _rng.randf_range(-10.0, 9.0))
-		fx.spark(Vector3(q.x, _rng.randf_range(0.5, 3.0), q.y), Vector3(_rng.randf_range(3.0, 5.0), _rng.randf_range(-0.2, 0.3), _rng.randf_range(-0.5, 0.5)), 6.0, 0.2, Color(1.0, 0.66, 0.70, 0.9), 0, 0.0)
+		fx.spark(Vector3(q.x, _rng.randf_range(0.5, 3.0), q.y), Vector3(_rng.randf_range(3.0, 5.0), _rng.randf_range(-0.2, 0.3), _rng.randf_range(-0.5, 0.5)), 6.0, 0.2, Color(0.72, 0.05, 0.07, 0.95), 0, 0.0)
 
 
 # ---------------------------------------------------------------- the townspeople. Nobody can bump into them or hit them
