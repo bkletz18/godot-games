@@ -537,8 +537,8 @@ func _watch(dt: float) -> void:
 						Moves.Six.chill(self, fid, cid)
 			if _was.get(cid, "") != "roll" and perk(cid, "coldcalling"):
 				st.zones.append({"kind": "frost", "x": at.x, "y": at.y, "r": Gear.TUNE.frost_r, "left": Gear.TUNE.frost_time, "soft": true})
-		elif Fighter.is_heavy(act) and perk(cid, "acquisitive"):
-			if p.get("act_t", 9.0) < Fighter.swing_of(act, p.get("weapon", "pipe")).w:
+		elif (Fighter.is_heavy(act) or act == "own" and String(p.get("own_what", "")) == "heavy" and Gear.WEAPONS.has(String(p.get("own", "")))) and perk(cid, "acquisitive"):
+			if p.get("act_t", 9.0) < (Arsenal.Own.timing(String(p.own), "heavy").get("w", 0.0) if act == "own" else Fighter.swing_of(act, p.get("weapon", "pipe")).w):
 				if _was.get(cid, "") != act:
 					_tell("acquisitive", at, cid)
 				var spot := at + Vector2.from_angle(p.get("dir", 0.0)) * 1.6

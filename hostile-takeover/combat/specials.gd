@@ -13,7 +13,7 @@ const MOVES := {
 	"beam": {"title": "The gun's own", "fits": ["gun"], "klass": "gun", "sign": "gun", "first": true, "about": "The big attack only this gun has"},
 	"slash": {"title": "Flying slash", "fits": ["blade"], "klass": "blade", "sign": "wave", "about": "A cutting wave flies 8 m. At full charge 12 m, and wider"},
 	"ricochet": {"title": "Ricochet", "fits": ["gun"], "klass": "gun", "sign": "skip", "about": "One shot jumps between up to 4 enemies"},
-	"sticky": {"title": "Sticky charge", "fits": ["blade", "gun"], "klass": "blast", "sign": "blast", "about": "Thrown up to 9 m, it sticks, then bursts"}}
+	"sticky": {"title": "Sticky bomb", "fits": ["blade", "gun"], "klass": "blast", "sign": "blast", "about": "Thrown up to 9 m, it sticks, then bursts"}}
 ## One leader for each move that is won. foe: what it is, move: its own use of the move (Attacks.MOVES), trait: its elite trait, hp: times an elite's health
 const LEADERS := {
 	"slash": {"name": "Cost Cutter", "foe": "stalker", "move": "lead_slash", "trait": "weighty", "hp": 1.2},

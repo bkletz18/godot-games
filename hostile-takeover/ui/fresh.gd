@@ -331,7 +331,7 @@ func _storm() -> Dictionary:
 
 
 func _flash() -> Dictionary:
-	var how := {"blade": "The Swordsman lunges right through and cuts.", "gun": "The Gunner hops back and shoots. Keep the gun in your hand.", "blast": "The Explosives expert leaps in and leaves a charge behind.",
+	var how := {"blade": "The Swordsman lunges right through and cuts.", "gun": "The Gunner hops back and shoots. Keep the gun in your hand.", "blast": "The Explosives expert leaps in and leaves a bomb behind.",
 		"engineer": "The Engineer leaves a turret where they stood.", "medic": "The Medic strikes and is shielded.", "mage": "The Mage strikes and chills it."}
 	return {"klass": true,
 		"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
@@ -342,8 +342,8 @@ func _flash() -> Dictionary:
 
 
 func _special() -> Dictionary:
-	var what := {"slash": "Flying slash: a cutting wave, 8 m far, or 12 m with three marks.", "ricochet": "Ricochet: one shot jumps between up to 4 of them.", "sticky": "Sticky charge: throw it where you point. It sticks, then bursts."}
-	return {"picks": [["slash", "Flying slash"], ["ricochet", "Ricochet"], ["sticky", "Sticky charge"]], "pick_name": "Move",
+	var what := {"slash": "Flying slash: a cutting wave, 8 m far, or 12 m with three marks.", "ricochet": "Ricochet: one shot jumps between up to 4 of them.", "sticky": "Sticky bomb: throw it where you point. It sticks, then bursts."}
+	return {"picks": [["slash", "Flying slash"], ["ricochet", "Ricochet"], ["sticky", "Sticky bomb"]], "pick_name": "Move",
 		"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
 		"foes": [["crawler", {"hp": 5.0, "still": true, "apart": 2.6}, 4, 7.5]],
 		"enter": func() -> void:
