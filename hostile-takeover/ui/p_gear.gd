@@ -90,7 +90,7 @@ func sig() -> String:
 			if g.begins_with("k_"):
 				have[g] = int(m["stock"][g])
 		var plan: Dictionary = SimSiege.make_plan(ui.state, ui.pid) if ui.together() else {}
-		return "kit|%s|%s|%s|%s|%s|%s|%s|%s|%d|%s|%s" % [p.get("kit", []), have, ui.venture.kit_place()[0], ui.venture.store(), p.get("pick", "?"),
+		return str(Boons.of(p)) + "kit|%s|%s|%s|%s|%s|%s|%s|%s|%d|%s|%s" % [p.get("kit", []), have, ui.venture.kit_place()[0], ui.venture.store(), p.get("pick", "?"),
 			p.get(Gear.KLASS, "?"), _changing, _to, _drop, [plan.get("fix", ""), plan.get("why", ""), plan.get("pre", "")], _change_why() == ""]
 	if tab == "items":
 		return "items|%s|%d|%d|%d|%s|%s|%s" % [ui.facts.items(), item, _sure, _swap, p.get("item", 0), p.get("gun_item", 0), [p["weapon"], p.get("gun", ""), m.get("hone", {})]]
@@ -612,7 +612,26 @@ func _kit() -> void:
 	body.add_child(UiSkin.card(rows, 4))
 	_next_item(me, st, kit)
 	_slots6(me, st, kit)
+	_lasting()
 	_others(kit)
+
+
+## What I keep for the rest of the game: from the box a boss leaves, and from the town (data/boons.gd). Best first.
+func _lasting() -> void:
+	var list := Boons.of(ui.my()).duplicate()
+	if list.is_empty():
+		return
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.tier) > int(b.tier))
+	body.add_child(UiSkin.head("Yours for the rest of the game"))
+	for b: Dictionary in list:
+		var d := Boons.row(b)
+		if d.is_empty():
+			continue
+		var text := UiSkin.col([UiSkin.grow(String(d["title"]), Boons.COLORS[int(b.tier)].lightened(0.15), 15, true), UiSkin.para(String(d["about"]))], 0)
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var l := UiW.Line.new([UiSkin.icon(String(d["icon"]), 32), text, UiSkin.lab(Boons.TIERS[int(b.tier)], Boons.COLORS[int(b.tier)], 13, true)], Callable(), 8, 3)
+		l.set_meta("boon", b.id)
+		body.add_child(l)
 
 
 ## The one next item: what it gives, what it costs, and the one button.

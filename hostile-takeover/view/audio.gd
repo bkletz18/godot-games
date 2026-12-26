@@ -223,6 +223,9 @@ func on_event(e: Dictionary, my_cid: int = 0, my_pid: int = -1) -> void:
 		"cache":
 			if e.get("what", "") == "open":
 				play("chest", at)
+		"box":                                     # its fall and the draw are played by the view, when they show
+			if e.get("what", "") == "home":
+				play("mail")
 		"chapter":
 			if Sim.mine(e, my_pid, my_cid):
 				play("chapter")
@@ -243,6 +246,9 @@ func on_event(e: Dictionary, my_cid: int = 0, my_pid: int = -1) -> void:
 		"cannon":                                  # the same gun, lower. The landing is played by the view
 			if e.get("what", "") == "fire":
 				play("shell_fire", e.get("from"), 0.7)
+		"travel":
+			if e.get("what", "") == "start":
+				play("gate", at)
 		"ride":
 			if e.get("what", "") == "start":
 				play("truck", at)

@@ -124,7 +124,7 @@ func _way() -> void:
 	SimTown.step(sim)
 	ok(SimTown.open(sim.state) and sim.drain_events().any(func(e: Dictionary) -> bool: return e.kind == "town" and e.what == "open"), "taking it opens the town")
 	var fid: int = sim.foes.spawn("crawler", SimRift.gate() + Vector2(8, 6), 0)
-	ok(sim.command(ann, "town", {"do": "enter"}) == "Not with enemies this close", "it is no way out of a fight")
+	ok(sim.command(ann, "town", {"do": "enter"}) == "Enemies are too close to travel", "it is no way out of a fight")
 	sim.state.foes.erase(fid)
 	sim.foes._fought[ann] = sim.state.t
 	ok(sim.command(ann, "town", {"do": "enter"}).begins_with("Catch your breath"), "nor right after one")

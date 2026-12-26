@@ -9,7 +9,6 @@ extends RefCounted
 
 const REACH := 12.0                    # from the portal, to go in. A little more than the menus ask, for a guest's late position
 const GATE_REACH := 6.0                # from the gate in the town, to go home
-const FOES := 18.0                     # metres round you that must be clear of enemies
 const HURT := 6.0                      # seconds since your last blow, given or taken
 const RESTOCK := 480.0
 const SLACK := 2.0                     # metres more than the menus ask
@@ -72,10 +71,7 @@ static func can_enter(state: Dictionary, pid: int) -> String:
 		return "You aren't here"
 	if f.get("down", false):
 		return "Not lying down"
-	for x: Dictionary in state.get("foes", {}).values():
-		if int(x.cid) != Sim.firm(state, pid) and not x.act in ["dead", "sleep"] and Vector2(x.x, x.y).distance_to(Vector2(f.x, f.y)) < FOES:
-			return "Not with enemies this close"
-	return ""
+	return Sim.Warp.fighting(state, pid)      # the same rule as the warp pad: no way out of a fight
 
 
 # ---------------------------------------------------------------- a player's own page

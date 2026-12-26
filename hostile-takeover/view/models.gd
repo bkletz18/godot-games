@@ -17,16 +17,17 @@ extends RefCounted
 ## top(kind, level) -> float                  height in real metres of the highest solid point
 ## mesh(kind, level)                          for many at once (fences in a MultiMesh). Its materials are already on it: don't set material_override
 
-const KINDS: Array[String] = ["hq", "farm", "drill", "generator", "refinery", "kitchen", "tower", "factory", "warehouse", "barracks", "armory", "shield", "reactor", "exchange", "fence", "camp", "mortar",
+const KINDS: Array[String] = ["hq", "farm", "drill", "generator", "refinery", "kitchen", "tower", "factory", "warehouse", "barracks", "armory", "shield", "reactor", "exchange", "fence", "camp", "mortar", "warp_pad",
 	"rampart", "rampart_gate",           # 5.12: an enemy base's wall, a cell at a time, and its gate, two cells wide
 	"town_stall", "town_clinic", "town_pawn", "town_canteen", "town_stamp", "town_lamp", "town_desk", "town_house",      # nobody builds these: they stand in the town (town_shapes.gd)
+	"package",                           # what a beaten boss leaves: shut and open (view/box.gd)
 	"camp_store", "mortar_tube"]      # the last two are parts: what a camp holds, and the half of a mortar that turns
 const PARTS := {"camp": "camp_store", "mortar": "mortar_tube"}
-const MOST := {"hq": 3, "armory": 1, "shield": 1, "reactor": 1, "exchange": 0, "fence": 0, "camp": 0, "mortar": 0, "camp_store": 3, "mortar_tube": 0, "rampart": 0, "rampart_gate": 0, "town_stall": 0, "town_clinic": 0, "town_pawn": 0, "town_canteen": 0, "town_stamp": 0, "town_lamp": 0, "town_desk": 0}      # how often it can be upgraded; every other kind 2
+const MOST := {"hq": 3, "armory": 1, "shield": 1, "reactor": 1, "exchange": 0, "fence": 0, "camp": 0, "mortar": 0, "warp_pad": 0, "camp_store": 3, "mortar_tube": 0, "rampart": 0, "rampart_gate": 0, "package": 1, "town_stall": 0, "town_clinic": 0, "town_pawn": 0, "town_canteen": 0, "town_stamp": 0, "town_lamp": 0, "town_desk": 0}      # how often it can be upgraded; every other kind 2
 const DIR := "res://assets/models/"
 ## Heights in real metres where a fence post holds its wires
 const WIRES := [1.4, 2.4]
-const RUNS := ["hq", "warehouse", "barracks", "armory", "exchange", "tower", "camp", "mortar", "rampart_gate", "town_stall", "town_clinic", "town_pawn", "town_canteen", "town_stamp", "town_lamp", "town_desk", "town_house"]      # lit even when they have nothing to do
+const RUNS := ["hq", "warehouse", "barracks", "armory", "exchange", "tower", "camp", "mortar", "warp_pad", "rampart_gate", "town_stall", "town_clinic", "town_pawn", "town_canteen", "town_stamp", "town_lamp", "town_desk", "town_house"]      # lit even when they have nothing to do
 const Shapes := preload("model_shapes.gd")
 
 static var _mesh: Dictionary = {}

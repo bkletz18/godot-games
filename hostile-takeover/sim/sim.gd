@@ -9,7 +9,9 @@ const Work := preload("res://sim/work.gd")      # the work order: a harder siege
 const Raid := preload("res://sim/raid.gd")      # 5.12: the ore depot, an enemy base to be raided before the siege
 const Mend := preload("res://sim/mend.gd")      # its repair crews
 const Diary := preload("res://sim/diary.gd")    # when each step of a run was reached, for the summary at its end
+const Box := preload("res://sim/box.gd")        # what a beaten boss leaves for everybody
 const Spoils := preload("res://sim/spoils.gd")  # the prize for taking it, and the counterattack
+const Warp := preload("res://sim/warp.gd")      # the warp pad: fast travel between headquarters and the front
 const VERSION := 5                    # of saved games. Older ones had no players apart from their companies
 const MOST_PLAYERS := 6               # at the table of one shared company
 ## What belongs to a player. In "versus" a company and its one player are the same Dictionary, so these sit beside the company's own fields
@@ -29,7 +31,7 @@ const DIG := 6.5                      # seconds per unit for a drill standing fu
 const PACE := {"kitchen": 0.4, "refinery": 1.6, "factory": 1.7}   # recipes run at this speed before upgrades and power
 ## How fast each ore comes out, against iron
 const ORE_SPEED := {"iron_ore": 1.0, "coal": 1.0, "oil": 0.8, "crystal": 0.6}
-const NO_UPGRADE := ["fence", "exchange"]
+const NO_UPGRADE := ["fence", "exchange", "warp_pad"]
 ## The grand buildings have one more step, and it takes things from the Rift as well as money
 const RARE := {"armory": {"essence": 25}, "shield": {"voidglass": 8, "heartstone": 1}, "reactor": {"voidglass": 12, "heartstone": 1}}
 const DOME := 14.0                    # metres a shield dome covers, 18 after its upgrade
@@ -978,6 +980,8 @@ func step(dt: float) -> void:
 	need_foes()
 	if together(state):
 		SimSiege.step(self, dt)
+		if _tick % 3 == 1:
+			Box.step(self, 3.0 * dt)
 		if _tick % 15 == 9:
 			Crew.step(self)
 			Diary.step(self)
@@ -1422,8 +1426,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return Spoils.command(self, pid, args)
 		"depot_fix":
 			return Spoils.fix(self, pid)
-		"ride":
-			return SimSiege.ride(self, pid, word(args, "to"))
+		"travel":
+			return Warp.command(self, pid, word(args, "to"))
 		"rush":
 			return SimSiege.rush(self, pid, args)
 		"breaker":
@@ -1524,6 +1528,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return SimFeud.command(self, cid, what, args)
 		"trucks":
 			return SimTrucks.command(self, cid, args)
+		"box":
+			return Box.command(self, pid, args)
 		"orders":
 			var key := word(args, "key")
 			if key == "rush":                 # the emergency delivery is given like an order (the wheel), and is the "rush" command
@@ -1612,6 +1618,8 @@ func emit_event(e: Dictionary) -> void:
 	if together(state):
 		SimHunt.saw(self, e)
 		SimSiege.saw(self, e)
+		Box.saw(self, e)
+		Warp.saw(self, e)
 		Diary.saw(self, e)
 
 
@@ -1700,6 +1708,7 @@ func from_save(d: Dictionary) -> bool:
 		Crew.loaded(self)
 		Raid.loaded(self)
 		SimSiege.loaded(self)
+		Warp.loaded(self)
 	return true
 
 

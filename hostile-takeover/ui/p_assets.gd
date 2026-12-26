@@ -2,7 +2,7 @@ class_name UiAssets
 extends UiPanel
 ## Everything you own in one list: what level it is, whether it works, and upgrades, repairs of habits and switches without walking there.
 
-const GROUPS := [["farm", "Farms", ["farm", "field"]], ["work", "Industry", ["drill", "refinery", "kitchen", "factory", "warehouse", "exchange"]], ["power", "Power", ["generator", "reactor"]], ["guard", "Defense", ["tower", "fence", "barracks", "shield", "armory", "camp", "mortar"]]]
+const GROUPS := [["farm", "Farms", ["farm", "field"]], ["work", "Industry", ["drill", "refinery", "kitchen", "factory", "warehouse", "exchange"]], ["power", "Power", ["generator", "reactor"]], ["guard", "Defense", ["tower", "fence", "barracks", "shield", "armory", "camp", "mortar", "warp_pad"]]]
 const MOST := {"fence": true}         # one line for all of them, however many there are
 
 var _open := {}                        # kind -> the list of single buildings is folded out

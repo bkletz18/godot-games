@@ -376,6 +376,8 @@ func show_event(e: Dictionary) -> void:
 				if not e.get("item", {}).is_empty():
 					got.append(facts.title(e["item"]))
 				show_reply("In the crate: %s" % (", ".join(got) if not got.is_empty() else "nothing but dust"), true)
+		"box":
+			_box(e)
 		"raid":
 			_raid(e)
 		"siege":
@@ -390,9 +392,9 @@ func show_event(e: Dictionary) -> void:
 					show_reply("%s calls a shot on the %s%s" % [UiSkin.pl_name(state, int(e.get("pid", 0))), String(e.get("name", "target")).to_lower(), "" if _map.visible else ". %s: man the cannon" % UiSkin.key("cannon")], true)
 			elif e.get("what", "") == "shrug" and int(e.get("pid", 0)) == pid:
 				show_reply(String(e.get("text", "")))
-		"ride":
+		"travel":
 			if int(e.get("pid", 0)) == pid and e.get("what", "") == "cancel":
-				show_reply({"moved": "The ride is off: you moved", "hurt": "The ride is off: you were hit", "gone": "The ride is off: the camp is gone"}.get(String(e.get("why", "")), "The ride is off"))
+				show_reply({"moved": "Travel stopped: you moved", "hurt": "Travel stopped: you were hit", "fought": "Travel stopped: you are fighting", "gone": "Travel stopped: the warp pad is gone"}.get(String(e.get("why", "")), "Travel stopped"))
 		"rift":
 			if mine or facts.inside():
 				match String(e.get("what", "")):
@@ -510,6 +512,24 @@ func _siege(e: Dictionary) -> void:
 		"retreat": show_reply(String(e.get("text", "Retreat. Everybody out")))
 		"ready", "auto_shells": show_reply(String(e.get("text", "")), true)
 		"pack", "anchors_back": show_reply(String(e.get("text", "")))
+
+
+## The box a boss leaves (sim/box.gd). What I drew is said under the name the view shows; a friend's draw in one short line.
+func _box(e: Dictionary) -> void:
+	var text := String(e.get("text", ""))
+	match String(e.get("what", "")):
+		"drop":
+			if Sim.Box.waits(Sim.Box.all(state).get(int(e.get("id", 0)), {}), pid):
+				show_reply("The boss left a severance package. Everybody gets a draw of their own", true)
+		"got":
+			var row: Dictionary = Sim.Box.prize(String(e.get("item", "")))
+			if int(e.get("pid", 0)) == pid:
+				show_reply(text if row.is_empty() else "%s: yours for the rest of the game" % row["title"], true)
+			else:
+				show_reply("%s drew %s" % [UiSkin.pl_name(state, int(e.get("pid", 0))), text], true)
+		"home":
+			if pid in e.get("who", []):
+				show_reply(text, true)
 
 
 ## 5.12: the raid on the ore depot. Taking it gets a card of its own (UiCards).
