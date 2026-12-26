@@ -43,6 +43,9 @@ func _siege() -> void:
 	var at := World.lair("hills")
 	main.fighter.warp(at + Vector2(0.0, 9.0))
 	st["files"] = {}
+	for f: int in st.foes.keys():         # who followed from the last place
+		if int(st.foes[f].get("cid", 0)) == 0 and st.foes[f].kind != "warden":
+			st.foes.erase(f)
 	for k: String in WHAT:
 		var pid := sim.add_player(main.ui.cid, "P%d" % (mates.size() + 2), "", k)
 		var f := Fighter.new(pid, Sim.look(st, pid))
@@ -54,6 +57,14 @@ func _siege() -> void:
 	print("PLAY siege: ", "started" if no == "" else no, ", players ", st.fighters.size())
 	await create_timer(3.0).timeout
 	await _part("siege", 36, 14)
+	print("PLAY siege at the end: phase ", st.get("siege", {}).get("phase", "none"), ", from the lair ", roundi(main.fighter.pos.distance_to(at)), " m")
+
+
+## Only the fight that showed the slow state most
+func _hills() -> void:
+	main.fighter.warp(World.lair("hills") + Vector2(-40.0, 0.0))
+	await create_timer(2.0).timeout
+	await _part("hills", 30, 12)
 
 
 ## Every half second of a part: the five go round the boss, hit, and one after the other fire their ultimate

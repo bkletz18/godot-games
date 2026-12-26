@@ -58,6 +58,9 @@ func _part(what: String, secs: int, foes: int) -> void:
 				Rules.foe(sim, main.ui.pid, "crawler", f.pos + Vector2.from_angle(k * 1.1) * 7.0, {})
 		_also(i)
 		await create_timer(0.5).timeout
+	for w: String in ways:
+		Input.action_release(w)
+	part = ""                              # moving to the next place is nobody's number
 
 
 func _also(_i: int) -> void:
