@@ -8,7 +8,7 @@ const MECH := "mech"                    # its kind in Attacks.FOES
 
 
 static func fresh() -> Dictionary:
-	return {"wires": [], "drops": [], "dragons": [], "nobody": {}, "saved": {}, "cover": {}}
+	return {"wires": [], "drops": [], "dragons": [], "nobody": {}, "saved": {}, "cover": {}, "bull": {}}
 
 
 ## The players of one company who stand, and how far they are: [[metres, pid], ...], nearest first. me is left out

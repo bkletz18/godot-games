@@ -277,6 +277,7 @@ var rift: ViewRift
 var inside := false                    # you stand in the Rift
 var tells: Tells                       # elites, traits, raids, loot beams
 var freight: Freight                   # trucks and crates
+var deck: RefCounted                   # what the cards on a player's moves look like (view/deck.gd)
 var moves: Moves                       # 5.6: drawn attacks, the class ultimates and caught shots, for every player
 var siege: Siege                       # the lair, the Warden's hardening, anchors, shells, marks, a mate who is down
 var raid: RaidView                     # 5.12: the ore depot: walls, guns, spawners, the core and the marks on them
@@ -457,6 +458,7 @@ func _ready() -> void:
 	raid = RaidView.new(self)
 	boxes = BoxView.new(self)
 	moves = Moves.new(self)
+	deck = preload("deck.gd").new(self)
 	pings = Pings.new(self)
 	_card.size = Vector2.ONE
 	_card.center_offset = Vector3(0, 0.5, 0)
@@ -642,6 +644,7 @@ func clear() -> void:
 	raid.clear()
 	boxes.clear()
 	moves.clear()
+	deck.clear()
 	pings.clear()
 	rift = null
 	_home = null
@@ -713,6 +716,8 @@ func _mat(id: String) -> ShaderMaterial:
 			m.set_shader_parameter("lift", 0.75)
 		elif id.begins_with("foe_"):
 			m.set_shader_parameter("lift", 0.5)
+		elif id.begins_with("spirit_"):          # what a card calls up, cut out of its painting
+			m.set_shader_parameter("lift", 0.38)
 		elif id.begins_with("held_"):
 			m.set_shader_parameter("lift", 0.35)
 			m.set_shader_parameter("dip", true)
@@ -1170,6 +1175,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 	pings.step(real)
 	_draw_shots(state, real)
 	_draw_zones(state)
+	deck.step(delta)
 	_draw_cues(real)
 	tells.step(state, delta, real)
 	_light(real)
@@ -1418,6 +1424,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 		if _rng.randf() < delta * 18.0:
 			fx.spark(Vector3(v.at.x + _rng.randf_range(-0.8, 0.8), _rng.randf_range(0.2, top), v.at.y + 0.3), Vector3(0, 1.5, 0), 0.5, 0.09, v.color.lightened(0.3), 0, -1.0)
 		return
+	deck.fighter(v, net)
 	if moves.fighter(v, net, act, delta, cid == me):      # 5.6: in the middle of Thousand Cuts nobody sees him, only the light
 		v.node.visible = false
 		if v.hold:
@@ -2744,6 +2751,9 @@ func _draw_zones(state: Dictionary) -> void:
 		var at := Vector2(z.x, z.y)
 		if not here_too(at):
 			continue
+		if z.kind == "card":
+			deck.zone(z, get_process_delta_time())
+			continue
 		var c: Color = {"heal": Color(0.15, 1.0, 0.5), "frost": Color(0.3, 0.75, 1.0), "fire": Color(1.0, 0.33, 0.05), "void": Color(0.62, 0.25, 1.0), "meteor": Color(1.0, 0.5, 0.15), "spikes": Color(0.85, 0.75, 0.6)}.get(z.kind, Color.WHITE)
 		if z.kind == "stuck" or z.kind == "charge" and z.get("special", false):      # 5.9: a leader's charge (red: get out) and a player's Sticky charge
 			c = moves.stuck(at, z)
@@ -3587,6 +3597,8 @@ func play_event(e: Dictionary) -> void:
 				overlay.word("TAKEOVER", rc.lightened(0.3), 0.9)
 		"kit":                                 # 6.1: chilled, frozen, shattered
 			moves.six.kit(e, at, near)
+		"card":
+			deck.event(e, _who(e) == me, near)
 		"move":
 			moves.event(e, at, _color_of(_who(e)), _who(e) == me, near)
 		"beam":

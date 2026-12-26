@@ -151,7 +151,7 @@ func _on_started(pid: int, seed_number: int) -> void:
 		session.command("wake", {"practice": true, "boss": _practice_boss})
 		if Gear.STARTERS.has(_practice_klass):      # 5.7: a class for the practice fight, with its two starting items (after "wake": that is what tells the rules it is practice)
 			session.command("klass_change", {"id": _practice_klass})
-			if _practice_klass == "gun":
+			if Gear.main_hand(_practice_klass) == "gun":
 				fighter.hand = "gun"
 	elif not _lesson.is_empty():
 		ui.show_state(session.state)
@@ -186,8 +186,8 @@ func _on_events(list: Array) -> void:
 			fighter.special_landed()         # 5.9: a Flying slash or a Sticky charge that hit
 		elif fighter and e.kind == "move" and e.get("what", "") == "load" and int(e.get("pid", 0)) == session.my_pid:
 			fighter.loaded(String(e.gun))    # 5.10: the host put a bullet back in for a blade hit
-		elif fighter and e.kind == "move" and e.has("for"):
-			fighter.helped(e)                # 6.1: a Medic's shield, mending or Nobody Dies
+		elif fighter and (e.kind == "move" or e.kind == "card") and e.has("for"):
+			fighter.helped(e)                # 6.1: a Medic's shield, mending or Nobody Dies. And what a card gives
 		if fighter and e.kind == "foe_hit" and int(e.get("pid", 0)) == session.my_pid and e.get("how", "") in ["gun", "melee", "heavy"] and float(e.get("n", 0.0)) > 0.0:
 			fighter.hit_landed()             # 5.10: a swap right after it gives stamina
 		view.play_event(e)
@@ -242,7 +242,7 @@ func _travelling() -> Dictionary:
 
 ## Changes whenever something the fighter carries or knows changes. c: Sim.look
 func _gear_key(c: Dictionary) -> String:
-	return "%s|%s|" % [c.get("kit", []), c.get("boons", [])] + "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [c.weapon, c.armor, c.get("gun", ""), c.get("spells", []), c.get("hone", {}), c.get("skills", {}), c.get("item", 0), c.get("gun_item", 0), hash(c.get("items", []))]
+	return "%s|%s|" % [c.get("kit", []), [c.get("boons", []), c.get("town", {}).get("has", []), c.get("town", {}).get("dose", "")]] + "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [c.weapon, c.armor, c.get("gun", ""), c.get("spells", []), c.get("hone", {}), c.get("skills", {}), c.get("item", 0), c.get("gun_item", 0), hash(c.get("items", []))]
 
 
 ## The rocks inside the Rift depend on its seed and depth, so this machine lays them out itself.

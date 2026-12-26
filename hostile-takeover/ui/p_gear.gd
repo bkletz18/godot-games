@@ -15,6 +15,18 @@ var _drop := -1            # the slot you are asked about before its item goes b
 const TABS := [["melee", "Melee"], ["guns", "Guns"], ["items", "Loot"], ["armor", "Armor"], ["spells", "Spells"], ["kit", "Kit"]]
 ## Together your class is the first thing here: it comes from the six items you carry (the tab's id stays "kit")
 const TABS_TOGETHER := [["kit", "Class"], ["melee", "Melee"], ["guns", "Guns"], ["items", "Loot"], ["armor", "Armor"], ["spells", "Spells"]]
+## The two weapon pages: of a class one is its main weapon and comes first (6.2)
+static func weapon_tabs(list: Array, f: String) -> Array:
+	var name_ := Gear.hands(f)
+	var two := [["melee", name_[0]], ["guns", name_[1]]]
+	if Gear.main_hand(f) == "gun" and f != "":
+		two.reverse()
+	var out: Array = []
+	for t: Array in list:
+		out.append(two.pop_front() if t[0] in ["melee", "guns"] else t)
+	return out
+
+
 const FAM_COL := {"blade": Color("d9c0a0"), "gun": Color("ffb938"), "blast": Color("ff8a4a"), "engineer": Color("cdf25a"), "medic": Color("6fe8ae"), "mage": Color("b9d8ff")}
 const KINDS := {"melee": "weapon", "guns": "gun", "armor": "armor"}
 const ASK_BTN_W := 196.0   # the buttons of the question an old save gets ("Pick Explosives expert" is the longest)
@@ -31,7 +43,12 @@ func _table() -> Dictionary:
 			if Gear.can_hold(Gear.klass_of(ui.my()), id) and (ui.together() or Gear.twin(id) == id) or id == _worn():
 				out[id] = from[id]
 		return out
-	return {"armor": Gear.ARMOR, "spells": Gear.SPELLS}.get(tab, {})
+	if tab == "spells":                      # 6.2: every class has its own
+		var own := {}
+		for id: String in Gear.spells_of(Gear.klass_of(ui.my())):
+			own[id] = Gear.SPELLS[id]
+		return own
+	return {"armor": Gear.ARMOR}.get(tab, {})
 
 
 ## What is in your hands, or on your back. A thing with traits counts as what it was made from.
@@ -45,7 +62,7 @@ func _plain(id: String) -> bool:
 
 
 func _spells() -> Array:
-	return ui.my().get("spells", ["bolt", "frost", "chain", "heal"])
+	return ui.my().get("spells", Gear.spell_keys(Gear.klass_of(ui.my()), ui.me()))
 
 
 func _known(id: String) -> bool:
@@ -85,7 +102,7 @@ func build() -> void:
 	if tab == "":
 		tab = "kit" if ui.together() else "melee"
 	if tab != "kit":                      # Class is a page of its own beside this one: the rest are this page's tabs
-		tabs(TABS.filter(func(t: Array) -> bool: return t[0] != "kit"))
+		tabs(weapon_tabs(TABS.filter(func(t: Array) -> bool: return t[0] != "kit"), Gear.klass_of(ui.my())))
 	if tab == "items":
 		_items()
 		return
@@ -95,12 +112,15 @@ func build() -> void:
 	if tab == "spells":
 		_slots()
 	if not _table().has(pick.get(tab, "")):
-		pick[tab] = _worn() if _table().has(_worn()) else (String(_spells()[0]) if tab == "spells" and not _spells().is_empty() else _table().keys()[0])
+		pick[tab] = _worn() if _table().has(_worn()) else (String(_spells()[0]) if tab == "spells" and not _spells().is_empty() and _table().has(_spells()[0]) else _table().keys()[0])
 	for id: String in _table():
 		_line(id)
 	if tab == "guns":                      # the guns come first: the part under them is tall, and little of this list shows at once
-		body.add_child(UiSkin.para("Swap to your gun with %s, then shoot with %s. Reload with %s." % [UiSkin.key("swap"), UiSkin.key("attack"), UiSkin.key("reload")]))
-		_ammo()
+		if Gear.free_ammo(ui.my()):
+			body.add_child(UiSkin.para("Your main weapon needs no ammo. Reload with %s. Change hands with %s." % [UiSkin.key("reload"), UiSkin.key("swap")]))
+		else:
+			body.add_child(UiSkin.para("Swap to your gun with %s, then shoot with %s. Reload with %s." % [UiSkin.key("swap"), UiSkin.key("attack"), UiSkin.key("reload")]))
+			_ammo()
 	if _choosing and ui.together() and tab in ["melee", "guns"] and _own(pick[tab]):
 		_specials(pick[tab])
 	else:

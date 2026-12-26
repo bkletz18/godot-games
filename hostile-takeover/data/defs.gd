@@ -6,6 +6,7 @@ const CELL := 2.0                     # metres
 const MAP := Vector2i(288, 256)       # cells: the land, then a strip of rock, then the Rift
 const LAND := Vector2i(288, 216)      # the part with claims, deposits, buildings and waves
 const RIFT := Rect2i(28, 220, 40, 32) # where the Rift is laid out, in cells
+const TOWN := Rect2i(180, 220, 40, 32)      # where the town is laid out, in cells: far from the Rift, in the same strip below the land
 const CLAIM := 8                      # a claim is 8x8 cells
 const CLAIMS := Vector2i(36, 27)
 const REGION := Vector2i(12, 9)       # claims in one region

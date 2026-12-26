@@ -145,6 +145,8 @@ const SHOTS := {
 	"stick": {"spd": 12.0, "left": 0.8, "rad": 0.4, "dmg": 12, "posture": 20},       # where it lands it lies, then bursts (STUCK)
 	"bolt": {"spd": 17.0, "left": 1.1, "rad": 0.35, "dmg": 34, "posture": 14},
 	"lance": {"spd": 24.0, "left": 0.7, "rad": 0.4, "dmg": 42, "posture": 12, "pierce": 99, "slow": 3.0},
+	"stamp": {"spd": 20.0, "left": 0.65, "rad": 0.45, "dmg": 18, "posture": 20},     # 6.2: the Lawyer's Injunction
+	"coin": {"spd": 22.0, "left": 0.42, "rad": 0.22, "dmg": 13, "posture": 8},       # the Banker's
 	# speed, reach, damage and pierce of these come from the gun
 	"bullet": {"spd": 30.0, "left": 0.5, "rad": 0.12, "dmg": 13, "posture": 4}, "pellet": {"spd": 26.0, "left": 0.3, "rad": 0.12, "dmg": 9, "posture": 7},
 	"rail": {"spd": 70.0, "left": 0.4, "rad": 0.2, "dmg": 78, "posture": 16}, "shell": {"spd": 15.0, "left": 0.95, "rad": 0.3, "dmg": 60, "posture": 30}}
@@ -155,7 +157,7 @@ const GUN_SHOT := {"pistol": "bullet", "shotgun": "pellet", "rail": "rail", "can
 
 
 static func gun_shot(id: String) -> String:
-	return GUN_SHOT.get(Gear.twin(id), "bullet")
+	return "shell" if Gear.GUNS.get(id, {}).has("shell") else GUN_SHOT.get(Gear.twin(id), "bullet")
 
 
 

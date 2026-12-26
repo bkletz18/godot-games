@@ -88,7 +88,7 @@ func _init(world_seed: int = 1) -> void:
 	state = {"mode": "versus", "players": {}, "t": 0.0, "seed": world_seed, "land": World.LAND, "anger": 0.0, "goal": Defs.GOAL, "companies": {}, "claims": {}, "left": {}, "builds": {},
 		"market": {}, "news": [], "contracts": [], "vote": {}, "auctions": [], "foes": {}, "shots": [], "zones": [], "fighters": {},
 		"boss": 0, "boss_kind": "warden", "wake_at": 0.0, "graves": {}, "policy": {}, "wave": {},
-		"rift": {}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "board",
+		"rift": {}, "town": {"open": false, "goods": [], "next": 0.0}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "board",
 		"nests": {}, "caches": {}, "seen": {}, "regions": {}, "siege": {}}
 	hid = {"next": 1, "rng": 0, "paid": {}, "led": {}, "fair": {}, "mood": {}, "brain": {}, "won": false,
 		"shocks": [], "news_at": 100.0, "deal_at": 45.0, "vote_at": 0.0, "wave_at": 170.0, "calm": 0.0, "wake_at": 0.0,
@@ -960,6 +960,7 @@ func step(dt: float) -> void:
 		SimTrucks.danger(self)
 		SimNests.crates(self)
 		SimRift.step(self, 15.0 * dt)
+		SimTown.step(self)
 	if _tick % 30 == 12:
 		SimFeud.step(self, 30.0 * dt)
 	if _tick % 15 == 0:
@@ -984,6 +985,7 @@ func step(dt: float) -> void:
 		if _tick % 15 == 9:
 			Crew.step(self)
 			Diary.step(self)
+			SimPacks.step(self)
 	for pid in state.fighters.keys():
 		if not _sane(state.fighters[pid]) or not state.players.has(pid) or not state.players[pid].get("on", true):
 			state.fighters.erase(pid)
@@ -1521,12 +1523,18 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return SimMail.command(self, cid, what, args)
 		"rift":
 			return SimRift.command(self, pid, args)
+		"town":
+			return SimTown.command(self, pid, args)
 		"raid", "truce":
 			return SimFeud.command(self, cid, what, args)
 		"trucks":
 			return SimTrucks.command(self, cid, args)
 		"box":
 			return Box.command(self, pid, args)
+		"pack":
+			return SimPacks.command(self, pid, args)
+		"deck":
+			return SimDeck.command(self, pid, args)
 		"orders":
 			var key := word(args, "key")
 			if key == "rush":                 # the emergency delivery is given like an order (the wheel), and is the "rush" command
@@ -1566,6 +1574,8 @@ func _gear(pid: int, id: String) -> String:
 		return "You already own it"
 	if not Gear.can_hold(Gear.klass_of(p), id):
 		return _not_yours(id)
+	if together(state) and Town.only_from(id) != "":
+		return Town.ONLY
 	if c.relics < def.relic:
 		return "It needs %d more boss relic%s" % [def.relic - c.relics, "" if def.relic - c.relics == 1 else "s"]
 	var no := SimGrowth._buy(self, cid, def.title, def.cost, def.needs)
@@ -1609,12 +1619,14 @@ func fighter_event(pid: int, event: Dictionary) -> void:
 func emit_event(e: Dictionary) -> void:
 	_events.append(e)
 	SimAnger.saw(self, e)
+	SimTown.saw(self, e)
 	if together(state):
 		SimHunt.saw(self, e)
 		SimSiege.saw(self, e)
 		Box.saw(self, e)
 		Warp.saw(self, e)
 		Diary.saw(self, e)
+		SimPacks.saw(self, e)
 
 
 func news(text: String) -> void:
@@ -1706,9 +1718,22 @@ func from_save(d: Dictionary) -> bool:
 	return true
 
 
+## 6.2: spells belong to a class. What an older save paid for a spell that every class now has or nobody has comes back as cash, once
+func _own_spells() -> void:
+	const PAID := {"lance": 1200, "blink": 1500, "ward": 2200, "spikes": 2600}
+	for c: Dictionary in state.companies.values():
+		for id: String in PAID:
+			if id in c.get("known_spells", []):
+				c.known_spells.erase(id)
+				c.cash += PAID[id]
+	for p: Variant in state.players.values():
+		if p is Dictionary and p.has(Gear.KLASS) and state.companies.has(p.get("cid")):
+			Gear.own_spells(p, state.companies[p.cid], String(p[Gear.KLASS]))
+
+
 ## Fills in whatever a save from an older version doesn't have.
 func _catch_up() -> void:
-	var fresh := {"boss_kind": "warden", "wake_at": float(hid.get("wake_at", 0.0)), "graves": {}, "policy": {}, "wave": {}, "goal": 100000, "rift": {}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "worth", "regions": {}, "siege": {}}
+	var fresh := {"boss_kind": "warden", "wake_at": float(hid.get("wake_at", 0.0)), "graves": {}, "policy": {}, "wave": {}, "goal": 100000, "rift": {}, "town": {"open": false, "goods": [], "next": 0.0}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "worth", "regions": {}, "siege": {}}
 	state.merge(fresh)
 	if together(state) and state.regions.is_empty():
 		state.regions = SimSiege.regions()
@@ -1718,6 +1743,7 @@ func _catch_up() -> void:
 				Gear.settle(state.players[pid])
 			if state.players[pid] is Dictionary:      # 5.9: old saves have the first moves only
 				SimHunt.Specials.settle(state.players[pid])
+		_own_spells()
 	if together(state):
 		if not state.has("guide_done"):       # a save from before the tutorial had an end: a company with a factory or a camp is past it
 			var past: bool = not state.siege.is_empty() or state.regions.get(SimSiege.REGION, {}).get("held", "boss") != "boss"

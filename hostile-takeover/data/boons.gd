@@ -46,8 +46,12 @@ const BOX := {
 	"parachute": {"tier": 5, "title": "Golden parachute", "icon": "trait_insured", "add": {"second": 1.0, "hp": 30.0}, "about": "A killing blow leaves you at half health instead, once every 4 minutes. +30 health"},
 	"signet": {"tier": 5, "title": "The Founder's signet", "icon": "trait_theatrical", "add": {"melee": 0.15, "gun": 0.15, "spell": 0.15, "ult": 0.2}, "about": "+15% melee, gun and spell damage. Ultimate charges and hits 20% harder"}}
 
-## What the town's quests and shops give, in the same shape. The town's thread fills this.
-const TOWN := {}
+## What the town's quests give, in the same shape.
+const TOWN := {
+	"edge": {"tier": 1, "title": "Collector's edge", "icon": "skill_blade", "add": {"melee": 0.04, "gun": 0.04, "spell": 0.04}, "about": "+4% melee, gun and spell damage"},
+	"grip": {"tier": 1, "title": "Smith's grip", "icon": "skill_riposte", "add": {"parry_posture": 0.2}, "about": "Parries break posture 20% faster"},
+	"marrow": {"tier": 1, "title": "Marrow graft", "icon": "skill_health", "add": {"hp": 20.0, "heal": 0.1}, "about": "+20 health, and you heal 10% more"},
+	"stride": {"tier": 2, "title": "Process server's stride", "icon": "skill_roll", "add": {"speed": 0.04, "roll_cost": -0.1, "regen": 0.08}, "about": "You move 4% faster, rolls cost 10% less and stamina returns 8% faster"}}
 
 
 static func table(from: String) -> Dictionary:

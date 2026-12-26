@@ -130,6 +130,11 @@ func _main() -> void:
 	quit(0)
 
 
+## test/deck_siege.gd puts cards on the player here
+func _ready_player(_sim: Sim, _pid: int) -> void:
+	pass
+
+
 func _spot(sim: Sim, cid: int, kind: String) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	var top := -1.0
@@ -184,6 +189,7 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "",
 		for i in int(boons):
 			var d: Dictionary = Sim.Box.draw(Sim.look(sim.state, pid), "warden", luck.randf(), luck.randf())
 			Boons.give(p, "box", d.id, d.tier)
+	_ready_player(sim, pid)
 	_build(sim, pid, "generator")
 	var factory := _build(sim, pid, "factory")
 	if factory != 0:
@@ -200,7 +206,7 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "",
 	sim.state.builds[camp].store["shell"] = CAMP_SHELLS
 	sim.state.builds[camp].store["ration"] = camp_rations
 	c.stock["shell"] = STORE_SHELLS
-	if klass == "gun":
+	if klass != "" and Gear.main_hand(klass) == "gun":
 		c.stock["ammo"] = int(c.stock.get("ammo", 0)) + STORE_AMMO + (0 if CAMP_HOLDS_AMMO else CAMP_AMMO)
 		if CAMP_HOLDS_AMMO:
 			sim.state.builds[camp].store["ammo"] = CAMP_AMMO
@@ -251,8 +257,8 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "",
 					f.special_landed()
 			if e.kind == "move" and e.get("what", "") == "load" and int(e.get("pid", 0)) == pid:
 				f.loaded(String(e.gun))      # 5.10
-			elif e.kind == "move" and e.has("for"):
-				f.helped(e)                  # 6.1
+			elif e.kind in ["move", "card"] and e.has("for"):
+				f.helped(e)                  # 6.1, and what a card gives
 			match e.kind:
 				"warp":
 					if int(e.get("pid", 0)) == pid:
@@ -295,7 +301,7 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "",
 		for sub in 2:
 			var h := DT * 0.5
 			beat -= h
-			var inp := _drive(sim, f, bot, lair, camp_at, t < rest_until, h, klass == "gun")
+			var inp := _drive(sim, f, bot, lair, camp_at, t < rest_until, h, klass != "" and Gear.main_hand(klass) == "gun")
 			if inp.has("walk"):               # nothing to fight on the way: just get there
 				f.pos = f.pos.move_toward(inp.walk, WALK * h)
 			elif inp.has("anchor") and beat <= 0.0 and f.stamina > 30.0:

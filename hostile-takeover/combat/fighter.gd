@@ -346,13 +346,22 @@ var _dealt := {}                      # fid -> damage the host says is mine
 var _reeling := {}
 var _jammed := false
 var _chill := 0.0
+var plates := 0                       # a card's Living armour: this many hits do nothing
+var _plates_left := 0.0
+var _less := 0.0                      # a card's: this share of the damage stays out
+var _less_left := 0.0
+var _tow := Vector2.INF               # a card's Grapple hook pulls us here
+var _tow_left := 0.0
 var _yank := Vector2.INF              # where a chain is dragging us
 var _state := {}                      # what the lead passes as input.state: buildings, feuds and the siege
 var _last_input := {}
 var _stats := {}
+var abilities: Array = []              # what I learned in the town (Town.ABILITIES)
+var _dose := ""                        # what I drank at the apothecary's (Town.DOSES)
 var boons: Array = []                  # what I keep for the rest of the game (data/boons.gd)
 var _second_rest := 0.0               # seconds until a killing blow is forgiven again
 var _mags := {}                       # gun -> shots left in it
+var bull := 0.0                       # 6.2: seconds left of the Bull market, in which shots follow each other faster
 var _gun_wait := 0.0
 var _shield_left := 0.0
 var _hit_i := -1                      # which cut of a flurry we're on
@@ -444,7 +453,7 @@ func _init(id: int, gear: Dictionary = {}) -> void:
 	set_gear(gear)
 	hp = max_hp
 	var held := String(gear.get("hand", ""))      # a saved game remembers the hand; a new Gunner starts with the gun up
-	if gun != "" and (held == "gun" or (held == "" and klass == "gun")):
+	if gun != "" and (held == "gun" or (held == "" and Gear.main_hand(klass) == "gun")):
 		hand = "gun"
 
 
@@ -472,13 +481,16 @@ func set_gear(gear: Dictionary) -> void:
 			_moves[what] = gear[what]
 	if gear.get("boons") is Array:
 		boons = gear.boons
-	var lasting := {"boons": boons}
+	if gear.get("town") is Dictionary:
+		abilities = gear.town.get("has", [])
+		_dose = String(gear.town.get("dose", ""))
+	var lasting := {"boons": boons, "town": {"dose": _dose}}
 	var who := _seat.duplicate()
 	who["kit"] = kit
 	perks = Gear.perks(who)               # only your own class's items wake powers
 	klass = Gear.klass_of(who)
 	for what: String in ["stamina", "regen", "hp", "melee", "roll_cost", "speed", "riposte", "leech", "mag", "reload", "mana", "mana_regen", "spell_cost", "heal", "ult", "hurt", "second"]:
-		_stats[what] = Gear.stat(skills, what) + float(perks.get(what, 0.0)) + Boons.stat(lasting, what)
+		_stats[what] = Gear.stat(skills, what) + float(perks.get(what, 0.0)) + Boons.stat(lasting, what) + Town.dose(lasting, what)
 	_stats.heal += 0.15 if ceo == "intern" else 0.0
 	_stats.melee += Gear.own_part(klass, weapon)
 	max_hp = HP + Defs.ARMOR[armor].hp + _stats.hp
@@ -583,12 +595,43 @@ func helped(e: Dictionary) -> void:
 	if not (pid in whom if whom is Array else whom == pid):
 		return
 	match String(e.get("what", "")):
+		"give":                           # a card's: any of these
+			_card(e)
 		"cover":
 			cover(float(e.get("n", 0.0)), float(e.get("t", 0.0)))
 		"mend":
 			heal(float(e.get("n", 0.0)))
+		"tips":
+			heal(float(e.get("hp", 0.0)))
+			mana = minf(max_mana, mana + float(e.get("mana", 0.0)))
 		"nobody":
 			save_me(float(e.get("t", 0.0)))
+
+
+## What a card on somebody's move does for us (combat/deck_fx.gd)
+func _card(e: Dictionary) -> void:
+	if down:
+		return
+	var hp_now := float(e.get("hp", 0.0))
+	if hp_now >= 0.0:
+		heal(hp_now)
+	else:
+		hp = maxf(1.0, hp + hp_now)       # a price never kills
+	mana = minf(max_mana, mana + float(e.get("mana", 0.0)))
+	_fill(float(e.get("ult", 0.0)))
+	if e.has("shield"):
+		cover(float(e.shield), float(e.get("t", 0.0)))
+	if e.has("safe"):
+		iframes = maxf(iframes, float(e.safe))
+	if e.has("less"):
+		_less = float(e.less)
+		_less_left = float(e.get("t", 0.0))
+	if e.has("guard"):
+		plates = int(e.guard)
+		_plates_left = float(e.get("t", 0.0))
+	if e.get("tow") is Vector2:
+		_tow = e.tow
+		_tow_left = 0.35
 
 
 ## A Medic's shield: it soaks up n, for so many seconds. It never makes a bigger one smaller
@@ -628,7 +671,7 @@ func to_net() -> Dictionary:
 		"down": down, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
 		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0),
 		"klass": klass, "caught": caught, "pts": path, "marks": marks, "cuts": _cut_n, "armed": _carpet_left > 0.0,
-		"saved": saved, "flash": flash_left, "flash_fid": flash_fid, "special": special(), "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW}
+		"saved": saved, "flash": flash_left, "flash_fid": flash_fid, "special": special(), "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW, "bull": bull, "plates": plates}
 
 
 ## Resting at headquarters: call it every tick while there. Flasks come back after a second of it
@@ -757,6 +800,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_since_press += dt
 	_since_hit += dt
 	_gun_wait -= dt
+	bull = maxf(0.0, bull - dt)
 	_next_blow -= dt
 	_riposte -= dt
 	_hit_ago += dt
@@ -788,6 +832,13 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_shield_left -= dt
 	if _shield_left <= 0.0:
 		shield = 0.0
+	_less_left -= dt
+	_plates_left -= dt
+	if _plates_left <= 0.0:
+		plates = 0
+	_tow_left -= dt
+	if _tow_left <= 0.0:
+		_tow = Vector2.INF
 	iframes = maxf(0.0, iframes - dt)
 	_buf_left -= dt
 	_combo_left -= dt
@@ -810,7 +861,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_reload(dt, input, ev)
 	if _free() or (act == "shoot" and act_t > 0.06 and _buf != "shoot" and _buf_left > 0.0):
 		_choose(input, move, ev)
-	flash_fid = int(_flash_plan(aim, hand == "gun" and gun != "")[0]) if flash_left > 0.0 and act != "flash" else 0
+	flash_fid = int(_flash_plan(aim, _hops(hand == "gun" and gun != ""))[0]) if flash_left > 0.0 and act != "flash" else 0
 	_turn(aim, dt)
 	_walk(dt, move, foes, blocked)
 	_strike(foes, ev)
@@ -1050,6 +1101,8 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 				_done = true
 				flasks -= 1
 				heal(FLASK_HEAL * (1.0 + _stats.heal))
+				if "account" in abilities:
+					cover(Town.ACCOUNT, Town.ACCOUNT_TIME)
 				_fed = true
 				ev.append({"kind": "fx", "what": "flask", "at": pos})
 			if act_t >= FLASK_TIME:
@@ -1304,6 +1357,11 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 				var to := Vector2(f.x, f.y) - pos
 				if to.length() > Attacks.radius_of(f) + 1.4:
 					v = to.normalized() * 20.0
+	if _tow != Vector2.INF:
+		if pos.distance_to(_tow) > 0.4:
+			v = (_tow - pos).limit_length(1.0) * 28.0
+		else:
+			_tow = Vector2.INF
 	_run = move_toward(_run, 1.0 if act == "walk" and move.length() > 0.5 and _calm(foes) else 0.0, dt * (3.0 if act == "walk" else 8.0))
 	_shove = Vector2.ZERO
 	if act != "roll" and act != "dash" and act != "cuts" and act != "sheathe" and not (act == "flash" and act_t < FLASH_TIME):
@@ -1465,7 +1523,7 @@ func _shoot(input: Dictionary, ev: Array) -> bool:
 	if not free:
 		mag -= 1
 	hot = maxi(0, hot - 1)
-	_gun_wait = Gear.GUNS[gun].wait
+	_gun_wait = Gear.GUNS[gun].wait * (Arsenal.Spells.T.bull_wait if bull > 0.0 else 1.0)
 	if aim_at.distance_to(pos) > 0.05:
 		dir = (aim_at - pos).angle()
 	_go("shoot")
@@ -1760,6 +1818,8 @@ func _cast(id: String, input: Dictionary, ev: Array) -> void:
 			iframes = maxf(iframes, 0.3)
 			ev.append({"kind": "fx", "what": "blink", "from": from, "at": pos})
 			to = pos
+		"bull":
+			bull = Arsenal.Spells.T.bull_time
 		"ward":
 			shield = WARD
 			_shield_left = WARD_TIME
@@ -2107,15 +2167,21 @@ func _flash_spot(f: Dictionary, gunner: bool) -> Vector2:
 	return Vector2.INF
 
 
+## A flash with a shot is the Gunner's: a hop back. 6.2: the others whose main weapon shoots go in and strike, whatever is in the hand
+func _hops(shot: bool) -> bool:
+	return shot and (klass == "gun" or Gear.main_hand(klass) != "gun")
+
+
 ## A click or a shot is remembered, the flash is open and somebody is in reach: a swing or a roll may end early for it
 func _flash_waits(input: Dictionary) -> bool:
 	if flash_left <= 0.0 or _buf_left <= 0.0 or _buf_hold or not (_buf == "attack" or _buf == "shoot"):
 		return false
-	return int(_flash_plan(input.get("aim", pos + Vector2.from_angle(dir)), _buf == "shoot")[0]) != 0
+	return int(_flash_plan(input.get("aim", pos + Vector2.from_angle(dir)), _hops(_buf == "shoot"))[0]) != 0
 
 
 ## The click in the window. False when nobody is in reach: then it is a normal swing, counter or shot
 func _begin_flash(input: Dictionary, shot: bool, ev: Array) -> bool:
+	shot = _hops(shot)
 	var plan := _flash_plan(input.get("aim", pos + Vector2.from_angle(dir)), shot)
 	var fid := int(plan[0])
 	if fid == 0:
@@ -2513,6 +2579,12 @@ func _harm(n: float, by: int, extra: Dictionary, ev: Array) -> float:
 	n *= easing.hurt * maxf(0.2, 1.0 + _stats.get("hurt", 0.0))
 	if (act == "draw" or act == "call") and not _last_input.get("solo", false):
 		n *= DRAW_GUARD                   # with friends nothing slows for you, so you draw behind a shield
+	if _less_left > 0.0:
+		n *= 1.0 - _less
+	if plates > 0 and n > 0.0:
+		plates -= 1
+		ev.append({"kind": "fx", "what": "ward", "at": pos, "n": n})
+		n = 0.0
 	if shield > 0.0 and n > 0.0:
 		var soak := minf(shield, n)
 		shield -= soak
@@ -2568,6 +2640,9 @@ func _zones(dt: float, zones: Array, ev: Array) -> void:
 			fire = true
 		elif z.kind == "frost" and z.get("foe", false):
 			_chill = 0.25
+		elif z.kind == "card" and z.id == "grab" and (_less_left <= 0.05 or _less <= DeckFx.GRAB_PART):
+			_less = DeckFx.GRAB_PART
+			_less_left = 0.1
 	if not fire or iframes > 0.0:
 		return
 	_burn += dt
