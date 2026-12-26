@@ -21,6 +21,8 @@ const RUGS := [
 	[5, Rect2(30.0, 30.2, 4.0, 13.4), "2e0a18", "8a5a30"], [6, Rect2(3.0, 12.6, 6.0, 2.0), "16302a", "7a6a34"], [6, Rect2(5.0, 16.6, 6.6, 2.0), "16302a", "7a6a34"], [6, Rect2(3.4, 20.5, 6.0, 2.0), "16302a", "7a6a34"],
 	[6, Rect2(5.4, 25.0, 5.0, 3.4), "16302a", "7a6a34"], [7, Rect2(55.5, 10.6, 3.0, 17.4), "2b0e17", "b08a34"], [8, Rect2(30.0, 22.4, 4.0, 6.2), "380913", "6e4f28"], [8, Rect2(29.0, 3.2, 6.0, 6.0), "380913", "6e4f28"],
 	[8, Rect2(16.4, 11.0, 2.4, 10.4), "2a0914", "6e4f28"], [8, Rect2(45.2, 11.0, 2.4, 10.4), "2a0914", "6e4f28"]]
+## Circles drawn on the floor: room -> where, how wide in metres
+const SIGILS := {1: [Vector2(12.0, 49.9), 3.4], 2: [Vector2(9.0, 36.5), 5.0], 3: [Vector2(51.5, 48.8), 4.0], 4: [Vector2(51.5, 38.5), 4.6]}
 ## Chandeliers: room, where, how wide in metres
 const RINGS := [[0, Vector2(28.0, 49.6), 2.6], [0, Vector2(36.0, 49.6), 2.6], [5, Vector2(27.5, 37.0), 3.0], [5, Vector2(36.5, 37.0), 3.0], [6, Vector2(7.5, 17.0), 2.4], [6, Vector2(7.5, 25.5), 2.4],
 	[7, Vector2(57.0, 15.0), 2.4], [8, Vector2(22.5, 12.0), 4.0], [8, Vector2(41.5, 12.0), 4.0], [8, Vector2(22.5, 21.0), 4.0], [8, Vector2(41.5, 21.0), 4.0]]
@@ -54,7 +56,7 @@ func build(v: Node3D) -> void:
 	_tube.bottom_radius = 0.5
 	_tube.height = 1.0
 	_tube.radial_segments = 20
-	_ball.radial_segments = 16
+	_ball.radial_segments = 12
 	_ball.rings = 8
 	_iron.shader = preload("halls.gdshader")
 	_iron.set_shader_parameter("a", Color("1d181b"))
@@ -158,6 +160,9 @@ func _mat(n: int, look: int, a: Color, b: Color, glow := 0.0) -> ShaderMaterial:
 		m.set_shader_parameter("tone2", Color(LOOKS[n][6]))
 		m.set_shader_parameter("petals", LOOKS[n][7])
 		m.set_shader_parameter("brood", 0.6 if n == 2 else 0.0)
+		if SIGILS.has(n):
+			var q := Halls.spot(SIGILS[n][0])
+			m.set_shader_parameter("sigil", Vector3(q.x, q.y, SIGILS[n][1]))
 		m.set_shader_parameter("tall", look in [4, 5, 7] or look == 0 and a == PIPES)
 		m.set_shader_parameter("lit", 0.0)
 		_rooms[n].mats.append(m)
@@ -381,7 +386,9 @@ func _prop(what: String, cells: Rect2i) -> void:
 			_put(n, _box, at.call(0, 4.8, 0), Vector3(1.9, 0.3, 1.9), foot)
 			if n == Halls.BALL:
 				_rooms[n].lamps.append(m + Vector2(0, 1.6))
-				_put(n, _ball, at.call(0, 2.3, 0.85), Vector3(0.24, 0.46, 0.24), _mat(n, 0, LAMP, GOLD, 1.6))
+				_put(n, _box, at.call(0, 2.1, 0.8), Vector3(0.9, 0.1, 0.4), _mat(n, 0, IRON, GOLD))
+				for x: float in [-0.32, 0.0, 0.32]:
+					_candle(n, at.call(x, 2.15, 0.85), 0.42 if x == 0.0 else 0.28)
 		"statue":
 			_statue(n, m, cells.position.x % 2 == 0)
 		"books":
@@ -420,6 +427,195 @@ func _prop(what: String, cells: Rect2i) -> void:
 				_put(n, _tube, at.call(cos(a) * far * r.size.x * 0.4, 0.7 + high * 0.5, sin(a) * far * r.size.y * 0.36), Vector3(0.42, high, 0.42), _mat(n, 0, Color("8a6220") if k % 3 else Color("a87a2c"), GOLD, 0.12))
 
 
+		"knight":                          # armour that stands there empty, a halberd in its hand
+			var iron := _mat(n, 0, Color("3b3c46"), GOLD)
+			var dark := _mat(n, 0, COAL, GOLD)
+			_put(n, _box, at.call(0, 0.2, 0), Vector3(1.5, 0.4, 1.5), dark)
+			_put(n, _box, at.call(0, 0.45, 0), Vector3(1.2, 0.12, 1.2), _mat(n, 0, GOLD.darkened(0.6), GOLD))
+			for x: float in [-0.2, 0.2]:
+				_put(n, _cone(0.16, 0.12, 1.0), at.call(x, 1.0, 0), Vector3.ONE, iron)
+				_put(n, _box, at.call(x, 0.58, 0.1), Vector3(0.2, 0.14, 0.45), iron)
+			_put(n, _cone(0.36, 0.3, 0.5), at.call(0, 1.6, 0), Vector3.ONE, dark)
+			_put(n, _cone(0.42, 0.28, 0.8), at.call(0, 2.1, 0), Vector3(1, 1, 0.75), iron)
+			for x: float in [-1.0, 1.0]:
+				_put(n, _ball, at.call(x * 0.48, 2.42, 0), Vector3(0.44, 0.36, 0.44), iron)
+				_beam(n, at.call(x * 0.5, 2.35, 0), at.call(x * 0.62, 1.7, 0.25), 0.2, iron)
+				_put(n, _ball, at.call(x * 0.62, 1.65, 0.28), Vector3.ONE * 0.26, dark)
+			_put(n, _ball, at.call(0, 2.78, 0), Vector3(0.42, 0.52, 0.46), iron)
+			_put(n, _box, at.call(0, 2.8, 0.2), Vector3(0.3, 0.05, 0.1), _mat(n, 0, Color(LOOKS[n][5]), GOLD, 1.2))
+			_put(n, _cone(0.0, 0.08, 0.6, 5), at.call(0, 3.25, -0.05), Vector3.ONE, _mat(n, 0, Color(LOOKS[n][5]).darkened(0.4), GOLD, 0.2))
+			_beam(n, at.call(0.68, 0.5, 0.32), at.call(0.68, 4.0, 0.32), 0.09, _mat(n, 0, WOOD, GOLD))
+			_put(n, _cone(0.0, 0.12, 0.7, 4), at.call(0.68, 4.3, 0.32), Vector3.ONE, iron)
+			_put(n, _box, at.call(0.92, 3.8, 0.32), Vector3(0.5, 0.55, 0.05), iron)
+		"hedge":                           # roses in a trough of carved stone
+			_hedge(n, r)
+		"hearth":
+			var stone := _mat(n, 0, Color("302d33"), GOLD)
+			for x: float in [-0.5, 0.5]:
+				_put(n, _box, at.call(x * (r.size.x - 0.6), 1.1, -0.2), Vector3(0.6, 2.2, 1.5), stone)
+			_put(n, _box, at.call(0, 2.35, -0.15), Vector3(r.size.x + 0.2, 0.4, 1.7), stone)
+			_put(n, _box, at.call(0, 3.6, -0.6), Vector3(r.size.x - 0.9, 2.2, 0.8), stone)
+			_put(n, _box, at.call(0, 1.1, -0.8), Vector3(r.size.x - 1.0, 2.2, 0.2), _mat(n, 0, Color("0d0a0a"), GOLD))
+			for k in 5:
+				_beam(n, at.call(-0.9 + k * 0.2, 0.2 + 0.1 * (k % 2), -0.4), at.call(0.2 + k * 0.2, 0.35 + 0.1 * (k % 3), 0.1), 0.24, _mat(n, 0, DARK_WOOD, GOLD))
+			for k in 8:
+				var x := -0.95 + k * 0.27
+				_put(n, _cone(0.0, 0.22, 0.7 + 0.5 * absf(sin(k * 1.9)), 6), at.call(x, 0.75 + 0.2 * absf(sin(k * 1.9)), -0.2 + 0.12 * (k % 2)), Vector3.ONE, _mat(n, 0, LAMP if k % 2 else Color("ff6a22"), GOLD, 1.7))
+			for x: float in [-1.4, -1.1, 1.0, 1.35]:
+				_candle(n, at.call(x, 2.55, 0.3), 0.25 + 0.1 * absf(x))
+			_put(n, _ball, at.call(0, 2.8, 0.3), Vector3(0.4, 0.45, 0.45), _mat(n, 0, Color("8a8272"), GOLD))
+			for x: float in [-0.09, 0.09]:
+				_put(n, _ball, at.call(x, 2.82, 0.5), Vector3(0.12, 0.13, 0.1), _mat(n, 0, Color("0c0a10"), GOLD))
+			_rooms[n].lamps.append(m + Vector2(0, 1.8))
+		"dummy":                           # straw on a post, for sword practice
+			var straw := _mat(n, 0, Color("6a5832"), GOLD)
+			var wood := _mat(n, 0, WOOD, GOLD)
+			_put(n, _box, at.call(0, 0.1, 0), Vector3(1.1, 0.2, 0.2), wood)
+			_put(n, _box, at.call(0, 0.1, 0), Vector3(0.2, 0.2, 1.1), wood)
+			_beam(n, at.call(0, 0, 0), at.call(0, 2.6, 0), 0.16, wood)
+			_beam(n, at.call(-0.9, 1.85, 0), at.call(0.9, 1.85, 0), 0.14, wood)
+			_put(n, _cone(0.36, 0.28, 1.0), at.call(0, 1.5, 0), Vector3.ONE, straw)
+			_put(n, _ball, at.call(0, 2.35, 0), Vector3(0.5, 0.55, 0.5), straw)
+			for y: float in [1.2, 1.7]:
+				_put(n, _ring(0.33, 0.04), at.call(0, y, 0), Vector3.ONE, wood)
+			_put(n, _cone(0.28, 0.28, 0.06, 14), at.call(0, 1.55, 0.34), Vector3.ONE, _mat(n, 0, Color("8c1c24"), GOLD, 0.1)).rotation.x = PI * 0.5
+			_beam(n, at.call(0.1, 1.5, 0.3), at.call(0.5, 1.9, 1.2), 0.07, _mat(n, 0, Color("6c6e78"), GOLD))
+		"cage":                            # with what is left of somebody
+			var iron := _mat(n, 0, IRON, GOLD)
+			for y: float in [0.1, 1.5, 2.7]:
+				_put(n, _ring(0.8, 0.06), at.call(0, y, 0), Vector3.ONE, iron)
+			for k in 12:
+				var way := Vector2.from_angle(k * TAU / 12.0) * 0.8
+				_beam(n, at.call(way.x, 0.1, way.y), at.call(way.x, 2.7, way.y), 0.06, iron)
+				if k % 2:
+					_beam(n, at.call(way.x, 2.7, way.y), at.call(0, 3.5, 0), 0.05, iron)
+			var bone := _mat(n, 0, Color("7d7568"), GOLD)
+			_put(n, _ball, at.call(0.1, 1.15, 0), Vector3(0.36, 0.42, 0.38), bone)
+			_beam(n, at.call(0, 0.15, -0.1), at.call(0.08, 1.0, -0.05), 0.12, bone)
+			for y in 4:
+				_put(n, _ring(0.24 - 0.02 * y, 0.03), at.call(0.05, 0.85 - y * 0.12, 0), Vector3.ONE, bone)
+			for x: float in [-0.3, 0.35]:
+				_beam(n, at.call(x * 0.3, 0.3, 0), at.call(x, 0.4, 0.45), 0.09, bone)
+				_beam(n, at.call(x, 0.4, 0.45), at.call(x * 1.2, 0.08, 0.7), 0.08, bone)
+		"stalk":                           # flesh of the brood from the floor to the vault, eyes in it
+			var flesh := _mat(n, 7, Color("3a1f50"), Color("150a1f"))
+			_put(n, _cone(0.42, 0.95, 1.6, 12), at.call(0, 0.8, 0), Vector3.ONE, flesh)
+			_put(n, _cone(0.34, 0.42, 1.8, 12), at.call(0, 2.5, 0), Vector3.ONE, flesh)
+			_put(n, _cone(0.8, 0.34, 1.6, 12), at.call(0, 4.2, 0), Vector3.ONE, flesh)
+			for k in 9:
+				var way := Vector2.from_angle(k * TAU / 9.0 + 0.2)
+				_beam(n, at.call(way.x * 0.6, 0.7, way.y * 0.6), at.call(way.x * (1.5 + 0.5 * (k % 3)), 0.02, way.y * (1.4 + 0.4 * (k % 2))), 0.26, flesh)
+				_beam(n, at.call(way.x * 0.6, 4.8, way.y * 0.6), at.call(way.x * 1.8, 6.2, way.y * 1.6), 0.16, flesh)
+			for k in 8:
+				var way := Vector2.from_angle(k * 2.1)
+				var y := 0.9 + k * 0.42
+				var far := 0.44 if y > 1.6 else 0.72
+				_put(n, _ball, at.call(way.x * far, y, way.y * far), Vector3.ONE * (0.24 + 0.08 * (k % 3)), _mat(n, 0, Color("b04cff"), GOLD, 0.9))
+		"pool":                            # what they hatch from
+			var lip := _mat(n, 0, Color("24132f"), GOLD)
+			var many := int(r.size.x + r.size.y) * 2
+			for k in many:
+				var way := Vector2.from_angle(k * TAU / many)
+				_put(n, _ball, at.call(way.x * r.size.x * 0.46, 0.15, way.y * r.size.y * 0.46), Vector3(1.0, 0.6 + 0.25 * (k % 3), 0.9), lip)
+			_put(n, _tube, at.call(0, 0.14, 0), Vector3(r.size.x * 0.9, 0.2, r.size.y * 0.9), _mat(n, 15, Color("8a2ee0"), Color("2a0a48")))
+			for k in 7:
+				var way := Vector2.from_angle(k * 2.4) * 0.13 * k
+				_put(n, _ball, at.call(way.x * r.size.x * 0.4, 0.26, way.y * r.size.y * 0.4), Vector3.ONE * (0.2 + 0.1 * (k % 3)), _mat(n, 0, Color("b04cff"), GOLD, 0.8))
+			_rooms[n].lamps.append(m)
+		"vat":                             # iron on its way to the moulds
+			var iron := _mat(n, 6, Color("3a3338"), Color("26222a"))
+			_put(n, _tube, at.call(0, 0.6, 0), Vector3(r.size.x - 0.4, 1.2, r.size.y - 0.4), iron)
+			_put(n, _ring(r.size.x * 0.5 - 0.3, 0.14), at.call(0, 1.2, 0), Vector3.ONE, _mat(n, 0, IRON, GOLD))
+			_put(n, _tube, at.call(0, 1.12, 0), Vector3(r.size.x - 0.7, 0.2, r.size.y - 0.7), _mat(n, 15, Color("ff7a1c"), Color("7a1c06")))
+			for k in 8:
+				var way := Vector2.from_angle(k * TAU / 8.0) * (r.size.x * 0.5 - 0.15)
+				_put(n, _box, at.call(way.x, 0.6, way.y), Vector3(0.22, 1.3, 0.22), _mat(n, 0, IRON, GOLD))
+			for x: float in [-1.0, 1.0]:
+				_beam(n, at.call(x * r.size.x * 0.5, 0, 0), at.call(x * 0.5, 4.4, 0), 0.16, _mat(n, 0, PIPES, GOLD))
+			_beam(n, at.call(0, 4.4, 0), at.call(0, 2.2, 0), 0.08, _mat(n, 0, PIPES, GOLD))
+			_put(n, _cone(0.42, 0.28, 0.6), at.call(0, 2.0, 0), Vector3.ONE, iron)
+			_rooms[n].lamps.append(m + Vector2(0, 0.4))
+		"anvil":
+			var iron := _mat(n, 0, Color("3b3c46"), GOLD)
+			_put(n, _cone(0.42, 0.5, 0.7), at.call(0, 0.35, 0), Vector3.ONE, _mat(n, 0, WOOD, GOLD))
+			_put(n, _box, at.call(0, 0.85, 0), Vector3(0.5, 0.3, 0.4), iron)
+			_put(n, _box, at.call(0, 1.1, 0), Vector3(1.0, 0.26, 0.5), iron)
+			_put(n, _cone(0.0, 0.18, 0.6, 8), at.call(-0.78, 1.12, 0), Vector3.ONE, iron).rotation.z = PI * 0.5
+			_put(n, _box, at.call(0.15, 1.27, 0), Vector3(0.7, 0.07, 0.12), _mat(n, 0, Color("ff7a2a"), GOLD, 1.4))
+			_beam(n, at.call(0.3, 1.3, 0.1), at.call(0.8, 1.5, 0.7), 0.07, _mat(n, 0, WOOD, GOLD))
+			_put(n, _box, at.call(0.3, 1.36, 0.08), Vector3(0.32, 0.18, 0.18), iron)
+		"cart":
+			var wood := _mat(n, 0, WOOD, GOLD)
+			_put(n, _box, at.call(0, 0.9, 0), Vector3(r.size.x - 1.4, 0.14, 1.5), wood)
+			for z: float in [-0.72, 0.72]:
+				for y: float in [1.1, 1.4]:
+					_put(n, _box, at.call(0, y, z), Vector3(r.size.x - 1.4, 0.18, 0.08), wood)
+				for x: float in [-1.2, 1.2]:
+					var o := _put(n, _ring(0.6, 0.07), at.call(x, 0.62, z * 1.2), Vector3.ONE, _mat(n, 0, IRON, GOLD))
+					o.rotation.x = PI * 0.5
+					for k in 4:
+						var way := Vector2.from_angle(k * PI * 0.25) * 0.58
+						_beam(n, at.call(x - way.x, 0.62 - way.y, z * 1.2), at.call(x + way.x, 0.62 + way.y, z * 1.2), 0.07, wood)
+				_beam(n, at.call(r.size.x * 0.5 - 0.8, 0.9, z * 0.7), at.call(r.size.x * 0.5 + 0.3, 0.3, z * 0.5), 0.1, wood)
+			for k in 9:
+				var o := _put(n, _box, at.call(-1.7 + (k % 5) * 0.8, 1.25 + 0.4 * int(k / 5), 0.3 * (1 if k % 2 else -1)), Vector3.ONE * 0.62, _mat(n, 0, [Color("40342a"), Color("5a4a34"), Color("33333c")][k % 3], GOLD))
+				o.rotation = Vector3(k, k * 0.7, k * 0.4)
+		"harp":
+			var gold := _mat(n, 0, Color("8a6a30"), GOLD, 0.06)
+			_put(n, _box, at.call(0, 0.15, 0), Vector3(1.3, 0.3, 0.8), _mat(n, 0, DARK_WOOD, GOLD))
+			_beam(n, at.call(-0.6, 0.2, 0), at.call(-0.6, 2.9, 0), 0.16, gold)
+			_beam(n, at.call(0.55, 0.3, 0), at.call(0.35, 1.9, 0), 0.26, gold)
+			var last := Vector3(0.35, 1.9, 0)
+			for k in 6:
+				var u := (k + 1) / 6.0
+				var p := Vector3(0.35 - 0.95 * u, 1.9 + 1.0 * u + 0.3 * sin(u * TAU), 0)
+				_beam(n, at.call(last.x, last.y, 0), at.call(p.x, p.y, 0), 0.14, gold)
+				last = p
+			for k in 9:
+				var u := (k + 0.5) / 9.0
+				_beam(n, at.call(0.5 - 1.0 * u, 0.3, 0), at.call(0.35 - 0.95 * u, 1.9 + u + 0.3 * sin(u * TAU), 0), 0.02, _mat(n, 0, Color("c9b98c"), GOLD, 0.3))
+			_put(n, _tube, at.call(0.9, 0.35, 0.3), Vector3(0.6, 0.7, 0.6), _mat(n, 0, Color("3a1518"), GOLD))
+		"clock":
+			var wood := _mat(n, 0, DARK_WOOD, GOLD)
+			_put(n, _box, at.call(0, 0.35, 0), Vector3(1.2, 0.7, 0.9), wood)
+			_put(n, _box, at.call(0, 1.7, 0), Vector3(0.9, 2.2, 0.7), wood)
+			_put(n, _box, at.call(0, 3.1, 0), Vector3(1.2, 1.1, 0.9), wood)
+			_put(n, _cone(0.0, 0.8, 1.0, 4), at.call(0, 4.1, 0), Vector3.ONE, wood)
+			for x: float in [-0.5, 0.5]:
+				_put(n, _cone(0.0, 0.1, 0.7, 4), at.call(x, 3.95, 0.3), Vector3.ONE, wood)
+			_put(n, _tube, at.call(0, 3.1, 0.46), Vector3(0.86, 0.06, 0.86), _mat(n, 0, Color("c9b98c"), GOLD, 0.45)).rotation.x = PI * 0.5
+			for k in 12:
+				var way := Vector2.from_angle(k * TAU / 12.0) * 0.35
+				_put(n, _box, at.call(way.x, 3.1 + way.y, 0.5), Vector3(0.05, 0.05, 0.03), wood)
+			_beam(n, at.call(0, 3.1, 0.52), at.call(0.05, 3.4, 0.52), 0.04, wood)
+			_beam(n, at.call(0, 3.1, 0.52), at.call(-0.2, 3.02, 0.52), 0.05, wood)
+			_put(n, _box, at.call(0, 1.7, 0.36), Vector3(0.6, 1.7, 0.03), _mat(n, 0, Color("0d0b10"), GOLD))
+			_beam(n, at.call(0, 2.5, 0.4), at.call(0.12, 1.4, 0.4), 0.04, _mat(n, 0, GOLD, GOLD, 0.2))
+			_put(n, _ball, at.call(0.12, 1.3, 0.4), Vector3(0.3, 0.3, 0.08), _mat(n, 0, GOLD, GOLD, 0.35))
+		"fountain":                        # an angel over three basins, and what runs in them is red
+			var stone := _mat(n, 0, Color("2f2d37"), GOLD)
+			var water := _mat(n, 15, Color(LOOKS[n][5]), Color(LOOKS[n][5]).darkened(0.8))
+			for k in 8:                      # an eight-sided rim
+				var a0 := (k + 0.5) * TAU / 8.0
+				var o := _put(n, _box, at.call(cos(a0) * 2.55, 0.4, sin(a0) * 2.55), Vector3(0.45, 0.8, 2.3), stone)
+				o.rotation.y = -a0
+				_put(n, _box, at.call(cos(a0 + PI / 8.0) * 2.75, 0.5, sin(a0 + PI / 8.0) * 2.75), Vector3(0.5, 1.0, 0.5), stone)
+				_put(n, _ball, at.call(cos(a0 + PI / 8.0) * 2.75, 1.15, sin(a0 + PI / 8.0) * 2.75), Vector3.ONE * 0.36, stone)
+			_put(n, _tube, at.call(0, 0.45, 0), Vector3(4.9, 0.1, 4.9), water)
+			_put(n, _cone(0.4, 0.6, 1.4), at.call(0, 0.7, 0), Vector3.ONE, stone)
+			_put(n, _cone(1.5, 0.4, 0.5, 16), at.call(0, 1.5, 0), Vector3.ONE, stone)
+			_put(n, _tube, at.call(0, 1.74, 0), Vector3(2.7, 0.06, 2.7), water)
+			for k in 10:                     # it falls from the upper basin
+				var way := Vector2.from_angle(k * TAU / 10.0)
+				_beam(n, at.call(way.x * 1.45, 1.7, way.y * 1.45), at.call(way.x * 1.75, 0.45, way.y * 1.75), 0.07, water)
+			_put(n, _cone(0.3, 0.45, 0.6), at.call(0, 2.0, 0), Vector3.ONE, stone)
+			_put(n, _cone(0.2, 0.42, 1.5), at.call(0, 3.0, 0), Vector3.ONE, stone)
+			_put(n, _ball, at.call(0, 4.0, 0), Vector3(0.4, 0.5, 0.4), stone)
+			for x: float in [-1.0, 1.0]:     # wings of five feathers
+				_beam(n, at.call(x * 0.2, 3.5, 0.1), at.call(x * 0.1, 3.0, 0.5), 0.16, stone)
+				for k in 5:
+					_beam(n, at.call(x * 0.12, 3.5, -0.15), at.call(x * (0.7 + 0.28 * k), 4.7 - 0.42 * k, -0.3), 0.2 - 0.02 * k, stone)
+			_rooms[n].lamps.append(m)
 		"fire":                            # a bowl of coals on three legs
 			var iron := _mat(n, 0, IRON, GOLD)
 			for k in 3:
@@ -591,6 +787,28 @@ func _prop(what: String, cells: Rect2i) -> void:
 				_put(n, _ball, at.call(way.x * 0.75, 0.98 - 0.012 * k, 0.1 + way.y * 0.4), Vector3(0.34, 0.2, 0.34), _mat(n, 0, Color("a87a2c"), GOLD, 0.15))
 
 
+func _hedge(n: int, r: Rect2) -> void:
+	var m := r.get_center()
+	var stone := _mat(n, 0, Color("2b2a33"), GOLD)
+	var size := r.size - Vector2.ONE * 0.5
+	_put(n, _box, Vector3(m.x, 0.3, m.y), Vector3(size.x, 0.6, size.y), stone)
+	_put(n, _box, Vector3(m.x, 0.62, m.y), Vector3(size.x + 0.2, 0.12, size.y + 0.2), stone)
+	for x: float in [-0.5, 0.5]:
+		for z: float in [-0.5, 0.5]:
+			_put(n, _box, Vector3(m.x + x * size.x, 0.45, m.y + z * size.y), Vector3(0.34, 0.9, 0.34), stone)
+			_put(n, _ball, Vector3(m.x + x * size.x, 1.0, m.y + z * size.y), Vector3.ONE * 0.3, stone)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(m.x * 3.0 + m.y)
+	var leaf := _mat(n, 9, Color("16301f"), GOLD)
+	var rose := _mat(n, 9, Color(ROSES.get(n, "b3142c")), GOLD, 0.06)
+	for k in int(size.x * size.y * 5.0):
+		var p := Vector2(rng.randf_range(-0.48, 0.48), rng.randf_range(-0.46, 0.46)) * size
+		var high := 0.75 + 0.55 * rng.randf() * (1.0 - 1.2 * absf(p.y / size.y if size.x > size.y else p.x / size.x))
+		var red := k % 3 == 0
+		var o := _put(n, _rose(), Vector3(m.x + p.x, high + (0.14 if red else 0.0), m.y + p.y), Vector3.ONE * rng.randf_range(0.5, 0.75) * (1.0 if red else 1.5), rose if red else leaf)
+		o.rotation = Vector3(rng.randf_range(-0.3, 0.6), rng.randf() * TAU, 0)
+
+
 func _cone(top: float, foot: float, high: float, sides := 9) -> Mesh:
 	var o := CylinderMesh.new()
 	o.top_radius = top
@@ -750,6 +968,8 @@ func _dress() -> void:
 		if n == 4:
 			_pipes(n, r)
 		_scatter(n, r, rng)
+		_walls(n, r)
+		_life(n, r)
 		if n not in [2, 4]:                    # groups of candles in the corners and at the feet of statues
 			var groups: Array[Vector2] = [Vector2(r.position.x + 1.0, r.end.y - 1.0), Vector2(r.end.x - 1.0, r.end.y - 1.0)]
 			for p: Array in Halls.PROPS:
@@ -759,6 +979,159 @@ func _dress() -> void:
 				for k in 6:
 					var at := q + Vector2(rng.randf_range(-0.8, 0.8), rng.randf_range(-0.35, 0.35))
 					_candle(n, Vector3(at.x, 0.0, at.y), rng.randf_range(0.12, 0.6))
+
+
+## Carved shafts beside every window with a spire on each, a frieze over them, arches from column to column, and spikes on the low wall in front
+func _walls(n: int, r: Rect2) -> void:
+	var stone := _mat(n, 0, Color(LOOKS[n][3]).darkened(0.1), GOLD)
+	var dark := _mat(n, 0, Color(LOOKS[n][4]), GOLD)
+	var z := r.position.y + 0.18
+	var half := _half(n)
+	for x: float in _rooms[n].wins:
+		for way: float in [-1.0, 1.0]:
+			var at := x + way * (half + 0.42)
+			_put(n, _tube, Vector3(at, 2.9, z), Vector3(0.24, 5.4, 0.3), stone)
+			for y: float in [0.5, 1.25, 4.2, 5.5]:
+				_put(n, _box, Vector3(at, y, z), Vector3(0.42, 0.16, 0.45), stone)
+			_put(n, _cone(0.0, 0.26, 1.7, 4), Vector3(at, 6.4, z), Vector3.ONE, stone)
+			for k in 3:
+				_put(n, _ball, Vector3(at, 6.0 + k * 0.45, z + 0.1), Vector3.ONE * (0.24 - k * 0.05), dark)
+		_put(n, _box, Vector3(x, 1.2, z), Vector3(half * 2.0 + 0.6, 0.2, 0.5), stone)
+	var gate := func(x: float, wide: float) -> bool: return Halls.GAPS.any(func(g: Rect2i) -> bool: return Halls.spot(g.end).y == r.position.y and absf(x - Halls.spot(Vector2(g.get_center())).x) < g.size.x + wide)
+	var last := r.position.x
+	for x: float in Array(_rooms[n].wins) + [r.end.x + half]:      # wide bare wall between two windows gets a stone saint, or a shield where it is narrow
+		var gap := x - half - last
+		var mid := last + gap * 0.5
+		if gap > 1.8 and not gate.call(mid, 1.0) and Halls.PLAQUES.all(func(p: Array) -> bool: return p[0] != n or absf(mid - Halls.spot(p[1]).x) > 1.8):
+			_put(n, _box, Vector3(mid, 3.4, z), Vector3(1.0, 0.2, 0.8), stone)
+			_put(n, _cone(0.0, 0.4, 0.6, 5), Vector3(mid, 3.0, z), Vector3(1, -1, 1), stone)
+			_put(n, _cone(0.2, 0.36, 1.3), Vector3(mid, 4.1, z + 0.1), Vector3.ONE, dark)
+			_put(n, _ball, Vector3(mid, 4.95, z + 0.12), Vector3(0.34, 0.42, 0.34), dark)
+			_put(n, _ring(0.34, 0.03), Vector3(mid, 4.98, z), Vector3.ONE, _mat(n, 0, GOLD, GOLD, 0.25)).rotation.x = PI * 0.5
+			_put(n, _cone(0.0, 0.5, 1.2, 5), Vector3(mid, 6.0, z), Vector3.ONE, stone)
+		last = x + half
+	var columns: Array = Halls.PROPS.filter(func(p: Array) -> bool: return p[0] == "pillar" and Halls.ROOMS[n].in.encloses(p[1])).map(func(p: Array) -> Vector2: return Halls.spot(Vector2(p[1].position) + Vector2.ONE * 0.5))
+	for a: Vector2 in columns:                 # to the next column on the right and the next one in front
+		for down: bool in [false, true]:
+			var best := INF
+			var to := a
+			for c: Vector2 in columns:
+				var on: float = c.y - a.y if down else c.x - a.x
+				if on > 3.0 and on < minf(best, 24.0) and absf(c.x - a.x if down else c.y - a.y) < 0.1:
+					best = on
+					to = c
+			if best < INF:
+				_arch(n, a, to)
+	var spike := _mat(n, 0, IRON, GOLD)
+	var x := r.position.x + 0.3
+	while x < r.end.x:                         # the low wall in front
+		if absf(x - Halls.spot(Halls.DOOR.get_center()).x) > 2.6 and not Halls.GAPS.any(func(g: Rect2i) -> bool: return Halls.spot(g.position).y == r.end.y and absf(x - Halls.spot(Vector2(g.get_center())).x) < g.size.x + 0.2):
+			_put(n, _box, Vector3(x, 0.75, r.end.y + 0.3), Vector3(0.06, 0.7, 0.06), spike)
+			_put(n, _cone(0.0, 0.08, 0.28, 4), Vector3(x, 1.2, r.end.y + 0.3), Vector3.ONE, spike)
+			if int(x * 2.0) % 9 == 0:
+				_candle(n, Vector3(x + 0.25, LOW, r.end.y + 0.5), 0.3)
+		x += 0.5
+
+
+## A pointed arch of stone overhead, drawn see-through where it hangs in front of you
+func _arch(n: int, a: Vector2, b: Vector2) -> void:
+	var stone := _hanging(n, Color("33313c"), 0.0)
+	var top := 7.6 if n == Halls.BALL else 6.6
+	for way in 2:
+		var from := a if way == 0 else b
+		var to := a.lerp(b, 0.5)
+		var last := Vector3(from.x, 4.8, from.y)
+		for k in 6:
+			var u := (k + 1) / 6.0
+			var p := from.lerp(to, u)
+			var next := Vector3(p.x, 4.8 + (top - 4.8) * sqrt(1.0 - (1.0 - u) * (1.0 - u) * 0.98), p.y)
+			_beam(n, last, next, 0.42, stone)
+			_beam(n, last + Vector3(0, 0.45, 0), next + Vector3(0, 0.45, 0), 0.2, stone)
+			last = next
+	var mid := a.lerp(b, 0.5)
+	_put(n, _cone(0.0, 0.3, 1.2, 4), Vector3(mid.x, top + 0.9, mid.y), Vector3.ONE, stone)
+	_beam(n, Vector3(mid.x, top, mid.y), Vector3(mid.x, top - 1.2, mid.y), 0.05, _hanging(n, IRON, 0.0))      # a lantern in the colour of the glass
+	_put(n, _cone(0.24, 0.16, 0.6, 6), Vector3(mid.x, top - 1.5, mid.y), Vector3.ONE, _hanging(n, Color(LOOKS[n][5]), 1.5))
+	_put(n, _cone(0.0, 0.32, 0.35, 6), Vector3(mid.x, top - 1.05, mid.y), Vector3.ONE, _hanging(n, IRON, 0.0))
+
+
+func _hanging(n: int, col: Color, glow: float) -> ShaderMaterial:
+	var key := "over%d%s%.1f" % [n, col.to_html(), glow]
+	if not _mats.has(key):
+		var o: ShaderMaterial = _mat(n, 0, col, GOLD, glow).duplicate()
+		o.set_shader_parameter("hang", true)
+		_rooms[n].mats.append(o)
+		_mats[key] = o
+	return _mats[key]
+
+
+## Rats along the walls, bats under the vault, embers over what burns, and mist on the floor. All of it moves in the shader
+func _life(n: int, r: Rect2) -> void:
+	var tone := Color(LOOKS[n][5])
+	var mist := ShaderMaterial.new()
+	mist.shader = preload("halls_mist.gdshader")
+	mist.set_shader_parameter("tone", tone)
+	_rooms[n].mats.append(mist)
+	var plane := PlaneMesh.new()
+	var fog := _put(n, plane, Vector3(r.get_center().x, 0.55, r.get_center().y), Vector3(r.size.x * 0.5, 1, r.size.y * 0.5), mist)
+	fog.sorting_offset = 1.0                 # and _merge leaves it alone
+	var fires: Array[Vector3] = []
+	for p: Array in Halls.PROPS:
+		if Halls.ROOMS[n].in.encloses(p[1]) and p[0] in ["fire", "hearth", "vat", "boiler", "pool", "anvil"]:
+			var m := Halls.spot(Vector2(p[1].position) + Vector2(p[1].size) * 0.5)
+			for k in 9:
+				fires.append(Vector3(m.x, {"fire": 2.0, "vat": 1.3, "hearth": 0.8, "boiler": 4.6, "anvil": 1.3}.get(p[0], 0.3), m.y))
+	for g: Array in [["rat", 0, int(r.size.length() / 3.0) if n != Halls.BALL else 10], ["bat", 1, 5 if n != Halls.BALL else 14], ["ember", 2, fires.size()]]:
+		if g[2] == 0:
+			continue
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("halls_life.gdshader")
+		mat.set_shader_parameter("what", g[1])
+		mat.set_shader_parameter("room", Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
+		mat.set_shader_parameter("tone", tone if g[1] != 2 else (Color("ff8a3a") if n != 2 else tone))
+		_rooms[n].mats.append(mat)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = _critter(g[1])
+		mm.instance_count = g[2]
+		for k in g[2]:
+			var foot: Vector3 = fires[k] if g[1] == 2 else Vector3.ZERO
+			mm.set_instance_transform(k, Transform3D(Basis.IDENTITY, foot))
+			mm.set_instance_custom_data(k, Color(fposmod(k * 0.6180 + n * 0.31, 1.0), fposmod(k * 0.377 + 0.2, 1.0), fposmod(k * 0.731, 1.0)))
+		mm.custom_aabb = AABB(Vector3(r.position.x, 0, r.position.y), Vector3(r.size.x, 12.0, r.size.y))
+		var o := MultiMeshInstance3D.new()
+		o.multimesh = mm
+		o.material_override = mat
+		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_rooms[n].node.add_child(o)
+
+
+## It looks along +x. UV.x: how far out on a wing or a tail
+func _critter(what: int) -> Mesh:
+	var t := SurfaceTool.new()
+	t.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tri := func(p: Array) -> void:
+		for v: Array in p:
+			t.set_uv(Vector2(v[1], 0))
+			t.set_normal(Vector3.UP)
+			t.add_vertex(v[0])
+	if what == 0:
+		var ring: Array[Vector3] = []
+		for k in 7:
+			ring.append(Vector3(cos(k * TAU / 6.0) * 0.26, 0.0, sin(k * TAU / 6.0) * 0.12))
+		for k in 6:
+			tri.call([[ring[k], 0.0], [ring[k + 1], 0.0], [Vector3(-0.05, 0.2, 0), 0.0]])
+		tri.call([[Vector3(0.2, 0.1, 0.09), 0.0], [Vector3(0.2, 0.1, -0.09), 0.0], [Vector3(0.45, 0.04, 0), 0.0]])
+		tri.call([[Vector3(-0.24, 0.05, 0.03), 0.0], [Vector3(-0.24, 0.05, -0.03), 0.0], [Vector3(-0.7, 0.03, 0), 1.0]])
+	elif what == 1:
+		tri.call([[Vector3(0.22, 0, 0), 0.0], [Vector3(-0.2, 0, 0.07), 0.0], [Vector3(-0.2, 0, -0.07), 0.0]])
+		for z: float in [-1.0, 1.0]:
+			tri.call([[Vector3(0.12, 0, 0), 0.0], [Vector3(-0.15, 0, 0), 0.0], [Vector3(0.1, 0, 0.42 * z), 0.6]])
+			tri.call([[Vector3(0.1, 0, 0.42 * z), 0.6], [Vector3(-0.12, 0, 0.3 * z), 0.45], [Vector3(-0.2, 0, 0.8 * z), 1.0]])
+	else:
+		tri.call([[Vector3(-0.05, -0.05, 0), 0.0], [Vector3(0.05, -0.05, 0), 0.0], [Vector3(0, 0.07, 0), 0.0]])
+	return t.commit()
 
 
 ## u and v: the two edges it is spun between
@@ -823,10 +1196,10 @@ func _pipes(n: int, r: Rect2) -> void:
 func _scatter(n: int, r: Rect2, rng: RandomNumberGenerator) -> void:
 	var cells: Dictionary = Halls.open_cells()
 	var stone := _mat(n, 0, Color(LOOKS[n][3]).darkened(0.35), GOLD)
-	for k in int(r.get_area() / 11.0):
+	for k in int(r.get_area() / 4.5):
 		var at := Vector2(rng.randf_range(r.position.x + 0.4, r.end.x - 0.4), rng.randf_range(r.position.y + 0.4, r.end.y - 0.4))
 		var rim := minf(minf(at.x - r.position.x, r.end.x - at.x), minf(at.y - r.position.y, r.end.y - at.y))
-		if not cells.has(Vector2i((at / 2.0).floor())) or rng.randf() < minf(0.85, rim / 7.0):
+		if not cells.has(Vector2i((at / 2.0).floor())) or rng.randf() < minf(0.6, rim / 9.0):
 			continue
 		var turn := rng.randf() * TAU
 		var kind := k % 3

@@ -57,10 +57,10 @@ func _ready() -> void:
 	main.fighter.pos = Halls.spot(Vector2(32.0, 36.0))
 	await _frames(20)
 	for k in 2:
-		sim.hurt_part(Raid.BELL + int(b.order[k]), 10.0, me, "gun")
+		_strike(b, k)
 	await _shot("9", Halls.spot(Vector2(32.0, 34.6)), 30)
 	for k in 2:
-		sim.hurt_part(Raid.BELL + int(b.order[k + 2]), 10.0, me, "gun")
+		_strike(b, k + 2)
 	print("ballroom open: ", not Raid.alive(b, Raid.VAULT))
 	await _shot("10", Halls.spot(Vector2(32.0, 25.0)), 330)
 	await _shot("18", Halls.spot(Vector2(32.0, 18.0)), 20)
@@ -116,3 +116,12 @@ func _shot(name_: String, at: Vector2, n: int) -> void:
 	await _frames(24)
 	print("rooms_%s  %.1f ms a frame, %d draw calls" % [name_, (Time.get_ticks_usec() - from) / 24000.0, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 	_draw(false)
+
+
+func _strike(b: Dictionary, k: int) -> void:
+	var i := Raid.BELL + int(b.order[k])
+	var f: Dictionary = sim.state.fighters[me]
+	var at := Raid.at_of(b, i) + Vector2(0, 2)
+	f.x = at.x
+	f.y = at.y
+	sim.hurt_part(i, 10.0, me, "gun")

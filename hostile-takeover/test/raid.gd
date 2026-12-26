@@ -430,10 +430,11 @@ func _rooms() -> void:
 
 
 func _clear(sim: Sim, pid: int) -> void:
-	for fid: int in sim.state.foes.keys():
-		if sim.state.foes[fid].has("base"):
-			sim.foes.damage(fid, 9999.0, pid, 0.0, "melee")
-	_run(sim, 0.3)
+	for again in 2:                        # an elite may get up once
+		for fid: int in sim.state.foes.keys():
+			if sim.state.foes[fid].has("base"):
+				sim.foes.damage(fid, 9999.0, pid, 0.0, "melee")
+		_run(sim, 0.3)
 
 
 ## A depot that somebody has come into: every inner door open, nobody left but the boss.

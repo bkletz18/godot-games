@@ -3,7 +3,7 @@ render_mode cull_disabled;
 #include "height.gdshaderinc"
 // Floors, walls and things inside the ore depot (view/halls.gd): a black cathedral drawn in ink, lit through stained glass. Everything is worked out from the place in
 // the world, so nothing needs a picture. The same windows() draws the glass in the wall, the light it throws on the floor and its reflection there.
-// look: 0 plain, 1 the ballroom's marble, 2 planks, 3 flagstones, 4 a wall, 5 bookshelves, 6 metal plates, 7 a ribbed column, 8 the rock under a room, 9 a rose, 10 slates, 11 an oak door with iron on it, 12 a carpet, 13 a banner, 14 a cobweb.
+// look: 0 plain, 1 the ballroom's marble, 2 planks, 3 flagstones, 4 a wall, 5 bookshelves, 6 metal plates, 7 a ribbed column, 8 the rock under a room, 9 a rose, 10 slates, 11 an oak door with iron on it, 12 a carpet, 13 a banner, 14 a cobweb, 15 something hot or alive in a basin.
 // The building on the land uses it too, with outside set: then it stands on the ground at foot
 uniform int look = 0;
 uniform vec3 a : source_color = vec3(0.3);
@@ -20,6 +20,7 @@ uniform int sides = 0;
 uniform vec4 rug = vec4(0.0);          // a carpet: x, z, width, depth
 uniform bool hang = false;             // hangs high up: gives way when it is in front of you on the screen
 uniform float half_w = 2.0;            // half of a window's width in metres
+uniform vec3 sigil = vec3(0.0);        // a circle drawn on the floor: x, z, how wide
 uniform float brood = 0.0;             // how much of the floor the nest has grown over
 uniform float petals = 0.0;            // how many lie about
 uniform vec2 me = vec2(0.0);           // where you stand
@@ -313,6 +314,13 @@ void fragment() {
 		c = mix(c, trim * 1.3, 1.0 - smoothstep(0.08, 0.12, far));
 		e += a * 0.12 * fold;
 		r = 0.95;
+	} else if (look == 15) {
+		vec2 w = at.xz * 1.3 + vec2(0.0, at.y * 3.0 + TIME * 0.25);
+		float swirl = noise(w + 1.6 * vec2(noise(w * 0.8 + TIME * 0.2), noise(w * 0.8 - TIME * 0.17)));
+		c = mix(b, a, smoothstep(0.35, 0.6, swirl));
+		float skin = 1.0 - smoothstep(0.0, 0.05, abs(swirl - 0.5));
+		e += a * (0.35 * smoothstep(0.35, 0.65, swirl) + 0.9 * skin);
+		r = 0.15;
 	} else if (look == 14) {
 		float far = length(UV);                      // from the corner it hangs in
 		float ang = atan(UV.y, UV.x) / (TAU * 0.25);
@@ -329,6 +337,38 @@ void fragment() {
 		float x = w.x / 0.7 + 0.5 * mod(row, 2.0);
 		c = mix(a, b, rnd(vec2(floor(x), row)));
 		c *= 1.0 - 0.6 * max(line(x, 0.03), line(w.y / 0.45, 0.06));
+	}
+	if (ground && look != 12) {        // years of feet, water and worse
+		float worn = noise(p * 0.28 + 31.0) * 0.6 + noise(p * 1.1) * 0.4;
+		c *= mix(0.62, 1.12, smoothstep(0.3, 0.7, worn));
+		float split = abs(noise(p * 0.33 + 0.7 * noise(p * 1.7)) - 0.5);      // long cracks, something glows deep in them
+		float open_ = step(0.60, noise(p * 0.11 + 50.0));
+		c *= 1.0 - 0.9 * (1.0 - smoothstep(0.006, 0.016, split)) * open_;
+		e += tone * 0.55 * (1.0 - smoothstep(0.0, 0.007, split)) * open_;
+		float stain = smoothstep(0.70, 0.74, noise(p * 0.55 + 80.0) * 0.8 + noise(p * 3.0) * 0.2);
+		c = mix(c, vec3(0.05, 0.008, 0.014), stain * 0.75);
+		r = mix(r, 0.18, stain);
+		if (sigil.z > 0.0) {           // circles somebody has drawn, still warm
+			vec2 q = (p - sigil.xy) / sigil.z;
+			float far = length(q);
+			if (far < 1.1) {
+				float turn = atan(q.y, q.x) + TIME * 0.05;
+				float l = min(abs(far - 1.0), abs(far - 0.86));
+				l = min(l, abs(far - 0.34));
+				for (int i = 0; i < 2; i++) {      // two triangles make the star
+					float s = 1e6;
+					for (int k = 0; k < 3; k++) {
+						float g = TAU / 3.0 * float(k) + (i == 0 ? 0.0 : PI / 3.0) + TIME * 0.05;
+						s = min(s, 0.43 - dot(q, vec2(cos(g), sin(g))));
+					}
+					l = min(l, abs(s));
+				}
+				float rune = step(0.88, far) * step(far, 0.98) * step(0.45, rnd(vec2(floor(turn * 14.0), floor(far * 60.0))));
+				float mark = max(1.0 - smoothstep(0.008, 0.02, l), rune * 0.6);
+				e += tone * mark * (0.55 + 0.2 * sin(TIME * 1.4));
+				c *= 1.0 - 0.6 * mark;
+			}
+		}
 	}
 	if (ground) {
 		float deep = at.z - room.y;    // from the wall with the windows

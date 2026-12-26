@@ -76,7 +76,20 @@ const GARRISON := [["thug", Vector2(6.5, 11.5), -1, false], ["thug", Vector2(11.
 	["spitter", Vector2(50.0, 38.0), 4, false], ["thug", Vector2(56.0, 38.0), 4, false],
 	["enforcer", Vector2(28.0, 37.0), 5, false], ["thug", Vector2(36.0, 37.0), 5, false],
 	["stalker", Vector2(7.0, 17.0), 6, false], ["spitter", Vector2(8.0, 12.5), 6, false],
-	["enforcer", Vector2(56.5, 13.0), 7, true]]
+	["enforcer", Vector2(56.5, 13.0), 7, true],
+	# the crowd (a fifth entry): a blow or two each, and they walk about until they see somebody. The rest come at once
+	["thug", Vector2(27.0, 50.3), 0, false, true], ["thug", Vector2(37.0, 50.3), 0, false, true], ["crawler", Vector2(26.5, 47.4), 0, false, true], ["crawler", Vector2(37.5, 47.4), 0, false, true],
+	["thug", Vector2(7.5, 50.0), 1, false, true], ["thug", Vector2(10.5, 50.2), 1, false, true], ["thug", Vector2(16.5, 50.6), 1, false, true], ["thug", Vector2(19.5, 48.5), 1, false, true], ["thug", Vector2(5.5, 50.0), 1, false, true], ["thug", Vector2(14.5, 47.4), 1, false, true],
+	["crawler", Vector2(5.0, 37.0), 2, false, true], ["crawler", Vector2(11.5, 37.5), 2, false, true], ["crawler", Vector2(15.5, 39.0), 2, false, true], ["crawler", Vector2(8.5, 36.0), 2, false, true], ["crawler", Vector2(18.5, 36.5), 2, false, true], ["crawler", Vector2(7.5, 41.0), 2, false, true], ["needler", Vector2(13.5, 35.5), 2, false, true], ["crawler", Vector2(17.0, 33.0), 2, false, true],
+	["thug", Vector2(47.0, 49.0), 3, false, true], ["thug", Vector2(52.0, 48.5), 3, false, true], ["thug", Vector2(56.0, 50.5), 3, false, true], ["crawler", Vector2(44.0, 49.5), 3, false, true], ["crawler", Vector2(52.0, 51.0), 3, false, true],
+	["thug", Vector2(45.5, 38.0), 4, false, true], ["thug", Vector2(51.0, 35.5), 4, false, true], ["thug", Vector2(59.0, 36.0), 4, false, true], ["needler", Vector2(53.0, 38.5), 4, false, true], ["crawler", Vector2(49.0, 40.5), 4, false, true], ["crawler", Vector2(58.0, 40.5), 4, false, true], ["thug", Vector2(47.5, 42.5), 4, false, true],
+	["thug", Vector2(27.0, 35.5), 5, false, true], ["thug", Vector2(37.0, 34.5), 5, false, true], ["needler", Vector2(25.0, 38.0), 5, false, true], ["needler", Vector2(38.5, 38.3), 5, false, true], ["thug", Vector2(29.5, 38.2), 5, false, true], ["thug", Vector2(34.5, 38.2), 5, false, true],
+	["needler", Vector2(10.5, 17.5), 6, false, true], ["crawler", Vector2(4.5, 13.5), 6, false, true], ["crawler", Vector2(10.5, 25.0), 6, false, true], ["needler", Vector2(5.0, 25.0), 6, false, true], ["crawler", Vector2(4.5, 21.3), 6, false, true],
+	["thug", Vector2(53.0, 13.5), 7, false, true], ["thug", Vector2(58.5, 21.5), 7, false, true], ["thug", Vector2(56.5, 24.5), 7, false, true], ["needler", Vector2(56.5, 20.0), 7, false, true],
+	["thug", Vector2(24.5, 8.3), 8, false, true], ["thug", Vector2(39.5, 8.3), 8, false, true], ["thug", Vector2(24.5, 18.5), 8, false, true], ["thug", Vector2(39.5, 18.5), 8, false, true], ["thug", Vector2(28.0, 25.0), 8, false, true], ["thug", Vector2(36.0, 25.0), 8, false, true], ["thug", Vector2(21.5, 24.0), 8, false, true], ["thug", Vector2(42.5, 24.0), 8, false, true],
+	["thug", Vector2(2.6, 11.6), -1, false, true], ["thug", Vector2(15.4, 11.6), -1, false, true], ["thug", Vector2(5.6, 11.9), -1, false, true], ["thug", Vector2(12.6, 11.9), -1, false, true]]
+const CROWD_HP := 0.3
+const CROWD_XP := 0.25                # so many of them are no farm
 const SENDS := ["crawler", "thug", "crawler", "spitter", "crawler", "stalker"]      # what the spawners send, in turn
 const SEND_EVERY := 13.0              # seconds for each spawner
 const SEND_FIRST := 3.0               # after it woke
@@ -894,7 +907,12 @@ static func _meet(sim: Sim, b: Dictionary, h: Dictionary, n: int, who: int) -> v
 		if g[2] != n or i in h.dead or h.met.has(i):
 			continue
 		h.met[i] = true
-		var fid := _send(sim, h, g[0], spot(b, g[1]) if n < 0 else Halls.spot(g[1]), "g%d" % i, who)
+		var fid := _send(sim, h, g[0], spot(b, g[1]) if n < 0 else Halls.spot(g[1]), "g%d" % i, 0 if g.size() > 4 else who)
+		if fid != 0 and g.size() > 4:
+			var f: Dictionary = sim.state.foes[fid]
+			f.max *= CROWD_HP
+			f.hp = f.max
+			f["xp"] = CROWD_XP
 		if fid != 0 and g[3]:
 			sim.foes.make_elite(fid, 1)
 

@@ -40,7 +40,16 @@ const PROPS := [
 	["shelf", Rect2i(46, 45, 3, 1)], ["shelf", Rect2i(57, 45, 3, 1)], ["barrels", Rect2i(41, 45, 1, 2)], ["barrels", Rect2i(59, 49, 1, 2)], ["crates", Rect2i(42, 52, 3, 2)], ["crates", Rect2i(49, 53, 3, 1)], ["barrels", Rect2i(53, 52, 1, 2)], ["sacks", Rect2i(47, 52, 1, 1)], ["sacks", Rect2i(59, 53, 1, 1)], ["sacks", Rect2i(52, 46, 1, 1)], ["sacks", Rect2i(47, 48, 1, 1)],
 	["desk", Rect2i(10, 13, 2, 1)], ["desk", Rect2i(2, 17, 2, 1)], ["globe", Rect2i(10, 20, 2, 2)], ["globe", Rect2i(3, 13, 1, 1)], ["books", Rect2i(2, 26, 3, 1)], ["candles", Rect2i(2, 8, 1, 1)], ["candles", Rect2i(12, 8, 1, 1)], ["candles", Rect2i(12, 17, 1, 1)], ["desk", Rect2i(2, 22, 2, 1)], ["books", Rect2i(9, 11, 1, 1)],
 	["gold", Rect2i(60, 20, 2, 2)], ["gold", Rect2i(51, 13, 1, 2)], ["gold", Rect2i(58, 25, 2, 1)], ["gold", Rect2i(52, 23, 2, 2)], ["gold", Rect2i(60, 10, 2, 1)], ["case", Rect2i(54, 14, 1, 1)], ["case", Rect2i(54, 22, 1, 1)], ["case", Rect2i(59, 22, 1, 1)], ["case", Rect2i(59, 12, 1, 1)], ["chest", Rect2i(51, 9, 2, 1)], ["chest", Rect2i(51, 17, 1, 1)], ["chest", Rect2i(61, 17, 1, 1)], ["statue", Rect2i(51, 27, 1, 1)], ["statue", Rect2i(61, 27, 1, 1)], ["fire", Rect2i(54, 8, 1, 1)], ["fire", Rect2i(59, 8, 1, 1)],
-	["feast", Rect2i(14, 8, 1, 4)], ["feast", Rect2i(14, 14, 1, 4)], ["feast", Rect2i(14, 20, 1, 4)], ["feast", Rect2i(49, 8, 1, 4)], ["feast", Rect2i(49, 14, 1, 4)], ["feast", Rect2i(49, 20, 1, 4)], ["fire", Rect2i(29, 3, 1, 1)], ["fire", Rect2i(34, 3, 1, 1)], ["candles", Rect2i(23, 3, 1, 1)], ["candles", Rect2i(40, 3, 1, 1)], ["candles", Rect2i(19, 3, 1, 1)], ["candles", Rect2i(44, 3, 1, 1)], ["statue", Rect2i(27, 28, 1, 1)], ["statue", Rect2i(36, 28, 1, 1)], ["pew", Rect2i(18, 28, 4, 1)], ["pew", Rect2i(42, 28, 4, 1)], ["fire", Rect2i(14, 6, 1, 1)], ["fire", Rect2i(49, 6, 1, 1)], ["fire", Rect2i(24, 28, 1, 1)], ["fire", Rect2i(39, 28, 1, 1)]]
+	["feast", Rect2i(14, 8, 1, 4)], ["feast", Rect2i(14, 14, 1, 4)], ["feast", Rect2i(14, 20, 1, 4)], ["feast", Rect2i(49, 8, 1, 4)], ["feast", Rect2i(49, 14, 1, 4)], ["feast", Rect2i(49, 20, 1, 4)], ["fire", Rect2i(29, 3, 1, 1)], ["fire", Rect2i(34, 3, 1, 1)], ["candles", Rect2i(23, 3, 1, 1)], ["candles", Rect2i(40, 3, 1, 1)], ["candles", Rect2i(19, 3, 1, 1)], ["candles", Rect2i(44, 3, 1, 1)], ["statue", Rect2i(27, 28, 1, 1)], ["statue", Rect2i(36, 28, 1, 1)], ["pew", Rect2i(18, 28, 4, 1)], ["pew", Rect2i(42, 28, 4, 1)], ["fire", Rect2i(14, 6, 1, 1)], ["fire", Rect2i(49, 6, 1, 1)], ["fire", Rect2i(24, 28, 1, 1)], ["fire", Rect2i(39, 28, 1, 1)],
+	["pillar", Rect2i(27, 51, 1, 1)], ["pillar", Rect2i(36, 51, 1, 1)], ["knight", Rect2i(28, 45, 1, 1)], ["knight", Rect2i(35, 45, 1, 1)], ["hedge", Rect2i(28, 52, 2, 1)], ["hedge", Rect2i(34, 52, 2, 1)], ["hedge", Rect2i(25, 46, 2, 1)], ["hedge", Rect2i(37, 46, 2, 1)],
+	["hearth", Rect2i(7, 45, 2, 1)], ["chest", Rect2i(6, 48, 1, 1)], ["chest", Rect2i(9, 48, 1, 1)], ["chest", Rect2i(12, 48, 1, 1)], ["dummy", Rect2i(18, 48, 1, 1)], ["cage", Rect2i(22, 46, 1, 1)], ["cage", Rect2i(16, 53, 1, 1)], ["sacks", Rect2i(10, 53, 1, 1)], ["dummy", Rect2i(20, 51, 1, 1)],
+	["stalk", Rect2i(6, 34, 1, 1)], ["stalk", Rect2i(10, 31, 1, 1)], ["stalk", Rect2i(17, 34, 1, 1)], ["stalk", Rect2i(9, 41, 1, 1)], ["stalk", Rect2i(15, 41, 1, 1)], ["pool", Rect2i(12, 39, 2, 2)], ["pool", Rect2i(3, 39, 2, 1)], ["cocoon", Rect2i(7, 43, 1, 1)], ["cocoon", Rect2i(13, 43, 1, 1)], ["cocoon", Rect2i(20, 38, 1, 1)], ["egg", Rect2i(8, 31, 1, 1)], ["egg", Rect2i(20, 43, 1, 1)], ["egg", Rect2i(12, 33, 1, 1)], ["egg", Rect2i(16, 31, 1, 1)], ["ribs", Rect2i(16, 36, 2, 1)],
+	["pillar", Rect2i(29, 35, 1, 1)], ["pillar", Rect2i(34, 35, 1, 1)], ["pillar", Rect2i(24, 37, 1, 1)], ["pillar", Rect2i(39, 36, 1, 1)], ["harp", Rect2i(26, 36, 1, 1)], ["harp", Rect2i(37, 35, 1, 1)], ["clock", Rect2i(28, 30, 1, 1)], ["clock", Rect2i(35, 30, 1, 1)], ["knight", Rect2i(24, 30, 1, 1)], ["knight", Rect2i(39, 30, 1, 1)], ["hedge", Rect2i(22, 31, 1, 2)], ["hedge", Rect2i(41, 31, 1, 2)],
+	["vat", Rect2i(48, 36, 2, 2)], ["vat", Rect2i(55, 40, 2, 2)], ["anvil", Rect2i(53, 36, 1, 1)], ["anvil", Rect2i(58, 33, 1, 1)], ["pillar", Rect2i(54, 33, 1, 1)], ["pillar", Rect2i(44, 40, 1, 1)], ["rack", Rect2i(59, 43, 2, 1)], ["sacks", Rect2i(48, 31, 1, 1)], ["coal", Rect2i(60, 36, 1, 1)], ["barrels", Rect2i(50, 33, 1, 1)], ["barrels", Rect2i(45, 31, 1, 1)],
+	["shelf", Rect2i(44, 45, 2, 1)], ["knight", Rect2i(53, 46, 1, 1)], ["knight", Rect2i(54, 46, 1, 1)], ["cart", Rect2i(48, 51, 3, 1)], ["sacks", Rect2i(45, 50, 1, 1)], ["barrels", Rect2i(57, 48, 1, 1)], ["cage", Rect2i(54, 51, 1, 1)], ["chest", Rect2i(43, 46, 1, 1)], ["sacks", Rect2i(55, 53, 1, 1)], ["shelf", Rect2i(56, 49, 1, 1)],
+	["books", Rect2i(4, 15, 1, 1)], ["clock", Rect2i(2, 28, 1, 1)], ["clock", Rect2i(9, 28, 1, 1)], ["candles", Rect2i(2, 15, 1, 1)], ["candles", Rect2i(12, 25, 1, 1)], ["books", Rect2i(10, 19, 1, 1)], ["knight", Rect2i(4, 8, 1, 1)], ["knight", Rect2i(11, 8, 1, 1)], ["desk", Rect2i(7, 21, 2, 1)], ["books", Rect2i(11, 23, 1, 1)], ["harp", Rect2i(2, 24, 1, 1)],
+	["knight", Rect2i(54, 16, 1, 1)], ["knight", Rect2i(59, 19, 1, 1)], ["knight", Rect2i(54, 25, 1, 1)], ["knight", Rect2i(59, 27, 1, 1)], ["case", Rect2i(54, 18, 1, 1)], ["case", Rect2i(60, 14, 1, 1)], ["chest", Rect2i(52, 16, 1, 1)], ["chest", Rect2i(61, 26, 1, 1)], ["chest", Rect2i(51, 21, 1, 1)], ["gold", Rect2i(51, 25, 1, 1)], ["hedge", Rect2i(54, 20, 1, 1)], ["candles", Rect2i(59, 17, 1, 1)], ["candles", Rect2i(54, 27, 1, 1)],
+	["pillar", Rect2i(19, 13, 1, 1)], ["pillar", Rect2i(19, 18, 1, 1)], ["pillar", Rect2i(44, 13, 1, 1)], ["pillar", Rect2i(44, 18, 1, 1)], ["pillar", Rect2i(19, 5, 1, 1)], ["pillar", Rect2i(44, 5, 1, 1)], ["pillar", Rect2i(19, 26, 1, 1)], ["pillar", Rect2i(44, 26, 1, 1)], ["fountain", Rect2i(21, 14, 3, 3)], ["fountain", Rect2i(40, 14, 3, 3)], ["hedge", Rect2i(21, 10, 3, 1)], ["hedge", Rect2i(40, 10, 3, 1)], ["hedge", Rect2i(21, 20, 3, 1)], ["hedge", Rect2i(40, 20, 3, 1)], ["knight", Rect2i(26, 3, 1, 1)], ["knight", Rect2i(37, 3, 1, 1)], ["knight", Rect2i(21, 3, 1, 1)], ["knight", Rect2i(42, 3, 1, 1)], ["hedge", Rect2i(27, 3, 2, 1)], ["hedge", Rect2i(35, 3, 2, 1)], ["hedge", Rect2i(22, 26, 2, 1)], ["hedge", Rect2i(40, 26, 2, 1)], ["harp", Rect2i(17, 4, 1, 1)], ["piano", Rect2i(45, 26, 2, 2)], ["clock", Rect2i(17, 28, 1, 1)], ["clock", Rect2i(46, 28, 1, 1)], ["hedge", Rect2i(16, 10, 1, 2)], ["hedge", Rect2i(47, 10, 1, 2)], ["hedge", Rect2i(16, 20, 1, 2)], ["hedge", Rect2i(47, 20, 1, 2)]]
 ## The gaps in the walls that a door stands in, the same cells as those parts of Sim.Raid.PARTS
 const GAPS := [Rect2i(31, 44, 2, 1), Rect2i(23, 49, 1, 2), Rect2i(40, 49, 1, 2), Rect2i(10, 44, 2, 1), Rect2i(51, 44, 2, 1), Rect2i(6, 29, 2, 1), Rect2i(56, 29, 2, 1), Rect2i(21, 36, 1, 2),
 	Rect2i(42, 36, 1, 2), Rect2i(30, 29, 4, 1)]
@@ -51,6 +60,10 @@ const PLAQUES := [[1, Vector2(17.5, 45.0)], [6, Vector2(7.5, 8.0)], [3, Vector2(
 const READS := 6.0                    # metres from which a plaque is read
 const DOOR := Rect2(31.0, 53.0, 2.0, 1.0)      # step on it and you are outside
 
+## What you can see and fire over
+const LOW := ["egg", "seats", "gold", "pew", "table", "feast", "desk", "sacks", "chest", "hedge", "pool", "anvil", "coal", "piano", "cart", "bunk", "ribs", "case", "candles", "vat"]
+
+static var _low := {}                 # their cells
 static var _open := {}                # cells you can walk on
 
 
@@ -67,6 +80,8 @@ static func open_cells() -> Dictionary:
 			for y in range(p[1].position.y, p[1].end.y):
 				for x in range(p[1].position.x, p[1].end.x):
 					_open.erase(AREA.position + Vector2i(x, y))
+					if p[0] in LOW:
+						_low[AREA.position + Vector2i(x, y)] = true
 	return _open
 
 
@@ -102,6 +117,7 @@ static func between(from: Vector2, to: Vector2) -> bool:
 	var n := ceili(from.distance_to(to) / 0.5)
 	var free := open_cells()
 	for j in range(1, n):
-		if not free.has(Vector2i((from.lerp(to, float(j) / n) / 2.0).floor())):
+		var c := Vector2i((from.lerp(to, float(j) / n) / 2.0).floor())
+		if not free.has(c) and not _low.has(c):
 			return true
 	return false
