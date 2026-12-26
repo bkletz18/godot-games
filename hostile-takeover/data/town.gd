@@ -6,6 +6,7 @@ extends RefCounted
 const TITLE := "Severance"
 const ABOUT := "Where everybody who was let go ended up"
 const NEAR := 5.0                      # metres from somebody you can talk to
+const WAIVED := 1000                   # progress of a quest that a friend finished while this player was away: hand it in as it is (SimCatchup)
 const MOST := 3                        # quests a player may carry at once
 
 ## Places are metres from the middle of the town. at: where they stand, house: what stands behind them, room: cells of it that can't be walked on.
@@ -51,7 +52,7 @@ const TIPS_HP := 4.0
 const TIPS_MANA := 6.0
 
 ## What the apothecary mixes: help for the next fight, never for good. One at a time, for DOSE_TIME seconds or until you fall. It costs money and goods.
-## add: the stat names of Boons.MOST. They count on top of what the mystery box and quests gave, in the same one sum.
+## add: the stat names of Boons.MOST. They count on top of what quests gave, in the same one sum.
 const DOSES := {
 	"blood": {"title": "Blood draught", "icon": "skill_health", "cost": 500, "goods": {"essence": 2}, "add": {"hp": 30.0, "leech": 0.02}, "about": "+30 health, and you heal 2% of the melee damage you deal"},
 	"breath": {"title": "Second breath", "icon": "skill_stamina", "cost": 400, "goods": {"bread": 6}, "add": {"stamina": 30.0, "regen": 0.15}, "about": "+30 stamina, and it returns 15% faster"},
@@ -173,6 +174,8 @@ static func progress(id: String, n: int, stock: Dictionary) -> String:
 
 
 static func ready(id: String, n: int, stock: Dictionary) -> bool:
+	if n >= WAIVED:
+		return true
 	var need: Dictionary = QUESTS[id].need
 	if need.kind == "bring":
 		return need.goods.keys().all(func(g: String) -> bool: return int(stock.get(g, 0)) >= int(need.goods[g]))

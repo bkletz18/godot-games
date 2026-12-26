@@ -13,6 +13,7 @@ const Diary := preload("res://sim/diary.gd")    # when each step of a run was re
 const Box := preload("res://sim/box.gd")        # what a beaten boss leaves for everybody
 const Spoils := preload("res://sim/spoils.gd")  # the prize for taking it, and the counterattack
 const Warp := preload("res://sim/warp.gd")      # the warp pad: fast travel between headquarters and the front
+const Files := preload("res://sim/files.gd")    # the company files: three of five open the last siege
 const VERSION := 5                    # of saved games. Older ones had no players apart from their companies
 const MOST_PLAYERS := 6               # at the table of one shared company
 ## What belongs to a player. In "versus" a company and its one player are the same Dictionary, so these sit beside the company's own fields
@@ -121,11 +122,12 @@ func set_mode(mode: String) -> void:
 	state.mode = "together" if mode == "together" else "versus"
 	state.players = {} if state.mode == "together" else state.companies
 	state.regions = SimSiege.regions() if state.mode == "together" else {}
-	for k: String in ["rules", "asks", "guide_done", "guide_gift", "work", "bases"]:
+	for k: String in ["rules", "asks", "guide_done", "guide_gift", "work", "bases", "files"]:
 		state.erase(k)
 	if state.mode == "together":
 		state.merge({"rules": Crew.rules(), "asks": [], "guide_done": false, "guide_gift": false})
 		Raid.begin(self)
+		Files.begin(self)
 
 
 static func together(st: Dictionary) -> bool:
@@ -257,6 +259,7 @@ func add_player(cid: int, name: String, ceo: String, klass := "") -> int:
 				p.color = _free_color(taken)
 			Gear.seat(p, state.companies[cid], klass, false)
 			_perks_changed(cid, p.ceo)
+			SimCatchup.seat(self, pid, false)
 			return pid
 	if crew(state, cid).size() >= MOST_PLAYERS:
 		return 0
@@ -269,6 +272,7 @@ func add_player(cid: int, name: String, ceo: String, klass := "") -> int:
 		"skills": {}, "points": int(state.companies[cid].level) - 1}      # 6.3: whoever joins late has the points of every level so far
 	Gear.seat(state.players[pid], state.companies[cid], klass, true)      # the class's weapon and two of its items
 	_perks_changed(cid, ceo)
+	SimCatchup.seat(self, pid, true)
 	return pid
 
 
@@ -320,6 +324,7 @@ func drop_player(pid: int) -> void:
 		state.fighters.erase(pid)
 		return
 	state.players[pid].on = false
+	SimCatchup.left(self, pid)
 	state.fighters.erase(pid)
 	_perks_changed(int(state.players[pid].cid))
 	news("%s has left. %s carries on" % [state.players[pid].name, state.companies[state.players[pid].cid].name])
@@ -987,6 +992,7 @@ func step(dt: float) -> void:
 		if _tick % 15 == 9:
 			Crew.step(self)
 			Diary.step(self)
+			SimPacks.step(self)
 	for pid in state.fighters.keys():
 		if not _sane(state.fighters[pid]) or not state.players.has(pid) or not state.players[pid].get("on", true):
 			state.fighters.erase(pid)
@@ -1414,6 +1420,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return Gear.pick_command(p, c, word(args, "id"), together(state))
 		"klass_change":                      # 5.7: another class, only at headquarters (or anywhere in a practice fight)
 			return SimSiege.klass_change(self, pid, word(args, "id"))
+		"catchup":                           # the page "While you were away" has been seen
+			return SimCatchup.command(self, pid, args)
 		"special_set":                       # 5.9: which special move is on a weapon or gun
 			return SimHunt.slot(self, pid, word(args, "on"), word(args, "id"))
 		"klass_make":                        # 5.7: set a factory to the next item of my class
@@ -1534,6 +1542,10 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return SimTrucks.command(self, cid, args)
 		"box":
 			return Box.command(self, pid, args)
+		"pack":
+			return SimPacks.command(self, pid, args)
+		"deck":
+			return SimDeck.command(self, pid, args)
 		"orders":
 			var key := word(args, "key")
 			if key == "rush":                 # the emergency delivery is given like an order (the wheel), and is the "rush" command
@@ -1621,10 +1633,12 @@ func emit_event(e: Dictionary) -> void:
 	SimTown.saw(self, e)
 	if together(state):
 		SimHunt.saw(self, e)
+		Files.saw(self, e)
 		SimSiege.saw(self, e)
-		Box.saw(self, e)
 		Warp.saw(self, e)
+		Box.saw(self, e)
 		Diary.saw(self, e)
+		SimPacks.saw(self, e)
 
 
 func news(text: String) -> void:
@@ -1713,6 +1727,8 @@ func from_save(d: Dictionary) -> bool:
 		Raid.loaded(self)
 		SimSiege.loaded(self)
 		Warp.loaded(self)
+		SimCatchup.loaded(self)
+		Files.loaded(self)
 	return true
 
 

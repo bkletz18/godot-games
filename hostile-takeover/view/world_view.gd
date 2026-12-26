@@ -299,6 +299,7 @@ var hall := false                      # and this says it is the ore depot (hall
 var halls: ViewHalls
 var tells: Tells                       # elites, traits, raids, loot beams
 var freight: Freight                   # trucks and crates
+var deck: RefCounted                   # what the cards on a player's moves look like (view/deck.gd)
 var spells: Spells                     # 6.2: what every spell looks like
 var moves: Moves                       # 5.6: drawn attacks, the class ultimates and caught shots, for every player
 var owns: Owns                         # 6.3: the attacks that belong to one item
@@ -484,6 +485,7 @@ func _ready() -> void:
 	raid = RaidView.new(self)
 	boxes = BoxView.new(self)
 	moves = Moves.new(self)
+	deck = preload("deck.gd").new(self)
 	forged = Forged.new(self)
 	owns = Owns.new(self)
 	pings = Pings.new(self)
@@ -684,6 +686,7 @@ func clear() -> void:
 	raid.clear()
 	boxes.clear()
 	moves.clear()
+	deck.clear()
 	spells.clear()
 	forged.clear()
 	owns.clear(true)
@@ -763,6 +766,8 @@ func _mat(id: String) -> ShaderMaterial:
 			m.set_shader_parameter("lift", 0.75)
 		elif id.begins_with("foe_"):
 			m.set_shader_parameter("lift", 0.5)
+		elif id.begins_with("spirit_"):          # what a card calls up, cut out of its painting
+			m.set_shader_parameter("lift", 0.38)
 		elif id.begins_with("held_"):
 			m.set_shader_parameter("lift", 0.35)
 			m.set_shader_parameter("dip", true)
@@ -1240,6 +1245,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 	owns.step(state, delta)
 	_draw_shots(state, real)
 	_draw_zones(state, delta)
+	deck.step(delta)
 	owns.finish()
 	_draw_cues(real)
 	tells.step(state, delta, real)
@@ -1511,6 +1517,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 		if _rng.randf() < delta * 18.0:
 			fx.spark(Vector3(v.at.x + _rng.randf_range(-0.8, 0.8), _rng.randf_range(0.2, top), v.at.y + 0.3), Vector3(0, 1.5, 0), 0.5, 0.09, v.color.lightened(0.3), 0, -1.0)
 		return
+	deck.fighter(v, net)
 	if moves.fighter(v, net, act, delta, cid == me):      # 5.6: in the middle of Thousand Cuts nobody sees him, only the light
 		v.node.visible = false
 		if v.hold:
@@ -2838,6 +2845,9 @@ func _draw_zones(state: Dictionary, delta: float) -> void:
 		var at := Vector2(z.x, z.y)
 		if not here_too(at):
 			continue
+		if z.kind == "card":
+			deck.zone(z, delta)
+			continue
 		if spells.zone(z, delta):
 			continue
 		var c: Color = {"heal": Color(0.15, 1.0, 0.5), "frost": Color(0.3, 0.75, 1.0), "fire": Color(1.0, 0.33, 0.05), "void": Color(0.62, 0.25, 1.0), "meteor": Color(1.0, 0.5, 0.15), "spikes": Color(0.85, 0.75, 0.6)}.get(z.kind, Color.WHITE)
@@ -3710,6 +3720,8 @@ func play_event(e: Dictionary) -> void:
 				overlay.word("TAKEOVER", rc.lightened(0.3), 0.9)
 		"kit":                                 # 6.1: chilled, frozen, shattered
 			moves.six.kit(e, at, near)
+		"card":
+			deck.event(e, _who(e) == me, near)
 		"move":
 			moves.event(e, at, _color_of(_who(e)), _who(e) == me, near)
 			if e.get("what", "") == "counter":   # the town's Counter-offer: a parry everybody around feels
@@ -3945,13 +3957,6 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 			Audio.cue("lock", at, 0.1 * int(e.get("n", 1)))
 		"draw":
 			Audio.cue("foe_draw", at)
-		"second":                          # the Golden parachute caught a killing blow
-			fx.ring(at, 7.0, 0.7, GOLD)
-			fx.burst(at, 1.0, 44, 7.0, 1.1, 0.15, GOLD, 0, 3.0)
-			flash(at, 1.6, GOLD, 6.0, 10.0, 0.6)
-			_white = maxf(_white, 0.25)
-			overlay.word("GOLDEN PARACHUTE", GOLD, 1.6)
-			Audio.cue("revive", at)
 		"ward":
 			if e.has("n"):                     # it took a hit
 				spells.ward_hit(me, at)

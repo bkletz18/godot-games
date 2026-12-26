@@ -14,7 +14,7 @@ const NAMES: Array[String] = ["swing", "heavy", "charge", "clash", "block", "bro
 	"lance", "blink", "ward", "spikes", "void", "meteor", "level", "coins", "grave", "lock", "foe_draw", "foe_shot",
 	"warp", "gate", "chest", "pickup", "item_0", "item_1", "item_2", "item_3", "truck", "truck_lost", "crate", "raid", "wall_hit", "elite_die", "chain_slam", "phase", "chapter", "mail", "rift_wave",
 	"siege_start", "harden_warn", "hardened", "blocked", "shell_fire", "shell_land", "anchor_break", "siege_lost", "siege_won", "revive",
-	"paper", "gavel", "glass", "flame", "wind", "spray", "clock", "thunder", "splat", "bell", "nail", "chainwhip", "heartbeat"]
+	"paper", "gavel", "glass", "flame", "wind", "spray", "clock", "thunder", "splat", "bell", "nail", "chainwhip", "heartbeat", "rip", "card", "card_2", "card_3"]
 ## 6.2: the newer spells are put together out of sounds that are there: [[sound, pitch]]
 const SPELL_CUES := {"injunction": [["thrust", 1.2]], "blades": [["equip", 0.8], ["thrust", 0.8]], "verdict": [["charge", 0.7], ["ult_beat", 0.8]], "coins": [["coins", 1.2], ["swing", 1.3]],
 	"smoke": [["roll", 0.7], ["spit", 0.6]], "bull": [["coins", 0.8], ["roar", 1.5]], "crash": [["gun_shotgun", 1.2], ["meteor", 1.3]], "mines": [["roll", 0.9], ["reload", 0.8]],
@@ -26,9 +26,9 @@ const LOUD := {"clash": 2.0, "cue": -1.0, "cue_red": -1.5, "step": -22.0, "swing
 	"ult_ready": -5.0, "ult_beat": -4.0, "finisher": 2.0, "zap": -8.0, "fence": -10.0, "lance": -5.0, "blink": -5.0, "ward": -7.0, "void": -4.0, "coins": -6.0, "grave": -7.0, "lock": -14.0, "foe_draw": -10.0, "foe_shot": -5.0,
 	"siege_start": -2.0, "harden_warn": -3.0, "hardened": 0.0, "blocked": -5.0, "shell_fire": -5.0, "shell_land": -1.0, "anchor_break": 0.0, "siege_lost": -2.0, "siege_won": 0.0, "revive": -3.0,
 	"warp": 1.0, "gate": -5.0, "chest": -4.0, "pickup": -13.0, "item_0": -10.0, "item_1": -8.0, "item_2": -6.0, "item_3": -4.0, "truck": -15.0, "truck_lost": -4.0, "crate": -8.0, "raid": -6.0, "wall_hit": -5.0, "elite_die": -4.0, "chain_slam": 1.0, "phase": 0.0, "chapter": -3.0, "mail": -14.0, "rift_wave": -7.0,
-	"paper": -11.0, "gavel": -3.0, "glass": -8.0, "flame": -12.0, "wind": -10.0, "spray": -14.0, "clock": -8.0, "thunder": -5.0, "splat": -7.0, "bell": -8.0, "nail": -7.0, "chainwhip": -6.0, "heartbeat": -4.0}
+	"paper": -11.0, "gavel": -3.0, "glass": -8.0, "flame": -12.0, "wind": -10.0, "spray": -14.0, "clock": -8.0, "thunder": -5.0, "splat": -7.0, "bell": -8.0, "nail": -7.0, "chainwhip": -6.0, "heartbeat": -4.0, "rip": -3.0, "card": -8.0, "card_2": -5.0, "card_3": -1.0}
 const STEADY: Array[String] = ["cue", "cue_red", "win", "alarm", "ult_beat", "ult_ready", "level", "perfect", "item_0", "item_1", "item_2", "item_3", "chapter", "mail", "raid",
-	"siege_start", "harden_warn", "hardened", "siege_lost", "siege_won", "revive"]      # always the same pitch, so the ear can trust them
+	"siege_start", "harden_warn", "hardened", "siege_lost", "siege_won", "revive", "card_2", "card_3"]      # always the same pitch, so the ear can trust them
 const SFX_DB := -5.0
 const MUSIC_DB := -11.0
 
@@ -403,7 +403,7 @@ func _sound(id: String) -> PackedFloat32Array:
 		"ward": 0.8, "spikes": 0.8, "void": 1.8, "meteor": 1.3, "level": 1.6, "coins": 0.8, "grave": 0.8, "reload": 0.5, "lance": 0.7, "cue_red": 0.45,
 		"warp": 1.6, "gate": 1.5, "chest": 1.3, "item_1": 0.7, "item_2": 1.0, "item_3": 1.7, "truck": 0.7, "truck_lost": 1.2, "crate": 0.45, "raid": 1.3, "elite_die": 1.4, "chain_slam": 1.6, "phase": 1.8, "chapter": 2.4, "mail": 0.5, "rift_wave": 1.4,
 		"siege_start": 2.6, "harden_warn": 1.5, "hardened": 1.1, "blocked": 0.3, "shell_fire": 1.0, "shell_land": 1.7, "anchor_break": 1.5, "siege_lost": 2.8, "siege_won": 3.0, "revive": 1.0,
-		"gavel": 0.6, "glass": 0.7, "flame": 0.6, "wind": 0.5, "clock": 0.7, "thunder": 1.3, "bell": 1.4, "chainwhip": 0.5, "heartbeat": 0.6}.get(id, 0.4))
+		"gavel": 0.6, "glass": 0.7, "flame": 0.6, "wind": 0.5, "clock": 0.7, "thunder": 1.3, "bell": 1.4, "chainwhip": 0.5, "heartbeat": 0.6, "rip": 0.55, "card": 0.2, "card_2": 1.2, "card_3": 2.4}.get(id, 0.4))
 	match id:
 		"paper":                               # 6.3: what the attacks of single items need. A sheet pulled off the pile
 			_hiss(b, 0, 0.06, 2500, 7000, 0.8, 24, 0.004, 1800)
@@ -458,6 +458,23 @@ func _sound(id: String) -> PackedFloat32Array:
 			_tone(b, 0, 0.18, 74, 44, 1.3, 15, 0, 0.006)
 			_tone(b, 0.17, 0.24, 62, 38, 1.0, 13, 0, 0.006)
 			_hiss(b, 0, 0.05, 420, 120, 0.4, 40)
+		"rip":                                 # foil: many small tears on top of a long one
+			_hiss(b, 0, 0.5, 2600, 7800, 0.9, 5, 0.03, 900)
+			for i in 14:
+				_hiss(b, i * 0.028, 0.03, 5200 + 260 * i, 3600, 0.7, 60, 0.001, 1400, i + 2)
+		"card":
+			_hiss(b, 0, 0.12, 1800, 5200, 0.8, 26, 0.02, 500)
+			_tone(b, 0.05, 0.08, 240, 120, 0.4, 40)
+		"card_2":
+			_hiss(b, 0, 0.12, 1800, 5200, 0.6, 26, 0.02, 500)
+			for i in 4:
+				_tone(b, 0.04 + i * 0.07, 0.8, [587.0, 740.0, 880.0, 1175.0][i], [587.0, 740.0, 880.0, 1175.0][i], 0.4, 6)
+		"card_3":
+			_tone(b, 0, 1.6, 73, 73, 0.7, 2.2, 1, 0.01)
+			for i in 7:
+				_tone(b, i * 0.085, 1.7 - i * 0.08, [294.0, 440.0, 587.0, 740.0, 880.0, 1175.0, 1480.0][i], [294.0, 440.0, 587.0, 740.0, 880.0, 1175.0, 1480.0][i], 0.42, 2.6)
+				_metal(b, 0.5 + i * 0.05, 1.2, 1480.0 + i * 220.0, 0.10, 4)
+			_hiss(b, 0.0, 1.4, 6000, 9000, 0.25, 3, 0.4, 3000)
 		"swing":
 			_hiss(b, 0, 0.24, 900, 5200, 1.0, 9, 0.05, 500)
 		"heavy":

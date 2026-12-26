@@ -166,6 +166,17 @@ func _go() -> void:
 						await go(World.lair("hills") + Vector2(0, 40))
 						await wait(1.0)
 					r = await put(turn, what)
+				"files":                              # what the depot did not give lies in a nest: a guest destroys one
+					var spot := Sim.Files.nearest(s, 1, at[turn])
+					ok(not spot.is_empty(), "the screen shows where to look: %s" % [spot.get("what", "nowhere")])
+					if spot.is_empty():
+						break
+					await go(spot.at + Vector2(3, 0))
+					for id: int in s.nests:
+						if spot.at.distance_to(Vector2(s.nests[id].x, s.nests[id].y)) < 1.0:
+							SimNests.hurt(host.sim, id, 9999.0, turn + 1, "melee")
+					await wait(1.0)
+					ok(range(4).all(func(i: int) -> bool: return Sim.Files.found(all[i].state) == Sim.Files.found(s) and seen[i].has("file:found")), "all four have the same files: %s" % [Sim.Files.found(s)])
 				"start":
 					break
 				_:

@@ -164,6 +164,8 @@ func _goods() -> void:
 	for o: Dictionary in goods:
 		if o.kind == "item":
 			_row("merchant", o.id, "gear_" + String(o.item.base), ui.facts.title(o.item), o.price, UiFacts.TIER_COL[UiFacts.tier(o.item)])
+		elif o.kind == "pack":
+			_row("merchant", o.id, Packs.icon(o.pack), Packs.KINDS[o.pack].title, o.price)
 		else:
 			_row("merchant", o.id, "icon_" + String(o.good), "%d %s" % [o.n, UiSkin.good(o.good).to_lower()], o.price)
 	var when := UiSkin.lab("", UiSkin.DIM)
@@ -178,6 +180,8 @@ func _goods() -> void:
 			kids.append(UiSkin.row([UiSkin.icon("trait_" + t, 24), words(String(d.get("title", t)), String(d.get("about", "")))], 8))
 		if not Gear.can_hold(Gear.klass_of(ui.my()), o.item.base) and ui.together():
 			kids.append(note("warn", "Your class can't hold this one", UiSkin.AMBER))
+	elif o.kind == "pack":
+		kids.append(UiSkin.row([UiSkin.icon(Packs.icon(o.pack), 48), words(Packs.KINDS[o.pack].title, "Three cards for your build. Whoever buys it opens it")], 10))
 	else:
 		kids.append(UiSkin.row([UiSkin.icon("icon_" + String(o.good), 48), words(UiSkin.good(o.good), {"essence": "For doses, quests and changing traits", "voidglass": "For relicware, the best weapons and quests", "heartstone": "For the masterwork and the best gear"}.get(o.good, "")),
 			UiSkin.lab("%d in storage" % int(ui.me()["stock"].get(o.good, 0)), UiSkin.DIM)], 10))

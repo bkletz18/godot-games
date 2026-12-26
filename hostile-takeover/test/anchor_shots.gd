@@ -24,6 +24,7 @@ func _ready() -> void:
 	main.fighter.pos = lair + Vector2(0, 9)
 	for i in 40:
 		await get_tree().process_frame
+	Sim.Files.open(sim)
 	print("start: ", sim.command(1, "siege", {"do": "start"}))
 	sim.state.siege.stage = 2
 	sim.state.siege.hard = "blade"
