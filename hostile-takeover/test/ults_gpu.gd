@@ -1,6 +1,6 @@
 extends "ults_film.gd"
 ## What the graphics card needs for the ultimates and the drawn attacks: plays each one with real key presses and prints milliseconds a frame,
-## next to the same place with nothing going on. Needs a real graphics card and a window:
+## each next to the same place with nothing going on. Needs a real graphics card and a window:
 ## godot --path . --disable-vsync --fixed-fps 60 --resolution 1920x1080 res://test/ults_gpu.tscn -- <empty folder> <id,id,...|all>
 var _times: Array[float] = []
 var _frames: Array[float] = []
@@ -37,12 +37,13 @@ func _process(_d: float) -> void:
 var _said := false
 
 
+## Before each move the same place with nothing going on, so what else the card does at that moment can be told apart
 func _one(id: String, here: Vector2) -> void:
-	if not _said:                          # first the place as it is
-		await wait(1.0)
-		_name = "nothing"
-		film = true
-		await wait(2.0)
-		film = false
-		await wait(0.2)
+	S.state.zones.clear()
+	await wait(1.5)
+	_name = "nothing"
+	film = true
+	await wait(1.0)
+	film = false
+	await wait(0.2)
 	await super._one(id, here)
