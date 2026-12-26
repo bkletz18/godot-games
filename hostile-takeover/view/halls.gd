@@ -50,8 +50,22 @@ var _iron := ShaderMaterial.new()      # the thick of a door
 var _swing := {}                       # bell -> how hard it still swings
 
 
+## The table of random numbers that noise() in the shaders reads. Once for all of them
+static func grain() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var img := Image.create(256, 256, false, Image.FORMAT_RH)
+	for y in 256:
+		for x in 256:
+			img.set_pixel(x, y, Color(rng.randf(), 0, 0))
+	var tex := ImageTexture.create_from_image(img)
+	for s: Shader in [preload("halls.gdshader"), preload("halls_mist.gdshader")]:
+		s.set_default_texture_parameter("grain", tex)
+
+
 func build(v: Node3D) -> void:
 	view = v
+	grain()
 	_tube.top_radius = 0.5
 	_tube.bottom_radius = 0.5
 	_tube.height = 1.0

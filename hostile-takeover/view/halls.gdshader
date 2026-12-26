@@ -29,6 +29,7 @@ uniform bool outside = false;
 uniform vec2 foot = vec2(0.0);
 uniform bool drape = false;            // with outside: every point stands on the ground under it instead
 uniform bool tall = false;             // gives way when you are behind it
+uniform sampler2D grain : filter_linear, repeat_enable;
 uniform float lit = 1.0;               // 0 = nobody has looked in yet
 varying vec3 at;
 varying vec3 out_;
@@ -40,11 +41,11 @@ float rnd(vec2 p) {
 	return fract((p.x + p.y) * p.x * 7.13);
 }
 
-float noise(vec2 p) {
+float noise(vec2 p) {                 // one look into a table of random numbers (ViewHalls.grain), many times cheaper than working them out
 	vec2 i = floor(p);
 	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(rnd(i), rnd(i + vec2(1, 0)), f.x), mix(rnd(i + vec2(0, 1)), rnd(i + vec2(1, 1)), f.x), f.y);
+	return textureLod(grain, (i + f + 0.5) / 256.0, 0.0).r;
 }
 
 float line(float x, float w) {         // 1 on the lines between whole numbers
