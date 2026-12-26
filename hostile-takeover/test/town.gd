@@ -88,7 +88,7 @@ func _tables() -> void:
 	var fine := true
 	for id: String in Boons.TOWN:
 		var d: Dictionary = Boons.TOWN[id]
-		fine = fine and not Boons.BOX.has(id) and d.add.keys().all(func(k: String) -> bool: return Boons.MOST.has(k)) and ResourceLoader.exists("res://assets/art/%s.png" % d.icon)
+		fine = fine and d.add.keys().all(func(k: String) -> bool: return Boons.MOST.has(k)) and ResourceLoader.exists("res://assets/art/%s.png" % d.icon)
 	ok(fine, "every boon of the town counts, has a picture and an id of its own")
 	fine = Town.DOSES.values().all(func(d: Dictionary) -> bool: return d.add.keys().all(func(k: String) -> bool: return Boons.MOST.has(k)) and d.goods.keys().all(func(g: String) -> bool: return Defs.GOODS.has(g)) and ResourceLoader.exists("res://assets/art/%s.png" % d.icon))
 	for id: String in Town.ABILITIES:

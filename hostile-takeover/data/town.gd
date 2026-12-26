@@ -43,7 +43,7 @@ const TIPS_HP := 4.0
 const TIPS_MANA := 6.0
 
 ## What the apothecary mixes: help for the next fight, never for good. One at a time, for DOSE_TIME seconds or until you fall. It costs money and goods.
-## add: the stat names of Boons.MOST. They count on top of what the mystery box and quests gave, in the same one sum.
+## add: the stat names of Boons.MOST. They count on top of what quests gave, in the same one sum.
 const DOSES := {
 	"blood": {"title": "Blood draught", "icon": "skill_health", "cost": 500, "goods": {"essence": 2}, "add": {"hp": 30.0, "leech": 0.02}, "about": "+30 health, and you heal 2% of the melee damage you deal"},
 	"breath": {"title": "Second breath", "icon": "skill_stamina", "cost": 400, "goods": {"bread": 6}, "add": {"stamina": 30.0, "regen": 0.15}, "about": "+30 stamina, and it returns 15% faster"},

@@ -781,13 +781,13 @@ A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", nex
 - **Strength.** `test/sim_wins.gd`, class start and one mortar, of 24: Swordsman 14, Gunner 10, Explosives 8, Engineer 16, Medic 16, Mage 12. The scripted player hardly uses the second weapon and is alone, so this says little about help for others. `test/sim_party.gd` with 3 and 6 mixed players won 6 of 6.
 - **Tests.** `test/new_classes.gd` (headless), `test/new_shots.tscn` (pictures), `test/school.tscn -- <folder> klass:medic` and so on.
 
-## Severance package notes (the mystery box after a boss)
-- **Rules** in `sim/box.gd` (`Sim.Box`), shared games only. A dead boss (event `boss` "dead") and the elite of every third Rift depth leave one box: `state.boxes {id: {x, y, of, left, home, for: {pid: {} | {id, tier, at, got}}}}`. Everybody on the crew has one free draw of their own. After `STAYS` seconds, or when the Rift closes, an unopened box is moved to headquarters and stays there. Nobody loses a turn.
-- **Command** `box {id}`, within `REACH`. **Events** `{kind: "box", what: "drop" | "open" | "got" | "home"}`. The host draws at "open"; it is theirs `SHOW` seconds later. `ODDS` holds the chances of each tier for each boss.
-- **What is in it** is decided only in `Box.prize`, `Box.hand_over` and `Box.left_in`. The rest knows an id and a tier, so other rewards change those three.
-- **Lasting boosts** in `data/boons.gd`: `players[pid].boons = [{from, id, tier}]`. `Boons.stat(look, what)` is one sum over all of them, kept under `Boons.MOST` (melee, gun and spell damage at most +20%). `Arsenal.stat` and `Fighter._stats` each add it once. New sources get a table of their own next to `BOX` (`TOWN` is there, empty) and the same ceilings.
-- **Seen** in `view/box.gd` (model `package`), on Character > Class under "Yours for the rest of the game".
-- **Tests.** `test/box.gd` (rules, saves, a host and a guest), `test/box_shots.tscn -- <folder> <tier> [film]` (pictures), sixth word of `test/sim_wins.gd` (a siege with drawn things).
+## Severance package notes (the box after a boss)
+- **Rules** in `sim/box.gd` (`Sim.Box`), shared games only. A dead boss (event `boss` "dead") and the elite of every third Rift depth leave one box: `state.boxes {id: {x, y, of, pack, world, left, home, for: {pid: {} | {id, tier, at, got}}}}`. Everybody on the crew takes one sealed pack out of it. After `STAYS` seconds, or when the Rift closes, an unopened box is moved to headquarters and stays there, also for somebody who left. Nobody loses a turn.
+- **What is in it.** A Legendary pack; `HOLDS` names the exceptions: a Rare one at Rift depths 3 and 6. The Rift is open before the siege and has no last depth, so a Legendary pack can be earned there at depth 9, 12 and so on. The pack's world is where the box fell. It is handed over with `SimPacks.give(..., "box")`, and ui/rip.gd puts it into the player's hands as soon as nothing hostile is near.
+- **Command** `box {id}`, within `REACH`. **Events** `{kind: "box", what: "drop" | "open" | "got" | "home"}`. "got" comes `SHOW` seconds after "open", together with the pack's own `pack` "got".
+- **Seen** in `view/box.gd` (model `package`). The light climbs through the rarities of `Deck.TIERS` as far as the best card the pack is sure to hold (`Box.TIER`).
+- **Lasting boosts** in `data/boons.gd` are the town's only: `players[pid].boons = [{from: "town", id, tier}]`. `Boons.stat(look, what)` is one sum over all of them, kept under `Boons.MOST`. `Arsenal.stat` and `Fighter._stats` each add it once. They are listed on Character > Class under "Yours for the rest of the game".
+- **Tests.** `test/box.gd` (rules, saves, a host and a guest who rips the pack), `test/box_shots.tscn -- <folder> [rare or legend] [film]` (pictures).
 
 ## Black ink land and boss air
 Chosen by the owner so the land fits the inked black, silver and rust characters.
