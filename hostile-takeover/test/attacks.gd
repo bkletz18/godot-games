@@ -424,6 +424,28 @@ func guard() -> void:
 	Settings.put("guard_on", "click")
 	Settings.reset_keys()
 	ok(_has_key("guard", KEY_F) and Settings.v("guard_on") == "key", "Reset all keys returns to guard on F")
+	# the map moved to M and the market to X, except for somebody who has another action on one of those keys
+	ok(_has_key("map", KEY_M) and _has_key("market", KEY_X), "as it comes: M opens the map, X the market")
+	for c: Array in [[{"hunt": KEY_M}, KEY_X, KEY_M], [{"hunt": KEY_M, "market": KEY_K}, KEY_X, KEY_K], [{"hunt": KEY_K}, KEY_M, KEY_X], [{"map": KEY_L}, KEY_L, KEY_X]]:
+		Settings.reset_keys()
+		for a: String in c[0]:
+			Settings._keys[a] = ["key", c[0][a]]
+		Settings.save_all()
+		Settings._keys.clear()
+		InputMap.load_from_project_settings()
+		Settings.load_all()
+		ok(_has_key("map", c[1]) and (_has_key("market", c[2]) or c[2] == KEY_M), "own keys %s: the map is on %s" % [c[0].keys(), OS.get_keycode_string(c[1])])
+	Settings.reset_keys()
+	ok(bool(Settings.v("guard_asked")), "somebody who has settings is not asked about right click")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+	Settings.load_all()
+	ok(not Settings.v("guard_asked"), "the very first start asks what right click should do")
+	Settings.put("volume", 0.5)
+	Settings.load_all()
+	ok(not Settings.v("guard_asked"), "and still does after another setting was changed")
+	Settings.put("guard_asked", true)
+	Settings.load_all()
+	ok(bool(Settings.v("guard_asked")), "until it got an answer")
 	for a: String in ["heavy", "swap", "guard"]:
 		ok(a in Settings.KEYS and UiSettings.NAMES.has(a), "the keys page has a row for %s" % a)
 	# whichever button it is on, the fighter guards and parries the same

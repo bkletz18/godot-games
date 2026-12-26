@@ -192,7 +192,7 @@ func _shown_nav() -> int:
 
 ## The chapter, mail and map keys, for as long as the project itself has none for them.
 static func ensure_keys() -> void:
-	for m: Array in MORE + [["map", KEY_X], ["assets", KEY_U], ["orders", KEY_T]]:
+	for m: Array in MORE + [["map", KEY_M], ["assets", KEY_U], ["orders", KEY_T]]:
 		if not InputMap.has_action(m[0]):
 			InputMap.add_action(m[0])
 			var e := InputEventKey.new()

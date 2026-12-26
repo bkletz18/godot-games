@@ -819,3 +819,9 @@ The ore depot is a building you go into, not only a wall with a core behind it. 
 - **Measured** (`test/raid_wins.gd`, 3 raids each, Normal, alone, all won): Swordsman without artillery 10.9 min, with the mortar 13.2, with mortar and cannon 11.8, Gunner without 12.5, Explosives without 10.9. Artillery no longer makes it shorter, because it does not reach inside; it makes the yard safer.
 - **Known.** With the gate to the north (15 of the first 100 seeds) you walk towards the camera, and the locks and the core stand low on the screen. In `test/raid.gd` ENet warns that a snapshot is a little over its packet size (about 1400 of 1392 bytes); it did not before. It goes out in two pieces, so a lost one is a little more likely. Not looked into.
 - **Tests.** `test/raid.gd`, `test/raid_wins.gd`, `test/rooms_shots.tscn -- <folder> [0 or picture] [seed]` (one picture for each room).
+
+## Easier to learn notes (5.18)
+- **Words.** What hits build for the heavy blow is "charge" wherever a player reads it. In the code it is still `power` (`Fighter.built`, `net.power`). "Power" on screen is electricity only.
+- **Start guide** (`ui/guide.gd`). Together: farm, fields, hunt, drill, kitchen, refinery, skill, weapon, power, then the free factory. The tower and the tractor come after it, on the line at the top left (`Guide.later_step`, `UiHud.later_step`), each only once there is cash for it. `Guide.meanwhile` offers the skill point and a look at the Class page while the refinery or a later step waits.
+- **Keys.** M opens the map, X the market. `Settings._old_places` keeps the old two for somebody who put another action on M or X.
+- **First start.** `Settings.guard_asked` is false until the title page got an answer to what right click does. It is only asked while there is no settings file and no saved game yet, and nobody has to answer.

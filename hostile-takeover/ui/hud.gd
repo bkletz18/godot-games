@@ -36,6 +36,8 @@ var _flags: Array[Rect2] = []       # pointers drawn this frame, so they never c
 var siege: UiSiege
 var _lv_at := -99.0                  # a level was gained: a small note by the level number
 var _lv := 0
+var _later := {}                     # what later_step() last found, and when it looked
+var _later_at := -9.0
 var _guide_was: Variant = null       # state.guide_done as last seen, null before the first look
 var _hills_at := -99.0               # the hills goal just appeared: it glows for a while
 var _feed: Array = []                # short lines about the team: [text, colour, when, key, cost, n]
@@ -117,8 +119,10 @@ func _ready() -> void:
 		sg.connect(_chap.queue_redraw)
 	_chap.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			if not klass_step().is_empty():      # the class step opens the Class page
+			if not klass_step().is_empty() and (klass_step()["fix"] != "wait" or later_step().is_empty()):      # the class step opens the Class page
 				ui.open("gear", "kit")
+			elif not later_step().is_empty():
+				ui.open("build", String(later_step()["tab"]))
 			else:
 				ui.toggle("chapter"))
 	add_child(_chap)
@@ -675,13 +679,26 @@ func klass_step() -> Dictionary:
 	return Guide.klass_step(ui.state, ui.pid)
 
 
+## A tower and a tractor, once the factory stands and there is cash for them (Guide.later_step). Looked up once a second: it reads all your land.
+func later_step() -> Dictionary:
+	if not ui.together() or ui.practice or ui.goals.active() or ui.venture.raiding() or not ui.venture.step()["id"] in ["depot", "camp"]:
+		return {}
+	if absf(_now() - _later_at) > 1.0:
+		_later_at = _now()
+		_later = Guide.later_step(ui.state, ui.rules.sim().world, ui.cid)
+	return _later
+
+
 ## Together: the next step for the hills, always in sight. A click opens the Venture panel.
 func _draw_venture(c: Control, hot: bool) -> void:
 	var st := ui.venture.step()
 	if ui.goals.active() and not ui.goals.to_hills() and st["id"] in UiVenture.STEPS:      # one piece of advice at a time: the first steps come first
 		st = {"id": "later", "line": "The Warden holds them. Later"}
 	var ks := klass_step()                # 5.7: after the factory, one class item comes before the camp
-	if not ks.is_empty():
+	var later := later_step()
+	if not later.is_empty() and (ks.is_empty() or ks["fix"] == "wait"):      # while the class item is being made too
+		st = {"id": "base", "line": String(later["short"])}
+	elif not ks.is_empty():
 		st = {"id": "klass", "line": String(ks["text"])}
 	var raid := ui.venture.raiding()      # 5.12: at its walls what is left of the depot comes before all of that
 	if raid:
@@ -696,7 +713,7 @@ func _draw_venture(c: Control, hot: bool) -> void:
 	if glow > 0.0:
 		c.queue_redraw()
 	var x := UiW.Key.paint(c, Vector2(8, 5), UiSkin.cap("chapter"), 13, UiSkin.BONE) + 16.0
-	x += _t(c, Vector2(x, 22), "Class" if st["id"] == "klass" else "Depot" if raid or not call.is_empty() else "Hills", Color("5c4636").lerp(UiSkin.PAPER_RED, glow), 14, "b") + 8.0
+	x += _t(c, Vector2(x, 22), "Class" if st["id"] == "klass" else "Base" if st["id"] == "base" else "Depot" if raid or not call.is_empty() else "Hills", Color("5c4636").lerp(UiSkin.PAPER_RED, glow), 14, "b") + 8.0
 	_t(c, Vector2(x, 22), _fit(String(st["line"]), c.size.x - x - 10.0, 14, "b"), hotc, 14, "b")
 
 

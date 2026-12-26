@@ -49,7 +49,7 @@ func steps(id: String) -> Array:
 ## What the last page of a lesson says, one line each.
 func recap(id: String) -> Array:
 	match id:
-		"fight": return ["Red means roll. Gold means guard as the ring touches you.", "Every hit builds power. The heavy blow spends it.", "Too hard or too easy? Settings has Easy, Normal and Hard fights."]
+		"fight": return ["Red means roll. Gold means guard as the ring touches you.", "Every hit builds charge. The heavy blow spends it.", "Too hard or too easy? Settings has Easy, Normal and Hard fights."]
 		"guns": return ["Your gun and your blade feed each other: hit, swap, shoot, swap.", "Bullets come from the company's storage. Spells come back by themselves."]
 		"moves": return ["A kill, a perfect parry or a roll through a blow opens a flash.", "Leaders come with some of the packs. Each one carries another move."]
 		"klass": return ["Two items: your first trick. Four: the strong one. Six: a better ultimate.", "The factory makes them. You take them at headquarters or at the siege camp."]
@@ -75,9 +75,9 @@ func _fight() -> Array:
 			"point": func() -> Array: return [goal["at"], "mark", "Walk here", "%d m" % roundi(s.pos().distance_to(goal["at"]))]},
 		{"id": "combo", "title": "Three hits are a combo", "text": "Point with the mouse and hit with {attack}. The third hit in a row is the strongest and throws a creature back. You can also hold the button down.",
 			"foes": [["crawler", PUNCH, 1, 5.0]], "count": func() -> Array: return [s.n("act:swing3"), 2]},
-		{"id": "heavy", "title": "Spend your power", "text": "Every hit builds power: up to three marks beside your stamina. {heavy} spends all of it in one heavy blow. More marks, bigger blow. Build one or more, then let go.",
+		{"id": "heavy", "title": "Spend your charge", "text": "Every hit builds charge: up to three marks beside your stamina. {heavy} spends all of it in one heavy blow. More marks, bigger blow. Build one or more, then let go.",
 			"foes": [["crawler", PUNCH, 1, 5.0]], "count": func() -> Array: return [s.n("power"), 2],
-			"hint": func() -> String: return "No power yet. Hit a few times first" if s.recent("weak_heavy") else ""},
+			"hint": func() -> String: return "No charge yet. Hit a few times first" if s.recent("weak_heavy") else ""},
 		{"id": "roll", "title": "Roll", "text": "{roll} rolls the way you walk. For a moment nothing can hit you. Hits and rolls cost stamina, and it comes back when you rest.",
 			"count": func() -> Array: return [s.n("fx:roll"), 3]},
 		{"id": "red", "title": "Red means roll", "text": "A broken red ring can't be guarded. Roll through the blow, or out of the red shape on the ground, just before it lands.",
@@ -97,7 +97,7 @@ func _fight() -> Array:
 			"count": func() -> Array: return [s.n("fx:flask"), 1]},
 		{"id": "lock", "title": "Lock on", "text": "{lock} keeps your eyes on one creature, whatever the mouse does. The wheel goes to the next one. The same button lets go. Lock on now, then let go.",
 			"foes": [["crawler", PUNCH, 2, 6.0]], "done": func() -> bool: return s.n("locked") > 0 and not s.locked()},
-		{"id": "pack", "title": "Now all of it", "text": "A pack of three. Hit, build power, spend it. Roll from red, guard against gold.",
+		{"id": "pack", "title": "Now all of it", "text": "A pack of three. Hit, build charge, spend it. Roll from red, guard against gold.",
 			"foes": [["crawler", {}, 3, 7.0, true]], "count": func() -> Array: return [s.n("ev:foe_dead"), 3]}]
 
 
@@ -114,7 +114,7 @@ func _guns() -> Array:
 			"foes": target, "enter": func() -> void: s.arm("pistol", "gun"), "count": func() -> Array: return [s.n("hit:gun"), 5]},
 		{"id": "reload", "title": "Reload", "text": "{reload} reloads. An empty gun does it by itself. You can walk, roll and guard while it goes on, but a blow stops it. Bullets come from the company's storage.",
 			"enter": func() -> void: s.fighter().mag = 2, "tick": func() -> void: s.have({"ammo": 60}), "count": func() -> Array: return [s.n("fx:reloaded"), 1]},
-		{"id": "heavy", "title": "Heavy shot", "text": "Bullets build power too. With the gun in your hand {heavy} fires it: one big shot, and at three marks a beam of light.",
+		{"id": "heavy", "title": "Heavy shot", "text": "Bullets build charge too. With the gun in your hand {heavy} fires it: one big shot, and at three marks a beam of light.",
 			"foes": target, "tick": func() -> void: s.have({"ammo": 60}), "count": func() -> Array: return [s.n("power_shot"), 1]},
 		{"id": "feed", "title": "The blade loads the gun", "text": "Your gun is almost empty. Take the blade with {swap} and hit. Every blow that lands puts a bullet back.",
 			"foes": near, "enter": func() -> void: s.last_bullet(), "tick": func() -> void: s.fighter().mag = mini(s.fighter().mag, s.fighter().mag_max - 1), "count": func() -> Array: return [s.n("ev:move:load"), 3]},
@@ -154,7 +154,7 @@ func _moves() -> Array:
 		{"id": "put_on", "skip": func() -> void: s.put_move("sabre", "slash"), "title": "Put the move on", "text": func() -> String: return "Moves are changed at headquarters. Pick your sabre on the Gear page, press Change beside the special move, then Put on.",
 			"goal": func() -> Dictionary: return {} if s.far_from_home(11.0) else {"id": "move", "nav": "gear", "tab": "melee", "in": "Press Change, then Put on beside Flying slash"},
 			"point": func() -> Array: return s.home_sign() if s.far_from_home(11.0) else [], "count": func() -> Array: return [s.n("ev:special:set"), 1]},
-		{"id": "slash", "title": "Let it fly", "text": "At two power marks or more {heavy} now throws a Flying slash. At three it is longer and wider. Your power is full: try it.",
+		{"id": "slash", "title": "Let it fly", "text": "At two marks of charge or more {heavy} now throws a Flying slash. At three it is longer and wider. Your charge is full: try it.",
 			"foes": [["crawler", {"hp": 3.0, "still": true}, 2, 7.0]], "tick": func() -> void:
 				s.fighter().built = maxf(s.fighter().built, 3.0) if s.fighter()._free() else s.fighter().built,
 			"count": func() -> Array: return [s.n("me:move:slash"), 2],
@@ -196,7 +196,7 @@ func _klass() -> Array:
 			out.append_array([
 				{"id": "trick", "title": "Your bullets pin", "text": "Shoot with {attack}. A bullet pins a creature for 2 seconds: it is slow. That gives you room, so step back and shoot again.",
 					"foes": foes, "enter": func() -> void: s.arm("pistol", "gun"), "tick": func() -> void: s.have({"ammo": 60}), "count": func() -> Array: return [s.n("ev:kit:pin"), 1]},
-				{"id": "use", "title": "Hurt what is pinned", "text": "A pinned creature takes 25% more from bullets, heavy blows and blasts. Keep shooting, and spend your power with {heavy} while it is pinned.",
+				{"id": "use", "title": "Hurt what is pinned", "text": "A pinned creature takes 25% more from bullets, heavy blows and blasts. Keep shooting, and spend your charge with {heavy} while it is pinned.",
 					"foes": foes, "tick": func() -> void: s.have({"ammo": 60}), "count": func() -> Array: return [s.n("boost"), 6]}])
 		"engineer":
 			var foes := [["crawler", {"hp": 10.0, "still": true}, 2, 5.0]]

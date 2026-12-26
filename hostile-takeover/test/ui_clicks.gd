@@ -105,7 +105,7 @@ func _go() -> void:
 	ok(through == n0 + 1 and not ui.mouse_over_ui(), "a click on the world reaches the game")
 	await press("market")
 	await create_timer(0.3).timeout
-	ok(ui.panel_open(), "M opens the market")
+	ok(ui.panel_open(), "X opens the market")
 	n0 = through
 	var cash: float = c.cash
 	var want := ui.rules.sell_total("steel", 10)
@@ -428,7 +428,7 @@ func _keys() -> void:
 	await create_timer(0.1).timeout
 	await hit("Reset all keys", ui._settings)
 	await create_timer(0.1).timeout
-	ok(UiSkin.key("market") == "M" and UiSkin.key("flask") == "Q" and UiSkin.key("roll") == "Space" and UiSkin.key("guard") == "F" and UiSkin.key("heavy") == "Right click", "reset brings every key back (guard %s, heavy %s)" % [UiSkin.key("guard"), UiSkin.key("heavy")])
+	ok(UiSkin.key("market") == "X" and UiSkin.key("map") == "M" and UiSkin.key("flask") == "Q" and UiSkin.key("roll") == "Space" and UiSkin.key("guard") == "F" and UiSkin.key("heavy") == "Right click", "reset brings every key back (guard %s, heavy %s)" % [UiSkin.key("guard"), UiSkin.key("heavy")])
 	await hit("Game", ui._settings)
 	await create_timer(0.1).timeout
 	var was: bool = Settings.v("numbers")

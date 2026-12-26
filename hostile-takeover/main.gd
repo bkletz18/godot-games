@@ -331,6 +331,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"ride"):
 		if fighter.act != "ride" and _travel_to() != "" and _travelling().is_empty():
 			session.command("travel", {"to": _travel_to()})
+		elif not _practice and not fighter.down and fighter.act != "ride" and _travelling().is_empty() and Sim.together(session.state):
+			ui.show_reply("Stand by headquarters or a warp pad to travel")
 	elif event.is_action_pressed(&"ping"):
 		_ping_down()
 	elif event.is_action_released(&"ping"):

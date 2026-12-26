@@ -122,7 +122,7 @@ func _specials(id: String) -> void:
 		_choosing = false
 		_redo_soon(), "tab")
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var rows: Array = [UiSkin.row([UiSkin.icon("gear_" + id, 40), words("Special move", "%s at two or three power marks. For your %s." % [UiSkin.key("heavy"), String(_table()[id]["title"]).to_lower()]), back], 10)]
+	var rows: Array = [UiSkin.row([UiSkin.icon("gear_" + id, 40), words("Special move", "%s at two or three marks of charge. For your %s." % [UiSkin.key("heavy"), String(_table()[id]["title"]).to_lower()]), back], 10)]
 	for m: String in Fighter.Specials.MOVES:
 		if not Fighter.Specials.fits(m, id):
 			continue
@@ -159,7 +159,7 @@ func _combos() -> void:
 		rows.append(["Swap", "%s right after a hit" % UiSkin.key("swap"), "Gives %d stamina, once every %d seconds" % [int(Fighter.SWAP_STA), int(Fighter.SWAP_WAIT)]])
 	for m: Array in rows:
 		body.add_child(UiW.Line.new([UiSkin.num(m[0], 74, UiSkin.BONE, true), UiTarget._pair(m[1], m[2])], Callable(), 12, 3))
-	body.add_child(UiSkin.para("Hits build power, up to three levels. A heavy attack spends it all, and each level is a bigger blow."))
+	body.add_child(UiSkin.para("Hits build charge, up to three marks. A heavy attack spends it all, and each mark makes the blow bigger."))
 	if ui.together():
 		body.add_child(UiSkin.para("With a won special move on your weapon, level two and three give that move."))
 	body.add_child(UiSkin.para("The last blow of a combo sends a creature flying the way you aim."))

@@ -9,9 +9,9 @@ extends RefCounted
 const FROM_POWER := 2                 # levels of power from which a won move comes out. At Fighter.POWER_MAX it is at full size
 ## klass: the class whose own move it is (a leader rather carries what somebody's class can use). sign: UiGlyph id. first: owned by everybody
 const MOVES := {
-	"line": {"title": "Line of light", "fits": ["blade"], "klass": "blade", "sign": "melee", "first": true, "about": "At full power: a blade of light, 9 m long"},
-	"beam": {"title": "Gun beam", "fits": ["gun"], "klass": "gun", "sign": "gun", "first": true, "about": "At full power: a beam of light, 14 m long"},
-	"slash": {"title": "Flying slash", "fits": ["blade"], "klass": "blade", "sign": "wave", "about": "A cutting wave flies 8 m. At full power 12 m, and wider"},
+	"line": {"title": "Line of light", "fits": ["blade"], "klass": "blade", "sign": "melee", "first": true, "about": "At full charge: a blade of light, 9 m long"},
+	"beam": {"title": "Gun beam", "fits": ["gun"], "klass": "gun", "sign": "gun", "first": true, "about": "At full charge: a beam of light, 14 m long"},
+	"slash": {"title": "Flying slash", "fits": ["blade"], "klass": "blade", "sign": "wave", "about": "A cutting wave flies 8 m. At full charge 12 m, and wider"},
 	"ricochet": {"title": "Ricochet", "fits": ["gun"], "klass": "gun", "sign": "skip", "about": "One shot jumps between up to 4 enemies"},
 	"sticky": {"title": "Sticky charge", "fits": ["blade", "gun"], "klass": "blast", "sign": "blast", "about": "Thrown up to 9 m, it sticks, then bursts"}}
 ## One leader for each move that is won. foe: what it is, move: its own use of the move (Attacks.MOVES), trait: its elite trait, hp: times an elite's health

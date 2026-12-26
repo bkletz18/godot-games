@@ -14,6 +14,8 @@ extends RefCounted
 ##   "foes": as in a lesson, or a function that gives them ("apart": metres between them), "point", "hint": as in a lesson}
 
 const LIST := [
+	{"version": "5.18", "things": [
+		{"id": "easier", "title": "Easier to learn", "icon": "map", "about": "Charge, new map key, calmer start"}]},
 	{"version": "5.17", "things": [
 		{"id": "chains", "title": "Weaker chains", "icon": "melee", "about": "Flash strikes and Chain lightning"},
 		{"id": "heavies", "title": "Light and heavy shots", "icon": "wave", "about": "Heavy shots pierce, throw and kick"},
@@ -33,7 +35,7 @@ const LIST := [
 	{"version": "5.14", "things": [
 		{"id": "storm", "title": "Hold the depot", "icon": "people", "about": "Pick a prize, then they come back"},
 		{"id": "flash", "title": "Flash strikes", "icon": "melee", "about": "New moves, one for each class"},
-		{"id": "special", "title": "Special moves", "icon": "wave", "about": "All three are yours, power fills up"},
+		{"id": "special", "title": "Special moves", "icon": "wave", "about": "All three are yours, charge fills up"},
 		{"id": "leaders", "title": "Pack leaders", "icon": "boss", "about": "Three of them, one after the other"},
 		{"id": "both", "title": "Blade and gun together", "icon": "gun", "about": "The blade loads the gun"},
 		{"id": "people", "title": "Guard, Thug, Enforcer", "icon": "warn", "about": "New looks. Pick who fights you"},
@@ -123,6 +125,14 @@ func _signs() -> Dictionary:
 				f.ult = minf(100.0, f.ult + 9.0 * s.get_physics_process_delta_time()),
 		"lines": func() -> Array: return ["Two signs over the round meter: {draw} lights up at one bar, {ultimate} at three. Here the meter fills by itself.",
 			"The ultimate no longer slows time or freezes the picture. Does it still hang for you?"]}
+
+
+func _easier() -> Dictionary:
+	return {"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"foes": [["crawler", {"hp": 45.0}, 3, 7.0]],
+		"lines": func() -> Array: return ["Every hit builds charge, up to three marks. {heavy} spends it. It used to be called power.",
+			"{map} opens the map now, and {market} the market.",
+			"The start guide is calmer too: begin a new game to see it. The tower and the tractor come after your free factory."]}
 
 
 func _helpup() -> Dictionary:
@@ -319,7 +329,7 @@ func _special() -> Dictionary:
 		"tick": func() -> void:
 			s.have({"ammo": 60})
 			_power(),
-		"lines": func() -> Array: return [String(what[s.pick]), "Point at them and press {heavy}. It needs two power marks or more. Here your power comes back by itself.",
+		"lines": func() -> Array: return [String(what[s.pick]), "Point at them and press {heavy}. It needs two marks of charge or more. Here your charge comes back by itself.",
 			"The slash and the shot have new animations. {swap} changes between blade and gun."]}
 
 

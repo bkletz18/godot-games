@@ -498,6 +498,22 @@ func _signs() -> void:
 	card("signs")
 
 
+func _easier() -> void:
+	ok(UiSkin.key("map") == "M" and UiSkin.key("market") == "X", "M is the map, X the market")
+	_type(KEY_M)
+	ok(await until(func() -> bool: return ui.map_open(), 2.0), "and the map key opens it")
+	_type(KEY_M)
+	ok(await until(func() -> bool: return not ui.map_open(), 2.0), "and closes it")
+	card("easier")
+
+
+func _type(code: int) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.pressed = true
+	ui.get_viewport().push_input(e)
+
+
 func _helpup() -> void:
 	ok(ui.state.fighters[2].down, "Sam is down")
 	await until(func() -> bool: return f.pos.distance_to(school.friend_at()) < 1.5, 15.0, func() -> void: walk(school.friend_at(), 1.0))
