@@ -81,6 +81,13 @@ def arcade():
             a = np.where(hole[..., None], back, a)
         else:
             a = np.where(hole[..., None], marble(w, h, 3) * k, a)
+    lace = marble(w, h, 3) * 0.62                # tracery: a mullion, two pointed lights, a ring with four leaves
+    in_it = (dx < 16.5) & ((y > 34) | (np.hypot(dx, (y - 34) * 0.85) < 16.5))
+    two = np.minimum(np.hypot(x - 23.5 + 5, (y - 46) * 0.8), np.hypot(x - 39.5 - 5, (y - 46) * 0.8))
+    ring = np.hypot(dx, y - 30)
+    leaf = np.minimum(np.hypot(dx - 3, y - 30), np.minimum(np.hypot(dx, y - 27), np.hypot(dx, y - 33)))
+    bones = (dx < 1) & (y > 38) | (np.abs(ring - 7.5) < 1.1) | (np.abs(two - 12) < 0.9) & (y < 46) & (y > 36) | (ring < 7) & (leaf > 3.4)
+    a = np.where((in_it & bones)[..., None], lace, a)
     a[:3] *= 1.05
     a[3:5] = GOLD
     a[5] = GOLD_LOW
@@ -105,7 +112,11 @@ def gothic():
     a[inside(10)] = GOLD * 0.85
     pane = inside(8.5)
     warm = rgb("ffb060") * (0.55 + 0.45 * noise(w, h, 3, 8))[..., None]
-    bars = (dx < 1) | ((y % 13) < 1.5)
+    rose = np.hypot(dx, y - 24)
+    lead = ((x + y) % 7 < 1) | ((x - y) % 7 < 1)
+    bars = (dx < 1) & (y > 31) | (np.abs(rose - 6.5) < 1) | (np.abs(y - 60) < 1) | lead & (y > 31)
+    red = (rose < 5.5) | ((np.floor(y / 14) + (x > 15.5)) % 5 == 1) & (y > 31)
+    warm = np.where(red[..., None], rgb("d02a1c") * (0.7 + 0.5 * noise(w, h, 3, 8))[..., None], warm)
     a[pane] = (warm * 0.8)[pane]
     a[pane & bars] = rgb("15131a")
     g = np.zeros((h, w, 3), np.float32)
@@ -168,6 +179,193 @@ for name, c in (("clothblue", "2c3a40"), ("clothred", "6e1214"), ("clothink", "1
     put(name, cloth(c))
 
 
+# ---- drawn like the posters: thin lines, circles, a star with four long points
+def star4(x, y, r, thin=0.5):
+    """Inside a star with four points, r long"""
+    return (np.abs(x) / r) ** thin + (np.abs(y) / r) ** thin < 1.0
+
+
+def flag(ground, ink, seed):
+    """A hanging cloth with a sign on it, torn at the foot"""
+    w, h = 32, 96
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    cx, dx = x - 15.5, np.abs(x - 15.5)
+    fold = 0.80 + 0.28 * np.sin(x * 0.55 + np.sin(y * 0.05 + seed) * 1.6)
+    a = np.ones((h, w, 1)) * rgb(ground) * fold[..., None]
+    pen_ = np.zeros((h, w), bool)
+    pen_ |= star4(cx, y - 32, 13) | (np.abs(np.hypot(cx, y - 32) - 10) < 0.6)
+    pen_ |= (dx < 0.8) & (y > 45) & (y < 72) | star4(cx, y - 60, 6, 0.6) | (np.abs(y - 52) < 0.6) & (dx < 5)
+    pen_ |= (np.abs(dx - 12.5) < 0.5) & (y > 6) | (np.abs(y - 10) < 0.6) & (dx < 13) | (np.abs(y - 76) < 0.6) & (dx < 13)
+    a[pen_] = (rgb(ink) * fold[..., None])[pen_]
+    a[dx > 14.4] = GOLD * 0.8
+    a[:4] = GOLD
+    a[4] = GOLD_LOW
+    r_ = np.random.default_rng(seed)
+    foot = 88 - np.abs(dx - 8) * 0.8 - np.repeat(r_.integers(0, 6, 16), 2)
+    return a, y < foot
+
+
+for name, c, ink, seed in (("flagred", "5c0f12", "cfc3ae", 1), ("flagink", "15141a", "b9ae9c", 2), ("flagbone", "a69e90", "5c0f12", 3)):
+    a, s = flag(c, ink, seed)
+    put(name, a, s)
+
+
+def plaque():
+    """A sign cut in black stone and laid out in gold"""
+    y, x = np.mgrid[0:48, 0:48].astype(np.float32) - 23.5
+    a = np.ones((48, 48, 1)) * rgb("17161b") * (0.8 + 0.4 * noise(48, 48, 4, 23))[..., None]
+    d = np.hypot(x, y)
+    m = np.maximum(np.abs(x), np.abs(y))
+    a[(np.abs(d - 20) < 0.7) | (np.abs(d - 13) < 0.6) | (np.minimum(np.abs(x), np.abs(y)) < 0.5) & (d < 20)] = rgb("8f877a")
+    a[star4(x, y, 19)] = rgb("cfc6b4")
+    a[star4(x + y, x - y, 14, 0.55)] = GOLD
+    a[d < 2.5] = rgb("7c1518")
+    a[m > 21] = GOLD
+    a[m > 22.6] = GOLD_LOW
+    return a
+
+
+put("plaque", plaque())
+
+
+def niche():
+    """Somebody in stone in the shade of a wall"""
+    w, h = 32, 96
+    a = marble(w, h, 27)
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    cx, dx = x - 15.5, np.abs(x - 15.5)
+    hole = (dx < 12) & (y < 88) & ((y > 26) | (np.hypot(dx + 8, (y - 26) * 0.75) < 20))
+    rim = (dx < 13.6) & (y < 90) & ((y > 26) | (np.hypot(dx + 8, (y - 26) * 0.75) < 21.6))
+    a[rim] = GOLD * 0.8
+    a[hole] = (rgb("0b0a0f")[None, None] * np.ones((h, w, 1)))[hole]
+    body = (dx < 4.6 + (y - 36) * 0.085) & (y > 36) & (y < 84) & hole
+    head = np.hypot(dx, (y - 31) * 0.8) < 4.4
+    fold = 0.55 + 0.4 * (np.sin(x * 1.3 + y * 0.05) * 0.5 + 0.5)
+    lit = np.clip(1.05 - (x - 9) * 0.045, 0.3, 1.1)
+    a[body] = (MARBLE * (fold * lit)[..., None])[body]
+    a[head] = (MARBLE * lit[..., None])[head]
+    a[(np.hypot(dx, (y - 32.5) * 0.8) < 2.4)] = rgb("1b171b")
+    a[(np.abs(np.hypot(dx, y - 30) - 8.5) < 0.8) & hole] = GOLD
+    a[(dx < 3) & (np.abs(y - 49) < 2)] = MARBLE * 0.95
+    a[(y > 84) & (y < 88) & hole] = GOLD_LOW
+    return a
+
+
+put("niche", niche())
+
+
+def frieze():
+    """A band of carving: stars in circles, with leaves between"""
+    y, x = np.mgrid[0:32, 0:64].astype(np.float32)
+    a = marble(64, 32, 29) * 0.55
+    cx = (x % 32) - 15.5
+    d = np.hypot(cx, y - 15.5)
+    up = (np.abs(d - 12) < 1.2) | star4(cx, y - 15.5, 11) | (np.abs(np.hypot(np.abs(cx) - 16, (y - 15.5) * 0.7) - 5) < 1.1)
+    a[up] = (marble(64, 32, 30) * 1.05)[up]
+    a[np.roll(up, 1, 0) & ~up] *= 0.45
+    a[:3] = GOLD
+    a[-3:] = GOLD * 0.8
+    a[3] = a[-4] = GOLD_LOW
+    return a
+
+
+put("frieze", frieze())
+
+
+def door():
+    w, h = 32, 64
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    dx = np.abs(x - 15.5)
+    a = np.ones((h, w, 1)) * rgb("2a1a16") * (0.75 + 0.5 * noise(w, h, 5, 33))[..., None]
+    a[x % 5 < 1] *= 0.5
+    for at in (14, 34, 54):
+        a[(np.abs(y - at) < 1.6) & (dx < 14)] = rgb("4d4a52")
+        a[(np.abs(y - at) < 0.8) & (x % 4 < 1.5) & (dx < 14)] = rgb("a39c92")
+    a[dx < 0.8] = rgb("050507")
+    a[(np.abs(np.hypot(dx - 4, y - 40) - 2.6) < 0.8)] = GOLD
+    a[(dx > 14) | (y < 2)] = GOLD * 0.7
+    return a
+
+
+put("door", door())
+
+
+def fence():
+    """Iron with points, seen through"""
+    y, x = np.mgrid[0:32, 0:32].astype(np.float32)
+    dx = np.abs((x % 8) - 3.5)
+    s = (dx < 0.9) & (y > 5) | (dx < (y - 0) * 0.45) & (y < 6) & (dx < 2.2) | (np.abs(y - 9) < 1) | (np.abs(y - 28) < 1) | (np.abs(np.hypot(dx, y - 14) - 2.8) < 0.7)
+    a = np.ones((32, 32, 1)) * rgb("34323a")
+    a[dx < 0.6] = rgb("6e6a72")
+    a[y < 5] = GOLD
+    return a, s
+
+
+a, s = fence()
+put("fence", a, s)
+
+
+def chain():
+    y, x = np.mgrid[0:32, 0:8].astype(np.float32)
+    odd = (y // 5) % 2 == 0
+    s = np.where(odd, np.abs(np.abs(x - 3.5) - 1.8) < 0.8, np.abs(x - 3.5) < 0.9)
+    return np.ones((32, 8, 1)) * rgb("8a8078") * np.where(x < 4, 1.0, 0.6)[..., None], s
+
+
+a, s = chain()
+put("chain", a, s)
+
+
+def tent(c, ink):
+    """A strip of awning: a gold seam to both sides, small stars, worn"""
+    w, h = 16, 48
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    a = np.ones((h, w, 1)) * rgb(c) * (0.80 + 0.3 * noise(w, h, 3, 35))[..., None] * (0.93 + 0.1 * np.sin(x * 0.8))[..., None]
+    a[star4(x - 7.5, y - 30, 6, 0.5)] = rgb(ink) * 0.8
+    a[(np.abs(y - 42) < 0.6) | (np.abs(y - 45) < 0.6)] = rgb(ink) * 0.7
+    a[(x < 1)] = GOLD * 0.75
+    a[(x > 14)] *= 0.55
+    return a
+
+
+put("tentred", tent("4c0f12", "a07c46"))
+put("tentink", tent("1d1c23", "8f877a"))
+put("tentbone", tent("8d8577", "4c0f12"))
+
+
+def bricks():
+    """Plain cut stone for plinths: a sunk panel with a line round it"""
+    y, x = np.mgrid[0:32, 0:32].astype(np.float32) - 15.5
+    m = np.maximum(np.abs(x), np.abs(y))
+    a = marble(32, 32, 37) * 0.92
+    a[m > 14.6] *= 0.6
+    a[np.abs(m - 12) < 0.6] = GOLD * 0.85
+    a[m < 11] *= 0.72
+    a[star4(x, y, 10)] = (marble(32, 32, 38) * 1.05)[star4(x, y, 10)]
+    return a
+
+
+put("panel", bricks())
+
+
+def hem(c, trim):
+    """A robe with worked borders"""
+    a = robe() / 190.0 * rgb(c) * 1.12
+    h, w = a.shape[:2]
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    fold = (a.sum(-1) / a.sum(-1).max())[..., None]
+    band = (y > 54) & (y < 60)
+    a[band] = (rgb(trim) * (0.5 + 0.7 * fold))[band]
+    a[(y > 55) & (y < 59) & ((x + np.floor(y)) % 4 < 1.5)] *= 0.35
+    a[(y > 49) & (y < 52) & (x % 5 < 2)] = rgb(trim) * 0.8
+    a[y > 61] *= 0.7
+    return a
+
+
+for name, c, trim in (("hemwhite", "b9b2a6", "a87c3c"), ("hemred", "6e1214", "a87c3c"), ("hemink", "1e1d24", "7c1518"), ("hemgrey", "77747a", "2a2830")):
+    put(name, hem(c, trim))
+
+
 def rose_window():
     w = h = 64
     y, x = np.mgrid[0:h, 0:w].astype(np.float32) - 31.5
@@ -177,7 +375,7 @@ def rose_window():
     a[d < 28] = GOLD
     pane = (d < 26) & (d > 7) & (np.abs(np.sin(t * 6)) > 0.22) & (np.abs(d - 17) > 1.2) | (d < 5)
     a[d < 26] = rgb("121016")
-    hue = np.where((np.floor(t / (np.pi / 6)) % 2 == 0)[..., None], rgb("ffa850"), rgb("a81c22"))
+    hue = np.where((np.floor(t / (np.pi / 6)) % 2 == 0)[..., None], rgb("b8622a"), rgb("7e1418"))
     a[pane] = hue[pane]
     g = np.zeros((h, w, 3), np.float32)
     g[pane] = hue[pane] * 0.8
@@ -232,8 +430,15 @@ def ashlar():
     at = (x + (row % 2) * 16) % 32
     k = np.random.default_rng(3).random((4, 3))
     a *= (0.93 + 0.10 * k[row, ((x + (row % 2) * 16) // 32) % 3])[..., None]
-    a[(y % 16 == 15) | (at == 31)] *= 0.72
-    a[(y % 16 == 0) | (at == 0)] *= 1.05
+    grime = np.clip(noise(64, 64, 5, 14) * 1.6 - 0.75, 0, 1)
+    a *= (1 - 0.34 * grime)[..., None]
+    drip = np.clip(noise(64, 1, 12, 16) * 1.8 - 1.0, 0, 1) * (1 - (y % 32) / 40.0)       # rain has run down it
+    a *= (1 - 0.35 * drip)[..., None]
+    crack = (np.abs(noise(64, 64, 6, 18) - 0.5) < 0.012) & (noise(64, 64, 2, 19) > 0.55)
+    a[crack] *= 0.45
+    chip = np.random.default_rng(4).random((64, 64)) < 0.10
+    a[((y % 16 == 15) | (at == 31)) | (((y % 16 == 14) | (at == 30)) & chip)] *= 0.55
+    a[(y % 16 == 0) | (at == 0)] *= 1.12
     return a
 
 

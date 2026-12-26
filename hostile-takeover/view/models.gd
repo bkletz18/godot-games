@@ -21,7 +21,7 @@ const KINDS: Array[String] = ["hq", "farm", "drill", "generator", "refinery", "k
 	"rampart", "rampart_gate",           # 5.12: an enemy base's wall, a cell at a time, and its gate, two cells wide
 	"town_forge", "town_stall", "town_clinic", "town_pawn", "town_canteen", "town_stamp", "town_lamp", "town_desk", "town_house",
 	"town_statue", "town_gate", "town_isle", "town_spire", "town_bridge", "town_tree", "town_urn",
-	"town_folk", "town_booth", "town_bed", "town_quarter", "town_wing",      # nobody builds these: they stand in the town (town_shapes.gd)
+	"town_folk", "town_booth", "town_bed", "town_quarter", "town_wing", "town_raven",      # nobody builds these: they stand in the town (town_shapes.gd)
 	"package",                           # what a beaten boss leaves: shut and open (view/box.gd)
 	"camp_store", "mortar_tube"]      # the last two are parts: what a camp holds, and the half of a mortar that turns
 const PARTS := {"camp": "camp_store", "mortar": "mortar_tube"}

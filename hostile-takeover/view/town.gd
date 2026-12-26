@@ -34,6 +34,9 @@ const TALKS := [[Vector2(-7.0, -4.4), 3], [Vector2(7.6, -4.0), 2], [Vector2(-20.
 ## What they say to somebody who walks by
 const SMALL_TALK := ["They let me go. Best thing that ever happened to me.", "I still wake up at six. There is no six here.", "My severance came with a view.", "Do you know if this counts as remote work?", "I used to be a vice president. Now I like bread.", "Nobody has scheduled a meeting here in years.",
 	"The statue? That's the one who signed my letter.", "Try the soup. Per Diem won't say what's in it.", "I kept the stapler.", "You look employed. I'm sorry.", "Ms. Clause reads the small print for fun.", "Don't lean on the railing. Legal says so.", "Uncle Lien gave me four dollars for my watch.", "Out of office. Forever.", "I came for the exit interview and stayed.", "If the Warden calls, I'm not here."]
+## Where the ravens sit: [place, how high]
+const PERCH := [[Vector2(-3.0, 11.0), 0.0], [Vector2(-2.3, 11.6), 0.0], [Vector2(-3.6, 11.9), 0.0], [Vector2(16.0, 9.2), 0.0], [Vector2(16.7, 9.8), 0.0], [Vector2(-22.4, -5.0), 0.0], [Vector2(-22.9, -4.3), 0.0], [Vector2(6.8, -9.4), 0.0], [Vector2(20.6, 12.0), 0.0],
+	[Vector2(-7.0, 0.7), 0.52], [Vector2(5.0, 0.6), 0.52], [Vector2(1.9, 1.9), 0.42], [Vector2(-1.8, 2.0), 0.42], [Vector2(-15.2, 3.2), 0.0], [Vector2(9.0, -2.6), 0.0]]
 const PACE := 1.15                    # metres a second
 
 var view: Node3D
@@ -48,6 +51,7 @@ var _folk := {}                        # who -> {"node","body","face"}
 var _gate: MeshInstance3D
 var _crowd: Array[Dictionary] = []     # {"node","at","way","look","wait","face","slow","say"}: only for the eye, every machine has its own
 var _ways := AStarGrid2D.new()
+var _ravens: Array[Dictionary] = []    # {"sits","up","down","home","at","v","wait","face","beat"}
 var said := {}                         # {"at","text"}: what the nearest of them says, for the overlay
 var _rng := RandomNumberGenerator.new()
 
@@ -112,6 +116,7 @@ func lay() -> void:
 	for b: Array in Town.BLOCKS:
 		_raise(b[0], b[1], (Vector2(b[2].position) + Vector2(b[2].size) * 0.5) * Defs.CELL)
 	_people()
+	_flock()
 	for at: Vector2 in LAMPS:
 		_raise("town_lamp", 0, at)
 	for h: Array in HOUSES:
@@ -120,6 +125,7 @@ func lay() -> void:
 		var p: Dictionary = Town.PEOPLE[who]
 		if p.house != "":
 			_raise(p.house, 0, p.house_at)
+		spots.append({"id": "t_" + who, "at": Town.mid() + p.at + Vector2(0.6, 1.5), "h": 2.4, "c": Color(1.0, 0.82, 0.62), "e": 1.5, "r": 4.2, "w": 6.0})      # they are dark, and so is the floor
 		if Body.has(p.body):
 			var n := MeshInstance3D.new()
 			n.material_override = view._mat("body_%s_%d" % [p.body, 5] if String(p.body).begins_with("hero") else "body_" + p.body)
@@ -190,6 +196,10 @@ func step(state: Dictionary, delta: float) -> void:
 		n.transform = Body.frame(Vector3(at.x, 0, at.y), Body.yaw(p.face), Body.size(p.body))
 		fx.foot(at + Vector2(0.05, 0.02), Vector2(1.5, 0.7), 0.85)
 	_walk(delta)
+	_fly(delta)
+	if _rng.randf() < delta * 1.6:              # mist close to the floor
+		var q: Vector2 = view.me_at + Vector2(_rng.randf_range(-18.0, 14.0), _rng.randf_range(-12.0, 9.0))
+		fx.spark(Vector3(q.x, 0.35, q.y), Vector3(_rng.randf_range(0.3, 0.7), 0.02, 0.05), 6.0, 2.6, Color(0.62, 0.62, 0.70, 0.10), 1, 0.0)
 	for q: Array in _puffs:
 		q[2] -= delta
 		if q[2] <= 0.0:
@@ -279,3 +289,59 @@ func _walk(delta: float) -> void:
 		n.position = Vector3(p.at.x, absf(sin(p.beat)) * 0.06 * p.slow, p.at.y)
 		n.rotation = Vector3(0.0, PI * 0.5 - p.face, sin(p.beat) * lerpf(0.012, 0.045, p.slow))
 		fx.foot(p.at + Vector2(0.05, 0.02), Vector2(1.1, 0.55), 0.7)
+
+
+# ---------------------------------------------------------------- the ravens. They fly up when somebody comes close, and settle somewhere else
+
+func _flock() -> void:
+	for i in PERCH.size() - 3:
+		var b := {"home": i, "at": _perch(i), "v": Vector3.ZERO, "wait": _rng.randf_range(1.0, 6.0), "face": _rng.randf() * TAU, "beat": _rng.randf(), "gone": -1.0}
+		for k: String in ["sits", "up", "down"]:
+			var n := BuildModels.make("town_raven", ["sits", "up", "down"].find(k), GATE)
+			n.scale = Vector3.ONE * 1.15
+			n.visible = k == "sits"
+			add_child(n)
+			b[k] = n
+		_ravens.append(b)
+
+
+func _perch(i: int) -> Vector3:
+	var p: Vector2 = Town.mid() + PERCH[i][0]
+	return Vector3(p.x, PERCH[i][1], p.y)
+
+
+func _fly(delta: float) -> void:
+	for b: Dictionary in _ravens:
+		var off := Vector2(b.at.x, b.at.z) - Vector2(view.me_at)
+		b.beat += delta * 7.0
+		if b.gone < 0.0:
+			b.wait -= delta
+			if b.wait <= 0.0:                # looks somewhere else, a small hop
+				b.wait = _rng.randf_range(0.8, 5.0)
+				b.face += _rng.randf_range(-1.2, 1.2)
+			if off.length() < 2.7:
+				b.gone = 0.0
+				var away := off.normalized().rotated(_rng.randf_range(-0.6, 0.6)) * _rng.randf_range(4.0, 6.0)
+				b.v = Vector3(away.x, _rng.randf_range(3.0, 4.2), away.y)
+		else:
+			b.gone += delta
+			if b.gone < 6.0:
+				b.at += b.v * delta
+			else:                            # back to a free place, from above
+				if b.gone - delta < 6.0:
+					var free: Array = range(PERCH.size()).filter(func(i: int) -> bool: return _ravens.all(func(o: Dictionary) -> bool: return o.home != i) and _perch(i).distance_to(Vector3(view.me_at.x, 0.0, view.me_at.y)) > 6.0)
+					if not free.is_empty():
+						b.home = free[_rng.randi() % free.size()]
+				var to: Vector3 = _perch(b.home)
+				b.v = (to - b.at).limit_length(1.0) * 5.5
+				b.at = b.at.move_toward(to, 5.5 * delta)
+				if b.at.distance_to(to) < 0.05:
+					b.gone = -1.0
+			if Vector2(b.v.x, b.v.z).length() > 0.2:
+				b.face = atan2(b.v.x, b.v.z)
+		var pose := "sits" if b.gone < 0.0 else "up" if fposmod(b.beat, 1.0) < 0.5 else "down"
+		for k: String in ["sits", "up", "down"]:
+			var n: Node3D = b[k]
+			n.visible = k == pose
+			n.position = b.at
+			n.rotation.y = b.face

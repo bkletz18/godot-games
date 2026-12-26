@@ -10,6 +10,7 @@ uniform vec3 white : source_color = vec3(0.29, 0.28, 0.285);
 uniform vec3 grey : source_color = vec3(0.165, 0.16, 0.172);
 uniform vec3 path : source_color = vec3(0.36, 0.32, 0.29);
 uniform vec3 gold : source_color = vec3(0.62, 0.42, 0.17);
+uniform vec3 bone : source_color = vec3(0.66, 0.61, 0.54);
 uniform vec3 lawn : source_color = vec3(0.070, 0.105, 0.080);
 varying vec3 wp;
 
@@ -24,6 +25,9 @@ float paved(vec2 q) { q = abs(q) / wide; return pow(pow(q.x, 3.0) + pow(q.y, 3.0
 float land(vec2 q) { q.y *= q.y < 0.0 ? 0.90 : 1.14; return paved(q) / 1.2; }
 
 float line(float d, float w) { return step(abs(d), w); }
+
+// A star with four long points, r long: over 0 inside
+float star4(vec2 q, float r, float thin) { q = abs(q) / r; return 1.0 - pow(q.x, thin) - pow(q.y, thin); }
 
 void fragment() {
 	vec2 p = (floor(wp.xz * 32.0) + 0.5) / 32.0;
@@ -55,7 +59,7 @@ void fragment() {
 			float ray = abs(fract(a / 6.28318 * 16.0) - 0.5) * 2.0;
 			float star = step(r, mix(7.4, 4.2, ray)) * step(3.0, r);
 			trim = line(r - 8.5, 0.07) + line(r - 7.9, 0.035);
-			col = mix(white, vec3(0.155, 0.009, 0.014), star);
+			col = mix(white, vec3(0.115, 0.007, 0.011), star);
 			trim += star * step(mix(7.4, 4.2, ray) - 0.16, r);
 		} else {
 			at = q / 1.9;
@@ -78,9 +82,47 @@ void fragment() {
 			rim = max(rim, line(off - 1.5, 0.05));
 		}
 		trim += rim * step(way, 0.5) + rim * way * 0.0;
+		// drawn on the floor as on a poster: thin circles, lines through the middle, stars where they meet
+		float ink = 0.0;
+		if (s < 0.95 && r > 8.6) {
+			float a = atan(q.y, q.x);
+			ink = line(r - 12.2, 0.035) + line(r - 12.55, 0.02) + line(r - 16.4, 0.03);
+			ink += line(r - 12.38, 0.09) * step(abs(fract(a / 6.28318 * 96.0) - 0.5), 0.10);
+			ink += min(line(q.x, 0.03) + line(q.y, 0.03) + line(abs(q.x) - abs(q.y), 0.035), 1.0) * step(r, 16.4);
+			for (int i = 0; i < 8; i++) {
+				float t = float(i) * 0.785398;
+				vec2 o = q - vec2(cos(t), sin(t)) * 12.38;
+				float ring = length(o);
+				ink = ring < 1.25 ? 0.0 : ink;
+				ink += line(ring - 1.22, 0.035) + line(ring - 0.62, 0.02) + step(0.0, star4(o, i % 2 == 0 ? 1.12 : 0.8, 0.52));
+			}
+			vec2 o = vec2(abs(q.x) - 19.4, q.y - 1.0);                              // and one large sign to either side
+			float ring = length(o);
+			ink += line(ring - 2.7, 0.04) + line(ring - 2.5, 0.02) + line(ring - 1.6, 0.025) + step(0.0, star4(o, 2.4, 0.5)) + (line(o.x, 0.02) + line(o.y, 0.02)) * step(ring, 3.4);
+		}
+		ink = clamp(ink, 0.0, 1.0) * step(way, 0.5) * step(0.32, n1.b * 0.6 + n2.g * 0.4 + 0.16);       // worn away in places
 		col = mix(col, path * (0.93 + 0.1 * h), way * 0.8);
 		col *= (0.92 + 0.10 * h) * (1.0 + vein * 1.6) * mix(0.90, 1.04, n2.r);
-		col *= seam < 0.035 ? 0.74 : 1.0;
+		float crack = step(abs(texture(noise_tex, p * 0.07 + h * 3.0).g - 0.5), 0.007) * step(0.80, fract(h * 13.0));     // some stones have broken
+		col *= 1.0 - 0.65 * crack;
+		float chip = step(seam, 0.07) * step(0.86, hash(floor(p * 9.0)));
+		col *= seam < 0.035 ? 0.55 : (seam < 0.065 ? 1.18 : 1.0);
+		col *= 1.0 - 0.4 * chip;
+		if (r >= 8.6 && way < 0.5 && fract(h * 31.0) > 0.90) {                      // a stone with a star in it
+			vec2 o = f - size * 0.5;
+			float m = max(abs(o.x), abs(o.y));
+			ink = max(ink, step(0.0, star4(o, 0.62, 0.55)) + line(m - 0.74, 0.02));
+			ink = max(ink, line(length(o) - 0.42, 0.018));
+		}
+		if (way > 0.5) {                                                          // the way to each of them is laid like a carpet
+			float k = hash(floor(p * 16.0));
+			col *= 0.86 + 0.22 * k;
+			ink = 0.0;
+		}
+		col = mix(col, bone * (0.75 + 0.4 * n1.g), clamp(ink, 0.0, 1.0));
+		float wet = smoothstep(0.60, 0.66, n2.b * 0.62 + n1.r * 0.38) * (1.0 - chip);   // it has rained
+		col *= mix(1.0, 0.50, wet);
+		rough = mix(0.42 + 0.2 * h, 0.07, wet);
 		nn = normalize(vec3((h - 0.5) * 0.03, 1.0, (fract(h * 7.0) - 0.5) * 0.03));
 		if (s > 0.955) {                                                          // the border
 			col = white * 1.35 * (1.0 - vein);
@@ -118,6 +160,6 @@ void fragment() {
 	EMISSION = em;
 	ROUGHNESS = rough;
 	METALLIC = metal;
-	SPECULAR = 0.35;
+	SPECULAR = rough < 0.2 ? 0.75 : 0.35;
 	NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
 }
