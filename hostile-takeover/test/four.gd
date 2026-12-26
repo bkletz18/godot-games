@@ -194,23 +194,56 @@ func clock() -> String:
 	return Sim.Diary.clock(all[0].state.t)
 
 
+## All four stand on the free ground beside a part, on the side they come from.
+func _beside(sim: Sim, b: Dictionary, i: int) -> void:
+	var c: Rect2i = Sim.Raid.cells(b, i)
+	var from: Vector2 = at[0]
+	var best := Vector2.INF
+	for q: Vector2i in Checks.rim(c.position.x, c.position.y, c.size):
+		var p := (Vector2(q) + Vector2.ONE * 0.5) * Defs.CELL
+		if not sim.world.blocked(q.x, q.y) and Sim.Raid.solid(sim.state, q) < 0 and (best == Vector2.INF or p.distance_to(from) < best.distance_to(from)):
+			best = p
+	for k in 4:
+		at[k] = best
+
+
 func _depot() -> bool:
 	var sim := all[0].sim
 	var b := Sim.Raid.base(sim.state)
 	await go(Sim.Raid.at_of(b, 14) + Sim.Raid.out_way(b) * 12.0)
 	await wait(2.0)
 	act = ["swing1", "shoot", "idle", "swing1"]
-	var halls := Sim.Raid.Halls            # 6.2: the yard first, then inside, with everybody beside each part in turn
-	for i: int in [14, 15, 16, Sim.Raid.FRONT, 12, 26, 29, 31, 11, 13, 27, 30, 32, 17, 18, 19, 20, Sim.Raid.CRATE]:
+	# 6.2: the yard, then every room, the bells in their order, the Foreman and the core, with all four beside each thing in turn
+	var parts := [14, 15, 16, Sim.Raid.FRONT, 12, 20, 26, 18, 29, 13, 27, 17, 19, 30, 34, Sim.Raid.CRATE, 11]
+	parts.append_array(b.order.map(func(k: int) -> int: return Sim.Raid.BELL + k))
+	for i: int in parts:
+		_beside(sim, b, i)
+		await wait(0.4)
+		var bell := Sim.Raid.kind(i) == "bell"
 		var tries := 0
-		while Sim.Raid.alive(b, i) and Sim.Raid.kind(i) != "core" and tries < 40:
-			Sim.Raid.hurt(sim, i, 400.0, 1 + tries % 4, "melee")
+		while (tries < 1 if bell else Sim.Raid.alive(b, i) and tries < 40):
+			Sim.Raid.hurt(sim, i, 9000.0 if i == Sim.Raid.FRONT else 400.0, 1 + tries % 4, "melee")
 			tries += 1
 			await wait(0.3)
+	ok(not Sim.Raid.alive(b, Sim.Raid.VAULT) and range(4).all(func(i: int) -> bool: return seen[i].has("base:ring")), "the bells open the ballroom, and all four hear them")
+	for i in 4:
+		at[i] = Sim.Raid.Halls.spot(Vector2(32, 25))
+	await wait(1.0)
+	ok(b.boss == "up" and range(4).all(func(i: int) -> bool: return Sim.Raid.boss_of(all[i].state).get("kind", "") == Sim.Raid.BOSS), "the Foreman stands before all four")
+	for n in 200:
+		if b.boss == "dead":
+			break
+		var f := Sim.Raid.boss_of(sim.state)
+		if f.has("ward"):
+			Sim.Raid.shell(sim, Vector2(f.x, f.y), SimSiege.CANNON_R, SimSiege.CANNON_DMG, 1, true)
+		sim.foes.damage(int(b.bfid), 400.0, 1 + n % 4, 0.0, "melee")
+		await wait(0.2)
+	ok(b.boss == "dead", "and falls")
+	_beside(sim, b, Sim.Raid.CORE)
+	await wait(0.4)
 	for n in 200:
 		if Sim.Raid.ours(sim.state):
 			break
-		Sim.Raid.base(sim.state).hp[Sim.Raid.VAULT] = 0.0      # both power locks are broken
 		Sim.Raid.hurt(sim, Sim.Raid.CORE, 500.0, 1 + n % 4, "melee")
 		await wait(0.3)
 	act = ["idle", "idle", "idle", "idle"]

@@ -62,12 +62,14 @@ func _ready() -> void:
 	await _shot("10", Halls.spot(Vector2(32.0, 25.0)), 330)
 	var f := Raid.boss_of(st)
 	print("boss: ", f.get("kind"), " ", f.get("hp"))
-	sim.foes.damage(int(b.bfid), f.hp - f.max * 0.6, me, 0.0, "melee")
+	f.hp = f.max * 0.6
 	await _shot("11", Vector2(f.x, f.y) + Vector2(0, 5), 200)
 	print("ward ", f.get("ward"), " call: ", sim.command(me, "call", {"at": Vector2(f.x, f.y), "id": int(b.bfid)}))
-	await _shot("12", Vector2(f.x, f.y) + Vector2(-9, 5), 210)
-	await _frames(170)
+	await _shot("12", Vector2(f.x, f.y) + Vector2(-9, 5), 292)
+	await _frames(90)
 	print("ward ", f.get("ward"), " act ", f.act)
+	f.phase = 3                           # a burst does not skip a phase
+	Raid._h(sim)["phase"] = 3
 	sim.foes.damage(int(b.bfid), 99999.0, me, 0.0, "melee")
 	await _shot("13", Raid.at_of(b, Raid.CORE) + Vector2(0, 5), 160)
 	print("boss ", b.boss)

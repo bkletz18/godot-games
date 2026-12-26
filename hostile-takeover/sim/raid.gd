@@ -1081,6 +1081,7 @@ static func shell(sim: Sim, at: Vector2, r: float, n: float, _cid: int, big := f
 		var f := boss_of(sim.state)
 		if big and f.has("ward") and Vector2(f.x, f.y).distance_to(at) <= r + 2.0:
 			_unward(sim, b, f, true)
+			_h(sim).shells = int(_h(sim).shells) + 1
 			return true
 		return false
 	if off(b, at) > r:

@@ -80,7 +80,7 @@ func _land() -> void:
 					todo.append(p + d)
 		for y in Defs.MAP.y:
 			for x in Defs.MAP.x:
-				open += 0 if w.blocked(x, y) else 1
+				open += 0 if w.blocked(x, y) or World.Halls.open_cells().has(Vector2i(x, y)) else 1      # the inside of the ore depot has no way in on foot
 				if Vector2(x + 0.5 - 44, y + 0.5 - 36).length() <= 9.0:
 					ok(not w.blocked(x, y), "clear arena")
 		ok(open == seen.size(), "nothing sealed off, seed %d" % s)
