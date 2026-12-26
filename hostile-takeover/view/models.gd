@@ -19,9 +19,10 @@ extends RefCounted
 
 const KINDS: Array[String] = ["hq", "farm", "drill", "generator", "refinery", "kitchen", "tower", "factory", "warehouse", "barracks", "armory", "shield", "reactor", "exchange", "fence", "camp", "mortar",
 	"rampart", "rampart_gate",           # 5.12: an enemy base's wall, a cell at a time, and its gate, two cells wide
+	"package",                           # what a beaten boss leaves: shut and open (view/box.gd)
 	"camp_store", "mortar_tube"]      # the last two are parts: what a camp holds, and the half of a mortar that turns
 const PARTS := {"camp": "camp_store", "mortar": "mortar_tube"}
-const MOST := {"hq": 3, "armory": 1, "shield": 1, "reactor": 1, "exchange": 0, "fence": 0, "camp": 0, "mortar": 0, "camp_store": 3, "mortar_tube": 0, "rampart": 0, "rampart_gate": 0}      # how often it can be upgraded; every other kind 2
+const MOST := {"hq": 3, "armory": 1, "shield": 1, "reactor": 1, "exchange": 0, "fence": 0, "camp": 0, "mortar": 0, "camp_store": 3, "mortar_tube": 0, "rampart": 0, "rampart_gate": 0, "package": 1}      # how often it can be upgraded; every other kind 2
 const DIR := "res://assets/models/"
 ## Heights in real metres where a fence post holds its wires
 const WIRES := [1.4, 2.4]

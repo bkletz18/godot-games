@@ -7,7 +7,7 @@ const Kit := preload("model_kit.gd")
 const TILES := "res://assets/models/tiles.json"
 const TURNED := {"hq": 35.0, "farm": 35.0, "drill": 32.0, "generator": 35.0, "refinery": 24.0, "kitchen": 33.0, "tower": 45.0, "factory": 33.0, "warehouse": 28.0,
 	"barracks": 32.0, "armory": 30.0, "shield": 45.0, "reactor": 45.0, "exchange": 38.0, "fence": 45.0,
-	"camp": 30.0, "camp_store": 30.0, "mortar": 30.0, "mortar_tube": 30.0, "rampart": 0.0, "rampart_gate": 0.0}
+	"camp": 30.0, "camp_store": 30.0, "mortar": 30.0, "mortar_tube": 30.0, "rampart": 0.0, "rampart_gate": 0.0, "package": 0.0}
 const WARM := Color(1.0, 0.50, 0.14)
 const COLD := Color(0.72, 0.84, 1.0)
 const ICE := Color(0.80, 0.92, 1.0)      # cold white: was teal, which is the player's colour now
@@ -42,6 +42,7 @@ static func build(kind: String, level: int = 0) -> ArrayMesh:
 		"mortar_tube": _mortar_tube(k)
 		"rampart": _rampart(k)
 		"rampart_gate": _rampart_gate(k, real)
+		"package": _package(k, level)
 	var mesh := k.bake()
 	var lamps := []
 	for l: Array in real:
@@ -1383,3 +1384,38 @@ static func _mortar_tube(k: Kit) -> void:
 		k.bar(foot.lerp(mouth, 0.62), Vector3(0.5, 0.1, z * 0.42), 0.06, "beam")
 	k.box(Vector3(0.05, 0.12, 0.3), Vector3(0.16, 0.3, 0.1), "controls", "steelflat", {"fits": true})
 	k.move = Kit.STILL
+
+
+## The severance package a beaten boss leaves (sim/box.gd): an iron strongbox on lion's feet, strapped, with a wax seal over its lock.
+## Level 0 shut, level 1 open: the lid stands up behind it, the seal is broken and light comes out. Its six lamps are drawn by view/box.gd.
+static func _package(k: Kit, level: int) -> void:
+	var w := 1.8
+	var d := 1.0
+	var h := 0.72
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			k.box(Vector3(x * (w * 0.5 - 0.14), 0, z * (d * 0.5 - 0.12)), Vector3(0.26, 0.16, 0.22), "piperust", "piperust", {"in": Vector2(0.04, 0.04)})
+	k.box(Vector3(0, 0.12, 0), Vector3(w, 0.1, d), "beamrust", "beamrust")
+	k.box(Vector3(0, 0.22, 0), Vector3(w - 0.12, h - 0.14, d - 0.1), "ribdark", "dark")
+	k.box(Vector3(0, 0.12 + h, 0), Vector3(w, 0.09, d), "steelflat", "dark" if level == 1 else "steelflat")
+	for x: float in [-0.62, 0.62]:           # two straps with their buckles
+		k.box(Vector3(x, 0.12, 0), Vector3(0.17, h + 0.1, d + 0.05), "piperust", "piperust")
+		k.box(Vector3(x, 0.5, d * 0.5 + 0.03), Vector3(0.24, 0.16, 0.05), "orange", "orange")
+	k.box(Vector3(0, 0.3, d * 0.5 - 0.02), Vector3(0.62, 0.44, 0.08), "steelflat", "steelflat")      # the lock plate
+	var top := 0.12 + h + 0.09
+	if level == 0:
+		k.box(Vector3(0, top, 0), Vector3(w + 0.04, 0.14, d + 0.04), "ribdark", "platefine", {"in": Vector2(0.03, 0.03)})
+		k.box(Vector3(0, top + 0.14, 0), Vector3(w - 0.1, 0.13, d - 0.12), "steelflat", "platefine", {"in": Vector2(0.12, 0.12)})
+		for x: float in [-0.62, 0.62]:
+			k.box(Vector3(x, top, 0), Vector3(0.19, 0.29, d - 0.02), "piperust", "piperust", {"in": Vector2(0.0, 0.12)})
+		k.box(Vector3(0, top + 0.27, 0), Vector3(0.5, 0.05, 0.12), "piperust", "piperust")
+		k.box(Vector3(0, 0.42, d * 0.5 + 0.05), Vector3(0.12, 0.52, 0.05), "red", "red")      # the ribbon and the seal
+		k.box(Vector3(0, 0.44, d * 0.5 + 0.09), Vector3(0.3, 0.24, 0.07), "red", "red", {"in": Vector2(0.05, 0.02)})
+		return
+	k.box(Vector3(0, top - 0.06, 0.06), Vector3(w - 0.5, 0.07, d - 0.5), "winwarm", "winwarm", {"noshade": 1})      # what shines in it
+	k.box(Vector3(0, top, -d * 0.5 - 0.04), Vector3(w + 0.04, 0.8, 0.14), "platefine", "steelflat", {"front": "ribdark"})
+	k.box(Vector3(0, top + 0.12, -d * 0.5 + 0.05), Vector3(w - 0.3, 0.56, 0.03), "dark", "dark")
+	for x: float in [-0.62, 0.62]:
+		k.box(Vector3(x, top, -d * 0.5 + 0.0), Vector3(0.19, 0.84, 0.16), "piperust", "piperust")
+	k.box(Vector3(-0.1, 0.4, d * 0.5 + 0.09), Vector3(0.13, 0.2, 0.06), "red", "red")
+	k.box(Vector3(0.24, 0, d * 0.5 + 0.35), Vector3(0.18, 0.05, 0.14), "red", "red")

@@ -50,6 +50,7 @@ const Tells := preload("tells.gd")
 const Freight := preload("freight.gd")
 const Siege := preload("siege.gd")
 const RaidView := preload("raid.gd")
+const BoxView := preload("box.gd")
 const Moves := preload("moves.gd")
 const Pings := preload("ping.gd")
 const RIM_EDGE := 0.6                   # how bright the thin line in a player's colour round their fighter is
@@ -266,6 +267,7 @@ var freight: Freight                   # trucks and crates
 var moves: Moves                       # 5.6: drawn attacks, the class ultimates and caught shots, for every player
 var siege: Siege                       # the lair, the Warden's hardening, anchors, shells, marks, a mate who is down
 var raid: RaidView                     # 5.12: the ore depot: walls, guns, spawners, the core and the marks on them
+var boxes: BoxView                    # the severance package a beaten boss leaves, and the light that climbs out of it
 var pings: Pings                       # what players point at
 var rim := 1.0                         # 0 = fighters without their colour on them (for a picture of before)
 var foes: Dictionary = {}              # fid -> FoeView
@@ -440,6 +442,7 @@ func _ready() -> void:
 	freight = Freight.new(self)
 	siege = Siege.new(self)
 	raid = RaidView.new(self)
+	boxes = BoxView.new(self)
 	moves = Moves.new(self)
 	pings = Pings.new(self)
 	_card.size = Vector2.ONE
@@ -623,6 +626,7 @@ func clear() -> void:
 	freight.clear()
 	siege.clear()
 	raid.clear()
+	boxes.clear()
 	moves.clear()
 	pings.clear()
 	rift = null
@@ -1147,6 +1151,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 	_draw_foes(state, delta)
 	siege.step(state, delta, real)
 	raid.step(state, delta)
+	boxes.step(state, delta)
 	moves.step(delta)
 	pings.step(real)
 	_draw_shots(state, real)
@@ -3734,6 +3739,13 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 			Audio.cue("lock", at, 0.1 * int(e.get("n", 1)))
 		"draw":
 			Audio.cue("foe_draw", at)
+		"second":                          # the Golden parachute caught a killing blow
+			fx.ring(at, 7.0, 0.7, GOLD)
+			fx.burst(at, 1.0, 44, 7.0, 1.1, 0.15, GOLD, 0, 3.0)
+			flash(at, 1.6, GOLD, 6.0, 10.0, 0.6)
+			_white = maxf(_white, 0.25)
+			overlay.word("GOLDEN PARACHUTE", GOLD, 1.6)
+			Audio.cue("revive", at)
 		"ward":
 			if e.has("n"):                     # it took a hit
 				fx.burst(at, 1.2, 10, 5.0, 0.35, 0.1, Color(0.6, 0.85, 1.0), 2)

@@ -209,6 +209,11 @@ func _siege_here() -> bool:
 	return SimSiege.can_start(st, session.my_pid) == ""
 
 
+## The box of a beaten boss that I can open from here, 0 for none
+func _box_here() -> int:
+	return 0 if fighter == null or fighter.down else Sim.Box.near(session.state, session.my_pid, fighter.pos)
+
+
 ## Near enough to headquarters to man its cannon?
 func _at_cannon() -> bool:
 	var st: Dictionary = session.state
@@ -319,6 +324,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"use"):
 		if fighter.act == "ride" or fighter.take_target() != 0:
 			_pressed[&"use"] = true          # the Takeover comes before doors
+		elif _box_here() != 0:
+			session.command("box", {"id": _box_here()})
 		elif _siege_here() and _nearest(5.0) <= 0:
 			session.command("siege", {"do": "start"})
 		else:
@@ -506,6 +513,8 @@ func _show_prompt() -> void:
 			text = "%s   Leap out and burst it   %d" % [UiSkin.key("use"), ceili(maxf(0.0, Fighter.TAKE_TIME - fighter.act_t))]
 		elif fighter.take_target() != 0:
 			text = "%s   Take over the %s" % [UiSkin.key("use"), String(state_foe(fighter.take_target()).get("kind", "brute"))]
+		elif _box_here() != 0:
+			text = "%s   Open your severance package" % UiSkin.key("use")
 		elif not ride.is_empty():
 			text = "Riding to %s in %d   Move to stay" % ["headquarters" if ride.get("to", "") == "hq" else "the camp", ceili(maxf(0.0, float(ride.get("at", 0.0)) - float(session.state.t)))]
 		elif not at_portal.is_empty():
