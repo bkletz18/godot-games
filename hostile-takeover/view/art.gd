@@ -49,6 +49,29 @@ static var _real: Dictionary = {}
 static var _sizes: Dictionary = {}
 
 
+## 6.2: a spell without a picture of its own shows the nearest older one, turned to the colour of its class
+const SPELL_LIKE := {"injunction": ["ward", 0.10], "blades": ["spikes", 0.10], "verdict": ["lance", 0.10], "coins": ["bolt", 0.13], "smoke": ["void", 0.13], "bull": ["ward", 0.13], "crash": ["meteor", 0.13],
+	"mines": ["spikes", 0.04], "shock": ["blink", 0.04], "coil": ["chain", 0.20], "barrier": ["ward", 0.20], "transfuse": ["heal", 0.98], "quarantine": ["void", 0.38], "orb": ["frost", 0.60], "blizzard": ["meteor", 0.56]}
+
+
+static func _spell_like(k: String) -> Image:
+	var like: Array = SPELL_LIKE.get(k, [])
+	if like.is_empty() or not ResourceLoader.exists(DIR + "spell_%s.png" % like[0]):
+		return _spell(k)
+	var img := (load(DIR + "spell_%s.png" % like[0]) as Texture2D).get_image()
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	if img.get_width() > 128:
+		img.resize(128, 128, Image.INTERPOLATE_LANCZOS)
+	for y in img.get_height():
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			if c.a > 0.0:
+				img.set_pixel(x, y, Color.from_hsv(like[1], clampf(c.s, 0.0, 0.85), c.v, c.a))
+	return img
+
+
 static func tex(id: String) -> Texture2D:
 	if _tex.has(id):
 		return _tex[id]
@@ -242,7 +265,7 @@ static func _draw(id: String) -> Image:
 		"deposit": return _deposit(id.substr(8))
 		"crop": return _crop(parts[1], int(parts[2]))
 		"icon": return _icon(id.substr(5))
-		"spell": return _spell(parts[1])
+		"spell": return _spell_like(id.substr(6))
 		"gear": return _gear(id.substr(5))
 		"ground": return _ground(parts[1] == "soil")
 		"tree": return _tree(int(parts[1]))
