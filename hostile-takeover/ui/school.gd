@@ -170,7 +170,7 @@ func _ready() -> void:
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card.custom_minimum_size.x = WIDE
 	_name.add_theme_color_override("font_color", UiSkin.PAPER_RED)
-	_count.add_theme_color_override("font_color", Color("5c4636"))
+	_count.add_theme_color_override("font_color", UiSkin.DIM)
 	add_child(_card)
 	visible = false
 

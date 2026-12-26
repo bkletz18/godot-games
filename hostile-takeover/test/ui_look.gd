@@ -388,8 +388,8 @@ func game_pages() -> void:
 		ui.right_click()
 
 	# the look: fonts and colours come from the skin
-	ok(UiSkin.font("n") is FontFile and String((UiSkin.font("n") as FontFile).resource_path).contains("Jacquard"), "names are in Jacquard 24")
-	ok(UiSkin.font("") is FontVariation and String(((UiSkin.font("") as FontVariation).base_font).resource_path).contains("Alegreya"), "everything you read is in Alegreya")
+	ok(UiSkin.font("n") is FontVariation and String(((UiSkin.font("n") as FontVariation).base_font).resource_path).contains("Cormorant"), "names are in Cormorant Garamond")
+	ok(UiSkin.font("") is FontVariation and String(((UiSkin.font("") as FontVariation).base_font).resource_path).contains("SourceSans3"), "everything you read is in Source Sans")
 	ok(co.title.get_theme_font_size("font_size") >= UiSkin.NAME_PX, "a menu's name is %d px, never under %d" % [co.title.get_theme_font_size("font_size"), UiSkin.NAME_PX])
 	ok(UiSkin.TEAL == UiSkin.BONE and UiSkin.YOU != UiSkin.BONE, "teal is no menu colour")
 	for kind: String in UiSkin.PARTS:

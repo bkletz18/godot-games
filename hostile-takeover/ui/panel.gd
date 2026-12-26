@@ -178,9 +178,8 @@ class Mark extends Control:
 			return
 		var x := _x - global_position.x
 		var big := kind == "page"
-		UiSkin.fade_line(self, Vector2(x - 56.0, y), 112.0, UiSkin.BLOOD.lightened(0.15), false)
-		UiSkin.diamond(self, Vector2(x, y), 5.5 if big else 4.5, UiSkin.TAN)
-		UiSkin.diamond(self, Vector2(x, y), 3.5 if big else 2.5, UiSkin.BLOOD)
+		var half := 34.0 if big else 24.0
+		draw_rect(Rect2(x - half, y - 1.0, half * 2.0, 2.0), UiSkin.GOLD)
 
 
 ## The menu comes in from its own side of the screen.

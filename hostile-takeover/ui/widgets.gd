@@ -67,7 +67,7 @@ class Btn extends Button:
 		if kind == "go" and _big:
 			n = UiSkin.art("wax_off" if why != "" else "wax")
 			h = UiSkin.art("wax_off" if why != "" else "wax_hi")
-			c = UiSkin.DEAD if why != "" else Color("f3dfbd")
+			c = UiSkin.DEAD if why != "" else Color("1a150c")
 		elif flat:
 			n = UiSkin.box(Color.TRANSPARENT, Color.TRANSPARENT, 10, 4)
 			h = n
@@ -85,7 +85,7 @@ class Btn extends Button:
 		add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		add_theme_font_override("font", UiSkin.font("b"))
 		for k: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-			add_theme_color_override(k, Color.WHITE.lerp(c, 0.55) if k != "font_color" and why == "" and (flat or kind == "") else c)
+			add_theme_color_override(k, Color.WHITE.lerp(c, 0.3) if k != "font_color" and why == "" and (flat or kind == "") else c)
 		queue_redraw()
 
 	var _k := 0.0                         # how far the mouse has woken it, 0 to 1
@@ -110,7 +110,8 @@ class Btn extends Button:
 			draw_rect(Rect2(8, size.y - 3.0, w - 16.0, 1.0), Color(edge, 0.8))
 		if _k > 0.0:                      # an ember runs out along the lower edge, and the ends light up
 			var t := (w - 12.0) * _k
-			draw_rect(Rect2((w - t) * 0.5, size.y - 3.0, t, 2.0), Color(UiSkin.AMBER if kind in ["", "go", "on"] else edge, _k))
+			if kind != "go":
+				draw_rect(Rect2((w - t) * 0.5, size.y - 2.0, t, 1.0), Color(UiSkin.GOLD if kind in ["", "on"] else edge, _k))
 
 
 ## A clickable table line that holds other controls.
@@ -142,13 +143,11 @@ class Line extends PanelContainer:
 
 	func _draw() -> void:
 		if on:
-			draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([Color(UiSkin.BLOOD, 0.3), Color(UiSkin.BLOOD, 0.0), Color(UiSkin.BLOOD, 0.0), Color(UiSkin.BLOOD, 0.3)]))
-			draw_rect(Rect2(0, 0, 2, size.y), UiSkin.BLOOD)
-			UiSkin.diamond(self, Vector2(1, size.y * 0.5), 5.0, UiSkin.BONE)
-			UiSkin.diamond(self, Vector2(1, size.y * 0.5), 3.0, UiSkin.BLOOD)
+			draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([Color(UiSkin.GOLD, 0.26), Color(UiSkin.GOLD, 0.0), Color(UiSkin.GOLD, 0.0), Color(UiSkin.GOLD, 0.26)]))
+			draw_rect(Rect2(0, 0, 2, size.y), UiSkin.GOLD)
 		elif _k > 0.0:
 			var w := size.x * (0.4 + 0.6 * _k)
-			draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, size.y), Vector2(0, size.y)]), PackedColorArray([Color(UiSkin.BRONZE, 0.28 * _k), Color(UiSkin.BRONZE, 0.0), Color(UiSkin.BRONZE, 0.0), Color(UiSkin.BRONZE, 0.28 * _k)]))
+			draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, size.y), Vector2(0, size.y)]), PackedColorArray([Color(1, 1, 1, 0.09 * _k), Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.09 * _k)]))
 			draw_rect(Rect2(0, size.y * 0.5 * (1.0 - _k), 2, size.y * _k), UiSkin.TAN)
 
 	func _set_on(v: bool) -> void:
@@ -211,12 +210,10 @@ class Meter extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
-		var r := Rect2(Vector2(1, 1), size - Vector2(2, 2))
-		draw_rect(Rect2(Vector2.ZERO, size), UiSkin.LINE)
-		draw_rect(r, Color("120b0d"))
+		var tall := minf(size.y, 3.0) if size.y <= 8.0 else size.y
+		var r := Rect2(0, roundf((size.y - tall) * 0.5), size.x, tall)
+		draw_rect(r, Color(1, 1, 1, 0.12))
 		UiSkin.pour(self, r, v if _seen < 0.0 else _seen, col)
-		for x: float in [0.0, size.x]:
-			UiSkin.diamond(self, Vector2(x, size.y * 0.5), size.y * 0.5 + 1.0, UiSkin.BRONZE)
 		if mark >= 0.0:
 			draw_rect(Rect2(size.x * mark - 1, -2, 2, size.y + 4), UiSkin.TEXT)
 
@@ -351,7 +348,7 @@ class Key extends Control:
 	static func paint(c: CanvasItem, at: Vector2, s: String, px_ := 14, col := UiSkin.BONE, bg := Color("3d322d")) -> float:
 		var w := cap_width(s, px_)
 		var r := Rect2(at, Vector2(w, px_ + 10))
-		if r.size.x >= 16.0 and r.size.y >= 16.0 and UiSkin.part("key") != null:
+		if r.size.x >= 16.0 and r.size.y >= 16.0 :
 			UiSkin.draw_art(c, r, "key", Color(1, 1, 1, col.a))
 		else:
 			UiSkin.plate(c, r, bg.darkened(0.45), Color(col, 0.55))
@@ -442,33 +439,33 @@ class Nav extends Button:
 
 	var _k := 0.0
 
-	## An iron plate with its sign, its name and its key. It rises under the mouse, the open one is blood red, a hint glows.
+	## Its sign, its name and its key straight on the world. A line grows under it, and stays under the open one.
 	func _draw() -> void:
 		var lit := on or is_hovered()
 		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
-		var r := Rect2(0, -4.0 * _k, size.x, size.y)
-		UiSkin.draw_art(self, r, "btn_on" if on else ("btn_hi" if lit or hint else "btn"), Color(1, 1, 1, 0.96))
-		if hint:
-			draw_rect(r.grow(2 + pulse * 3), Color(UiSkin.AMBER, 0.65 * (1.0 - pulse)), false, 2.0)
-		var c := UiSkin.BONE if lit else (UiSkin.AMBER if hint else UiSkin.TEXT)
+		var r := Rect2(Vector2.ZERO, size)
+		if _k > 0.0 or on or hint:
+			var g := Color(UiSkin.GOLD if on or hint else Color.WHITE, 0.2 if on else (0.2 * pulse if hint else 0.12 * _k))
+			draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([Color(g, 0.0), Color(g, 0.0), g, g]))
+		var c := UiSkin.BONE if lit else (UiSkin.GOLD if hint else UiSkin.TEXT)
 		var k := UiSkin.cap(action)
 		var f := UiSkin.font("b")
 		if small:
-			UiGlyph.draw(self, glyph_id(), Rect2(r.position + Vector2(11, 4), Vector2(18, 18)), c)
-			draw_string(f, r.position + Vector2(0, 38), k, HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, UiSkin.DIM)
+			UiGlyph.draw(self, glyph_id(), Rect2(Vector2(11, 4), Vector2(18, 18)), c)
+			draw_string(f, Vector2(0, 38), k, HORIZONTAL_ALIGNMENT_CENTER, size.x, 12, UiSkin.DIM)
 		else:
-			var kw := Key.cap_width(k, 11)
-			var at := r.position + Vector2((size.x - kw - 24.0) * 0.5, 6)
-			UiGlyph.draw(self, glyph_id(), Rect2(at + Vector2(0, 1), Vector2(18, 18)), c)
-			Key.paint(self, at + Vector2(24, 0), k, 11, UiSkin.BONE if lit else UiSkin.TEXT)
-			draw_string(f, r.position + Vector2(0, 44), get_meta("label"), HORIZONTAL_ALIGNMENT_CENTER, size.x, NAME_PX, c)
-			if _k > 0.0 or on:
-				var t := (size.x - 14.0) * (1.0 if on else _k)
-				draw_rect(Rect2((size.x - t) * 0.5, r.end.y - 4.0, t, 2), UiSkin.BLOOD.lightened(0.2) if on else UiSkin.AMBER)
+			var kw := f.get_string_size(k, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			var at := Vector2((size.x - kw - 24.0) * 0.5, 8)
+			UiGlyph.draw(self, glyph_id(), Rect2(at, Vector2(18, 18)), c)
+			draw_string(f, at + Vector2(24, 13), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiSkin.DIM)
+			draw_string(f, Vector2(0, 44), get_meta("label"), HORIZONTAL_ALIGNMENT_CENTER, size.x, NAME_PX, c)
+		if _k > 0.0 or on:
+			var t := size.x * (1.0 if on else _k)
+			draw_rect(Rect2((size.x - t) * 0.5, r.end.y - 1.5, t, 1.5), UiSkin.GOLD if on else UiSkin.TEXT)
 		if badge > 0:
 			var at := Vector2(size.x - 9, 5) if small else Vector2(size.x - 7, 5 - 4.0 * _k)      # on its corner, so the name and the key stay whole
 			draw_circle(at, 10, UiSkin.BG, true, -1.0, true)
-			draw_circle(at, 9, UiSkin.WAX, true, -1.0, true)
+			draw_circle(at, 8, UiSkin.BLOOD, true, -1.0, true)
 			draw_string(f, at + Vector2(-9, 5), str(mini(badge, 99)), HORIZONTAL_ALIGNMENT_CENTER, 18, 13, UiSkin.BONE)
 
 
@@ -528,8 +525,8 @@ class Tile extends Control:
 		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
 		UiSkin.draw_art(self, r, "slot_on" if on else ("slot_hot" if _hot else "slot"))
 		if _k > 0.0 or on:                # a glow rises behind the picture
-			var g := UiSkin.BLOOD if on else UiSkin.AMBER
-			draw_polygon(PackedVector2Array([Vector2(4, size.y * 0.35), Vector2(size.x - 4, size.y * 0.35), size - Vector2(4, 4), Vector2(4, size.y - 4)]), PackedColorArray([Color(g, 0.0), Color(g, 0.0), Color(g, 0.26 * maxf(_k, 1.0 if on else 0.0)), Color(g, 0.26 * maxf(_k, 1.0 if on else 0.0))]))
+			var g := UiSkin.GOLD if on else Color.WHITE
+			draw_polygon(PackedVector2Array([Vector2(4, size.y * 0.35), Vector2(size.x - 4, size.y * 0.35), size - Vector2(4, 4), Vector2(4, size.y - 4)]), PackedColorArray([Color(g, 0.0), Color(g, 0.0), Color(g, 0.14 * maxf(_k, 1.0 if on else 0.0)), Color(g, 0.14 * maxf(_k, 1.0 if on else 0.0))]))
 		if hint and not on:
 			UiSkin.plate(self, r.grow(-3 - pulse * 2), Color.TRANSPARENT, Color(UiSkin.AMBER, 0.6 * pulse), 7, 2.0)
 		var px := size.y - 54.0
@@ -568,13 +565,13 @@ class Switch extends Button:
 			cb.call(v))
 
 	func _draw() -> void:
-		var c := UiSkin.BONE if button_pressed else UiSkin.DEAD
-		UiSkin.draw_art(self, Rect2(0, 4, size.x, size.y - 8), "btn_on" if button_pressed else ("btn_hi" if is_hovered() else "btn"))
-		var x := lerpf(17.0, size.x - 17.0, _k)
-		UiSkin.diamond(self, Vector2(x, size.y * 0.5), 10.0, UiSkin.BRONZE)
-		UiSkin.diamond(self, Vector2(x, size.y * 0.5), 8.0, c)
-		UiSkin.diamond(self, Vector2(x, size.y * 0.5), 3.5, UiSkin.BLOOD if button_pressed else UiSkin.BG)
-		draw_string(UiSkin.font("b"), Vector2(12 if button_pressed else 34, size.y * 0.5 + 5), "On" if button_pressed else "Off", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UiSkin.BONE if button_pressed else UiSkin.DIM)
+		var r := Rect2(size.x - 42.0, size.y * 0.5 - 10.0, 38.0, 20.0)
+		var off := Color(1, 1, 1, 0.16 if is_hovered() else 0.1)
+		var body := StyleBoxFlat.new()
+		body.bg_color = off.lerp(UiSkin.GOLD, _k)
+		body.set_corner_radius_all(10)
+		draw_style_box(body, r)
+		draw_circle(Vector2(lerpf(r.position.x + 10.0, r.end.x - 10.0, _k), size.y * 0.5), 7.0, UiSkin.TEXT.lerp(Color("14110a"), _k), true, -1.0, true)
 
 
 ## Drag, or click anywhere on it. cb.call(value 0..1) runs while dragging.
@@ -606,13 +603,10 @@ class Slide extends Control:
 
 	func _draw() -> void:
 		var y := size.y * 0.5
-		UiSkin.tube(self, Rect2(20, y - 3, size.x - 40, 7), (v * (size.x - 20) - 10.0) / (size.x - 40.0), UiSkin.WAX.lightened(0.1))
 		var x := 10.0 + (size.x - 20) * v
-		var g := UiSkin.part("grip")
-		if g != null:
-			draw_texture_rect(g, Rect2(x - 8, y - 16, 16, 32), false, Color(1.2, 1.15, 1.1) if _hold else Color.WHITE)
-		else:
-			UiSkin.plate(self, Rect2(x - 7, y - 11, 14, 22), UiSkin.TEXT, UiSkin.BG, 4)
+		draw_rect(Rect2(10, y - 1, size.x - 20, 2), Color(1, 1, 1, 0.16))
+		draw_rect(Rect2(10, y - 1, x - 10.0, 2), UiSkin.GOLD)
+		draw_circle(Vector2(x, y), 8.0 if _hold else 7.0, UiSkin.BONE, true, -1.0, true)
 
 
 ## Darkens the game behind a menu in the middle of the screen, and keeps that menu centred.

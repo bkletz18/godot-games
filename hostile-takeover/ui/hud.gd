@@ -25,7 +25,6 @@ var _place := ""            # the region you just walked into
 var _place_sub := ""
 var _place_at := -99.0
 var _pops: Array = []       # cash changes: [amount, why, when]
-var _hp_slow := 1.0
 var _boss_slow := 1.0
 var _xp_at := -99.0
 var _xp_n := 0
@@ -53,7 +52,6 @@ var _down_k := 0.0
 var _ult_known := false              # the ultimate has been full once: no need to say how it fills
 static var cuts: Array[String] = []  # every text _fit had to shorten since this was last emptied (test/ui_hud.gd reads it)
 
-const POWER_ROOM := 44.0               # room after the stamina bar for the three power pips
 const LOW_SCREEN := 560.0              # lower than this (in menu pixels) and the down band and the short notes share a place
 const INTRO_LEAST := 120.0             # the intro band is never lower than this
 const INTRO_TIME := 2.8              # seconds a boss's intro stays: he roars that long, so it covers no attack
@@ -137,7 +135,7 @@ func _ready() -> void:
 	_intro_box.draw.connect(func() -> void:
 		_intro_box.draw_rect(Rect2(Vector2.ZERO, _intro_box.size), UiSkin.BG)
 		var red := _intro_box.size.x * 0.45
-		_intro_box.draw_polygon(PackedVector2Array([Vector2(red, 0), Vector2(_intro_box.size.x, 0), _intro_box.size, Vector2(red, _intro_box.size.y)]), PackedColorArray([UiSkin.BG, Color("3a0c15"), Color("3a0c15"), UiSkin.BG])))
+		_intro_box.draw_polygon(PackedVector2Array([Vector2(red, 0), Vector2(_intro_box.size.x, 0), _intro_box.size, Vector2(red, _intro_box.size.y)]), PackedColorArray([UiSkin.BG, Color("1c0f10"), Color("1c0f10"), UiSkin.BG])))
 	add_child(_intro_box)
 	_intro_pic = TextureRect.new()
 	_intro_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -441,10 +439,10 @@ func _draw_intro() -> void:
 	var y := c.size.y * 0.5
 	var base := minf(y + big * 0.22, c.size.y - 58.0)
 	for e: float in [0.0, c.size.y - 3.0]:
-		c.draw_rect(Rect2(0, e, w, 3), UiSkin.WAX)
+		c.draw_rect(Rect2(0, e, w, 1), Color(UiSkin.GOLD, 0.5))
 	_t(c, Vector2(x, base), String(_intro["name"]), UiSkin.BONE, big, "n")
 	var nw := _wide(String(_intro["name"]), big, "n")
-	c.draw_rect(Rect2(x, base + 12.0, minf(nw, w * 0.5), 2), UiSkin.BLOOD)
+	c.draw_rect(Rect2(x, base + 12.0, minf(nw, w * 0.5), 1), Color(UiSkin.GOLD, 0.8))
 	var line := String(_intro["line"])
 	var px := 20
 	while px > 14 and _wide(line, px, "b") > w * 0.6:      # a long line gets smaller letters before it is ever cut
@@ -507,6 +505,7 @@ static func _wide(s: String, px := 14, f := "") -> float:
 
 
 func _t(c: Control, at: Vector2, s: String, col := UiSkin.TEXT, px := 14, f := "", w := -1.0, al := HORIZONTAL_ALIGNMENT_LEFT) -> float:
+	c.draw_string_outline(UiSkin.font(f), at, s, al, w, px, 4, Color(0, 0, 0, 0.5 * col.a))      # it often stands straight on the world
 	c.draw_string(UiSkin.font(f), at, s, al, w, px, col)
 	return _wide(s, px, f)
 
@@ -536,11 +535,8 @@ func _draw_top() -> void:
 	var st := ui.state
 	var w := size.x
 	var slim := w < 1160.0
-	c.draw_rect(Rect2(0, 0, w, BAR), UiSkin.PANEL)
-	var rail := UiSkin.fine("rail")
-	if rail != null:
-		UiSkin._run(c, rail, 0.0, w, BAR - 2.0, 8.0, 0.0, rail.get_width() / UiSkin.FINE, 1.0, Color.WHITE)
-	c.draw_rect(Rect2(0, 0, 5, BAR - 4.0), UiSkin.co_color(st, ui.cid))
+	c.draw_rect(Rect2(0, 0, w, 30), Color(0, 0, 0, 0.76))      # no strip: the words stand on a shadow
+	c.draw_polygon(PackedVector2Array([Vector2(0, 30), Vector2(w, 30), Vector2(w, BAR + 26.0), Vector2(0, BAR + 26.0)]), PackedColorArray([Color(0, 0, 0, 0.76), Color(0, 0, 0, 0.76), Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.0)]))
 	_menu_x.position = Vector2(w - 42, 7)
 	var race := not ui.together()         # anger, worth and rank belong to the game against other companies
 	for i in _tips.size():
@@ -554,29 +550,31 @@ func _draw_top() -> void:
 	if ui.practice:             # no company to run here
 		_goal_x.visible = false
 		_goals_end = BAR + 8.0
-		_g(c, "boss", Vector2(16, 13), 22, UiSkin.VIOLET)
-		var pw := _t(c, Vector2(46, 31), "Practice fight", UiSkin.TEXT, 17, "b")
-		_t(c, Vector2(62 + pw, 31), "Nothing here counts. %s to leave" % UiSkin.key("close"), UiSkin.DIM)
+		var how := "Nothing here counts. %s to leave" % UiSkin.key("close")
+		var hx := w - 56.0 - _wide(how)
+		_t(c, Vector2(hx, 30), how, UiSkin.DIM)
+		_t(c, Vector2(hx - 14.0 - _wide("Practice fight", 16, "b"), 30), "Practice fight", UiSkin.TEXT, 16, "b")
 		return
 	# cash, and where it is going
-	var x := 18.0
-	x += _t(c, Vector2(x, 33), UiSkin.money(m["cash"]), UiSkin.TEXT if float(m["cash"]) >= 0.0 else UiSkin.RED, 25, "b") + 14.0
-	x = maxf(x, 116.0)
+	var from_ := maxf(console.room() + 90.0, w - tools - (364.0 if slim else 470.0)) if not race else console.room() + 90.0      # your bars have the left
+	var x := from_
+	x += _t(c, Vector2(x, 32), UiSkin.money(m["cash"]), UiSkin.TEXT if float(m["cash"]) >= 0.0 else UiSkin.RED, 21, "b") + 14.0
+	x = maxf(x, from_ + 86.0)
 	var even := ui.together() and m.has("steady")      # one big sale must not move this figure: only what comes in minute after minute
 	var p := float(m["steady"]) if even else float(m["profit"])
 	_g(c, "up" if p > 0.5 else ("down" if p < -0.5 else "same"), Vector2(x, 18), 13, UiSkin.updown(p))
 	x += 18.0 + _t(c, Vector2(x + 18, 31), "%s a minute" % UiSkin.money(absf(p)), UiSkin.updown(p), 14, "b")
-	_hover(0, 0, x, "Your cash, and your steady income a minute: what you sell and pay again and again.\nA single sale or a bounty shows as its own note and does not move it." if even else "Your cash, and your profit a minute after wages and upkeep.")
+	_hover(0, from_, x, "Your cash, and your steady income a minute: what you sell and pay again and again.\nA single sale or a bounty shows as its own note and does not move it." if even else "Your cash, and your profit a minute after wages and upkeep.")
 	# power
-	x = maxf(x + 26.0, 280.0 if slim else 310.0)
+	x = maxf(x + 26.0, from_ + (210.0 if slim else 230.0))
 	var made := int(m["pow_made"])
 	var used := int(m["pow_used"])
 	var low := used > made
 	var px := x
-	_g(c, "power", Vector2(x, 15), 18, UiSkin.RED if low else UiSkin.BONE)
+	_g(c, "power", Vector2(x, 17), 15, UiSkin.RED if low else UiSkin.DIM)
 	x += 24.0 + _t(c, Vector2(x + 24, 31), "%d of %d power" % [used, made], UiSkin.RED if low else UiSkin.TEXT, 14, "b")
-	if low and not (full_head() and _now() - _skull_seen < 0.5):      # a boss's horns reach up to here: the red number says enough then
-		x += 8.0 + _t(c, Vector2(x + 8, 31), "Slow!" if slim else "Everything runs at %d%%" % roundi(100.0 * made / maxf(used, 1)), UiSkin.RED)
+	if low:
+		x += 8.0 + _t(c, Vector2(x + 8, 31), "Slow" if slim or race else "Running at %d%%" % roundi(100.0 * made / maxf(used, 1)), UiSkin.RED)
 	_hover(1, px, x, "Power used, of the power you make.\nUse more than you make and everything you own slows down. Build a generator.")
 	_mail_x.position = Vector2(w - 82, 7)
 	var new_ := ui.facts.unread()
@@ -588,7 +586,7 @@ func _draw_top() -> void:
 		_draw_goals(c)
 		return
 	# anger
-	x = maxf(x + 26.0, 420.0 if slim else 500.0)
+	x += 26.0
 	px = x
 	var a := float(st["anger"])
 	var ac := UiSkin.BONE if a < 35.0 else (UiSkin.AMBER if a < 70.0 else UiSkin.RED)
@@ -658,21 +656,15 @@ func _draw_chapter() -> void:
 				num = UiSkin.money(float(left[0]["have"])) + " now"
 	var nw := _wide(num, 14, "b")
 	_t(c, Vector2(x, 22), _fit(text, c.size.x - x - nw - 20.0, 14, "b"), UiSkin.PAPER_RED if ready else UiSkin.PAPER_INK, 14, "b")
-	_t(c, Vector2(c.size.x - nw - 10.0, 22), num, Color("5c4636"), 14, "b")
+	_t(c, Vector2(c.size.x - nw - 10.0, 22), num, UiSkin.DIM, 14, "b")
 
 
-## The goal line is a strip of the company's paper. Under the mouse it lifts a little, and a new goal has a red edge that beats.
+## The goal line: words on a shadow with a gold edge. The edge beats while the goal is new.
 func _strip(c: Control, hot: bool, beat := 0.0, lined := false) -> void:
 	var r := Rect2(Vector2.ZERO, c.size)
-	var t := UiSkin.part("paper")
-	if t != null:
-		c.draw_texture_rect_region(t, r, Rect2(40, 44, minf(r.size.x * 0.5, 112.0), minf(r.size.y * 0.5, 100.0)), Color(1.08, 1.06, 1.02) if hot else Color.WHITE)
-	else:
-		c.draw_rect(r, UiSkin.PAPER)
-	c.draw_rect(Rect2(0, r.size.y - 2, r.size.x, 2), Color("8a6c4c"))
-	c.draw_rect(Rect2(r.size.x - 2, 0, 2, r.size.y), Color("8a6c4c"))
-	if lined or hot:
-		c.draw_rect(Rect2(1, 1, r.size.x - 2, r.size.y - 2), Color(UiSkin.BLOOD, 0.45 + 0.55 * beat) if lined else Color(UiSkin.PAPER_INK, 0.6), false, 2.0)
+	var a := Color(0, 0, 0, 0.72 if hot else 0.55)
+	c.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, 0), r.end, Vector2(0, r.end.y)]), PackedColorArray([a, Color(a, 0.0), Color(a, 0.0), a]))
+	c.draw_rect(Rect2(0, 0, 2, r.size.y), Color(UiSkin.GOLD, 0.45 + 0.55 * beat if lined else (1.0 if hot else 0.6)))
 
 
 ## The guide's class step, while it is the thing to do: only once the tutorial is over and the hills line is past the factory. {} otherwise.
@@ -696,14 +688,14 @@ func _draw_venture(c: Control, hot: bool) -> void:
 	var call := ui.venture.depot_call() if not raid else {}      # and once it is ours, whoever wants it back
 	if not call.is_empty():
 		st = {"id": "raid" if call["red"] else "depot", "line": call["line"]}
-	var hotc := Color("6b5443") if st["id"] == "later" else UiSkin.PAPER_RED if st["id"] in ["fight", "regroup", "raid"] else UiSkin.PAPER_INK
+	var hotc := UiSkin.DIM if st["id"] == "later" else UiSkin.PAPER_RED if st["id"] in ["fight", "regroup", "raid"] else UiSkin.PAPER_INK
 	var glow := clampf(1.0 - (_now() - _hills_at) / HILLS_GLOW, 0.0, 1.0)      # it just became the goal
 	var beat := glow * (0.5 + 0.5 * sin(_now() * 5.0))
 	_strip(c, hot, beat, glow > 0.0)
 	if glow > 0.0:
 		c.queue_redraw()
 	var x := UiW.Key.paint(c, Vector2(8, 5), UiSkin.cap("chapter"), 13, UiSkin.BONE) + 16.0
-	x += _t(c, Vector2(x, 22), "Class" if st["id"] == "klass" else "Depot" if raid or not call.is_empty() else "Hills", Color("5c4636").lerp(UiSkin.PAPER_RED, glow), 14, "b") + 8.0
+	x += _t(c, Vector2(x, 22), "Class" if st["id"] == "klass" else "Depot" if raid or not call.is_empty() else "Hills", UiSkin.DIM.lerp(UiSkin.PAPER_RED, glow), 14, "b") + 8.0
 	_t(c, Vector2(x, 22), _fit(String(st["line"]), c.size.x - x - 10.0, 14, "b"), hotc, 14, "b")
 
 
@@ -776,7 +768,7 @@ func _draw_goals(c: Control) -> void:
 		var ok: bool = ui.goals.done.has(ui.goals.list[i]["id"])
 		var cur: bool = ui.goals.list[i]["id"] == g["id"]
 		c.draw_rect(Rect2(r.position + Vector2(16 + i * 22, 15), Vector2(18, 5)), UiSkin.PAPER_INK if ok else (UiSkin.PAPER_RED if cur else Color("b39a78")))
-	_t(c, r.position + Vector2(16, 42), g["text"], Color("5c4636"), 14)
+	_t(c, r.position + Vector2(16, 42), g["text"], UiSkin.DIM, 14)
 	if key != "":
 		UiW.Key.paint(c, r.position + Vector2(16, 53), key, 15, UiSkin.BONE)
 	c.draw_multiline_string(f, r.position + Vector2(16 + kw, 71), how[0], HORIZONTAL_ALIGNMENT_LEFT, tw, 15, -1, UiSkin.PAPER_INK)
@@ -796,17 +788,10 @@ var _chain_at := -9.0
 func _draw_fight() -> void:
 	var c := _fight
 	var n := ui.net
-	console.hide()
 	if ui.on_stage():
 		return              # the ultimate needs the whole screen
 	if not n.is_empty():
-		if console.on():
-			console.draw(c, n)
-			if not console.aside():
-				_draw_tabs(c, size.y - 6.0, _now() - _lv_at, n)
-		else:
-			_draw_body(c, n)
-			_draw_spells(c, n)
+		console.draw(c, n)
 		_draw_chain(c, int(n.get("chain", 0)))
 		if _now() - _banner_at > 3.4 and not ui.in_hospital():
 			_draw_pointers(c, n)
@@ -1062,9 +1047,7 @@ func _draw_place_name(c: Control) -> void:
 
 # ---- your body ----
 
-const BAR_SIGN := 16.0               # room for the small sign in front of the stamina and the mana bar
 const TAB_H := 24.0                  # the tabs on top of the body plate: your class, a level gained
-const NAME_UP := 14.0                # a boss's name is in blackletter, 36 px: this much more room on its line
 
 
 ## Your class and how far along it is, from what the rules stored (Gear.standing):
@@ -1106,188 +1089,14 @@ static func pack_lines(pack: Dictionary, far: float) -> Array:
 	return ["Pack, %s" % pay, "%d left, %d m" % [int(pack.get("left", 0)), roundi(far)]]
 
 
-## On top of the plate with your bars: your class and its items, and for a few seconds the level you just gained.
-## With the console they stand on each other in the corner beside it, and a click is never near them.
-func _draw_tabs(c: Control, top: float, up: float, n := {}) -> void:
-	var x := 8.0
-	var tall := not n.is_empty()
-	var k := klass_now()
-	if not k.is_empty():
-		var col: Color = UiGear.FAM_COL.get(k["family"], UiSkin.DIM)
-		var s := String(k["title"])
-		var num := String(k["note"])
-		var w := 34.0 + _wide(s, 13, "b") + 8.0 + _wide(num, 13) + 10.0
-		UiSkin.plate(c, Rect2(x, top - TAB_H - 2.0, w, TAB_H), Color(UiSkin.BG, 0.9), UiSkin.LINE, 6)
-		_g(c, UiSiege.SIGNS.get(k["family"], "people"), Vector2(x + 8, top - TAB_H + 2.0), 16, col)
-		var tw := _t(c, Vector2(x + 30, top - 9.0), s, col if k["is"] else UiSkin.DIM, 13, "b")
-		_t(c, Vector2(x + 38 + tw, top - 9.0), num, UiSkin.TEXT, 13)
-		if tall:
-			top -= TAB_H + 5.0
-		else:
-			x += w + 6.0
-	var sp := special_now()
-	if not sp.is_empty():                 # 5.9: what the heavy key gives once the power marks are full enough
-		var col: Color = sp["col"] if sp["lit"] else UiSkin.DIM
-		var cap := UiSkin.cap("heavy")
-		var kw := UiW.Key.cap_width(cap, 12)
-		var w := 6.0 + kw + 26.0 + _wide(String(sp["title"]), 13, "b") + 10.0
-		UiSkin.plate(c, Rect2(x, top - TAB_H - 2.0, w, TAB_H), Color(UiSkin.BG, 0.9), sp["col"] if sp["lit"] else UiSkin.LINE, 6)
-		UiW.Key.paint(c, Vector2(x + 5, top - TAB_H - 1.0), cap, 12, UiSkin.TEXT if sp["lit"] else UiSkin.DIM)
-		_g(c, String(sp["sign"]), Vector2(x + kw + 9, top - TAB_H + 2.0), 16, col)
-		_t(c, Vector2(x + kw + 30, top - 9.0), String(sp["title"]), col, 13, "b")
-		if tall:
-			top -= TAB_H + 5.0
-		else:
-			x += w + 6.0
-	if up < LEVEL_NOTE:
-		var al := clampf(LEVEL_NOTE - up, 0.0, 1.0) * minf(up * 5.0 + 0.2, 1.0)
-		var s := "Level %d. 1 skill point: press %s" % [_lv, UiSkin.key("skills")]
-		var w := _wide(s, 13, "b") + 20.0
-		UiSkin.plate(c, Rect2(x, top - TAB_H - 2.0, w, TAB_H), Color(UiSkin.BG, 0.9 * al), Color(UiSkin.BONE, al), 6)
-		_t(c, Vector2(x + 10, top - 9.0), s, Color(UiSkin.TEXT, al), 13, "b")
-
-
-## Power in the weapon: three marks, the next one fills as hits land. All red at the top level
-func pips(c: Control, n: Dictionary, at: Vector2, step: float, set_ := false) -> void:
+## The power marks for the heavy attack: small dots, gold once one is yours.
+func pips(c: Control, n: Dictionary, at: Vector2, step: float) -> void:
 	var pw := clampf(float(n.get("power", 0.0)), 0.0, float(Fighter.POWER_MAX))
-	var top := int(pw + 0.001) >= Fighter.POWER_MAX
 	for i in Fighter.POWER_MAX:
 		var p := at + Vector2(i * step, 0)
-		if not set_:                      # the console has its own settings for them
-			UiSkin.diamond(c, p, 7.0, UiSkin.BG)
-			UiSkin.diamond(c, p, 6.0, UiSkin.BRONZE)
-			UiSkin.diamond(c, p, 4.5, Color("1d1614"))
 		var part := clampf(pw - i, 0.0, 1.0)
-		if part >= 0.999:
-			UiSkin.diamond(c, p, 4.5 + (0.8 * sin(_now() * 9.0) if top else 0.0), UiSkin.TITLE_RED if top else UiSkin.BONE)
-		elif part > 0.0:
-			UiSkin.diamond(c, p, 1.0 + 2.5 * part, UiSkin.TAN)
-
-
-func _draw_body(c: Control, n: Dictionary) -> void:
-	var m := ui.me()
-	var h := size.y
-	# a longer bar means more of it: 2 px a point, within reason
-	var most := 210.0 if size.x < 1160.0 else 300.0
-	var hp_w := clampf(float(n["max"]) * 1.9, 130.0, most)
-	var st_w := clampf(float(n.get("max_sta", 100.0)) * 1.9, 130.0, most)
-	var mn_w := clampf(float(n.get("max_mana", 100.0)) * 1.9, 130.0, most)
-	var gun := String(n.get("gun", ""))
-	var x := 82.0
-	var y := h - 108.0
-	UiSkin.draw_art(c, Rect2(8, y - 8, maxf(maxf(hp_w, st_w + POWER_ROOM), maxf(mn_w, 246.0)) + 88.0, 108), "box", Color(1, 1, 1, 0.93))
-	# level: the ring fills with experience
-	var lv := int(m.get("level", 1))
-	var at := Vector2(44, y + 28)
-	var need := maxf(float(Gear.xp_for(lv)), 1.0)
-	c.draw_circle(at, 26, Color("1d1714"), true, -1.0, true)
-	c.draw_arc(at, 25, 0, TAU, 40, Color("3a2c28"), 5, true)
-	var xp := clampf(float(m.get("xp", 0.0)) / need, 0.0, 1.0)
-	if xp > 0.0:
-		c.draw_arc(at, 25, -PI * 0.5, -PI * 0.5 + TAU * xp, 40, UiSkin.BONE, 5, true)
-	var up := _now() - _lv_at           # a level just gained: the ring flashes, and a small note sits on the plate
-	if up < LEVEL_NOTE:
-		var k := clampf(1.0 - up / 1.2, 0.0, 1.0)
-		c.draw_arc(at, 27.0 + up * 26.0 * k, 0, TAU, 40, Color(UiSkin.BONE, k), 4.0, true)
-		c.draw_arc(at, 25, 0, TAU, 40, UiSkin.BONE.lerp(Color.WHITE, 0.5 + 0.5 * sin(up * 9.0)), 5, true)
-	_t(c, at + Vector2(-26, 8), str(lv), UiSkin.TEXT, 21, "t", 52, HORIZONTAL_ALIGNMENT_CENTER)
-	var fresh := _now() - _xp_at
-	if up < LEVEL_NOTE:
-		_t(c, Vector2(14, y + 76), "Level up", UiSkin.AMBER, 14, "b", 60, HORIZONTAL_ALIGNMENT_CENTER)
-	else:
-		_t(c, Vector2(14, y + 76), "+%d xp" % _xp_n if fresh < 2.0 else "Level", UiSkin.BONE if fresh < 2.0 else UiSkin.DIM, 14, "b" if fresh < 2.0 else "", 60, HORIZONTAL_ALIGNMENT_CENTER)
-	_draw_tabs(c, y - 8.0, up)
-	# health, stamina, mana
-	var hp := float(n["hp"]) / maxf(float(n["max"]), 1.0)
-	_hp_slow = maxf(hp, _hp_slow - 0.008)
-	_bar(c, Rect2(x, y + 2, hp_w, 20), hp, UiSkin.HEALTH if hp > 0.3 or fmod(_now(), 0.5) < 0.25 else Color("e0626a"), _hp_slow)
-	var ward := float(n.get("shield", 0.0))
-	if ward > 0.0:
-		c.draw_rect(Rect2(x, y - 3, hp_w * clampf(ward / 40.0, 0, 1), 4), Color("8fe9ff"))
-	_t(c, Vector2(x + 8, y + 17), "%d" % ceili(n["hp"]), UiSkin.BONE, 15, "b")
-	var sta := float(n["sta"])
-	# a small sign in front of each of the two thin bars says which is which: a runner's bolt for stamina, a star for mana
-	_g(c, "power", Vector2(x - 1, y + 27), 13, UiSkin.STAMINA.lightened(0.25) if sta > 20.0 else UiSkin.AMBER)
-	_g(c, "spells", Vector2(x - 1, y + 43), 13, UiSkin.MANA.lightened(0.3))
-	_bar(c, Rect2(x + BAR_SIGN, y + 29, st_w - BAR_SIGN, 9), sta / maxf(float(n.get("max_sta", 100.0)), 1.0), UiSkin.STAMINA if sta > 20.0 else UiSkin.AMBER)
-	var got := clampf(float(n.get("swap_glow", 0.0)), 0.0, 1.0)      # stamina for a swap right after a hit: the bar lights up
-	if got > 0.0:
-		c.draw_rect(Rect2(x + BAR_SIGN - 1, y + 28, st_w - BAR_SIGN + 2, 11), Color(1, 1, 1, got * 0.75))
-	_bar(c, Rect2(x + BAR_SIGN, y + 45, mn_w - BAR_SIGN, 9), float(n["mana"]) / maxf(float(n.get("max_mana", 100.0)), 1.0), UiSkin.MANA)
-	pips(c, n, Vector2(x + st_w + 22.0, y + 33.5), 12.0)
-	# flasks
-	var fl := int(n["flasks"])
-	var fx := x + UiW.Key.paint(c, Vector2(x, y + 65), UiSkin.cap("flask"), 13, UiSkin.TEXT if fl > 0 else UiSkin.DEAD) + 8.0
-	for i in maxi(fl, 3):
-		var on := i < fl
-		var col := UiSkin.AMBER if on else Color("463a35")
-		c.draw_rect(Rect2(fx + 3, y + 64, 6, 5), Color("b89f84") if on else col)
-		UiSkin.plate(c, Rect2(fx, y + 69, 12, 18), col if on else Color("29221f"), Color("d9c0a0") if on else col, 3)
-		fx += 17.0
-	# gun
-	var gx := x + 116.0
-	if gun == "":
-		_t(c, Vector2(gx, y + 82), "No gun yet", UiSkin.DEAD)
-		return
-	var mag := int(n.get("mag", 0))
-	var full := maxi(int(n.get("mag_max", 1)), 1)
-	var load := float(n.get("reload", 0.0))
-	var stock := SimSiege.ammo_for(ui.state, ui.pid)      # storage, and the camp's crate in the hills
-	var held := String(n.get("hand", "")) == "gun"      # the gun is the one in hand: its picture is lit
-	gx += UiW.Key.paint(c, Vector2(gx, y + 65), UiSkin.cap("swap"), 13, UiSkin.TEXT if mag > 0 else UiSkin.DEAD) + 6.0
-	c.draw_texture_rect(UiSkin.tex("gear_" + gun), Rect2(gx, y + 61, 30, 30), false, Color(0.6, 0.6, 0.66) if mag <= 0 else (Color.WHITE if held else Color(0.72, 0.68, 0.64)))
-	if held:
-		c.draw_rect(Rect2(gx, y + 92, 30, 2), UiSkin.BONE)
-	gx += 36.0
-	if load > 0.0:
-		_bar(c, Rect2(gx, y + 74, 62, 8), load, UiSkin.AMBER)
-		_t(c, Vector2(gx, y + 70), "Reloading", UiSkin.AMBER, 13)
-	elif mag == 0:
-		var dry := stock <= 0
-		_t(c, Vector2(gx, y + 82), "No ammo" if dry else "%s reload" % UiSkin.cap("reload"), UiSkin.RED if dry else UiSkin.AMBER, 14, "b")
-	else:
-		var t := _t(c, Vector2(gx, y + 83), str(mag), UiSkin.TEXT.lerp(UiSkin.AMBER, clampf(float(n.get("load_glow", 0.0)) * 1.5, 0.0, 1.0)), 19, "b")      # it lights up when a blade hit loads a bullet
-		_t(c, Vector2(gx + t + 5, y + 83), "/ %d" % stock, UiSkin.DIM if stock > full else UiSkin.RED)
-
-
-func _draw_spells(c: Control, n: Dictionary) -> void:
-	var small := size.x < 1160.0
-	var px := 52.0 if small else 58.0
-	var ult := float(n.get("ult", 0.0))
-	var w := px * 4.0 + 24.0 + 96.0
-	var cx := size.x * 0.5
-	var y := size.y - px - 10.0
-	if small:             # no room between the bars and the buttons: sit above the bars and the tabs on them
-		cx = 8.0 + w * 0.5
-		y -= 122.0 + TAB_H + 6.0
-	else:
-		cx = minf(cx, size.x - 8.0 - maxf(ui.nav_wide(), 300.0) - 10.0 - w * 0.5)
-	var ids: Array = n.get("spells", ui.my().get("spells", Gear.SPELLS.keys().slice(0, 4)))
-	var cheap := 1.0 + Gear.stat(ui.me().get("skills", {}), "spell_cost")
-	for i in 4:
-		var x := cx - w * 0.5 + i * (px + 8.0) + (96.0 if i > 1 else 0.0) - (4.0 if i > 1 else 0.0)
-		var r := Rect2(x, y, px, px)
-		var id := String(ids[i]) if i < ids.size() and ids[i] != null else ""
-		if not Gear.SPELLS.has(id):
-			UiSkin.draw_art(c, r, "slot", Color(1, 1, 1, 0.85))
-			_t(c, Vector2(x, y + px * 0.5 + 5), UiSkin.cap("spell_%d" % (i + 1)), UiSkin.DEAD, 14, "b", px, HORIZONTAL_ALIGNMENT_CENTER)
-			continue
-		var cost := float(Gear.SPELLS[id]["mana"]) * cheap
-		var got := clampf(float(n["mana"]) / maxf(cost, 1.0), 0.0, 1.0)
-		var ok := got >= 1.0
-		if ok and not _ready_was[i]:
-			_ready_at[i] = _now()
-		_ready_was[i] = ok
-		var flash := clampf(1.0 - (_now() - _ready_at[i]) * 2.5, 0.0, 1.0)
-		UiSkin.draw_art(c, r, "slot")
-		c.draw_texture_rect(UiSkin.tex("spell_" + id), r.grow(-6), false, Color.WHITE if ok else Color(0.55, 0.5, 0.5))
-		if not ok:            # fills up from the bottom as mana comes back
-			c.draw_rect(Rect2(x + 2, y + 2, px - 4, (px - 4) * (1.0 - got)), Color(0.03, 0.02, 0.02, 0.74))
-			c.draw_rect(Rect2(x + 2, y + 2 + (px - 4) * (1.0 - got), px - 4, 2), UiSkin.MANA.lightened(0.2))
-		if flash > 0.0:
-			UiSkin.plate(c, r, Color(1, 1, 1, flash * 0.35), UiSkin.BONE.lerp(Color.WHITE, flash), 8, 2.0)
-		UiW.Key.paint(c, Vector2(x - 3, y - 9), UiSkin.cap("spell_%d" % (i + 1)), 12, UiSkin.TEXT if ok else UiSkin.DIM)
-	_draw_ult(c, Vector2(cx, y + px * 0.5 - 2.0), 33.0 if small else 36.0, ult, String(n.get("klass", "")))
+		c.draw_circle(p, 3.6, Color(0, 0, 0, 0.6), true, -1.0, true)
+		c.draw_circle(p, 2.6, UiSkin.GOLD if part >= 0.999 else Color(1, 1, 1, 0.18 + 0.3 * part), true, -1.0, true)
 
 
 ## Hits in a row without being hurt. It jumps a little with every one.
@@ -1310,7 +1119,7 @@ const ULT_NAMES := {"blade": "Thousand Cuts", "gun": "Bullet Storm", "blast": "C
 const DRAW_NAMES := {"blade": "Dash cut", "gun": "Marked shots", "blast": "Bomb line", "engineer": "Live wire", "medic": "Rounds", "mage": "Ice wall"}
 const ULT_GAP := 0.09                  # radians between two bars
 
-func _draw_ult(c: Control, at: Vector2, rad: float, ult: float, klass := "", wide := false) -> void:
+func _draw_ult(c: Control, at: Vector2, rad: float, ult: float) -> void:
 	var now := _now()
 	var full := ult >= 100.0
 	if full and _ult_was < 100.0:
@@ -1322,59 +1131,22 @@ func _draw_ult(c: Control, at: Vector2, rad: float, ult: float, klass := "", wid
 			seen.set_value("hud", "ult_full", true)
 			seen.save(SEEN)
 	_ult_was = ult
-	var pulse := 0.5 + 0.5 * sin(now * 6.0)
+	var pulse := 0.5 + 0.5 * sin(now * 5.0)
+	c.draw_circle(at, rad, Color(0, 0, 0, 0.5), true, -1.0, true)
 	if full:
-		for i in 12:
-			var a := now * 0.8 + i * TAU / 12.0
-			var u := Vector2.from_angle(a)
-			c.draw_line(at + u * (rad + 6.0), at + u * (rad + 13.0 + 7.0 * pulse), Color(UiSkin.BLOOD, 0.9), 3.0, true)
-		c.draw_circle(at, rad + 5.0 + 3.0 * pulse, Color(UiSkin.BLOOD, 0.3 + 0.2 * pulse), true, -1.0, true)
+		c.draw_circle(at, rad - 3.0, Color(UiSkin.GOLD, 0.16 + 0.16 * pulse), true, -1.0, true)
 		var burst := now - _ult_at
 		if burst < 0.7:
-			c.draw_arc(at, rad + burst * 260.0, 0, TAU, 64, Color(UiSkin.BLOOD, 1.0 - burst / 0.7), 6.0, true)
-	c.draw_circle(at, rad, UiSkin.BLOOD if full else Color("1d1614"), true, -1.0, true)
-	c.draw_arc(at, rad - 3.0, 0, TAU, 48, Color("5c0f18") if full else Color("3a2c28"), 6.0, true)
+			c.draw_arc(at, rad + burst * 90.0, 0, TAU, 64, Color(UiSkin.GOLD, 1.0 - burst / 0.7), 1.5, true)
 	var bars := Fighter.BARS
 	for i in bars:                        # three bars round the ring, filling one after another
-		var from := -PI * 0.5 + TAU * i / bars + ULT_GAP * 0.5
+		var from := -PI * 0.5 + TAU * i / bars + ULT_GAP
+		var span := TAU / bars - ULT_GAP * 2.0
 		var part := clampf(ult / 100.0 * bars - i, 0.0, 1.0)
-		if not full:
-			c.draw_arc(at, rad - 3.0, from - ULT_GAP, from, 6, Color("1d1614"), 7.0, true)
-		if part > 0.0 and not full:
-			c.draw_arc(at, rad - 3.0, from, from + (TAU / bars - ULT_GAP) * part, 20, UiSkin.BONE if part >= 1.0 else UiSkin.TAN, 6.0, true)
-	_t(c, at + Vector2(-rad, 8), "%d%%" % int(ult), UiSkin.BONE if full else UiSkin.DIM, 18 if full else 16, "b", rad * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
-	if wide:                              # side by side over the stamina bar: left the drawn attack, right the ultimate
-		var y := size.y - Console.TOP - Console.RISE - 28.0
-		if klass == "":
-			_sign(c, Vector2(at.x, y), "ultimate", "Ultimate", full, false, pulse)
-			return
-		_sign(c, Vector2(at.x - 5.0, y), "draw", DRAW_NAMES.get(klass, "Drawn attack"), ult >= Fighter.DRAW_COST - 0.01, true, pulse, "1 bar", 1)
-		_sign(c, Vector2(at.x + 5.0, y), "ultimate", ULT_NAMES.get(klass, "Ultimate"), full, true, pulse, "%d of %d bars" % [floori(ult / Fighter.DRAW_COST + 0.01), bars], -1)
-		return
-	if klass == "":
-		_sign(c, at + Vector2(0, -rad - 40.0), "ultimate", "Ultimate", full, false, pulse)
-		return
-	# 5.17: the two attacks stand above the ring, each with its key, and light up on their own
-	var can := ult >= Fighter.DRAW_COST - 0.01
-	_sign(c, at + Vector2(0, -rad - 72.0), "ultimate", ULT_NAMES.get(klass, "Ultimate"), full, true, pulse, "%d of %d bars" % [floori(ult / Fighter.DRAW_COST + 0.01), bars])
-	_sign(c, at + Vector2(0, -rad - 42.0), "draw", DRAW_NAMES.get(klass, "Drawn attack"), can, true, pulse, "needs 1 bar")
-
-
-## side: 1 = at is its right edge, -1 = its left one, 0 = its middle.
-## One attack of the meter: its key, its name, and READY or what is missing. Bright only when a press does something
-func _sign(c: Control, at: Vector2, action: String, title: String, ready: bool, short: bool, pulse: float, lack := "", side := 0) -> void:
-	var key := UiSkin.cap(action)
-	var held := action == "draw"
-	var said := ("%s   %s" % [title, "hold and draw" if held else "READY"]) if ready else ("%s   %s" % [title, lack] if short else title)
-	var kw := UiW.Key.cap_width(key, 13)
-	var w := kw + _wide(said, 14, "b") + 28.0
-	var r := Rect2(at.x - w * (0.5 + side * 0.5), at.y, w, 26.0)
-	var back := Color(UiSkin.BG, 0.8)
-	if ready:
-		back = Color("5b4a1c") if held else UiSkin.WAX.lerp(UiSkin.BLOOD, pulse)
-	UiSkin.plate(c, r, back, UiSkin.BONE if ready else Color("3a2c28"), 5)
-	UiW.Key.paint(c, r.position + Vector2(7, 4), key, 13, UiSkin.BONE if ready else UiSkin.DEAD)
-	_t(c, r.position + Vector2(kw + 16.0, 18), said, UiSkin.BONE if ready else UiSkin.DIM, 14, "b")
+		c.draw_arc(at, rad - 1.5, from, from + span, 24, Color(1, 1, 1, 0.16), 2.5, true)
+		if part > 0.0:
+			c.draw_arc(at, rad - 1.5, from, from + span * part, 24, UiSkin.GOLD if part >= 1.0 else UiSkin.TAN.darkened(0.2), 2.5, true)
+	_t(c, at + Vector2(-rad, 5), "%d" % int(ult), UiSkin.BONE if full else UiSkin.DIM, 14, "b", rad * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 # ---- where things are ----
@@ -1522,86 +1294,36 @@ func _label(c: Control, r: Rect2, icon: String, top: String, low: String, col: C
 	_t(c, r.position + Vector2(40, 36), low, UiSkin.DIM)
 
 
-## The bar of a boss: the skull on it with eyes that burn hotter with every phase, his health in spiked iron, how close he is to a stagger, and his name under it.
-## On a low screen without the skull. right: what stands at the right of his name ("lock", "stag", "" or a function (x, y, w, free) that draws it). Ends head_h() under y.
-var _skull_at := -9.0
-var _skull_seen := -9.0
-var _skull_hp := 1.0
-
-
-func full_head() -> bool:
-	return size.y >= 640.0
-
-
 func head_h() -> float:
-	return 88.0 if full_head() else 60.0 + NAME_UP
+	return 42.0
 
 
+## A boss: his name over a long thin bar, small ticks where he changes, and under it a hairline for how close he is to a stagger.
+## right: what stands at the right over the bar when he is not staggered (a function (x, y, w, free) that draws it). Ends head_h() under y.
 func boss_head(c: Control, x: float, y: float, w: float, name_: String, hp: float, slow_: float, phase: int, posture: float, stag: bool, marks: Array, locked: bool, right := Callable()) -> void:
-	var now := _now()
-	_skull_seen = now
-	if hp < _skull_hp - 0.0005:
-		_skull_at = now
-	_skull_hp = hp
-	var hit := clampf(1.0 - (now - _skull_at) * 4.0, 0.0, 1.0)
-	var big := full_head()
-	var by := y + (27.0 if big else 27.0 + NAME_UP)
-	var bar := Rect2(x + 26.0, by, w - 52.0, 15.0)
-	var nw := _wide(name_, 36, "n")
-	var nx := x + (w - nw) * 0.5 if big else x
-	var ny := by + 52.0 if big else y + 27.0
-	if big:
-		UiSkin.band(c, Rect2(x - 12.0, by + 26.0, w + 24.0, 34.0), 0.86, Color.TRANSPARENT)
-		var t := UiSkin.fine("skull")
-		if t != null:
-			var at := Vector2(roundf(x + (w - 256.0) * 0.5), by - 77.0) + Vector2(sin(now * 70.0) * 2.0, 1.5) * hit
-			c.draw_texture_rect_region(t, Rect2(at, Vector2(256, 90)), Rect2(0, 0, 768, 270), Color.WHITE.lerp(Color(1.5, 1.2, 1.15), hit))
-			var hot: Color = [UiSkin.AMBER, Color("f0692c"), Color("ff3a2e")][clampi(phase - 1, 0, 2)]
-			if stag:
-				hot = Color("fff1d6")
-			var glow := 0.75 + 0.25 * sin(now * (2.0 + phase * 1.5)) + hit * 0.4
-			for s: float in [-1.0, 1.0]:
-				var e := at + Vector2(128.0 + s * 12.5, 59.0)
-				for k in 4:
-					c.draw_circle(e, 11.0 - k * 2.4, Color(hot, 0.13 * glow), true, -1.0, true)
-				c.draw_colored_polygon(PackedVector2Array([e + Vector2(-s * 6.0, 3.0), e + Vector2(s * 1.0, -1.5), e + Vector2(s * 7.0, -4.0), e + Vector2(s * 4.0, 2.0)]), Color(hot, minf(glow, 1.0)))
-				c.draw_rect(Rect2(e + Vector2(-1, -1), Vector2(2, 2)), Color("fff1d6"))
+	var bar := Rect2(x, y + 27.0, w, 8.0)
+	var nw := _wide(name_, 26, "n")
+	c.draw_string_outline(UiSkin.font("n"), Vector2(x, y + 19.0), name_, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 5, Color(0, 0, 0, 0.5))
+	_t(c, Vector2(x, y + 19.0), name_, UiSkin.BONE, 26, "n")
 	_bar(c, bar, hp, UiSkin.HEALTH, slow_)
 	for m: Variant in marks:
-		var mx := roundf(bar.position.x + bar.size.x * float(m))
-		var col := Color("705f58") if hp < float(m) else Color("fff1d6")
-		c.draw_rect(Rect2(mx - 1.5, by - 1.0, 3, bar.size.y + 2.0), Color(UiSkin.BG, 0.85))
-		UiSkin.diamond(c, Vector2(mx, by - 4.0), 6.0, UiSkin.BG)
-		UiSkin.diamond(c, Vector2(mx, by - 4.0), 4.5, col)
+		var mx := roundf(x + w * float(m))
+		c.draw_rect(Rect2(mx - 1.0, bar.position.y - 2.0, 2, bar.size.y + 4.0), Color(UiSkin.BONE, 0.9 if hp >= float(m) else 0.35))
 	var pv := 1.0 if stag else clampf(posture / 100.0, 0.0, 1.0)
-	var pr := Rect2(bar.position.x + 8.0, by + bar.size.y + 5.0, bar.size.x - 16.0, 5.0)
-	c.draw_rect(pr.grow(1), UiSkin.BG)
-	c.draw_rect(pr, Color("2a2126"))
-	c.draw_rect(Rect2(pr.position.x + pr.size.x * (1.0 - pv) * 0.5, pr.position.y, pr.size.x * pv, pr.size.y), UiSkin.BONE if stag else UiSkin.AMBER)
-	_t(c, Vector2(nx, ny), name_, UiSkin.BONE, 36, "n")
-	var px := x + 32.0 if big else x + nw + 20.0
-	var free := (w - nw) * 0.5 - 24.0 if big else w - nw - 70.0      # room right of the name
-	var ry := ny - 10.0
-	for i in 3:
-		var p := Vector2(px + i * 17.0, ry - 1.0 if big else y + NAME_UP + 10.0)
-		UiSkin.diamond(c, p, 7.0, UiSkin.BRONZE if i < phase else UiSkin.LINE)
-		UiSkin.diamond(c, p, 5.5, UiSkin.BLOOD if i < phase else Color("1d1614"))
-	var ty := ry + 5.0 if big else y + NAME_UP + 16.0
+	c.draw_rect(Rect2(x + w * (1.0 - pv) * 0.5, y + 39.0, w * pv, 2.0), UiSkin.BONE if stag else UiSkin.GOLD)
+	var free := w - nw - 24.0             # room right of the name
+	var ty := y + 19.0
 	if stag:
-		var s := "STAGGERED! HIT HARD" if _wide("STAGGERED! HIT HARD", 15, "b") <= free else "STAGGERED!"
-		_t(c, Vector2(x, ty), s, UiSkin.AMBER, 15, "b", w, HORIZONTAL_ALIGNMENT_RIGHT)
+		var s := "Staggered. Hit hard" if _wide("Staggered. Hit hard", 15, "b") <= free else "Staggered"
+		_t(c, Vector2(x, ty), s, UiSkin.GOLD, 15, "b", w, HORIZONTAL_ALIGNMENT_RIGHT)
 	elif right.is_valid():
 		right.call(x, ty - 16.0, w, free)
 	elif locked:
-		var lw := _wide("Locked on", 14, "b")
-		_g(c, "lock", Vector2(x + w - lw - 24, ty - 14.0), 18, UiSkin.BONE)
-		_t(c, Vector2(x, ty), "Locked on", UiSkin.BONE, 14, "b", w, HORIZONTAL_ALIGNMENT_RIGHT)
+		_t(c, Vector2(x, ty), "Locked on", UiSkin.DIM, 13, "", w, HORIZONTAL_ALIGNMENT_RIGHT)
 	else:
-		var s := "to lock on"
-		var kw := UiW.Key.cap_width(UiSkin.key("lock"), 12)
-		if _wide(s) + kw + 7.0 <= free:
-			_t(c, Vector2(x, ty), s, UiSkin.DIM, 14, "", w, HORIZONTAL_ALIGNMENT_RIGHT)
-			UiW.Key.paint(c, Vector2(x + w - _wide(s) - kw - 7, ty - 16.0), UiSkin.key("lock"), 12)
+		var s := "%s   Lock on" % UiSkin.key("lock")
+		if _wide(s, 13) <= free:
+			_t(c, Vector2(x, ty), s, UiSkin.DIM, 13, "", w, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 func _draw_boss(c: Control, span: Vector2, y: float) -> float:
@@ -1609,12 +1331,9 @@ func _draw_boss(c: Control, span: Vector2, y: float) -> float:
 	var b: Dictionary = ui.state.get("foes", {}).get(id, {})
 	if b.is_empty() or b.get("act", "") in ["dead", "sleep"]:
 		_boss_slow = 1.0
-		_skull_hp = 1.0
 		return y
 	var w := minf(span.y - span.x - 24.0, 580.0)
 	var x := roundf((span.x + span.y - w) * 0.5)
-	if not full_head():
-		UiSkin.plate(c, Rect2(x - 12, y - 4, w + 24, head_h() + 6.0), Color(UiSkin.BG, 0.84), UiSkin.LINE, 9)
 	var hp := float(b["hp"]) / maxf(float(b["max"]), 1.0)
 	_boss_slow = maxf(hp, _boss_slow - 0.005)
 	boss_head(c, x, y, w, UiRules.foe(String(b.get("kind", ui.state.get("boss_kind", "warden")))), hp, _boss_slow, maxi(int(b.get("phase", 1)), 1), float(b.get("posture", 0.0)),

@@ -91,8 +91,8 @@ func draw(c: Control, span: Vector2, y: float) -> float:
 	var h := head + 2.0 + ROW * (rows.size() + tips.size()) + crack_h
 	var hot: bool = now[4]
 	var beat := 0.5 + 0.5 * sin(UiHud._now() * 12.0)
-	var lift := head + 2.0 if hud.full_head() else 0.0      # with the skull the plate is only behind the words under his name
-	UiSkin.plate(c, Rect2(x - 12, y - 4 + lift, w + 24, h - lift + 4.0), Color(UiSkin.BG, 0.88), UiSkin.AMBER.lerp(Color.WHITE, beat * 0.5) if hot else UiSkin.LINE, 9, 2.0 if hot else 1.0)
+	var lift := head + 2.0                # the shadow is only behind the words under his bar
+	UiSkin.plate(c, Rect2(x - 12, y - 4 + lift, w + 24, h - lift + 4.0), Color(UiSkin.BG, 0.78), UiSkin.AMBER.lerp(Color.WHITE, beat * 0.5) if hot else UiSkin.LINE, 9, 2.0 if hot else 1.0)
 	_head(c, b, x, y, w)
 	var ry := y + head + 2.0
 	if hot:
@@ -250,7 +250,7 @@ func draw_side(c: Control, r: Rect2) -> void:
 		list = []
 		fixed -= SIDE_ROW + 8.0
 	side = Rect2(r.position, Vector2(r.size.x, fixed + list.size() * (SIDE_ROW - 2.0)))
-	UiSkin.plate(c, side, Color(UiSkin.BG, 0.88), Color("3a2c28"), 9)
+	UiSkin.plate(c, side, Color(UiSkin.BG, 0.6), UiSkin.LINE, 9)
 	var y := r.position.y + 6.0
 	hud._g(c, "camp", Vector2(x, y + 2), 17, UiSkin.TEXT if has else UiSkin.AMBER)
 	if not has:

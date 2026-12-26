@@ -221,7 +221,7 @@ func _main() -> void:
 	_box.add_child(UiSkin.row([_small("settings", "Settings", func() -> void: ui.open_settings("play")), _small("gear", "Keys", func() -> void: ui.open_settings("keys")), _small("quit", "Quit", func() -> void: choose("quit"))], 8))
 
 
-## The name as the title page prints it: blackletter capitals can't be read in a row, so only the first letters are.
+## The name as the title page prints it: only the first letters are capitals.
 static func shown_name(name_ := "") -> String:
 	var out: Array[String] = []
 	for line in name_lines(name_).split("\n"):
@@ -253,11 +253,11 @@ func _choice(icon: String, name_: String, about: String, cb: Callable, kind := "
 		box.content_margin_left = 62
 		box.content_margin_bottom = 26
 		b.add_theme_stylebox_override(s, box)
-	var g := UiW.Glyph.new(icon, 28, UiSkin.BONE)
+	var g := UiW.Glyph.new(icon, 28, UiSkin.BONE if kind != "go" else Color("1a150c"))
 	g.position = Vector2(18, 15)
 	g.size = Vector2(28, 28)
 	b.add_child(g)
-	var l := UiSkin.lab(about, Color("e6c9a8") if kind == "go" else UiSkin.DIM, 14)
+	var l := UiSkin.lab(about, Color("4a3d22") if kind == "go" else UiSkin.DIM, 14)
 	l.position = Vector2(62, 31)
 	b.add_child(l)
 	return b
@@ -516,7 +516,7 @@ func _klass_cards(guest: bool) -> void:
 		kids.append(UiSkin.row([UiSkin.num(l[0], 120, UiSkin.DIM), what], 10))
 	var p := PanelContainer.new()
 	p.set_meta("klass_more", _klass)
-	p.add_theme_stylebox_override("panel", UiSkin.note(UiSkin.BLOOD.lightened(0.2), 14, 10))
+	p.add_theme_stylebox_override("panel", UiSkin.note(UiSkin.GOLD, 14, 10))
 	p.add_child(UiSkin.col(kids, 3))
 	var both := UiSkin.col([r, p], 10)     # as wide as the cards, whatever they come to
 	both.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN

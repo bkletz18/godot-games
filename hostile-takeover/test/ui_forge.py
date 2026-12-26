@@ -331,7 +331,7 @@ def console():
 
 
 def flask():
-    """The flask in its niche, 44 x 64: five pictures, from empty (0) to full (4)."""
+    """The flask on black, 64 x 64: five pictures, from empty (0) to full (4)."""
     for lv in range(5):
         clean()
         S.cycles.max_bounces = 16
@@ -349,16 +349,12 @@ def flask():
         glass = plain("glass", "f4fff6", .02)
         glass.node_tree.nodes["Principled BSDF"].inputs["Transmission Weight"].default_value = 1
         glass.node_tree.nodes["Principled BSDF"].inputs["IOR"].default_value = 1.38
-        juice = plain("juice", "e06a08", .05, 0, .10)
+        juice = plain("juice", "b8200c", .05, 0, .2)
         jp = juice.node_tree.nodes["Principled BSDF"]
         jp.inputs["Transmission Weight"].default_value = .75
         jp.inputs["IOR"].default_value = 1.33
-        # the back of the niche: riveted plate, lit from behind the flask
-        bpy.ops.mesh.primitive_plane_add(size=140, location=(22, 32, -16))
-        bpy.context.object.data.materials.append(dark)
-        for x in (3, 41):
-            for y in (4, 60):
-                bolt(x, y, -16, 1.6, steel)
+        bpy.ops.mesh.primitive_plane_add(size=300, location=(22, 32, -40))
+        bpy.context.object.data.materials.append(plain("back", "060607", 1))
         cx, cy, R = 22, 23, 18.6
         body = [(R * math.sin(a), cy - R * math.cos(a)) for a in np.linspace(.42, math.pi - .36, 30)]
         neck = [(6.4, 42.6), (5.9, 45), (5.9, 51), (6.6, 52)]
@@ -373,30 +369,17 @@ def flask():
             for i in range(5 + lv * 4):              # bubbles on their way up
                 a, k = random.random() * math.tau, random.random() * 11
                 h = 9 + random.random() * max(top - 11, 1)
-                ball(cx + math.cos(a) * k, h, 2 + abs(math.sin(a)) * k * .9, .5 + random.random() * .8, plain("b", "ffc860", .1, 0, .5))
-            glow((cx, min(cy, top * .6), -13), 5, 4.2e3 * (.5 + lv * .16), "ff8a18")
+                ball(cx + math.cos(a) * k, h, 2 + abs(math.sin(a)) * k * .9, .5 + random.random() * .8, plain("b", "ff9a50", .1, 0, .4))
+            glow((cx, min(cy, top * .6), -13), 9, 1.3e3 * (.5 + lv * .16), "ff5a20")
         # what holds it: a collar, a ring round its belly, two ribs and a foot
         lathe([(6.2, 43.2), (8.4, 43.6), (8.8, 45), (7.2, 46.2), (7.2, 48.6), (8.2, 49.6), (8.2, 51.6), (6.4, 52.4)], cx, 0, 2, brass)
-        torus(cx, cy, 2, R + .5, 1.35, brass, rot=(math.pi / 2, 0, 0))
-        for i in range(9):
-            a = math.pi * (i + .5) / 9
-            ball(cx + (R + 1.5) * math.cos(a), cy, 2 + (R + 1.5) * math.sin(a), .95, steel)
-        for t in (-1, 1):
-            o = torus(cx, cy, 2, R + .45, .95, brass, rot=(0, math.radians(58) * t, 0))
         lathe([(0.01, 2.2), (11.5, 2.2), (12, 3.6), (10.2, 5.4), (8.6, 7.2)], cx, 0, 2, brass)
         lathe([(5.4, 50), (5.8, 55), (6.6, 58), (6.2, 59.6), (0.01, 60)], cx, 0, 2, cork)
-        for i in range(3):
-            torus(cx, 46.6 + i * .9, 2, 7.5, .55, cord, rot=(math.pi / 2, 0, 0))
-        # a seal of red wax hanging from the cord
-        lathe([(.4, 0), (.4, 9)], cx + 6, 38, 9.4, cord, 12)
-        o = ball(cx + 6.4, 36.5, 13.5, 4.3, wax, .38)
-        torus(cx + 6.4, 36.5, 14.6, 2.6, .5, wax)
-        slab([[(cx + 6.4 + math.cos(math.radians(a)) * r, 36.5 + math.sin(math.radians(a)) * r) for a, r in zip(range(90, 450, 45), (2.2, .7) * 4)]], 15.2, .7, wax, .15)
         w = 1.5
         lamp((-50, 110, 120), 45, 3.6e5, "e6ecff", (cx, 30, 0))
         lamp((95, 60, 80), 30, 9e4, "ffb060", (cx, 30, 0))
         lamp((cx, 120, 0), 60, 1.0e5, "ffffff", (cx, 40, 0))
-        shoot("flask_%d" % lv, 0, 0, 44, 64)
+        shoot("flask_%d" % lv, -10, -1, 54, 63)
 
 
 def bars():

@@ -5,7 +5,7 @@ extends RefCounted
 
 const PATH := "user://settings.cfg"
 const DEFAULTS := {"volume": 0.8, "music": 0.7, "sounds": 1.0, "shake": 1.0, "hitstop": true, "numbers": true, "ui_scale": 1.0, "fullscreen": false,
-	"parry_ring": true, "parry_words": true, "place_help": true, "minimap": true, "menu_motion": true, "hud_orbs": true, "fights": "normal", "guard_on": "key", "hold_attack": true, "blade_moves": false, "pad_slow": true,
+	"parry_ring": true, "parry_words": true, "place_help": true, "minimap": true, "menu_motion": true, "fights": "normal", "guard_on": "key", "hold_attack": true, "blade_moves": false, "pad_slow": true,
 	"quality": "", "render_scale": 0.0, "upscaler": "auto", "shadows": "auto", "fps_limit": 0, "vsync": true, "window": "window", "resolution": "", "show_fps": false}
 ## quality "" = not chosen yet: the first start picks one for this computer. render_scale 0 = auto, else 0.5..1. upscaler auto | plain | fsr1 | fsr2.
 ## shadows auto | off | low | high. fps_limit 0 = none. window: window | full | exclusive. resolution "" = as it comes, else "1920x1080", for a window.

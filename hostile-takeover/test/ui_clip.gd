@@ -1,6 +1,6 @@
 extends "res://test/ui_look.gd"
 ## Films the HUD and the menus moving: a boss fight, then menus being opened, hovered and picked. 20 pictures a second.
-## xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps 60 res://test/ui_clip.tscn -- <folder> clip <fight|bars|menu>
+## xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps 60 res://test/ui_clip.tscn -- <folder> clip <fight|menu>
 ## then ffmpeg -framerate 20 -i <folder>/%04d.jpg clip.mp4
 
 var n := 0
@@ -109,10 +109,8 @@ func game_pages() -> void:
 	await frames(40)
 	ui._cards.visible = false
 	var what := OS.get_cmdline_user_args()[2]
-	if what == "bars":                    # the other HUD: spiked bars at the left
-		Settings.put("hud_orbs", false)
 	n = int(OS.get_cmdline_user_args()[3]) if OS.get_cmdline_user_args().size() > 3 else 0      # the number of the first picture
-	if what in ["fight", "bars"]:
+	if what == "fight":
 		await fight()
 	else:
 		await menus()

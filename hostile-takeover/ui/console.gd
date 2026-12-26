@@ -1,157 +1,127 @@
 extends RefCounted
-## The iron at the bottom of the screen on a wide one (preloaded by ui/hud.gd): health in the left orb, mana in the right one, stamina over the four spells,
-## the ultimate between them, flasks on the far left and the gun on the far right. On a narrow screen, or with Settings "hud_orbs" off, UiHud draws bars instead.
+## What you watch in a fight (preloaded by ui/hud.gd), kept quiet: three thin bars at the top left, one row of slots at the bottom left,
+## and over that row the attacks you can use, which only light up when a press does something.
 
-const HALF := 328.0                   # from its middle to where it ends
-const ORB := 45.0                     # the glass
-const ORB_X := 209.0                  # from the middle to an orb's middle
-const SLOT := 48.0
-const TOP := 104.0                    # how far above the bottom of the screen its stamina bar is
-const RISE := 5.0                    # and how far above that bar the two signs end
+const X := 24.0
+const SLOT := 44.0
+const LOW := 68.0                     # how far above the bottom edge the slots begin
+const TYPE := 12
 
 var hud: UiHud
 var ui: UiRoot
-var _balls: Array[ColorRect] = []
-var _seen: Array[float] = [1.0, 1.0]  # each orb's ghost
-var _was: Array[float] = [1.0, 1.0]
+var _hp_slow := 1.0
+var _was := 1.0
 var _hurt := -9.0
 var _cast: Array[float] = [-9.0, -9.0, -9.0, -9.0]
 var _mana := 0.0
-var _mid := -1.0
-var _mid_at := 0.0
 
 
 func _init(h: UiHud) -> void:
 	hud = h
 	ui = h.ui
-	for i in 2:
-		var b := ColorRect.new()
-		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.size = Vector2(ORB, ORB) * 2.0
-		b.visible = false
-		var m := ShaderMaterial.new()
-		m.shader = load("res://ui/orb.gdshader")
-		m.set_shader_parameter("col", Color("8e1722") if i == 0 else Color("37509c"))
-		b.material = m
-		hud.add_child(b)
-		_balls.append(b)
 
 
-func on() -> bool:
-	return hud.size.x >= 1160.0 and bool(Settings.v("hud_orbs"))
-
-
-## Where its middle belongs: the screen's, unless the menu buttons or an open menu need the room.
-func goal() -> float:
-	var x := minf(hud.size.x * 0.5, hud.size.x - 8.0 - maxf(ui.nav_wide(), 280.0) - 8.0 - HALF)
-	if aside():
-		x = maxf(minf(x, ui.free_right() - 4.0 - HALF), HALF + 4.0)
-	return roundf(x)
-
-
-## Has a menu on the right pushed it to the left? Then it stands where the signs in the corner are, and those step out of its way.
-func aside() -> bool:
-	return ui.free_right() < hud.size.x
-
-
-## Where its middle is now: it slides over when a menu opens.
-func mid() -> float:
-	var now := UiHud._now()
-	var to := goal()
-	var dt := now - _mid_at
-	_mid_at = now
-	_mid = to if _mid < 0.0 or dt > 0.5 or not UiSkin.motion() else lerpf(to, _mid, exp(-14.0 * dt))
-	if absf(_mid - to) < 0.6:
-		_mid = to
-	return roundf(_mid)
-
-
-func hide() -> void:
-	for b in _balls:
-		b.visible = false
+## Where the bars at the top left may end: the money begins right of it.
+func room() -> float:
+	return 240.0 if hud.size.x < 1160.0 else 300.0
 
 
 func draw(c: Control, n: Dictionary) -> void:
-	var cx := mid()
-	var h := hud.size.y
+	_vitals(c, n)
+	_slots(c, n)
+
+
+func _vitals(c: Control, n: Dictionary) -> void:
 	var now := UiHud._now()
-	UiSkin.draw_fine(c, Vector2(cx - 330.0, h - 118.0), "console")      # one piece: the holes for the orbs show the glass behind it
-	_flask(c, n, cx - 299.0, h)
-	_gun(c, n, cx + 299.0, h)
-	# stamina, right over the spells: the bar you look at while you fight
-	var sta := float(n["sta"])
-	var most := maxf(float(n.get("max_sta", 100.0)), 1.0)
-	var bar := Rect2(cx - 146.0, h - 94.0, 244.0, 9.0)
-	UiSkin.pour(c, bar, sta / most, UiSkin.STAMINA.lightened(0.12) if sta > 20.0 else UiSkin.AMBER)
-	var got := clampf(float(n.get("swap_glow", 0.0)), 0.0, 1.0)
-	if got > 0.0:
-		c.draw_rect(bar, Color(1, 1, 1, got * 0.75))
-	hud.pips(c, n, Vector2(cx + 114.0, h - 89.5), 17.5, true)
-	_spells(c, n, cx, h)
-	hud._draw_ult(c, Vector2(cx, h - 44.0), 31.0, float(n.get("ult", 0.0)), String(n.get("klass", "")), true)
-	_orbs(c, n, cx, h, now)
-	_level(c, cx, h, now)
-
-
-func _orbs(c: Control, n: Dictionary, cx: float, h: float, now: float) -> void:
-	var v := [clampf(float(n["hp"]) / maxf(float(n["max"]), 1.0), 0.0, 1.0), clampf(float(n["mana"]) / maxf(float(n.get("max_mana", 100.0)), 1.0), 0.0, 1.0)]
-	if v[0] < _was[0] - 0.005:
+	var hp := clampf(float(n["hp"]) / maxf(float(n["max"]), 1.0), 0.0, 1.0)
+	if hp < _was - 0.005:
 		_hurt = now
-	for i in 2:
-		var at := Vector2(cx + (ORB_X if i == 1 else -ORB_X), h - 58.0)
-		_seen[i] = maxf(v[i], _seen[i] - 0.008)
-		_was[i] = v[i]
-		var b := _balls[i]
-		b.visible = true
-		b.position = at - Vector2(ORB, ORB)
-		var m: ShaderMaterial = b.material
-		m.set_shader_parameter("level", v[i])
-		m.set_shader_parameter("ghost", _seen[i] if i == 0 else 0.0)
-		m.set_shader_parameter("now", fmod(now, 1000.0))
-		m.set_shader_parameter("hurt", clampf(1.0 - (now - _hurt) * 2.2, 0.0, 1.0) if i == 0 else 0.0)
-		m.set_shader_parameter("beat", (0.5 + 0.5 * sin(now * 9.0)) if i == 0 and v[0] <= 0.3 else 0.0)
+	_was = hp
+	if now - _hurt > 0.5:                 # what a blow took stays a moment, then runs out
+		_hp_slow = maxf(hp, _hp_slow - 0.012)
+	_hp_slow = maxf(_hp_slow, hp)
+	var most := room()
+	var r := Rect2(X, 11, clampf(float(n["max"]) * 2.2, 150.0, most), 9)
+	var col := UiSkin.HEALTH
+	if hp <= 0.3:
+		col = col.lightened(0.18 + 0.18 * sin(now * 8.0))
+	UiSkin.tube(c, r, hp, col, _hp_slow)
 	var ward := float(n.get("shield", 0.0))
-	var hat := Vector2(cx - ORB_X, h - 58.0)
 	if ward > 0.0:
-		c.draw_arc(hat, ORB + 7.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(ward / 40.0, 0.0, 1.0), 48, Color("8fe9ff"), 5.0, true)
-	for i in 2:                           # the figures
-		var at := Vector2(cx + (ORB_X if i == 1 else -ORB_X), h - 58.0)
-		var s := "%d" % ceili(float(n["hp"]) if i == 0 else float(n["mana"]))
-		var px := 24 if i == 0 else 19
-		UiSkin.on_map(c, at + Vector2(0, 9.0), s, Color("fff1d6"), px, "t")
+		c.draw_rect(Rect2(X, 7, r.size.x * clampf(ward / 40.0, 0.0, 1.0), 2), Color("a9dcea"))
+	_word(c, Vector2(r.end.x + 8, 20), "%d" % ceili(n["hp"]), UiSkin.TEXT, TYPE)
+	var mr := Rect2(X, 24, clampf(float(n.get("max_mana", 100.0)) * 1.7, 120.0, most), 5)
+	UiSkin.tube(c, mr, float(n["mana"]) / maxf(float(n.get("max_mana", 100.0)), 1.0), UiSkin.MANA)
+	var sr := Rect2(X, 33, clampf(float(n.get("max_sta", 100.0)) * 1.9, 130.0, most), 5)
+	var sta := float(n["sta"])
+	UiSkin.tube(c, sr, sta / maxf(float(n.get("max_sta", 100.0)), 1.0), UiSkin.STAMINA if sta > 20.0 else UiSkin.AMBER)
+	var got := clampf(float(n.get("swap_glow", 0.0)), 0.0, 1.0)      # stamina for a swap right after a hit
+	if got > 0.0:
+		c.draw_rect(sr, Color(1, 1, 1, got * 0.75))
+	hud.pips(c, n, Vector2(sr.end.x + 13.0, 35.5), 11.0)
 
 
-func _level(c: Control, cx: float, h: float, now: float) -> void:
-	var m := ui.me()
-	var lv := int(m.get("level", 1))
-	var xp := clampf(float(m.get("xp", 0.0)) / maxf(float(Gear.xp_for(lv)), 1.0), 0.0, 1.0)
-	var r := Rect2(cx - 142.0, h - 10.0, 284.0, 4.0)      # experience: the groove at the very bottom
-	c.draw_rect(Rect2(r.position, Vector2(r.size.x * xp, r.size.y)), UiSkin.TAN)
-	for i in range(1, 10):
-		c.draw_rect(Rect2(r.position.x + r.size.x * i / 10.0, r.position.y, 1, r.size.y), Color(0, 0, 0, 0.6))
-	var up := now - hud._lv_at
-	var at := Vector2(cx - ORB_X, h - 14.0)
+func _slots(c: Control, n: Dictionary) -> void:
+	var y := hud.size.y - LOW
+	var x := X
+	_flask(c, n, Rect2(x, y, SLOT, SLOT))
+	x += SLOT + 14.0
+	_spells(c, n, x, y)
+	x += (SLOT + 6.0) * 4.0 + 8.0
+	_gun(c, n, Rect2(x, y, SLOT, SLOT))
+	x += SLOT + 14.0
+	hud._draw_ult(c, Vector2(x + SLOT * 0.5, y + SLOT * 0.5), SLOT * 0.5 - 1.0, float(n.get("ult", 0.0)))
+	_type(c, x, y, UiSkin.cap("ultimate"), float(n.get("ult", 0.0)) >= 100.0)
+	_attacks(c, n, y - 12.0)
+
+
+## Words straight on the world: a soft shadow instead of a box.
+func _word(c: Control, at: Vector2, s: String, col: Color, px := 14, f := "b") -> float:
+	c.draw_string_outline(UiSkin.font(f), at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 4, Color(0, 0, 0, 0.55 * col.a))
+	c.draw_string(UiSkin.font(f), at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
+	return UiHud._wide(s, px, f)
+
+
+## The key under a slot.
+func _type(c: Control, x: float, y: float, key: String, lit: bool) -> void:
+	_word(c, Vector2(x + (SLOT - UiHud._wide(key, TYPE, "b")) * 0.5, y + SLOT + 15.0), key, UiSkin.TEXT if lit else UiSkin.DIM, TYPE)
+
+
+## The drawn attack, the ultimate and the heavy attack's special, in one line. What you can't do yet is only a shadow of a word.
+func _attacks(c: Control, n: Dictionary, y: float) -> void:
+	var x := X
+	var ult := float(n.get("ult", 0.0))
+	var klass := String(n.get("klass", ""))
+	var list := []
+	if klass != "":
+		list.append([UiSkin.cap("draw"), UiHud.DRAW_NAMES.get(klass, "Drawn attack"), ult >= Fighter.DRAW_COST - 0.01, UiSkin.GOLD])
+	list.append([UiSkin.cap("ultimate"), UiHud.ULT_NAMES.get(klass, "Ultimate"), ult >= 100.0, Color("fff3d2")])
+	var sp := hud.special_now()
+	if not sp.is_empty():                 # 5.9: what the heavy key gives once the power marks are full enough
+		list.append([UiSkin.cap("heavy"), String(sp["title"]), bool(sp["lit"]), UiSkin.GOLD])
+	for e: Array in list:
+		var a := 1.0 if e[2] else 0.8
+		x += _word(c, Vector2(x, y), e[0], Color(UiSkin.TEXT if e[2] else UiSkin.DIM, a), 13) + 8.0
+		x += _word(c, Vector2(x, y), e[1], Color(e[3] if e[2] else UiSkin.DIM, a), 14) + 20.0
+	var up := UiHud._now() - hud._lv_at
 	if up < UiHud.LEVEL_NOTE:
-		var k := clampf(1.0 - up / 1.2, 0.0, 1.0)
-		c.draw_arc(at, 14.0 + up * 40.0 * k, 0, TAU, 40, Color(UiSkin.BONE, k), 4.0, true)
-	if up < UiHud.LEVEL_NOTE:
-		UiSkin.diamond(c, at, 12.0, Color(UiSkin.BONE, 0.35 + 0.3 * sin(now * 8.0)))
-	hud._t(c, at + Vector2(-20, 5), str(lv), UiSkin.BONE, 14, "t", 40.0, HORIZONTAL_ALIGNMENT_CENTER)
+		var al := clampf(UiHud.LEVEL_NOTE - up, 0.0, 1.0) * minf(up * 5.0 + 0.2, 1.0)
+		_word(c, Vector2(X, y - 24.0), "Level %d. 1 skill point: press %s" % [hud._lv, UiSkin.key("skills")], Color(UiSkin.GOLD, al), 15)
 
 
-func _spells(c: Control, n: Dictionary, cx: float, h: float) -> void:
+func _spells(c: Control, n: Dictionary, x0: float, y: float) -> void:
 	var ids: Array = n.get("spells", ui.my().get("spells", Gear.SPELLS.keys().slice(0, 4)))
 	var cheap := 1.0 + Gear.stat(ui.me().get("skills", {}), "spell_cost")
 	var now := UiHud._now()
 	var spent := _mana - float(n["mana"])
 	_mana = float(n["mana"])
 	for i in 4:
-		var x: float = cx + [-146.0, -92.0, 44.0, 98.0][i]
-		var r := Rect2(x, h - 64.0, SLOT, SLOT)
+		var r := Rect2(x0 + i * (SLOT + 6.0), y, SLOT, SLOT)
 		var id := String(ids[i]) if i < ids.size() and ids[i] != null else ""
 		var key := UiSkin.cap("spell_%d" % (i + 1))
+		UiSkin.draw_art(c, r, "slot")
 		if not Gear.SPELLS.has(id):
-			hud._t(c, Vector2(x, r.position.y + SLOT * 0.5 + 5.0), key, UiSkin.DEAD, 14, "b", SLOT, HORIZONTAL_ALIGNMENT_CENTER)
+			_type(c, r.position.x, y, key, false)
 			continue
 		var cost := float(Gear.SPELLS[id]["mana"]) * cheap
 		if spent > 1.0 and absf(spent - cost) < 1.5 and Input.is_action_pressed("spell_%d" % (i + 1)):
@@ -163,55 +133,44 @@ func _spells(c: Control, n: Dictionary, cx: float, h: float) -> void:
 		hud._ready_was[i] = ok
 		var flash := clampf(1.0 - (now - hud._ready_at[i]) * 2.5, 0.0, 1.0)
 		var hit := clampf(1.0 - (now - _cast[i]) * 6.0, 0.0, 1.0)
-		r = r.grow(-2.0 * hit)
-		c.draw_texture_rect(UiSkin.tex("spell_" + id), r.grow(-3), false, Color.WHITE if ok else Color(0.5, 0.46, 0.48))
-		if not ok:
-			var z := r.grow(-1)
-			c.draw_rect(Rect2(z.position, Vector2(z.size.x, z.size.y * (1.0 - got))), Color(0.03, 0.02, 0.02, 0.74))
-			c.draw_rect(Rect2(z.position + Vector2(0, z.size.y * (1.0 - got)), Vector2(z.size.x, 2)), UiSkin.MANA.lightened(0.3))
+		c.draw_texture_rect(UiSkin.tex("spell_" + id), r.grow(-5.0 - 2.0 * hit), false, Color.WHITE if ok else Color(0.45, 0.45, 0.48))
+		if not ok:                        # fills up from the bottom as mana comes back
+			c.draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(SLOT - 2.0, (SLOT - 2.0) * (1.0 - got))), Color(0, 0, 0, 0.6))
 		if flash > 0.0:
-			c.draw_rect(r.grow(-3), Color(1, 1, 1, flash * 0.4))
-			c.draw_rect(r.grow(1.0 + 4.0 * (1.0 - flash)), Color(UiSkin.BONE, flash), false, 2.0)
-		UiW.Key.paint(c, Vector2(x + (SLOT - UiW.Key.cap_width(key, 11)) * 0.5, h - 76.0), key, 11, UiSkin.BONE if ok else UiSkin.DIM)
+			c.draw_rect(r, Color(UiSkin.GOLD, flash), false, 1.5)
+		_type(c, r.position.x, y, key, ok)
 
 
-## The flask in its socket: how many are left, and its key.
-func _flask(c: Control, n: Dictionary, x: float, h: float) -> void:
+func _flask(c: Control, n: Dictionary, r: Rect2) -> void:
 	var fl := int(n["flasks"])
-	var r := Rect2(x - 22.0, h - 73.0, 44.0, 64.0)
-	UiSkin.draw_fine(c, r.position, "flask_%d" % clampi(fl, 0, 4))      # five pictures, from empty to full
-	UiSkin.on_map(c, r.end + Vector2(-9, -5), str(fl), Color("fff1d6") if fl > 0 else UiSkin.RED, 17, "t")
-	var key := UiSkin.cap("flask")
-	UiW.Key.paint(c, Vector2(r.position.x + (44.0 - UiW.Key.cap_width(key, 11)) * 0.5, h - 92.0), key, 11, UiSkin.BONE if fl > 0 else UiSkin.DEAD)
+	UiSkin.draw_art(c, r, "slot")
+	var t := UiSkin.fine("flask_%d" % clampi(fl, 0, 4))
+	if t != null:
+		c.draw_texture_rect(t, r.grow(-1.0), false)
+	_word(c, r.end + Vector2(-UiHud._wide(str(fl), 14, "b") - 4.0, -5), str(fl), UiSkin.BONE if fl > 0 else UiSkin.RED)
+	_type(c, r.position.x, r.position.y, UiSkin.cap("flask"), fl > 0)
 
 
-## The gun in its socket: what is in it, what you still have, and the key that brings it to your hand.
-func _gun(c: Control, n: Dictionary, x: float, h: float) -> void:
+## The gun: what is in it, what you still have, and the key that brings it to your hand.
+func _gun(c: Control, n: Dictionary, r: Rect2) -> void:
 	var gun := String(n.get("gun", ""))
-	var r := Rect2(x - 22.0, h - 73.0, 44.0, 64.0)
+	var held := gun != "" and String(n.get("hand", "")) == "gun"
+	UiSkin.draw_art(c, r, "slot_on" if held else "slot")
 	if gun == "":
-		hud._t(c, r.position + Vector2(0, 29), "No", UiSkin.DEAD, 12, "b", 44.0, HORIZONTAL_ALIGNMENT_CENTER)
-		hud._t(c, r.position + Vector2(0, 42), "gun", UiSkin.DEAD, 12, "b", 44.0, HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	var mag := int(n.get("mag", 0))
 	var full := maxi(int(n.get("mag_max", 1)), 1)
 	var load := float(n.get("reload", 0.0))
 	var stock := SimSiege.ammo_for(ui.state, ui.pid)
-	var held := String(n.get("hand", "")) == "gun"
-	if held:
-		c.draw_rect(r, Color(UiSkin.BLOOD, 0.35))
-	c.draw_texture_rect(UiSkin.tex("gear_" + gun), Rect2(r.position + Vector2(3, 6), Vector2(38, 38)), false, Color(0.55, 0.52, 0.55) if mag <= 0 else (Color.WHITE if held else Color(0.78, 0.74, 0.7)))
+	c.draw_texture_rect(UiSkin.tex("gear_" + gun), Rect2(r.position + Vector2(6, 1), Vector2(32, 32)), false, Color(0.5, 0.5, 0.53) if mag <= 0 else (Color.WHITE if held else Color(0.8, 0.8, 0.8)))
 	if load > 0.0:
-		UiSkin.pour(c, Rect2(r.position + Vector2(4, 51), Vector2(36, 7)), load, UiSkin.AMBER)
-	elif mag == 0:
-		UiSkin.on_map(c, r.position + Vector2(22, 57), "No ammo" if stock <= 0 else "%s reload" % UiSkin.cap("reload"), UiSkin.RED if stock <= 0 else UiSkin.AMBER, 12)
+		UiSkin.pour(c, Rect2(r.position + Vector2(4, SLOT - 6.0), Vector2(SLOT - 8.0, 2)), load, UiSkin.GOLD)
 	else:
-		var a := str(mag)
-		var b := "/%d" % stock
-		var aw := UiHud._wide(a, 16, "t")
-		var w := aw + UiHud._wide(b, 11) + 1.0
-		var at := r.position + Vector2(22.0 - w * 0.5, 58.0)
-		UiSkin.on_map(c, at, a, Color("fff1d6").lerp(UiSkin.AMBER, clampf(float(n.get("load_glow", 0.0)) * 1.5, 0.0, 1.0)), 16, "t", false)
-		UiSkin.on_map(c, at + Vector2(aw + 1.0, 0), b, UiSkin.TEXT if stock > full else UiSkin.RED, 11, "", false)
-	var key := UiSkin.cap("swap")
-	UiW.Key.paint(c, Vector2(r.position.x + (44.0 - UiW.Key.cap_width(key, 11)) * 0.5, h - 92.0), key, 11, UiSkin.BONE if mag > 0 else UiSkin.DEAD)
+		var s := str(mag) if mag > 0 else ("Empty" if stock <= 0 else UiSkin.cap("reload"))
+		var tail := " %d" % stock if mag > 0 else ""
+		var w := UiHud._wide(s, 13, "b") + UiHud._wide(tail, 10)
+		var at := r.position + Vector2((SLOT - w) * 0.5, SLOT - 4.0)
+		var col := UiSkin.BONE.lerp(UiSkin.AMBER, clampf(float(n.get("load_glow", 0.0)) * 1.5, 0.0, 1.0)) if mag > 0 else (UiSkin.RED if stock <= 0 else UiSkin.AMBER)
+		var used := _word(c, at, s, col, 13)
+		_word(c, at + Vector2(used, 0), tail, UiSkin.DIM if stock > full else UiSkin.RED, 10, "")
+	_type(c, r.position.x, r.position.y, UiSkin.cap("swap"), mag > 0)

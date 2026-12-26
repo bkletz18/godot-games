@@ -199,7 +199,6 @@ func _play() -> void:
 	_switch("parry_words", "Parry words", "Says early, late or perfect after you guard")
 	_switch("numbers", "Damage numbers", "")
 	_switch("minimap", "Small map", "In the top right corner, while no menu is open there")
-	_switch("hud_orbs", "Health and mana in orbs", "In the middle at the bottom. Off, they are bars on the left")
 	_switch("menu_motion", "Moving menus", "Menus slide in and answer the mouse. Off, they are simply there")
 	_switch("hitstop", "Freeze on hit", "Hard hits stop the action for a blink")
 	_switch("hold_attack", "Hold to attack", "Hold the button down and the combo goes on by itself")

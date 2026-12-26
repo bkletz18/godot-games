@@ -1,33 +1,34 @@
 class_name UiSkin
 extends RefCounted
-## One look for every menu: black, bone and blood. Ink pages with one thin bronze line and a leaf in each corner,
-## paper for what the company wrote, one wax red button for the main thing to do. Teal is the player and never a menu colour.
+## One look for the fight and every menu, and it stays out of the way: near black, hairlines, pale words, and gold only on what is chosen or ready.
+## No drawn frames and no ornaments. Teal is the player and never a menu colour.
 
-const BG := Color("0b0809")            # ink: the base of everything
-const PANEL := Color(0.063, 0.051, 0.055, 0.975)      # inside frames
-const CELL := Color("171213")
-const CELL_HI := Color("261b1c")
-const LINE := Color("54403a")          # dark bronze: frame lines, rules, bar edges
-const BRONZE := Color("8f7160")        # the line under a word you can press
-const TAN := Color("be9b7a")           # the leaf in each corner
-const TEXT := Color("d9c0a0")          # everything you read
-const DIM := Color("a38a76")           # second line, units, words not chosen
-const BONE := Color("e3cba6")          # names, money, what is chosen, what is good
+const BG := Color("08080a")            # ink: the base of everything
+const PANEL := Color(0.031, 0.031, 0.037, 0.94)      # what a menu stands on
+const GOLD := Color("c8ab6e")          # what is chosen, and what is ready
+const CELL := Color("131316")
+const CELL_HI := Color("1f1f23")
+const LINE := Color("3a3a3e")          # dark bronze: frame lines, rules, bar edges
+const BRONZE := Color("8d8168")        # the line under a word you can press
+const TAN := Color("b9a67c")           # the leaf in each corner
+const TEXT := Color("d8d4ca")          # everything you read
+const DIM := Color("98948b")           # second line, units, words not chosen
+const BONE := Color("f0e9d8")          # names, money, what is chosen, what is good
 const TEAL := BONE                     # the old name: nothing in a menu is teal any more
 const YOU := Color("2ff3d6")           # the player. Only where something on screen IS you
 const VIOLET := Color("b98cff")        # the Land, bosses
-const AMBER := Color("e2a54a")         # look here: hints and warnings that are not yet a "no"
-const RED := Color("e0626a")           # can't, losses. Always with a word
-const DEAD := Color("85726a")          # text on something you can't use now
-const WAX := Color("8f1826")           # the one main button, ribbons
-const BLOOD := Color("b3202f")         # the chosen slot, the small diamond, bosses
-const TITLE_RED := Color("c92a38")     # the game's title only
-const PAPER := Color("d3bb98")         # the company wrote this
-const PAPER_INK := Color("2a1a14")     # words on paper
-const PAPER_RED := Color("7a1420")     # the one red line on paper
-const HEALTH := Color("a5222f")
-const STAMINA := Color("7d8450")
-const MANA := Color("51659a")
+const AMBER := Color("d8b066")         # look here: hints and warnings that are not yet a "no"
+const RED := Color("d9706c")           # can't, losses. Always with a word
+const DEAD := Color("6f6c68")          # text on something you can't use now
+const WAX := Color("7a2326")           # the one main button, ribbons
+const BLOOD := Color("9c2c2f")         # the chosen slot, the small diamond, bosses
+const TITLE_RED := Color("b5383a")     # the game's title only
+const PAPER := Color("17171a")         # the company wrote this
+const PAPER_INK := Color("e5dfd0")     # words on paper
+const PAPER_RED := Color("dc9080")     # the one red line on paper
+const HEALTH := Color("a3262b")
+const STAMINA := Color("5c8a4c")
+const MANA := Color("3f66b0")
 ## The map is the company's survey, and its colours are inks: each ore close to the ore itself but quiet enough to share one sheet.
 ## Violet is left to the Land, so oil is a dull plum.
 const ORE := {"iron_ore": Color("b0522c"), "coal": Color("17120f"), "crystal": Color("8db4bb"), "oil": Color("5b4a5f")}
@@ -40,14 +41,26 @@ const SHEET := {
 const FACE_CELLS := 40.0               # a portrait is this many big pixels across
 const FACE_LO := 0.17
 const FACE_HI := 0.42
-const NAME_PX := 34                    # the blackletter is never drawn smaller than this
+const NAME_PX := 30                    # names are never drawn smaller than this
 const ART := "res://assets/ui/"
 ## The drawn parts, made by test/ui_make.py: [corner, padding left, top, right, bottom, how far it reaches outside its box (thorns)]
 const PARTS := {"frame": [48, 24, 18, 24, 24, 0], "box": [12, 14, 11, 14, 12, 0], "note": [12, 14, 9, 14, 9, 0], "slot": [10, 7, 7, 7, 7, 0], "slot_on": [10, 7, 7, 7, 7, 0], "slot_hot": [10, 7, 7, 7, 7, 0], "key": [6, 6, 0, 6, 2, 0],
 	"wax": [12, 20, 7, 20, 8, 0], "wax_hi": [12, 20, 7, 20, 8, 0], "wax_off": [12, 20, 7, 20, 8, 0], "btn": [12, 12, 4, 12, 4, 0], "btn_hi": [12, 12, 4, 12, 4, 0], "btn_on": [12, 12, 4, 12, 4, 0], "paper": [32, 26, 20, 26, 22, 0]}
-## The boxes that were built in 3D (assets/ui/fine): [corner in screen pixels, what is behind an open middle]
-const CUTS := {"frame": [32, Color("100c0ff8")], "box": [10, Color("17121590")], "btn": [10, Color.TRANSPARENT], "btn_hi": [10, Color.TRANSPARENT], "btn_on": [10, Color.TRANSPARENT],
-	"wax": [10, Color.TRANSPARENT], "wax_hi": [10, Color.TRANSPARENT], "wax_off": [10, Color.TRANSPARENT]}
+## How each box looks: [colour at its top, at its bottom, its hairline]. Gold means chosen.
+const LOOKS := {"frame": [Color(0.043, 0.043, 0.05, 0.95), Color(0.024, 0.024, 0.028, 0.95), Color(1, 1, 1, 0.09)],
+	"box": [Color(1, 1, 1, 0.035), Color(1, 1, 1, 0.02), Color(1, 1, 1, 0.075)],
+	"note": [Color(0.03, 0.03, 0.035, 0.9), Color(0.03, 0.03, 0.035, 0.9), Color.TRANSPARENT],
+	"paper": [Color(1, 1, 1, 0.05), Color(1, 1, 1, 0.025), Color(0.78, 0.67, 0.43, 0.3)],
+	"slot": [Color(0, 0, 0, 0.5), Color(0, 0, 0, 0.5), Color(1, 1, 1, 0.15)],
+	"slot_hot": [Color(0.16, 0.15, 0.13, 0.7), Color(0.06, 0.06, 0.06, 0.7), Color(1, 1, 1, 0.4)],
+	"slot_on": [Color(0.1, 0.09, 0.07, 0.8), Color(0.27, 0.225, 0.14, 0.8), Color(0.78, 0.67, 0.43, 0.9)],
+	"key": [Color(1, 1, 1, 0.1), Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.2)],
+	"btn": [Color(1, 1, 1, 0.055), Color(1, 1, 1, 0.035), Color(1, 1, 1, 0.12)],
+	"btn_hi": [Color(1, 1, 1, 0.12), Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.4)],
+	"btn_on": [Color(0.78, 0.67, 0.43, 0.16), Color(0.78, 0.67, 0.43, 0.26), Color(0.78, 0.67, 0.43, 0.8)],
+	"wax": [Color("d9c491"), Color("bfa367"), Color.TRANSPARENT],
+	"wax_hi": [Color("f0dfb4"), Color("d8bd82"), Color.TRANSPARENT],
+	"wax_off": [Color(1, 1, 1, 0.02), Color(1, 1, 1, 0.02), Color(1, 1, 1, 0.07)]}
 const SIZE := 14                       # normal text
 
 static var _fonts := {}
@@ -58,19 +71,22 @@ static var _parts := {}
 static var _ui_tex := {}
 
 
-## "" is for sentences, "b" for buttons, prices and names of things, "t" for big figures, "n" is the blackletter for names (34 px or more, never a sentence).
+## "" is for sentences, "b" for buttons, prices and names of things, "t" for big figures, "n" is the tall serif for names (never small, never a sentence).
 static func font(which := "") -> Font:
 	if _fonts.has(which):
 		return _fonts[which]
 	var f: Font = ThemeDB.fallback_font
 	if which == "n":
-		if ResourceLoader.exists("res://ui/fonts/Jacquard24-Regular.ttf"):
-			f = load("res://ui/fonts/Jacquard24-Regular.ttf")
-	elif ResourceLoader.exists("res://ui/fonts/Alegreya.ttf"):
+		if ResourceLoader.exists("res://ui/fonts/CormorantGaramond.ttf"):
+			var nv := FontVariation.new()
+			nv.base_font = load("res://ui/fonts/CormorantGaramond.ttf")
+			nv.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 600}
+			f = nv
+	elif ResourceLoader.exists("res://ui/fonts/SourceSans3.ttf"):
 		var ts := TextServerManager.get_primary_interface()
 		var v := FontVariation.new()
-		v.base_font = load("res://ui/fonts/Alegreya.ttf")
-		v.variation_opentype = {ts.name_to_tag("wght"): {"": 500, "b": 800, "t": 900}[which]}
+		v.base_font = load("res://ui/fonts/SourceSans3.ttf")
+		v.variation_opentype = {ts.name_to_tag("wght"): {"": 400, "b": 600, "t": 600}[which]}
 		v.opentype_features = {ts.name_to_tag("lnum"): 1, ts.name_to_tag("tnum"): 1}
 		f = v
 	_fonts[which] = f
@@ -84,126 +100,66 @@ static func part(file: String) -> Texture2D:
 	return _ui_tex[file]
 
 
-## A box cut from a fine part: its corners stay as they are, its sides and its middle repeat, every second piece turned round.
-class Cut extends StyleBox:
+## A flat box with a hairline round it.
+class Plain extends StyleBox:
 	@export var kind := ""                # exported, so that duplicate() takes them along
 	@export var tint := Color.WHITE
-	@export var open := false                     # only its edge
+	@export var open := false             # only its edge
+	@export var edge := Color.TRANSPARENT # a note: a line in its own colour down the left side
 
 	func _draw(to: RID, r: Rect2) -> void:
-		var t := UiSkin.fine(kind)
-		if t == null or not r.has_area():
+		if not r.has_area():
 			return
-		var q := UiSkin.FINE
-		var z := t.get_size() / q
-		var n: float = CUTS[kind][0]
-		var k := minf(1.0, minf(r.size.x, r.size.y) / (n * 2.0))      # a box smaller than its corners gets smaller corners
-		var m := n * k
-		var back: Color = CUTS[kind][1]
-		if back.a > 0.0 and not open:
-			RenderingServer.canvas_item_add_rect(to, r.grow(-2.0 * k), back * Color(1, 1, 1, tint.a))
-		var xs := _spans(r.size.x, m, (z.x - n * 2.0) * k)
-		var ys := _spans(r.size.y, m, (z.y - n * 2.0) * k)
-		for y: Array in ys:
-			for x: Array in xs:
-				if x[2] == 1 and y[2] == 1 and back.a > 0.0:
-					continue              # the middle of an open box is empty in the picture too
-				var src := Rect2(_from(x, n, z.x, k), _from(y, n, z.y, k), x[1] / k, y[1] / k)
-				var at := Rect2(r.position + Vector2(x[0], y[0]), Vector2(-x[1] if x[3] else x[1], -y[1] if y[3] else y[1]))
-				RenderingServer.canvas_item_add_texture_rect_region(to, at, t.get_rid(), Rect2(src.position * q, src.size * q), tint, false, false)
-
-	## [where, how long, 0 first corner / 1 between / 2 last corner, turned round?]
-	static func _spans(long: float, m: float, step: float) -> Array:
-		var out := [[0.0, m, 0, false]]
-		var x := m
-		var back := false
-		while x < long - m - 0.01:
-			var w := minf(step, long - m - x)
-			out.append([x, w, 1, back])
-			x += w
-			back = not back
-		out.append([long - m, m, 2, false])
-		return out
-
-	static func _from(s: Array, n: float, whole: float, k: float) -> float:
-		if s[2] == 0:
-			return 0.0
-		if s[2] == 2:
-			return whole - n
-		return whole - n - s[1] / k if s[3] else n
+		var k: Array = LOOKS[kind]
+		var a := r.position
+		var b := r.end
+		if not open:
+			var top: Color = k[0] * tint
+			var low: Color = k[1] * tint
+			RenderingServer.canvas_item_add_polygon(to, PackedVector2Array([a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)]), PackedColorArray([top, top, low, low]))
+		var line: Color = k[2] * tint
+		if line.a > 0.0:
+			for q: Rect2 in [Rect2(a, Vector2(r.size.x, 1)), Rect2(a.x, b.y - 1, r.size.x, 1), Rect2(a.x, a.y + 1, 1, r.size.y - 2), Rect2(b.x - 1, a.y + 1, 1, r.size.y - 2)]:
+				RenderingServer.canvas_item_add_rect(to, q, line)
+		if edge.a > 0.0:
+			RenderingServer.canvas_item_add_rect(to, Rect2(a, Vector2(2, r.size.y)), edge)
 
 
-## One of the drawn boxes: "frame" for a window, "box" for a small one, "paper" for a letter, "wax" for the main button, "slot" for a picture.
+## One of the boxes: "frame" for a window, "box" for a small one, "paper" for a letter, "wax" for the main button, "slot" for a picture.
 ## Each call gives a fresh copy, so one caller's padding never moves another's.
 static func art(kind: String, pad_x := -1, pad_y := -1) -> StyleBox:
 	var k: Array = PARTS[kind]
-	if part(kind) == null:
-		return box(PANEL, LINE, k[1], k[2])
-	if CUTS.has(kind) and fine(kind) != null:
-		var f := Cut.new()
-		f.kind = kind
-		f.content_margin_left = k[1] if pad_x < 0 else pad_x
-		f.content_margin_right = k[3] if pad_x < 0 else pad_x
-		f.content_margin_top = k[2] if pad_y < 0 else pad_y
-		f.content_margin_bottom = k[4] if pad_y < 0 else pad_y
-		return f
-	if not _parts.has(kind):
-		var s := StyleBoxTexture.new()
-		s.texture = part(kind)
-		s.set_texture_margin_all(k[0])
-		s.content_margin_left = k[1]
-		s.content_margin_top = k[2]
-		s.content_margin_right = k[3]
-		s.content_margin_bottom = k[4]
-		s.set_expand_margin_all(k[5])
-		s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
-		s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
-		_parts[kind] = s
-	var out: StyleBoxTexture = _parts[kind].duplicate()
-	if pad_x >= 0:
-		out.content_margin_left = pad_x
-		out.content_margin_right = pad_x
-	if pad_y >= 0:
-		out.content_margin_top = pad_y
-		out.content_margin_bottom = pad_y
-	return out
+	var f := Plain.new()
+	f.kind = kind
+	f.content_margin_left = k[1] if pad_x < 0 else pad_x
+	f.content_margin_right = k[3] if pad_x < 0 else pad_x
+	f.content_margin_top = k[2] if pad_y < 0 else pad_y
+	f.content_margin_bottom = k[4] if pad_y < 0 else pad_y
+	return f
 
 
 ## The same boxes for code that draws by hand.
 static func draw_art(c: CanvasItem, r: Rect2, kind: String, tint := Color.WHITE) -> void:
-	var k: Array = PARTS[kind]
-	if CUTS.has(kind) and fine(kind) != null:
-		if not _parts.has(kind):
-			_parts[kind] = art(kind)
-		(_parts[kind] as Cut).tint = tint
-		c.draw_style_box(_parts[kind], r)
-		(_parts[kind] as Cut).tint = Color.WHITE
-		return
-	if part(kind) == null or r.size.x < float(k[0]) * 2.0 or r.size.y < float(k[0]) * 2.0:
-		c.draw_rect(r, Color(PANEL, tint.a))
-		c.draw_rect(r, Color(LINE, tint.a), false, 2.0)
-		return
 	if not _parts.has(kind):
-		art(kind)
-	var sb: StyleBoxTexture = _parts[kind]
-	sb.modulate_color = tint
-	c.draw_style_box(sb, r)
-	sb.modulate_color = Color.WHITE
+		_parts[kind] = art(kind)
+	var f: Plain = _parts[kind]
+	f.tint = tint
+	c.draw_style_box(f, r)
+	f.tint = Color.WHITE
 
 
-## The same box with its rim in a colour of its own: a warning, a note, a player's card.
+## The same box with a line in a colour of its own: a warning, a note, a player's card.
 static func note(col: Color, pad_x := -1, pad_y := -1) -> StyleBox:
-	var sb := art("note", pad_x, pad_y)
-	if sb is StyleBoxTexture:
-		(sb as StyleBoxTexture).modulate_color = col
-	return sb
+	var f: Plain = art("note", pad_x, pad_y)
+	f.edge = col
+	return f
 
 
 const FINE := 3.0                     # the fine parts have 3 px for every pixel of the 1280 x 720 screen
 static var _fine_tex := {}
 
 
-## A part built and lit in 3D by test/ui_forge.py. Unlike the pixel parts it is drawn smooth, whatever draws it.
+## A picture rendered by test/ui_forge.py, drawn smooth whatever draws it.
 static func fine(file: String) -> Texture2D:
 	if not _fine_tex.has(file):
 		var path := ART + "fine/" + file + ".png"
@@ -220,72 +176,25 @@ static func fine(file: String) -> Texture2D:
 	return _fine_tex[file]
 
 
-## A fine part with its top left corner at at.
-static func draw_fine(c: CanvasItem, at: Vector2, file: String, tint := Color.WHITE) -> void:
-	var t := fine(file)
-	if t != null:
-		c.draw_texture_rect(t, Rect2(at, t.get_size() / FINE), false, tint)
-
-
-## A piece x0..x1 of a fine part, repeated from x to end. Every second one is turned round, so no seam shows.
-static func _run(c: CanvasItem, t: Texture2D, x: float, end: float, y: float, h: float, x0: float, x1: float, k: float, tint: Color) -> void:
-	var step := (x1 - x0) * k
-	var back := false
-	while x < end - 0.01:
-		var w := minf(step, end - x)
-		var src := Rect2((x1 - w / k if back else x0) * FINE, 0, w / k * FINE, t.get_height())
-		c.draw_texture_rect_region(t, Rect2(x, y, -w if back else w, h), src, tint)
-		x += w
-		back = not back
-
-
-## A bar: a plain steel channel with what is in it. r is the bar itself: the steel stands round it, reach() px at each end.
-## v and ghost are 0 to 1; ghost is what was there a moment ago, shown in bone.
+## A bar: a thin dark line with what is in it, and a hairline round it. v and ghost are 0 to 1; ghost is what was there a moment ago.
 static func tube(c: CanvasItem, r: Rect2, v: float, col: Color, ghost := -1.0, alpha := 1.0) -> void:
 	r = Rect2(r.position.round(), r.size.round())
-	var thick := r.size.y >= 12.0
-	var t := fine("tube" if thick else "tube_thin")
-	var steel: bool = t != null and r.size.y >= 6.0 and r.size.x >= 48.0
-	if not steel:
-		c.draw_rect(r.grow(1), Color(LINE, alpha))
-	c.draw_rect(r, Color(Color("0d090b"), alpha))
+	c.draw_rect(r.grow(1), Color(0, 0, 0, 0.62 * alpha))
 	if ghost > v:
-		c.draw_rect(Rect2(r.position, Vector2(roundf(r.size.x * clampf(ghost, 0.0, 1.0)), r.size.y)), Color(BONE, alpha))
+		c.draw_rect(Rect2(r.position, Vector2(roundf(r.size.x * clampf(ghost, 0.0, 1.0)), r.size.y)), Color(Color("c9a45c"), alpha))
 	pour(c, r, v, col, alpha)
-	if not steel:
-		return
-	var end := 9.0 if thick else 6.0      # where the hole begins in the picture, and how thick its rim is
-	var rim := 4.0 if thick else 3.0
-	var cap := 18.0
-	var wide := t.get_width() / FINE
-	var k := r.size.y / (t.get_height() / FINE - rim * 2.0)
-	var y := r.position.y - rim * k
-	var h := t.get_height() / FINE * k
-	var tint := Color(1, 1, 1, alpha)
-	var a := r.position.x - end * k
-	var b := r.end.x + end * k
-	c.draw_texture_rect_region(t, Rect2(a, y, cap * k, h), Rect2(0, 0, cap * FINE, t.get_height()), tint)
-	_run(c, t, a + cap * k, b - cap * k, y, h, cap, wide - cap, k, tint)
-	c.draw_texture_rect_region(t, Rect2(b - cap * k, y, cap * k, h), Rect2((wide - cap) * FINE, 0, cap * FINE, t.get_height()), tint)
+	c.draw_rect(r.grow(1.5), Color(Color("d6cdb8"), 0.34 * alpha), false, 1.0)
 
 
-## How far the steel of a bar h px high stands out at each end.
-static func reach(h: float) -> float:
-	return 9.0 * h / 14.0 if h >= 12.0 else 6.0 * h / 7.0
-
-
-## What fills a bar: thick and lit from above, in any colour.
+## What fills a bar: its colour, a little lighter at the top.
 static func pour(c: CanvasItem, r: Rect2, v: float, col: Color, alpha := 1.0) -> void:
 	var w := roundf(r.size.x * clampf(v, 0.0, 1.0))
 	if w <= 0.0:
 		return
-	var t := fine("fill")
-	if t == null:
-		c.draw_rect(Rect2(r.position, Vector2(w, r.size.y)), Color(col, alpha))
-		return
-	_run(c, t, r.position.x, r.position.x + w, r.position.y, r.size.y, 0.0, t.get_width() / FINE, 1.0, Color(col.r * 1.75, col.g * 1.75, col.b * 1.75, alpha))
-	if w > 3.0 and v < 0.999:            # the edge that moves is the brightest thing in it
-		c.draw_rect(Rect2(r.position + Vector2(w - 2.0, 0), Vector2(2, r.size.y)), Color(col.lightened(0.45), alpha))
+	var a := Color(col.lightened(0.14), alpha)
+	var b := Color(col.darkened(0.14), alpha)
+	var p := r.position
+	c.draw_polygon(PackedVector2Array([p, p + Vector2(w, 0), p + Vector2(w, r.size.y), p + Vector2(0, r.size.y)]), PackedColorArray([a, a, b, b]))
 
 
 ## A bar by name, for older callers: kind is "health", "stamina", "mana" or "bone".
@@ -307,15 +216,12 @@ static func band(c: CanvasItem, r: Rect2, alpha := 0.8, line := BRONZE) -> void:
 			fade_line(c, Vector2(r.position.x, y), r.size.x, line, false)
 
 
-## A line that thins out to both sides, with a diamond in its middle or where at says (0..1).
-static func fade_line(c: CanvasItem, from: Vector2, w: float, col := BRONZE, gem := true, at := 0.5) -> void:
+## A line that thins out to both sides, thickest in its middle or where at says (0..1).
+static func fade_line(c: CanvasItem, from: Vector2, w: float, col := BRONZE, _gem := true, at := 0.5) -> void:
 	var m := from + Vector2(w * at, 0)
 	var no := Color(col, 0.0)
 	c.draw_polygon(PackedVector2Array([from, m + Vector2(0, -1), m + Vector2(0, 1)]), PackedColorArray([no, col, col]))
 	c.draw_polygon(PackedVector2Array([from + Vector2(w, 0), m + Vector2(0, 1), m + Vector2(0, -1)]), PackedColorArray([no, col, col]))
-	if gem:
-		diamond(c, m, 4.5, col)
-		diamond(c, m, 2.5, BLOOD)
 
 
 ## Ink, blood and bone only (ui/tone.gdshader). cells above 0 also cuts the picture into that many big pixels across.
@@ -360,40 +266,17 @@ static func cut(s: StyleBoxFlat, _n: int) -> StyleBoxFlat:
 ## A plate for code that draws by hand: corners cut off, a line round it, a brighter tick in each corner. n is not used.
 static func plate(c: CanvasItem, r: Rect2, bg: Color, line := Color.TRANSPARENT, _n := 6.0, w := 1.0) -> void:
 	r = Rect2(r.position.round(), r.size.round())
-	var k := 5.0 if minf(r.size.x, r.size.y) >= 24.0 else (3.0 if minf(r.size.x, r.size.y) >= 12.0 else 0.0)
-	var a := r.position
-	var b := r.end
-	var pts := PackedVector2Array([a + Vector2(k, 0), Vector2(b.x - k, a.y), Vector2(b.x, a.y + k), b - Vector2(0, k), b - Vector2(k, 0), Vector2(a.x + k, b.y), Vector2(a.x, b.y - k), a + Vector2(0, k)]) if k > 0.0 \
-		else PackedVector2Array([a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)])
 	if bg.a > 0.0 and r.has_area():
-		c.draw_colored_polygon(pts, bg)
-	if line.a <= 0.0:
-		return
-	pts.append(pts[0])
-	c.draw_polyline(pts, line, maxf(w, 1.0))
+		c.draw_rect(r, bg)
+	if line.a > 0.0 and line != LINE:     # a plain plate needs no edge: only one that says something has it
+		c.draw_rect(r.grow(-0.5), line, false, maxf(minf(w, 1.5), 1.0))
 
 
 ## Only the edge of a drawn box, over whatever is there already: its corners, and between them the outer px of its sides.
 static func draw_frame(c: CanvasItem, r: Rect2, kind := "frame", px := 2.0) -> void:
-	if CUTS.has(kind) and fine(kind) != null:
-		var f: Cut = art(kind)
-		f.open = true
-		c.draw_style_box(f, r)
-		return
-	var t := part(kind)
-	if t == null:
-		c.draw_rect(r, LINE, false, 2.0)
-		return
-	var n := float(PARTS[kind][0])
-	r = r.grow(PARTS[kind][5])
-	px += float(PARTS[kind][5]) * 1.6
-	var z := t.get_size()
-	var mid := z - Vector2(n, n) * 2.0
-	for x: float in [0.0, 1.0]:
-		for y: float in [0.0, 1.0]:
-			c.draw_texture_rect_region(t, Rect2(r.position + (r.size - Vector2(n, n)) * Vector2(x, y), Vector2(n, n)), Rect2((z - Vector2(n, n)) * Vector2(x, y), Vector2(n, n)))
-		c.draw_texture_rect_region(t, Rect2(r.position.x + n, r.position.y + (r.size.y - px) * x, r.size.x - n * 2.0, px), Rect2(n, (z.y - px) * x, mid.x, px))
-		c.draw_texture_rect_region(t, Rect2(r.position.x + (r.size.x - px) * x, r.position.y + n, px, r.size.y - n * 2.0), Rect2((z.x - px) * x, n, px, mid.y))
+	var f: Plain = art(kind)
+	f.open = true
+	c.draw_style_box(f, r)
 
 
 ## A name on a map: a small ink tag with a line in the colour of whatever it names, at is the middle of its lower edge.
@@ -473,7 +356,7 @@ static func theme() -> Theme:
 	t.set_stylebox("panel", "PanelContainer", art("frame"))
 	t.set_constant("separation", "VBoxContainer", 6)
 	t.set_constant("separation", "HBoxContainer", 6)
-	t.set_stylebox("panel", "TooltipPanel", art("box"))
+	t.set_stylebox("panel", "TooltipPanel", art("frame", 12, 8))
 	t.set_color("font_color", "TooltipLabel", TEXT)
 	t.set_font_size("font_size", "TooltipLabel", SIZE)
 	t.set_stylebox("normal", "LineEdit", box(BG, LINE, 10, 6))
@@ -481,15 +364,10 @@ static func theme() -> Theme:
 	t.set_color("font_color", "LineEdit", TEXT)
 	t.set_color("font_placeholder_color", "LineEdit", DIM)
 	t.set_color("caret_color", "LineEdit", BONE)
-	var bar := box(Color("140f10"), LINE, 6, 0)
+	var bar := box(Color(1, 1, 1, 0.05), Color.TRANSPARENT, 2, 0)
 	t.set_stylebox("scroll", "VScrollBar", bar)
 	for k: String in ["grabber", "grabber_highlight", "grabber_pressed"]:
-		var g := StyleBoxTexture.new()
-		g.texture = part("grip")
-		g.texture_margin_top = 12
-		g.texture_margin_bottom = 12
-		g.modulate_color = Color(0.8, 0.8, 0.8) if k == "grabber" else Color(1.25, 1.2, 1.15)
-		t.set_stylebox(k, "VScrollBar", g if g.texture != null else box(LINE if k == "grabber" else BRONZE, Color.TRANSPARENT, 4, 0))
+		t.set_stylebox(k, "VScrollBar", box(Color(1, 1, 1, 0.22) if k == "grabber" else Color(1, 1, 1, 0.5), Color.TRANSPARENT, 2, 0))
 	_theme = t
 	return t
 
@@ -575,14 +453,14 @@ static func ink(n: Node) -> void:
 	if n is Label:
 		var l: Label = n
 		var c: Color = l.get_theme_color("font_color")
-		l.add_theme_color_override("font_color", PAPER_RED if c in [RED, AMBER, BLOOD] else (PAPER_INK if c.get_luminance() > 0.62 or c == TEXT else Color("5c4636")))
+		l.add_theme_color_override("font_color", PAPER_RED if c in [RED, AMBER, BLOOD] else (PAPER_INK if c.get_luminance() > 0.62 or c == TEXT else DIM))
 	elif n is UiW.Glyph:
 		(n as UiW.Glyph).col = PAPER_INK
 	for k in n.get_children():
 		ink(k)
 
 
-## A name in blackletter. Never under 34 px and never a sentence.
+## A name in the tall serif. Never small and never a sentence.
 static func name_lab(text: String, px := NAME_PX, col_ := BONE) -> Label:
 	var l := lab(text, col_, maxi(px, NAME_PX))
 	l.add_theme_font_override("font", font("n"))
