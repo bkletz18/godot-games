@@ -659,6 +659,10 @@ func _draw_live() -> void:
 	for n: Dictionary in ui.facts.nests():
 		_sign(c, UiFacts.spot(n), "nest", UiSkin.RED, "Creature nest")
 	_sign(c, UiFacts.portal() + Vector2(0, 8), "portal", UiSkin.VIOLET, "The portal", 13.0)
+	if ui.together():
+		var pad := Sim.Warp.pad_at(st, ui.cid)
+		if pad != Vector2.INF:
+			_sign(c, pad, "warp_pad", UiSkin.co_color(st, ui.cid), "The warp pad", 11.0)
 	if ui.rules.boss_awake():
 		_ring(c, pixel((UiFacts.portal() + Vector2(0, 8)) / Defs.CELL), 24.0 + 4.0 * sin(now * 5.0), UiSkin.VIOLET)
 	if ui.together() and Sim.Raid.stands(st):      # 5.12
