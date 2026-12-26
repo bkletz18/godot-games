@@ -261,7 +261,7 @@ static func _call(sim: Sim, pid: int, args: Dictionary) -> String:
 	if at == Vector2.INF:
 		return "Point at a spot on the land"
 	var x := SimSiege.call_target(s, at, maxi(0, Sim.num(args, "id")) if Sim.word(args, "what") == "foe" else 0)
-	if x.is_empty() or x.of == "part" and int(x.tid) == Sim.Raid.CORE:
+	if x.is_empty() or x.of == "part" and Sim.Raid.roofed(int(x.tid)):
 		var no := _ping(sim, pid, args)
 		return no if no != "" or not x.is_empty() else "Hold it on an enemy to call the cannon"
 	if _too_many(sim, pid):

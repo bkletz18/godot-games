@@ -37,6 +37,7 @@ static func area(h: Foes, at: Vector2, r: float, n: float, posture: float, pid: 
 
 
 static func _zone(h: Foes, id: String, at: Vector2, r: float, left: float, pid: int, power: float, more := {}) -> void:
+	left += Arsenal.stat(h, pid, "long_" + id)      # 6.3: skills that make it last
 	var z := {"kind": id, "x": at.x, "y": at.y, "r": r, "left": left, "life": left, "tick": 0.0, "cid": pid, "power": power}
 	z.merge(more, true)
 	h.st.zones.append(z)
@@ -47,7 +48,7 @@ static func cast(h: Foes, id: String, pid: int, at: Vector2, dir: float, to: Vec
 	var ahead := Vector2.from_angle(dir)
 	match id:
 		"injunction":
-			shot(h, "stamp", at + ahead * 0.6, dir, pid, {"power": power, "how": "spell", "hold": T.hold})
+			shot(h, "stamp", at + ahead * 0.6, dir, pid, {"power": power, "how": "spell", "hold": T.hold + Arsenal.stat(h, pid, "long_injunction")})
 		"blades":
 			h.st.zones = h.st.zones.filter(func(z: Dictionary) -> bool: return z.kind != "blades" or int(z.cid) != pid)
 			_zone(h, id, at, T.blades_r, T.blades_left, pid, power)
@@ -59,7 +60,7 @@ static func cast(h: Foes, id: String, pid: int, at: Vector2, dir: float, to: Vec
 		"smoke":
 			_zone(h, id, to, T.smoke_r, T.smoke_left, pid, power)
 		"bull":
-			h.mv.bull[pid] = h.t + T.bull_time
+			h.mv.bull[pid] = h.t + T.bull_time + Arsenal.stat(h, pid, "long_bull")
 		"crash":
 			_zone(h, id, to, T.crash_r, T.crash_left, pid, power)
 		"mines":

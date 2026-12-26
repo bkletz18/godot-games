@@ -505,10 +505,21 @@ func guest() -> void:
 # ---------------------------------------------------------------- slow time, and the key
 
 func slow_and_keys() -> void:
-	for what: String in ["draw", "call"]:
+	for what: String in ["draw"]:
 		var solo: Array = Fighter.slow_time(what, true)
 		var friends: Array = Fighter.slow_time(what, false)
 		ok(float(solo[0]) < 1.0 and float(solo[1]) > 0.0 and float(friends[0]) == 1.0 and float(friends[1]) == 0.0, "%s: the world slows alone and never with friends" % what)
+	# 5.17: an ultimate runs at full speed, and there is as long to draw its path alone as with friends
+	ok(float(Fighter.slow_time("call", true)[0]) == 1.0, "call: nothing slows")
+	for solo: bool in [true, false]:
+		var c := game("blast")
+		c.f.ult = 100.0
+		tick(c, {"ult_hit": true, "solo": solo, "mouse": Vector2(55, 50)})
+		var there := 0.0
+		while c.f.act == "call" and there < 9.0:
+			c.f.step(DT, {"solo": solo, "mouse": Vector2(55, 50)}, {}, Callable())
+			there += DT
+		ok(absf(there - Fighter.CARPET_DRAW) < 0.1, "%.1f s for the bomber's path %s" % [there, "alone" if solo else "with friends"])
 	# the same real seconds to draw in, alone and with friends
 	var t := {}
 	for solo: bool in [true, false]:

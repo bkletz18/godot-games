@@ -135,6 +135,29 @@ void fragment() {
 		float side = q.y < 0.1 * sin(UV.x * 20.0) ? 1.0 : 0.45;
 		rgb = co.rgb * on * (0.35 + 0.8 * UV.x) * side + vec3(1.0, 0.6, 0.25) * on * smoothstep(0.35, 0.0, UV.x) * (1.0 - p);
 		a = on;
+	} else if (kind == 17) {               // a sheet of paper, written on and sealed. p: how much red wax
+		vec2 g = floor(vec2(UV.x, UV.y) * vec2(16.0, 12.0));
+		float ink = step(0.5, mod(g.y, 2.0)) * step(1.5, g.x) * step(g.x, 9.0 + 4.0 * noise(vec2(g.y, cu.z))) * step(1.5, g.y) * step(g.y, 9.5);
+		float seal = step(length((UV - vec2(0.8, 0.72)) * vec2(1.0, 0.75)), 0.15) * step(0.01, p);
+		float hem = step(0.93, max(abs(q.x), abs(q.y)));
+		rgb = mix(co.rgb * (0.62 - 0.5 * ink * 0.7), vec3(0.34, 0.012, 0.02), seal) * (1.0 - 0.45 * hem);
+		a = 1.0;
+	} else if (kind == 18) {               // a rod of metal, bone or ice, a at its root. p: how pointed it is at b
+		float w = 1.0 - p * UV.x;
+		float on = step(abs(q.y), w);
+		float skin = step(w - 0.28, abs(q.y));
+		float shine = smoothstep(0.35, 0.0, abs(q.y + 0.25 * w));
+		rgb = co.rgb * (0.28 + 0.75 * shine) * (1.0 - 0.85 * skin) * on;
+		a = on;
+	} else if (kind == 19) {               // a clock's face. p: the hand, 0..1 round
+		float d = length(q);
+		float on = smoothstep(1.0, 0.97, d);
+		float turn = fract(atan(q.x, -q.y) / 6.28318 + 1.0);
+		float rim = step(0.84, d);
+		float tick = step(0.66, d) * step(abs(fract(turn * 12.0 + 0.5) - 0.5), 0.09);
+		float hand = step(abs(fract(turn - p + 0.5) - 0.5) * d * 6.28, 0.09) * step(d, 0.72);
+		rgb = (mix(vec3(0.03, 0.025, 0.02), co.rgb, max(rim, tick)) + vec3(1.0, 0.92, 0.75) * hand * 0.9) * on;
+		a = on * 0.8;
 	} else {                               // rail beam
 		float k = smoothstep(1.0 - p, 0.0, abs(q.y)) * (1.0 - p);
 		float spiral = smoothstep(0.25, 0.0, abs(q.y - 0.7 * sin(UV.x * ln * 3.0 + p * 6.0))) * (1.0 - p) * 0.7;

@@ -361,7 +361,7 @@ func brand(fid: int, what: String, pid: int) -> void:
 		return
 	if float(f.get(what, 0.0)) <= 0.0:
 		emit({"kind": "kit", "what": what, "fid": fid, "at": Vector2(f.x, f.y), "cid": pid})
-	f[what] = Gear.KIT_TUNE[what + "_time"]
+	f[what] = Gear.KIT_TUNE[what + "_time"] + Arsenal.stat(self, pid, what + "_long")
 
 
 ## A charge on the ground that goes off by itself: a roll's, or a kill's
@@ -375,9 +375,10 @@ func charge(at: Vector2, pid: int, fuse: float, dmg: float, r: float, posture: f
 ## against a lone boss, where there is nothing to kill in a chain.
 func drop_charge(at: Vector2, pid: int) -> void:
 	var k: Dictionary = Gear.KIT_TUNE
-	charge(at, pid, k.charge_fuse, k.charge_dmg, k.charge_r, k.charge_posture)
+	var more := 1.0 + Arsenal.stat(self, pid, "charge_dmg")
+	charge(at, pid, k.charge_fuse, k.charge_dmg * more, k.charge_r, k.charge_posture)
 	if kit(pid).chain:
-		charge(at, pid, k.charge_fuse + k.chain_fuse, k.chain_dmg, k.charge_r, k.chain_posture)
+		charge(at, pid, k.charge_fuse + k.chain_fuse, k.chain_dmg * more, k.charge_r, k.chain_posture)
 
 
 ## Turns a creature into a friend of that company
@@ -531,6 +532,11 @@ func _watch(dt: float) -> void:
 					Moves.Six.turret(self, cid, at)
 				if k.charge and _now_and_then("charge%d" % cid, maxf(Gear.KIT_TUNE.charge_least, Gear.KIT_TUNE.charge_wait + float(k.get("charge_wait", 0.0)))):
 					drop_charge(at, cid)
+					if Arsenal.stat(self, cid, "charge_two") > 0.0:      # 6.3, skills
+						drop_charge(at + Vector2.from_angle(p.get("dir", 0.0)) * SkillTree.APART, cid)
+				if Arsenal.stat(self, cid, "roll_chill") > 0.0:
+					for fid: int in near(at, SkillTree.ROLL_CHILL):
+						Moves.Six.chill(self, fid, cid)
 			if _was.get(cid, "") != "roll" and perk(cid, "coldcalling"):
 				st.zones.append({"kind": "frost", "x": at.x, "y": at.y, "r": Gear.TUNE.frost_r, "left": Gear.TUNE.frost_time, "soft": true})
 		elif Fighter.is_heavy(act) and perk(cid, "acquisitive"):
@@ -574,12 +580,13 @@ func _nests(dt: float) -> void:
 				continue
 			info.hit["nest%s" % id] = true
 			var how: String = info.get("how", "spell")
-			if info.get("blast", 0.0) <= 0.0:      # a shell's blast does it instead
+			if info.get("blast", 0.0) <= 0.0 or how == "spell":      # a shell's blast does it instead, a magic one's doesn't reach things
 				_hurt_nest(id, info.get("dmg", Attacks.SHOTS[s.kind].dmg * info.get("power", 1.0)), s.cid, how)
 			if info.get("blast", 0.0) > 0.0 or info.hit.size() > info.get("pierce", Attacks.SHOTS[s.kind].get("pierce", 0)):
 				s.x = by.x                # it ends here, and a shell goes off
 				s.y = by.y
 				s.left = 0.0
+				info.bounces = 0          # nor does it bounce off
 				break
 	for z: Dictionary in st.zones:
 		var n := 0.0
@@ -1626,7 +1633,7 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 	if how == "gun":
 		posture *= d.get("gun_sway", 1.0)
 	if cid > 0:
-		if f.get("ice", 0.0) > 0.0 and (how in ["heavy", "blast", "ult"] or how == "gun" and more.has("lvl")):      # 6.2: a heavy shot counts as a heavy blow
+		if f.get("ice", 0.0) > 0.0 and (how in ["heavy", "blast", "ult"] or how in ["gun", "spell"] and more.has("lvl")):      # 6.2: a heavy shot counts as a heavy blow
 			Moves.Six.shatter(self, fid, f, cid)      # 6.1: the ice around it bursts first
 			if not st.foes.has(fid) or f.act == "dead" or f.hp <= 0.0:
 				return 0.0
@@ -1635,11 +1642,11 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 	n = Arsenal.Own.before(self, fid, f, n, cid, how, more)      # 6.3: what other items left on it
 	if n < 0.0:
 		return 0.0                        # it stands still in time: this lands later
-	var boost := Gear.marked(f, how)
+	var boost := Gear.marked(f)
 	if boost > 1.0:
 		n *= boost
 		more = _with(more, "boost", true)
-	var family: String = Gear.FAMILY_OF.get(how, "")
+	var family: String = "gun" if more.has("fired") else Gear.FAMILY_OF.get(how, "")      # fired: a shell out of somebody's own gun
 	if boss and family != "" and family == hard():
 		n *= Gear.HARD
 		posture *= Gear.HARD
@@ -1893,7 +1900,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			if at.distance_to(Vector2(f.x, f.y)) > maxf(w.reach, blow.reach) + Gear.Forge.num(company(cid), weapon, "reach") + Attacks.radius_of(f) + LATE:
 				return
 			# what they claim is cut down to what this weapon could do in that time
-			var mult := (1.0 + Arsenal.stat(self, cid, "melee")) * Arsenal.hone(self, cid, weapon) * (1.0 + Arsenal.stat(self, cid, "riposte")) * Fighter.power_most(perks)
+			var mult := (1.0 + Arsenal.stat(self, cid, "melee")) * Arsenal.hone(self, cid, weapon) * (1.0 + Arsenal.stat(self, cid, "riposte")) * (1.0 + Arsenal.stat(self, cid, "roll_hit")) * Fighter.power_most(perks)
 			var part := clampf(float(e.get("dmg", 0)) / (w.dmg * mult), 0.0, maxf(blow.dmg, 1.05) * 1.02 * Fighter.POWER_DMG[lvl])
 			var key := Vector2i(cid, fid)
 			var due: Array = _strikes.get(key, [t, 4.2])
@@ -2002,6 +2009,9 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 				f.served = Gear.TUNE.mark_time
 			if kit(cid).mark:
 				brand(fid, "mark", cid)
+			if Arsenal.stat(self, cid, "parry_all") > 0.0:      # 6.3, the skill Class action
+				for o: int in near(at, SkillTree.PARRY_ALL):
+					brand(o, "mark", cid)
 			# the slow, heavy blows cost it more when they're turned. Read now: the sweep below may stagger it, and then its attack is gone
 			var turned: float = d.parry * (Attacks.BIG if f.atk.windup >= 0.95 else 1.0) * (1.0 + Arsenal.stat(self, cid, "parry_posture"))
 			_sweep(cid, at)
@@ -2297,7 +2307,7 @@ func _refresh_builds() -> void:
 					_built.append(c)
 	if base.get("held", "") == "them":
 		for i in Sim.Raid.PARTS.size():
-			if not Sim.Raid.kind(i) in ["wall", "gun", "core"] or not Sim.Raid.alive(base, i):
+			if not Sim.Raid.stops(Sim.Raid.kind(i)) or not Sim.Raid.alive(base, i):
 				continue
 			var r: Rect2i = Sim.Raid.cells(base, i)
 			for y in range(r.position.y, r.end.y):

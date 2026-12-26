@@ -212,7 +212,7 @@ func game_pages() -> void:
 	c.cash = 27102.0
 	c.steady = 1198.0
 	c.level = 3
-	c.points = 3
+	p.points = 3
 	p.kit = ["edge", "guard"]
 	c.stock.merge({"steel": 40, "fuel": 3, "parts": 0, "shell": 12, "ration": 9, "k_edge": 2, "k_guard": 1, "k_drum": 2, "k_fuse": 1, "k_satchel": 1, "ammo": 48}, true)
 	fake("refinery", home + Vector2i(5, 0), {"make": "steel"})
@@ -332,7 +332,7 @@ func game_pages() -> void:
 	await key(KEY_U)
 	ok(assets.visible and not bank.visible, "%s opens Company on Buildings" % UiSkin.key("assets"))
 	ui.right_click()
-	await key(KEY_X)
+	await key(KEY_M)
 	ok(ui.map_open(), "%s opens the map" % UiSkin.key("map"))
 	await shot("m1_map")
 	ui.right_click()

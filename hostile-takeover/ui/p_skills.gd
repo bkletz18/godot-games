@@ -1,9 +1,12 @@
 class_name UiSkills
 extends UiPanel
-## Skills: four branches side by side. Each opens downward as you spend points in it.
+## Skills. In a shared game: the tree of your class (ui/tree.gd), yours alone. What you picked stands at the top left with its button,
+## your points at the bottom. In a game against other companies: the company's four columns, each opening downward as points go in.
 
 var pick := "stamina"
 var _sure := false
+var _lit := {}                        # skill -> when it was learned while this page is open: the light runs to it
+var _had := {}
 
 ## What the four columns are called on screen. The classes (Swordsman, Gunner, Explosives expert) come from your kit, so the
 ## skills must not sound like classes. Only the names shown change: the ids and the saves stay.
@@ -25,22 +28,33 @@ static func plain(why: String) -> String:
 
 func opened() -> void:
 	_sure = false
+	_lit.clear()
+	_had = _skills().duplicate()
+	ui._layout()                          # the tree takes the whole width
 
 
+## Yours in a shared game, the company's in one against others (there the two are the same Dictionary)
 func _skills() -> Dictionary:
-	return ui.me().get("skills", {})
+	return ui.my().get("skills", {})
+
+
+func _points() -> int:
+	return int(ui.my().get("points", 0))
 
 
 func _as_company() -> Dictionary:      # what Gear.can_learn reads, even while a field is missing
-	return {"skills": _skills(), "points": int(ui.me().get("points", 0))}
+	return {"skills": _skills(), "points": _points()}
 
 
 func sig() -> String:
-	return "%s|%s|%d|%d|%s|%s" % [pick, _skills(), ui.me().get("points", 0), ui.me().get("level", 1), _sure, Gear.klass_of(ui.my()) if ui.together() else ""]
+	return "%s|%s|%d|%d|%s|%s" % [pick, _skills(), _points(), ui.me().get("level", 1), _sure, Gear.klass_of(ui.my()) if ui.together() else ""]
 
 
 func build() -> void:
 	head("skills", "Skills")
+	if ui.together():
+		_tree()
+		return
 	_top()
 	var cols := UiSkin.row([], 12)
 	for br: String in Gear.BRANCHES:
@@ -71,7 +85,7 @@ func build() -> void:
 
 func _top() -> void:
 	var lv := int(ui.me().get("level", 1))
-	var pts := int(ui.me().get("points", 0))
+	var pts := _points()
 	var big := UiSkin.lab("Level %d" % lv, UiSkin.TEXT, 20)
 	big.add_theme_font_override("font", UiSkin.font("t"))
 	var bar := UiW.Meter.new(12, UiSkin.BONE)
@@ -121,7 +135,114 @@ func _detail() -> void:
 	foot.add_child(card)
 
 
-## One skill on the tree, with the line that leads to it.
+# ---- the tree of a class ----
+
+const ASIDE := 300.0                  # how wide the words beside the tree are
+
+func _tree() -> void:
+	var f := Gear.klass_of(ui.my())
+	if f == "":
+		empty("skills", "Every class has its own skill tree. Pick your class first, on the Class page.")
+		return
+	var all := SkillTree.nodes(f)
+	if not all.has(pick):
+		pick = String(SkillTree.swap({pick: 1}, f).keys().front()) if not SkillTree.node(pick).is_empty() else f + "_w1"
+	for id: String in _skills():
+		if not _had.has(id):
+			_lit[id] = Time.get_ticks_msec()
+	_had = _skills().duplicate()
+	var fan := UiTree.new(f, _skills(), _points(), pick, _lit)
+	fan.custom_minimum_size.y = 400.0
+	fan.picked.connect(func(id: String) -> void:
+		pick = id
+		_redo_soon())
+	fan.wanted.connect(func(id: String) -> void:
+		pick = id
+		if SkillTree.can_learn(f, _skills(), _points(), id) == "":
+			ui.cmd("learn", {"id": id})
+		_redo_soon())
+	body.add_child(fan)
+	var words_ := _picked(f)
+	if ui.size.x >= 1000.0:
+		words_.position = Vector2(4, 2)
+		words_.custom_minimum_size.x = ASIDE
+		fan.add_child(words_)
+	else:                                 # no room beside it
+		foot.add_child(UiSkin.card([words_]))
+	var p := _purse()
+	fan.add_child(p)
+	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 4)
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var over := _over()
+	fan.add_child(over)
+	over.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 4)
+	over.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	over.grow_vertical = Control.GROW_DIRECTION_BEGIN
+
+
+## The skill you picked: its name, its price, what it does, and the button or why there is none
+func _picked(f: String) -> Control:
+	var d := SkillTree.node(pick)
+	var id := pick
+	var why := SkillTree.can_learn(f, _skills(), _points(), id)
+	var name_ := UiSkin.lab(d.title, UiSkin.BONE, 24)
+	name_.add_theme_font_override("font", UiSkin.font("t"))
+	var mine := why == "Learned"
+	var price := UiSkin.grow("Learned" if mine else "%d skill point%s" % [d.cost, "" if int(d.cost) == 1 else "s"], UiSkin.BONE if mine else UiSkin.AMBER, 15, true)
+	var kids: Array = [name_, UiSkin.rule(), UiSkin.row([price, UiSkin.lab("For the whole company" if d.add.keys().any(func(k: String) -> bool: return k in SkillTree.COMPANY) else SkillTree.BRANCHES[d.branch], UiSkin.DIM)], 8),
+		UiSkin.para(d.about + ".", UiSkin.TEXT, 15)]
+	if not mine:
+		if why != "":
+			kids.append(UiSkin.row([UiW.Glyph.new("locked" if why.begins_with("Learn ") else "warn", 16, UiSkin.AMBER), UiSkin.para(why, UiSkin.AMBER)], 6))
+			return UiSkin.col(kids, 6)
+		var b := UiW.Btn.new("Learn", func() -> void: ui.cmd("learn", {"id": id}), "go").big(150)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		kids.append(b)
+	return UiSkin.col(kids, 6)
+
+
+## Points to spend, and the way to the next one
+func _purse() -> Control:
+	var n := _points()
+	var what := UiSkin.lab("%d skill point%s to spend" % [n, "" if n == 1 else "s"], UiSkin.AMBER if n > 0 else UiSkin.DIM, 19)
+	what.add_theme_font_override("font", UiSkin.font("t"))
+	what.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var bar := UiW.Meter.new(8, UiSkin.BONE)
+	bar.custom_minimum_size.x = 220
+	var next := UiSkin.lab("", UiSkin.DIM, 13)
+	next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	live(func() -> void:
+		var lv := int(ui.me().get("level", 1))
+		var need := Gear.xp_for(lv)
+		var xp := float(ui.me().get("xp", 0.0))
+		bar.put(xp / maxf(need, 1.0))
+		next.text = "Level %d. %d of %d to the next" % [lv, int(xp), need])
+	var c := UiSkin.col([what, bar, next], 4)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
+
+
+func _over() -> Control:
+	var total := SkillTree.spent(_skills())
+	if total == 0:
+		return UiSkin.col([])
+	if not _sure:
+		return UiW.Btn.new("Start over...", func() -> void:
+			_sure = true
+			_redo_soon(), "tab")
+	var cost := SimGrowth.respec_cost(ui.me())
+	var yes := UiW.Btn.new("Yes, start over", func() -> void:
+		_sure = false
+		ui.cmd("respec"), "bad")
+	live(func() -> void: yes.put("Yes, start over", short_of(cost)))
+	var ask := UiSkin.lab("Take back your %d point%s for %s?" % [total, "" if total == 1 else "s", Defs.fmt(cost)], UiSkin.TEXT, 14, true)
+	return UiSkin.col([ask, UiSkin.row([UiSkin.grow(""), yes, UiW.Btn.new("No", func() -> void:
+		_sure = false
+		_redo_soon())], 8)], 6)
+
+
+## One skill in the four columns, with the line that leads to it.
 class Knot extends Control:
 	signal hit
 	var id := ""

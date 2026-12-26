@@ -4,8 +4,9 @@ extends RefCounted
 ## Only needs a state and the world, so test/guide.gd can play by it.
 
 const STEPS: Array[String] = ["farm", "fields", "hunt", "drill", "kitchen", "tower", "tractor", "skill", "refinery", "weapon", "boss"]
-## Together there is no boss to wake: the last step makes room on the power line, and the reward is a free factory (SimSiege.guide)
-const STEPS_TOGETHER: Array[String] = ["farm", "fields", "hunt", "drill", "kitchen", "tower", "tractor", "skill", "refinery", "weapon", "power"]
+## Together there is no boss to wake: the last step makes room on the power line, and the reward is a free factory (SimSiege.guide).
+## The tower and the tractor come after it (later_step). Skill comes while the refinery makes the first steel
+const STEPS_TOGETHER: Array[String] = ["farm", "fields", "hunt", "drill", "kitchen", "refinery", "skill", "weapon", "power"]
 
 
 ## The steps of this game, in order.
@@ -42,6 +43,19 @@ static func look(state: Dictionary, world: World, cid: int, pid := 0) -> Diction
 	return {"n": n, "digs": digs, "state": state, "world": world, "cid": cid, "c": state.companies[cid], "pid": pid}
 
 
+## Has the reader (or, for nobody in particular, anybody of the company) learned a skill, or is there no point to spend yet?
+static func _spent(k: Dictionary) -> bool:
+	var rest := 0
+	for pid: int in k.state.get("players", {}):
+		var p: Dictionary = k.state.players[pid]
+		if int(p.get("cid", 0)) != int(k.cid) or int(k.pid) not in [0, pid]:
+			continue
+		if not p.get("skills", {}).is_empty():
+			return true
+		rest += int(p.get("points", 0))
+	return rest == 0
+
+
 static func done(k: Dictionary, id: String) -> bool:
 	var c: Dictionary = k.c
 	match id:
@@ -52,7 +66,7 @@ static func done(k: Dictionary, id: String) -> bool:
 		"kitchen": return k.n.has("kitchen") or k.n.has("refinery")
 		"tower": return k.n.has("tower") or k.n.has("barracks") or int(k.n.get("fence", 0)) >= 4
 		"tractor": return int(c.machine) > 0
-		"skill": return not c.skills.is_empty() or int(c.points) == 0
+		"skill": return _spent(k)
 		"refinery": return k.n.has("refinery")
 		"weapon": return "sabre" in c.owned_gear or Sim.crew(k.state, k.cid).any(func(p: int) -> bool: return k.state.players[p].weapon != "pipe" or Gear.klass_of(k.state.players[p]) != "")
 		"power": return k.n.has("factory") or int(c.pow_made) - int(c.pow_used) >= spare_power()
@@ -64,19 +78,60 @@ static func done(k: Dictionary, id: String) -> bool:
 
 
 ## 5.8: the first hunt teaches three moves, one line at a time, from what the reader's fighter is doing right now:
-## a kill or a perfect parry opens the flash; hits build power; with a level of power, the heavy key spends it; and with a gun, the swap key (once the first creature is down).
-const HUNT_POWER := 1.0               # power (Fighter.built) from which the line about the heavy blow shows
+## a kill or a perfect parry opens the flash; the two rings while it is near; hits build charge; with a mark of charge, the heavy key spends it; and with a gun, the swap key (once the first creature is down).
+const RINGS_NEAR := 12.0              # metres to the nearest of the pack at which the line about the rings shows
+const HUNT_POWER := 1.0               # charge (Fighter.built) from which the line about the heavy blow shows
 static func hunt_line(k: Dictionary) -> String:
 	var pid := int(k.get("pid", 0))
 	var f: Dictionary = k.state.get("fighters", {}).get(pid, {})
 	var w: Dictionary = k.state.get("hunt", {}).get(k.cid, {})
 	if float(f.get("flash", 0.0)) > 0.0 and int(f.get("flash_fid", 0)) != 0:
 		return "Now! %s on the marked enemy and you flash to it" % UiSkin.key("attack")
+	var fresh: bool = int(w.get("left", 0)) >= int(w.get("all", 0))      # none of the pack is down yet
+	if fresh and float(f.get("power", 0.0)) < HUNT_POWER * 2.0 and _pack_near(k, f):
+		return "Gold ring: %s as it touches you. Red ring: %s out of the way" % [UiSkin.key("guard"), UiSkin.key("roll")]
 	if float(f.get("power", 0.0)) >= HUNT_POWER:
-		return "Power is up. %s spends it all in one heavy blow" % UiSkin.key("heavy")
+		return "Charge is up. %s spends it all in one heavy blow" % UiSkin.key("heavy")
 	if pid != 0 and String(Gear.held(Sim.look(k.state, pid)).gun) != "" and int(w.get("left", 0)) < int(w.get("all", 0)):
 		return "%s swaps blade and gun. A click uses the one in your hand" % UiSkin.key("swap")
-	return "Follow the gold marker. %s hits, %s guards. Every hit builds power" % [UiSkin.key("attack"), UiSkin.key("guard")]
+	return "Follow the gold marker. %s hits, %s guards. Every hit builds charge" % [UiSkin.key("attack"), UiSkin.key("guard")]
+
+
+## g: the step to do now. While it waits (for cash from the refinery on, or for steel) there is something to do that costs nothing:
+## the skill point, then a look at your class. {} when neither is open.
+static func meanwhile(k: Dictionary, g: Dictionary) -> Dictionary:
+	var id := String(g.get("id", ""))
+	if not id in ["refinery", "weapon", "power"] or not (float(g.cost) > float(k.c.cash) or id == "weapon" and g.nav == "" and g.cost == 0):
+		return {}
+	if not done(k, "skill"):
+		return todo(k, "skill")
+	if Gear.klass_of(k.state.get("players", {}).get(int(k.get("pid", 0)), {})) != "" and not k.get("seen_class", false):
+		return {"id": "look", "text": "While you wait, look at your class", "nav": "gear", "tab": "kit", "in": "This page shows what your class can do and what it unlocks", "cost": 0}
+	return {}
+
+
+static func _pack_near(k: Dictionary, f: Dictionary) -> bool:
+	if not f.has("x"):
+		return false
+	var w: Dictionary = k.state.get("hunt", {}).get(k.cid, {})
+	if w.is_empty() or Vector2(w.x, w.y).distance_to(Vector2(f.x, f.y)) > 60.0:
+		return false
+	return k.state.get("foes", {}).values().any(func(o: Dictionary) -> bool: return Vector2(o.x, o.y).distance_to(Vector2(f.x, f.y)) < RINGS_NEAR)
+
+
+## After the free factory: a tower, then a tractor, each only once there is cash for it. {} otherwise, and once the camp stands.
+static func later_step(state: Dictionary, world: World, cid: int) -> Dictionary:
+	if not Sim.together(state) or not state.get("guide_done", false) or not state.companies.has(cid):
+		return {}
+	var k := look(state, world, cid)
+	if not k.n.has("factory") or k.n.has("camp"):
+		return {}
+	for id: String in ["tower", "tractor"]:
+		if not done(k, id):
+			var g := todo(k, id)
+			g["short"] = {"tower": "Build a tower near your farm", "tractor": "Buy a tractor: faster fields"}[id] if g.get("pick", id) in ["tower", id] else "Build a generator"
+			return g if g.get("pick", "") != "claim" and float(g.cost) <= float(k.c.cash) else {}
+	return {}
 
 
 ## 5.7, after the free factory: "Make your next class item", then take it. For one player, from the rules' own plan (SimSiege.make_plan).
@@ -125,7 +180,7 @@ static func todo(k: Dictionary, id: String) -> Dictionary:
 		"kitchen": return _build(k, id, "Turn wheat into bread. It sells for three times as much", "make", "kitchen", "Click any green spot")
 		"tower": return _build(k, id, "Creatures will come. Protect your buildings", "defend", "tower", "Click a spot close to your farm and drill")
 		"tractor": return {"id": id, "text": "A tractor works fields much faster", "nav": "build", "tab": "farm", "name": "the tractor", "in": "Scroll down and buy the Tractor", "cost": Defs.MACHINES[1].cost}
-		"skill": return {"id": id, "text": "You have a skill point", "nav": "skills", "in": "Pick a skill, then press Learn. Stamina is a good first one", "cost": 0}
+		"skill": return {"id": id, "text": "You have a skill point", "nav": "skills", "in": "Pick a skill with a bright ring, then press Learn", "cost": 0}
 		"refinery":
 			for g: String in ["iron_ore", "coal"]:
 				if not k.digs.has(g):

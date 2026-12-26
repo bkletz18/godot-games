@@ -24,6 +24,8 @@ func _go() -> void:
 	_cannon()
 	_blows()
 	_people()
+	_rooms()
+	_old_plan()
 	_ping_solo()
 	_ping_crew()
 	_camp()
@@ -66,7 +68,7 @@ func _of(seen: Array, what: String, kind := "base") -> Array:
 
 func _before(sim: Sim, far := 6.0) -> Vector2:
 	var b := Raid.base(sim.state)
-	return Raid.spot(b, Vector2(6, 9)) + Raid.out_way(b) * far
+	return Raid.spot(b, Raid.GATE) + Raid.out_way(b) * far
 
 
 ## The mortar as near the depot as it may stand.
@@ -87,6 +89,7 @@ func _place() -> void:
 	var slow := 0
 	var line := []
 	var far := 0.0
+	var rocky := {}
 	for s in range(1, SEEDS + 1):
 		var sim := Sim.new(s)
 		var t := Time.get_ticks_msec()
@@ -111,16 +114,24 @@ func _place() -> void:
 		ok(good, "no ramp and no water under it, seed %d" % s)
 		var whole := true
 		for i in Raid.PARTS.size():
-			whole = whole and (Raid.kind(i) == "wall" or float(b.hp[i]) == Raid.HP[Raid.kind(i)])
+			whole = whole and (Raid.kind(i) in ["wall", "steel"] or float(b.hp[i]) == Raid.HP[Raid.kind(i)])
 		var n := Raid.left(b)
-		ok(whole and n.gate == 1 and n.gun == 3 and n.spawner == 3 and n.core == 1 and n.wall >= 10, "gate, guns, spawners and core all stand, seed %d: %s" % [s, n])
+		ok(whole and n.gate == 1 and n.gun == 3 and n.spawner == 3 and n.core == 1 and n.wall >= 16 and n.door == 5 and n.lock == 2 and n.vault == 1 and n.crate == 1 and n.steel >= 7, "gate, guns, spawners and core all stand, seed %d: %s" % [s, n])
 		ok(not sim.state.nests.values().any(func(o: Dictionary) -> bool: return not o.get("gone", false) and g.has_point(Vector2(o.x, o.y))), "no nest in it, seed %d" % s)
 		# shut in: nobody gets to the core past the walls. Through the open gate they do. And the way to the lair and round it stays open
 		var cid := sim.add_company("Acme", false, "engineer")
 		var from := Vector2i((sim.hq_pos(cid) / Defs.CELL).floor()) + Vector2i(0, 3)
 		var core := Raid.cells(b, Raid.CORE)
 		var beside := core.position + Vector2i(-1, 0)
+		if w.blocked(beside.x, beside.y):
+			beside = core.position + Vector2i(core.size.x, 0)
 		var door := Vector2i((_before(sim) / Defs.CELL).floor())
+		for o in Raid.ROOMS.size():
+			var in_ := Raid.room(b, o)
+			for cy in range(int(in_.position.y / Defs.CELL), int(in_.end.y / Defs.CELL)):
+				for cx in range(int(in_.position.x / Defs.CELL), int(in_.end.x / Defs.CELL)):
+					if w.blocked(cx, cy):
+						rocky[s] = int(rocky.get(s, 0)) + 1
 		var way := _grid(sim)
 		var shut := true                   # rock closes some corners: a gap in the plan would let them in
 		if not way.is_point_solid(beside):
@@ -129,14 +140,27 @@ func _place() -> void:
 		ok(not way.get_id_path(from, door).is_empty(), "the gate can be walked to, seed %d" % s)
 		ok(not way.get_id_path(from, Vector2i((lair / Defs.CELL).floor())).is_empty(), "and the lair, seed %d" % s)
 		b.hp[14] = 0.0
-		ok(not _grid(sim).get_id_path(from, beside).is_empty(), "through the broken gate to the core, seed %d" % s)
-		b.hp[14] = Raid.HP.gate
+		ok(_grid(sim).get_id_path(from, beside).is_empty(), "the gate alone is not enough, seed %d" % s)
+		for i in Raid.PARTS.size():         # 5.17: through the doors into every room, and past the vault door to the core
+			if Raid.kind(i) == "door":
+				b.hp[i] = 0.0
+		way = _grid(sim)
+		for r in Raid.ROOMS.size():
+			var mid_ := Vector2i((Raid.room(b, r).get_center() / Defs.CELL).floor())
+			ok(way.get_id_path(from, mid_).is_empty() == (r == Raid.ROOMS.size() - 1), "through the doors to the %s, seed %d" % [Raid.ROOMS[r].name, s])
+			ok(Raid.opened(b, r) == (r != Raid.ROOMS.size() - 1), "which is open then, seed %d" % s)
+		b.hp[Raid.VAULT] = 0.0
+		ok(not _grid(sim).get_id_path(from, beside).is_empty(), "and through the open vault to the core, seed %d" % s)
+		for i in Raid.PARTS.size():
+			if Raid.kind(i) in ["door", "gate", "vault"]:
+				b.hp[i] = Raid.HP[Raid.kind(i)]
 		ok(Checks.help_cells(sim.state, w, cid, "mortar").size() > 100, "room for a mortar in range, seed %d" % s)
 		ok(Checks.help_cells(sim.state, w, cid, "camp").filter(func(e: Dictionary) -> bool: return not e.get("land", false)).is_empty(), "no camp yet, seed %d" % s)
 		Raid.take(sim)
 		ok(not Checks.help_cells(sim.state, w, cid, "camp").is_empty(), "room for the camp on its ground, seed %d" % s)
 	ok(line.min() >= 30, "far enough")
 	ok(far <= SimSiege.CANNON_FAR, "5.14: every part of every depot is in reach of the headquarters cannon (the farthest %.0f m)" % far)
+	print("rocks inside rooms, by seed: ", rocky)
 	print("depots on %d seeds, metres from the lair to the middle: %s, longest start of a game %d ms" % [SEEDS, line, slow])
 	var one := Sim.new(9)
 	one.set_mode("together")
@@ -163,7 +187,7 @@ func _shells() -> void:
 	var sim: Sim = a[0]
 	var b := Raid.base(sim.state)
 	var fresh: Array = b.hp.duplicate()
-	for i: int in [1, 14, 15, 18]:
+	for i: int in [1, 14, 15, Raid.FRONT]:
 		b.hp = fresh.duplicate()          # the blast takes the neighbours along
 		var at := Raid.at_of(b, i)
 		var n := 0
@@ -172,12 +196,17 @@ func _shells() -> void:
 			n += 1
 		ok(n == ceili(Raid.HP[Raid.kind(i)] / SimSiege.SHELL_DMG), "the %s falls to %d shells" % [Raid.kind(i), n])
 	var seen := sim.drain_events()
-	ok(_of(seen, "broken").size() >= 4 and _of(seen, "broken").all(func(e: Dictionary) -> bool: return e.text != "" and e.how == "shell"), "each is told")
+	ok(_of(seen, "broken").size() >= 4 and _of(seen, "broken").all(func(e: Dictionary) -> bool: return (e.text != "" or e.of == "door") and e.how == "shell"), "each is told")
 	b.hp[1] = 0.0
 	b.hp[14] = 0.0
 	ok(Raid.solid(sim.state, Raid.cells(b, 1).position) < 0 and Raid.solid(sim.state, Raid.cells(b, 14).position) < 0, "what is broken can be walked through")
+	var under := func() -> Array: return range(Raid.PARTS.size()).filter(func(i: int) -> bool: return Raid.roofed(i)).map(func(i: int) -> float: return b.hp[i])
+	var was: Array = under.call()
 	for i in 200:
 		Raid.shell(sim, Raid.at_of(b, Raid.CORE), SimSiege.CANNON_R, SimSiege.CANNON_DMG, a[1])
+		for o: int in [17, 18, 19, 20, 30, 34, 36]:
+			Raid.shell(sim, Raid.at_of(b, o), SimSiege.CANNON_R, SimSiege.CANNON_DMG, a[1])
+	ok(under.call() == was, "nothing under the roof feels a shell")
 	ok(b.hp[Raid.CORE] == Raid.HP.core and Raid.stands(sim.state), "200 cannon shells leave the core whole")
 	seen = sim.drain_events()
 	ok(_of(seen, "shrug").size() == 1 and _of(seen, "shrug")[0].text == "Shells can't hurt the core", "and that is said once")
@@ -218,13 +247,14 @@ func _blows() -> void:
 	Raid.hurt(sim, 14, -5.0, ann, "melee")
 	Raid.hurt(sim, 99, 5.0, ann, "melee")
 	ok(is_equal_approx(b.hp[14], Raid.HP.gate - 100.0) and b.hp[Raid.CORE] == Raid.HP.core, "junk does nothing")
+	b.hp[Raid.VAULT] = 0.0
 	_stand(sim, ann, Raid.at_of(b, Raid.CORE) + Raid.out_way(b) * 3.0)
 	sim.hurt_part(Raid.CORE, 100.0, ann, "melee")
 	ok(is_equal_approx(b.hp[Raid.CORE], Raid.HP.core - 100.0), "beside it a blow hurts the core")
 	# the fighting code finds the parts by itself
 	ok(sim.need_foes(), "foes")
 	var stones := Raid.stones(sim.state)
-	ok(stones.has("b%d" % Raid.CORE) and stones.size() == Raid.left(b).values().reduce(func(x: int, y: int) -> int: return x + y, 0), "every standing part can be struck")
+	ok(stones.has("b%d" % Raid.CORE) and stones.size() == Raid.left(b).values().reduce(func(x: int, y: int) -> int: return x + y, 0) - Raid.left(b).steel, "every standing part can be struck")
 
 
 ## Garrison, spawners, waves, the core mending, and resting.
@@ -238,11 +268,11 @@ func _people() -> void:
 	ok(mine.call() == 0 and b.t0 == 0.0, "asleep while nobody is near")
 	_stand(sim, ann, _before(sim, 14.0))
 	var seen := _run(sim, 1.0)
-	ok(_of(seen, "wake").size() == 1 and mine.call() == Raid.GARRISON.size() and b.t0 > 0.0, "it wakes with its garrison of %d" % mine.call())
+	ok(_of(seen, "wake").size() == 1 and mine.call() == _yard() and b.t0 > 0.0, "it wakes with its garrison of %d" % mine.call())
 	for i in 40:
 		_stand(sim, ann, _before(sim, 14.0))
 		seen.append_array(_run(sim, 1.0))
-	ok(_of(seen, "send").size() >= Raid.SENT_MOST and mine.call() <= Raid.GARRISON.size() + Raid.SENT_MOST, "the spawners send more, never too many at once (%d sent, %d there)" % [_of(seen, "send").size(), mine.call()])
+	ok(_of(seen, "send").size() >= Raid.SENT_MOST and mine.call() <= _yard() + Raid.SENT_MOST, "the spawners send more, never too many at once (%d sent, %d there)" % [_of(seen, "send").size(), mine.call()])
 	ok(_of(seen, "aim").size() > 0 and _of(seen, "shot").size() > 0, "its guns aim first, then fire (%d and %d)" % [_of(seen, "aim").size(), _of(seen, "shot").size()])
 	for i: int in [18, 19, 20]:
 		b.hp[i] = 0.0
@@ -258,10 +288,11 @@ func _people() -> void:
 		seen.append_array(_run(sim, 1.0))
 	ok(_of(seen, "send").is_empty() and mine.call() == 0 and _of(seen, "aim").is_empty(), "with spawners and guns gone nothing more comes")
 	# waves at the core
+	b.hp[Raid.VAULT] = 0.0
 	_stand(sim, ann, Raid.at_of(b, Raid.CORE) + Raid.out_way(b) * 3.0)
 	sim.hurt_part(Raid.CORE, Raid.HP.core * 0.4, ann, "melee")
 	seen = _run(sim, 0.2)
-	ok(_of(seen, "wave").size() == 1 and mine.call() == Raid.WAVE.size(), "the core calls its last guards")
+	ok(_of(seen, "wave").size() == 1 and mine.call() == Raid.WAVE.size() + 1, "the core calls its last guards")
 	# far away for a while: the core mends, what is broken stays broken, the dead stay dead
 	_stand(sim, ann, sim.hq_pos(a[1]))
 	_run(sim, Raid.RESTS_AFTER + 1.0)
@@ -269,6 +300,95 @@ func _people() -> void:
 	_stand(sim, ann, _before(sim, 14.0))
 	_run(sim, 1.0)
 	ok(mine.call() == 0, "and the garrison that fell is not there again (%d)" % mine.call())
+
+
+## 5.17: each room's people are met when it opens, the vault opens with the second lock, and the strongbox pays.
+func _rooms() -> void:
+	var a := _fresh(3)
+	var sim: Sim = a[0]
+	var b := Raid.base(sim.state)
+	var ann: int = a[2]
+	var mine := func() -> int: return sim.state.foes.values().filter(func(f: Dictionary) -> bool: return f.has("base") and f.act != "dead").size()
+	var clear := func() -> void:
+		for fid: int in sim.state.foes.keys():
+			if sim.state.foes[fid].has("base"):
+				sim.foes.damage(fid, 9999.0, ann, 0.0, "melee")
+		_run(sim, 0.3)
+	for i: int in [15, 16, 17, 18, 19, 20]:      # who comes from a spawner is not what this is about
+		b.hp[i] = 0.0
+	_stand(sim, ann, _before(sim, 14.0))
+	_run(sim, 1.0)
+	clear.call()
+	b.hp[14] = 0.0
+	_stand(sim, ann, Raid.at_of(b, Raid.FRONT) + Raid.out_way(b) * 3.0)
+	ok(_of(_run(sim, 1.0), "room").is_empty() and mine.call() == 0, "a closed room gives nobody away")
+	var doors := [Raid.FRONT, 29, 31, 30, 32]
+	var order := [0, 1, 2, 3, 4]
+	for k in doors.size():
+		_stand(sim, ann, Raid.room(b, 0).get_center())
+		Raid._lose(sim, b, doors[k], 9999.0, ann, "melee")
+		var seen := _run(sim, 0.3)
+		var want: int = Raid.GARRISON.filter(func(g: Array) -> bool: return g[2] == order[k]).size()
+		ok(_of(seen, "room").size() == 1 and int(_of(seen, "room")[0].room) == order[k] and mine.call() == want, "the %s opens with its %d people (%d there)" % [Raid.ROOMS[order[k]].name, want, mine.call()])
+		clear.call()
+	# the vault holds until both locks are gone
+	ok(range(6, 12).all(func(x: int) -> bool: return Raid.solid(sim.state, Vector2i((Raid.spot(b, Vector2(x + 0.5, 3.5)) / Defs.CELL).floor())) >= 0), "nobody gets into the shut vault by a leap")
+	_stand(sim, ann, Raid.at_of(b, Raid.VAULT) + Raid.out_way(b) * 2.0)
+	Raid.hurt(sim, Raid.VAULT, 9999.0, ann, "melee")
+	ok(Raid.alive(b, Raid.VAULT) and _of(sim.drain_events(), "shrug").size() == 1, "the vault door can't be broken, and says so")
+	Raid.hurt(sim, 34, 100.0, ann, "spell")
+	ok(b.hp[34] == Raid.HP.lock, "nor a lock from another room")
+	_stand(sim, ann, Raid.at_of(b, 34) + Raid.out_way(b) * 2.0)
+	Raid.hurt(sim, 34, 9999.0, ann, "melee")
+	ok(not Raid.alive(b, 34) and Raid.alive(b, Raid.VAULT), "one lock is not enough")
+	_stand(sim, ann, Raid.at_of(b, 35) + Raid.out_way(b) * 2.0)
+	Raid.hurt(sim, 35, 9999.0, ann, "gun")
+	ok(not Raid.alive(b, Raid.VAULT), "with the second the vault opens")
+	_stand(sim, ann, Raid.at_of(b, Raid.VAULT) + Raid.out_way(b) * 2.0)
+	_run(sim, 0.3)
+	ok(sim.state.foes.values().filter(func(f: Dictionary) -> bool: return f.has("base") and f.act != "dead" and int(f.get("elite", 0)) == 1).size() == 1, "a tougher one keeps it")
+	# the strongbox
+	var c: Dictionary = sim.state.companies[a[1]]
+	var had: int = c.items.size()
+	var cash: float = c.cash
+	_stand(sim, ann, Raid.at_of(b, 36) + Raid.out_way(b) * 2.0)
+	Raid.hurt(sim, 36, 9999.0, ann, "melee")
+	ok(c.items.size() == had + 1 and c.cash >= cash + Raid.BOX_PAY - 1.0 and Gear.can_hold(Gear.klass_of(sim.state.players[ann]), c.items[-1].base), "the strongbox holds money and a weapon for somebody who plays")
+	# a hole in the outer wall opens a room as well
+	a = _fresh(3)
+	sim = a[0]
+	b = Raid.base(sim.state)
+	b.hp[6] = 0.0
+	ok(Raid.opened(b, 2) and not Raid.opened(b, 1) and not Raid.opened(b, 5), "a hole in the hatchery's wall opens the hatchery alone")
+	# in the yard nobody is shot at by the hall's gun, and under the roof nobody by the yard's
+	_stand(sim, a[2], Raid.room(b, 3).get_center())
+	var aims := _of(_run(sim, 6.0), "aim")
+	ok(aims.is_empty(), "no gun aims through a roof or a wall: %s" % [aims.map(func(e: Dictionary) -> int: return e.part)])
+
+
+## 5.17: saves with the depot from before the rooms.
+func _old_plan() -> void:
+	var a := _fresh(5)
+	var sim: Sim = a[0]
+	var b := Raid.base(sim.state)
+	b.erase("plan")
+	b.hp = b.hp.slice(0, 22)
+	b.t0 = 3.0
+	var one := _old(sim, false)
+	b = Raid.base(one.state)
+	ok(Raid.stands(one.state) and b.hp.size() == Raid.PARTS.size() and int(b.plan) == Raid.PLAN, "a depot that stood gets the rooms")
+	Raid.take(sim)
+	b = Raid.base(sim.state)
+	var mid := (Vector2(int(b.x), int(b.y)) + Vector2(12, 9) * 0.5) * Defs.CELL
+	b.erase("plan")
+	var two := _old(sim, false)
+	ok(Raid.ours(two.state) and Raid.middle(two.state).distance_to(mid) <= Defs.CELL, "one that was taken stays theirs, where it was")
+	ok(Raid.middle(_old(two, false).state) == Raid.middle(two.state), "and does not wander with every load")
+
+
+## Who waits in the yard, outside the rooms.
+func _yard() -> int:
+	return Raid.GARRISON.filter(func(g: Array) -> bool: return g[2] < 0).size()
 
 
 ## Alone your own ping fires the mortar.
@@ -301,12 +421,12 @@ func _ping_solo() -> void:
 	sim.command(ann, "ping", {"at": Raid.at_of(b, Raid.CORE)})
 	seen = _run(sim, 8.0)
 	ok(_of(seen, "mark").any(func(e: Dictionary) -> bool: return e.text.begins_with("Shells can't hurt the core")) and b.hp[Raid.CORE] == Raid.HP.core, "a ping on the core says what to do instead")
-	b.hp[17] = 1.0
+	b.hp[25] = 1.0
 	_run(sim, 1.0)
-	sim.command(ann, "ping", {"at": Raid.at_of(b, 17)})
+	sim.command(ann, "ping", {"at": Raid.at_of(b, 25)})
 	seen = _run(sim, 24.0)
-	ok(not Raid.alive(b, 17) and seen.filter(func(e: Dictionary) -> bool: return e.kind == "shell").size() <= 2, "no more shells go after what is broken")
-	ok(not b.marks.any(func(m: Dictionary) -> bool: return int(m.i) == 17), "and its mark goes")
+	ok(not Raid.alive(b, 25) and seen.filter(func(e: Dictionary) -> bool: return e.kind == "shell").size() <= 2, "no more shells go after what is broken")
+	ok(not b.marks.any(func(m: Dictionary) -> bool: return int(m.i) == 25), "and its mark goes")
 	_run(sim, 1.0)
 	sim.command(ann, "ping", {"at": sim.hq_pos(a[1]) + Vector2(5, 5)})
 	ok(_of(_run(sim, 0.2), "").is_empty(), "a ping elsewhere has nothing to do with it")
@@ -323,16 +443,16 @@ func _ping_crew() -> void:
 	sim.state.companies[a[1]].stock["shell"] = 20
 	_stand(sim, ann, Sim.build_pos(sim.state.builds[bid]) + Vector2(3, 0))
 	_stand(sim, bo, _before(sim, 40.0))
-	ok(sim.command(bo, "ping", {"at": Raid.at_of(b, 18)}) == "", "Bo pings a spawner")
+	ok(sim.command(bo, "ping", {"at": Raid.at_of(b, 16)}) == "", "Bo pings a gun")
 	var seen := _run(sim, 6.0)
 	ok(b.marks.size() == 1 and int(b.marks[0].pid) == bo and _of(seen, "mark")[0].text == "Marked for Ann" and seen.filter(func(e: Dictionary) -> bool: return e.kind == "shell").is_empty(), "it is marked for Ann, who runs the mortar, and nothing fires by itself")
-	ok(_of(seen, "", "ping").size() == 1 and _of(seen, "", "ping")[0].label == "Spawner", "the ping names it")
-	ok(sim.command(bo, "mortar", {"at": Raid.at_of(b, 18)}) == "Stand by the mortar to aim it", "Bo is not at the mortar")
+	ok(_of(seen, "", "ping").size() == 1 and _of(seen, "", "ping")[0].label == "Gun", "the ping names it")
+	ok(sim.command(bo, "mortar", {"at": Raid.at_of(b, 16)}) == "Stand by the mortar to aim it", "Bo is not at the mortar")
 	ok(sim.command(ann, "mortar", {"at": Raid.at_of(b, Raid.CORE)}).begins_with("Shells can't hurt the core"), "not at the core")
 	ok(sim.command(ann, "mortar", {"at": Vector2(5, 5)}) == "Pick a target at the ore depot" and sim.command(ann, "mortar", {}) != "" and sim.command(ann, "mortar", {"at": "x"}) != "", "only at the depot")
-	ok(sim.command(ann, "mortar", {"at": Raid.at_of(b, 18)}) == "", "Ann aims it")
+	ok(sim.command(ann, "mortar", {"at": Raid.at_of(b, 16)}) == "", "Ann aims it")
 	seen = _run(sim, 6.0)
-	ok(seen.any(func(e: Dictionary) -> bool: return e.kind == "shell") and b.hp[18] < Raid.HP.spawner, "and it fires there")
+	ok(seen.any(func(e: Dictionary) -> bool: return e.kind == "shell") and b.hp[16] < Raid.HP.gun, "and it fires there")
 	# at the cannon counts too
 	_stand(sim, ann, sim.hq_pos(a[1]) + Vector2(0, 4))
 	ok(Raid.gunner(sim, bo) == ann and Raid.gunner(sim, ann) == 0, "whoever stands at the headquarters cannon runs a gun too")
@@ -383,7 +503,8 @@ func _capture() -> void:
 	ok(not Raid.alive(Raid.base(half.state), 14) and Raid.base(half.state).hp == b.hp and Raid.stands(half.state) and not half.state.foes.values().any(func(f: Dictionary) -> bool: return f.has("base")), "and loaded: the same hole in it, its people back inside")
 	_stand(half, ann, _before(half, 20.0))
 	_run(half, 1.0)
-	ok(half.state.foes.values().filter(func(f: Dictionary) -> bool: return f.has("base")).size() >= 6, "who come out again")
+	ok(half.state.foes.values().filter(func(f: Dictionary) -> bool: return f.has("base")).size() >= _yard(), "who come out again")
+	b.hp[Raid.VAULT] = 0.0
 	_stand(sim, ann, Raid.at_of(b, Raid.CORE) + Raid.out_way(b) * 3.0)
 	for i in 100:
 		sim.hurt_part(Raid.CORE, 100.0, ann, "melee")
@@ -502,7 +623,7 @@ func _guest() -> void:
 	var heard := []
 	guest.events.connect(func(list: Array) -> void: heard.append_array(list.filter(func(e: Dictionary) -> bool: return e.kind == "base")))
 	var f := Fighter.new(2, Sim.look(guest.state, 2))
-	f.pos = Raid.spot(b, Vector2(6, 9)) + Raid.out_way(b) * 3.0
+	f.pos = Raid.spot(b, Raid.GATE) + Raid.out_way(b) * 3.0
 	guest.fighter(f.to_net(), [])
 	guest.command("ping", {"at": Raid.at_of(b, 15)})
 	await create_timer(1.0).timeout

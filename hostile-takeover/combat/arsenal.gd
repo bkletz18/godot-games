@@ -10,6 +10,7 @@ const BLAST_SKILL := 38.0
 const METEOR_MAX := 14.0
 const Spells := preload("res://combat/spells.gd")      # 6.2: the classes' own
 const Own := preload("res://combat/own.gd")            # 6.3: the attacks of every item
+const MAIN_GUN := 0.35                # how much of what armour keeps from a bullet gets through all the same, when guns are your main weapon
 const FEED_MOST := 2.0                # blade hits that may load a bullet at once: a guest's messages can bunch up
 const REST := 8.0                     # seconds between the end of one ultimate and the start of the next that the host accepts
 
@@ -109,6 +110,8 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 		extra *= 1.0 + Gear.TUNE.debt
 	if perks.has("desperate") and me.get("hp", 100.0) < me.get("max", 100.0) * Gear.TUNE.low:
 		extra *= 1.0 + Gear.TUNE.low_dmg
+	if h.t - h.rolled.get(cid, -9.0) < SkillTree.ROLL_HIT:      # 6.3, a skill
+		extra *= 1.0 + stat(h, cid, "roll_hit")
 	info.extra = extra
 	if perks.has("burnout"):
 		m.pulls = m.get("pulls", 0) + 1
@@ -302,7 +305,7 @@ static func cast(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) 
 	var most: float = 1.5 * (Fighter.MANA + stat(h, cid, "mana"))
 	var pool: Array = h.manas.get(cid, [most, h.t])
 	pool = [minf(most, pool[0] + (h.t - pool[1]) * 14.0), h.t]
-	var cost: float = Gear.SPELLS[id].mana * maxf(0.2, 1.0 + stat(h, cid, "spell_cost"))
+	var cost: float = Gear.mana_cost(c.get("skills", {}), id)
 	h.manas[cid] = pool
 	if h.t - h.parried.get(cid, -9.0) < Gear.TUNE.spell_time + 0.3 and h.perk(cid, "spellbound"):
 		cost *= Gear.TUNE.spell_part
@@ -312,7 +315,7 @@ static func cast(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) 
 	h.casts[cid] = h.t
 	at = h.near_me(at, e, 3.0 if id != "blink" else Fighter.BLINK + 3.0)
 	var dir: float = e.get("dir", me.get("dir", 0.0))
-	var power := spell_power(h, cid)
+	var power := spell_power(h, cid) * (1.0 + stat(h, cid, "sp_" + id))
 	var ahead := Vector2.from_angle(dir)
 	var to: Vector2 = e.get("to", at + ahead * 6.0) if e.get("to") is Vector2 and e.to.is_finite() else at + ahead * 6.0
 	to = at + (to - at).limit_length(METEOR_MAX)
@@ -333,7 +336,7 @@ static func cast(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) 
 		"chain":
 			_chain(h, cid, at, dir, power)
 		"heal":
-			h.st.zones.append({"kind": "heal", "x": at.x, "y": at.y, "r": 3.2, "left": Foes.HEAL_LEFT, "power": 1.0 + stat(h, cid, "heal")})
+			h.st.zones.append({"kind": "heal", "x": at.x, "y": at.y, "r": 3.2, "left": Foes.HEAL_LEFT + stat(h, cid, "long_heal"), "power": 1.0 + stat(h, cid, "heal")})
 		"spikes":
 			h.cast_n += 1
 			for i in 6:
@@ -341,7 +344,7 @@ static func cast(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) 
 				var wait := 0.22 + i * 0.06
 				h.st.zones.append({"kind": "spikes", "x": p.x, "y": p.y, "r": 1.15, "left": wait + 0.7, "wait": wait, "dir": dir, "cid": cid, "power": power, "n": h.cast_n})
 		"void":
-			h.st.zones.append({"kind": "void", "x": to.x, "y": to.y, "r": 4.5, "left": 3.0, "tick": 0.3, "cid": cid, "power": power})
+			h.st.zones.append({"kind": "void", "x": to.x, "y": to.y, "r": 4.5, "left": 3.0 + stat(h, cid, "long_void"), "tick": 0.3, "cid": cid, "power": power})
 		"meteor":
 			h.st.zones.append({"kind": "meteor", "x": to.x, "y": to.y, "r": 3.4, "left": 1.0, "cid": cid, "power": power})
 	h.emit({"kind": "cast", "cid": cid, "spell": id, "at": at, "dir": dir, "to": to})
@@ -379,7 +382,10 @@ static func _chain(h: Foes, cid: int, at: Vector2, dir: float, power: float) -> 
 static func gun_part(h: Foes, cid: int, f: Dictionary, flown: float) -> float:
 	if f.act == "stagger" or f.act == "held":
 		return 1.0 + stat(h, cid, "gun_stagger")
-	return Attacks.FOES[f.kind].get("gun", 1.0) * (clampf(1.0 - (flown - FAR) / FAR, FAR_LEAST, 1.0) if Attacks.FOES[f.kind].get("boss", false) else 1.0)
+	var share: float = Attacks.FOES[f.kind].get("gun", 1.0)
+	if Gear.main_hand(Gear.klass_of(h.company(cid))) == "gun":
+		share = lerpf(share, 1.0, MAIN_GUN)      # 6.3: who shoots for a living gets through more armour
+	return share * (clampf(1.0 - (flown - FAR) / FAR, FAR_LEAST, 1.0) if Attacks.FOES[f.kind].get("boss", false) else 1.0)
 
 
 ## Bosses only feel the traits of a gun while its owner fights them hand to hand: for a few seconds after a parry.
@@ -392,9 +398,11 @@ static func earned(h: Foes, cid: int, f: Dictionary) -> bool:
 ## extra: how much of dmg comes from a gun's traits, as a factor
 ## how: "gun" = a blast out of a gun (bosses shrug it off like bullets), "blast" = any other explosion, "spell" = a meteor. The first two count as "blast" damage.
 ## Two blast items in the kit of whoever set it off: it cracks what it hits
-static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid: int, how: String, flown := 0.0, extra := 1.0) -> void:
-	h.emit({"kind": "boom", "at": at, "r": r})
+static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid: int, how: String, flown := 0.0, extra := 1.0, more := {}) -> void:
+	h.emit({"kind": "boom", "at": at, "r": r, "by": cid, "how": how})
 	var gun := how == "gun"
+	if gun and cid > 0 and not more.has("item"):      # the forge's abilities ask which weapon it was
+		more = more.merged({"item": h.owned(cid, "gun", "")})
 	var kind := "blast" if how in ["gun", "blast"] else how
 	var cracks: bool = kind == "blast" and h.kit(cid).burst
 	for fid: int in h.near(at, r):
@@ -404,7 +412,9 @@ static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid
 			part *= LIGHT
 		if gun and not earned(h, cid, f):
 			part /= extra
-		h.damage(fid, dmg * part, cid, posture * (Attacks.FOES[f.kind].get("gun_sway", 1.0) if gun else 1.0), kind, {"item": h.owned(cid, "gun", "")} if gun and cid > 0 else {})
+		h.damage(fid, dmg * part, cid, posture * (Attacks.FOES[f.kind].get("gun_sway", 1.0) if gun else 1.0), kind, more.duplicate())
+		if more.has("fired"):
+			h.add_power(cid, Fighter.POWER_GUN * 2.0 / float(more.fired))
 		if cracks:
 			h.brand(fid, "crack", cid)
 	if kind == "blast":
@@ -493,7 +503,7 @@ static func step_shots(h: Foes, dt: float) -> void:
 		if gone or s.left <= 0.0:
 			Foes.Moves.lead_shot_ends(h, s, Vector2(s.x, s.y))
 			if info.get("blast", 0.0) > 0.0:
-				boom(h, Vector2(s.x, s.y), info.blast, info.dmg, info.posture, s.cid, String(info.get("how", "gun")), info.flown, info.get("extra", 1.0))
+				boom(h, Vector2(s.x, s.y), info.blast, info.dmg, info.posture, s.cid, String(info.get("how", "gun")), info.flown, info.get("extra", 1.0), _said(info, false).merged({} if info.has("heavy") or info.has("lvl") or s.cid <= 0 or s.fid != 0 or String(info.get("how", "gun")) != "gun" else {"fired": int(info.get("of", 1))}))
 			if info.has("splash"):
 				boom(h, Vector2(s.x, s.y), Spells.T.bolt_r, info.splash, 8.0, s.cid, "blast")
 			if info.has("last"):

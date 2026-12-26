@@ -138,7 +138,7 @@ func _specials(id: String) -> void:
 		_choosing = false
 		_redo_soon(), "tab")
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var rows: Array = [UiSkin.row([UiSkin.icon("gear_" + id, 40), words("Special move", "%s at two or three power marks. For your %s." % [UiSkin.key("heavy"), String(_table()[id]["title"]).to_lower()]), back], 10)]
+	var rows: Array = [UiSkin.row([UiSkin.icon("gear_" + id, 40), words("Special move", "%s at two or three marks of charge. For your %s." % [UiSkin.key("heavy"), String(_table()[id]["title"]).to_lower()]), back], 10)]
 	for m: String in Fighter.Specials.MOVES:
 		if not Fighter.Specials.fits(m, id):
 			continue
@@ -166,8 +166,7 @@ func _combos() -> void:
 	var hit := UiSkin.key("attack")
 	var big := UiSkin.key("heavy")
 	body.add_child(UiSkin.head("Combos, with any weapon"))
-	var rows: Array = [["Combo", "%s, three times" % hit, "The third blow is the hard one"], ["Heavy", big, "Your weapon's own big attack"],
-			["Uppercut", "Click, then %s" % big, "Shakes them hard, good for a stagger"], ["Finisher", "Click, click, then %s" % big, "Hits everything in front of you"],
+	var rows: Array = [["Combo", "%s, three times" % hit, "The third blow is the hard one"], ["Heavy", big, "A different big attack for every weapon"],
 			["Rush", "%s right after a roll, or while running" % hit, "Closes the distance"], ["Counter", "%s right after a parry" % hit, "Fast, and costs almost no stamina"],
 			["Flash", "%s right after a kill or perfect parry" % hit, "Takes you to an enemy up to 10 m away"]]
 	if ui.together():
@@ -175,7 +174,7 @@ func _combos() -> void:
 		rows.append(["Swap", "%s right after a hit" % UiSkin.key("swap"), "Gives %d stamina, once every %d seconds" % [int(Fighter.SWAP_STA), int(Fighter.SWAP_WAIT)]])
 	for m: Array in rows:
 		body.add_child(UiW.Line.new([UiSkin.num(m[0], 74, UiSkin.BONE, true), UiTarget._pair(m[1], m[2])], Callable(), 12, 3))
-	body.add_child(UiSkin.para("Hits build power, up to three levels. A heavy attack spends it all, and each level is a bigger blow."))
+	body.add_child(UiSkin.para("Hits build charge, up to three marks. A heavy attack spends it all, and each mark makes the blow bigger."))
 	if ui.together():
 		body.add_child(UiSkin.para("With a won special move on your weapon, level two and three give that move."))
 	body.add_child(UiSkin.para("The last blow of a combo sends a creature flying the way you aim."))
@@ -281,7 +280,7 @@ func _detail(id: String) -> void:
 		away.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		kids[0].add_child(away)
 	if tab == "spells":
-		kids.append(UiSkin.lab("Costs %d mana" % roundi(float(d["mana"]) * (1.0 + Gear.stat(ui.me().get("skills", {}), "spell_cost"))), Color("9aa3ff"), 14, true))
+		kids.append(UiSkin.lab("Costs %d mana" % roundi(Gear.mana_cost(ui.my().get("skills", {}), id)), Color("9aa3ff"), 14, true))
 		if not _known(id) and _quest(id):
 			kids.append(note("todo", Town.ONLY, UiSkin.AMBER))
 		elif not _known(id):
@@ -295,6 +294,9 @@ func _detail(id: String) -> void:
 				func() -> String: return "Already on key %s" % key if at == slot else ""))
 		foot.add_child(UiSkin.card(kids, 8))
 		return
+	if Gear.ATTACKS.has(id):
+		for i in 2:                       # 6.3: every item has its own two attacks
+			kids.append(UiSkin.row([UiSkin.lab(UiSkin.key(["attack", "heavy"][i]), UiSkin.AMBER, 14, true), UiSkin.grow(Gear.ATTACKS[id][i], UiSkin.TEXT, 14)], 8))
 	kids.append(_compare(id))
 	if tab in ["melee", "guns"] and _own(id):
 		kids.append(_forged_row(_forged(id)))
@@ -748,7 +750,7 @@ func _change(now: String) -> void:
 	if _to == "" or _to == now or not Gear.STARTERS.has(_to):
 		_to = String(others[0])
 	var head_ := "Change class?" if now != "" else "Pick your class"
-	var about := "It is free. Your %s items go into storage and stay there for you. You keep your weapons, your level and your skills. Your character changes with it." % String(KIND_WORD.get(now, now)) if now != "" \
+	var about := "It is free. Your %s items go into storage and stay there for you. You keep your weapons, your level and your skill points, spent in the same places of the new class's tree. Your character changes with it." % String(KIND_WORD.get(now, now)) if now != "" \
 		else "Your class is yours for good. Items you make in your factory unlock its stronger powers."
 	pinned.add_child(UiSkin.row([UiW.Glyph.new("people", 24, UiSkin.BONE), words(head_, about, UiSkin.BONE)], 10))
 	for k: String in others:

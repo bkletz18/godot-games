@@ -23,14 +23,16 @@ const KINDS: Array[String] = ["hq", "farm", "drill", "generator", "refinery", "k
 	"town_statue", "town_gate", "town_isle", "town_spire", "town_bridge", "town_tree", "town_urn",
 	"town_booth", "town_bed", "town_quarter", "town_wing", "town_raven",      # nobody builds these: they stand in the town (town_shapes.gd)
 	"package",                           # what a beaten boss leaves: shut and open (view/box.gd)
+	"base_steel", "base_roof", "base_door", "base_vault", "base_lock", "base_box",      # 5.17: its rooms. A roof is one cell (0 plain, 1 a skylight, 2 a vent), a door runs left to right (0) or away from you (1)
 	"camp_store", "mortar_tube"]      # the last two are parts: what a camp holds, and the half of a mortar that turns
 const PARTS := {"camp": "camp_store", "mortar": "mortar_tube"}
 const MOST := {"hq": 3, "armory": 1, "forge": 1, "shield": 1, "reactor": 1, "exchange": 0, "fence": 0, "camp": 0, "mortar": 0, "warp_pad": 0, "camp_store": 3, "mortar_tube": 0, "rampart": 0, "rampart_gate": 0, "package": 1, "town_stall": 0, "town_clinic": 0, "town_pawn": 0, "town_canteen": 0, "town_stamp": 0, "town_lamp": 0, "town_desk": 0,
-	"town_house": 5, "town_booth": 3, "town_bed": 3, "town_wing": 0, "town_forge": 0, "town_statue": 1, "town_gate": 0, "town_isle": 0, "town_bridge": 0, "town_urn": 0}      # how often it can be upgraded; every other kind 2
+	"town_house": 5, "town_booth": 3, "town_bed": 3, "town_wing": 0, "town_forge": 0, "town_statue": 1, "town_gate": 0, "town_isle": 0, "town_bridge": 0, "town_urn": 0,
+	"base_steel": 0, "base_roof": 2, "base_door": 1, "base_vault": 0, "base_lock": 0, "base_box": 0}      # how often it can be upgraded; every other kind 2
 const DIR := "res://assets/models/"
 ## Heights in real metres where a fence post holds its wires
 const WIRES := [1.4, 2.4]
-const RUNS := ["hq", "warehouse", "barracks", "armory", "forge", "exchange", "tower", "camp", "mortar", "warp_pad", "rampart_gate", "town_stall", "town_clinic", "town_pawn", "town_canteen", "town_stamp", "town_lamp", "town_desk", "town_house", "town_forge", "town_gate"]      # lit even when they have nothing to do
+const RUNS := ["hq", "warehouse", "barracks", "armory", "forge", "exchange", "tower", "camp", "mortar", "warp_pad", "rampart_gate", "base_door", "base_roof", "base_vault", "town_stall", "town_clinic", "town_pawn", "town_canteen", "town_stamp", "town_lamp", "town_desk", "town_house", "town_forge", "town_gate"]      # lit even when they have nothing to do
 const Shapes := preload("model_shapes.gd")
 
 static var _mesh: Dictionary = {}

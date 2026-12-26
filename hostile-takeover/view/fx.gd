@@ -3,7 +3,7 @@ extends Node3D
 ## Sparks, ground marks, soft shadows and light pools. All pooled, a handful of draws.
 
 const SPARKS := 900
-const AIR := 128
+const AIR := 320
 const DECALS := 200
 static var _around := Vector2i(-999, -999)
 const FLOATS := 20                    # per decal: 12 transform, 4 colour, 4 custom
@@ -125,12 +125,13 @@ func set_stretch(s: float) -> void:
 
 # ---- things in the air
 
-## An upright glow this frame, y = its middle. kind: 0 beam 1 bubble 2 round glow 3 burning rock 4 hard shell
+## An upright glow this frame, y = its middle. kind: 0 beam 1 bubble 2 round glow 3 burning rock 4 hard shell 19 a clock's face (p: its hand)
 func glow(kind: int, at: Vector3, w: float, h: float, c: Color, p: float = 0.0, seed_n: float = 0.0) -> void:
 	_air_write(kind, at, Vector3(w, 0, 0), Vector3(0, h, 0), c, p, seed_n)
 
 
 ## A line this frame. kind: 10 wire 11 bullet (head at b) 12 cut 13 rail beam 14 stone spike (root at a) 15 chain 16 root (seed_n: metres along it)
+## 17 a sheet of paper (p > 0: sealed) 18 a rod (p: how pointed at b)
 func line(kind: int, a: Vector3, b: Vector3, w: float, c: Color, p: float = 0.0, seed_n: float = 0.0) -> void:
 	_air_write(kind, (a + b) * 0.5, b - a, Vector3(0, w, 0), c, p, seed_n)
 

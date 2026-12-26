@@ -13,13 +13,20 @@ const NAMES: Array[String] = ["swing", "heavy", "charge", "clash", "block", "bro
 	"perfect", "early", "equip", "thrust", "saw", "clang", "gun_pistol", "gun_shotgun", "gun_rail", "gun_cannon", "dry", "reload", "reloaded", "boom", "ult_ready", "ult_start", "ult_beat", "finisher", "zap", "fence",
 	"lance", "blink", "ward", "spikes", "void", "meteor", "level", "coins", "grave", "lock", "foe_draw", "foe_shot",
 	"warp", "gate", "chest", "pickup", "item_0", "item_1", "item_2", "item_3", "truck", "truck_lost", "crate", "raid", "wall_hit", "elite_die", "chain_slam", "phase", "chapter", "mail", "rift_wave",
-	"siege_start", "harden_warn", "hardened", "blocked", "shell_fire", "shell_land", "anchor_break", "siege_lost", "siege_won", "revive"]
+	"siege_start", "harden_warn", "hardened", "blocked", "shell_fire", "shell_land", "anchor_break", "siege_lost", "siege_won", "revive",
+	"paper", "gavel", "glass", "flame", "wind", "spray", "clock", "thunder", "splat", "bell", "nail", "chainwhip", "heartbeat"]
+## 6.2: the newer spells are put together out of sounds that are there: [[sound, pitch]]
+const SPELL_CUES := {"injunction": [["thrust", 1.2]], "blades": [["equip", 0.8], ["thrust", 0.8]], "verdict": [["charge", 0.7], ["ult_beat", 0.8]], "coins": [["coins", 1.2], ["swing", 1.3]],
+	"smoke": [["roll", 0.7], ["spit", 0.6]], "bull": [["coins", 0.8], ["roar", 1.5]], "crash": [["gun_shotgun", 1.2], ["meteor", 1.3]], "mines": [["roll", 0.9], ["reload", 0.8]],
+	"shock": [["boom", 1.15], ["swing", 0.6]], "coil": [["slam", 1.1], ["fence", 0.8]], "barrier": [["ward", 0.75], ["fence", 1.0]], "transfuse": [["heal", 0.75], ["void", 1.7]],
+	"quarantine": [["spit", 0.6], ["void", 1.4]], "orb": [["frost", 0.8]], "blizzard": [["frost", 0.65], ["void", 1.5]], "void": [["void", 1.25], ["fence", 0.7]]}
 const LOUD := {"clash": 2.0, "cue": -1.0, "cue_red": -1.5, "step": -22.0, "swing": -8.0, "cash": -17.0, "tower": -13.0, "roar": 3.0, "no": -12.0, "spawn": -8.0, "roll": -8.0, "hit": -5.0, "stomp": -5.0,
 	"charge": -13.0, "foe_swing": -7.0, "flask": -7.0, "heal": -7.0, "build": -6.0, "spit": -7.0, "alarm": -7.0,
 	"perfect": 0.0, "early": -9.0, "equip": -8.0, "thrust": -7.0, "saw": -12.0, "clang": -8.0, "gun_pistol": -5.0, "gun_shotgun": -1.0, "gun_rail": -1.0, "gun_cannon": 0.0, "dry": -9.0, "reload": -9.0, "reloaded": -7.0,
 	"ult_ready": -5.0, "ult_beat": -4.0, "finisher": 2.0, "zap": -8.0, "fence": -10.0, "lance": -5.0, "blink": -5.0, "ward": -7.0, "void": -4.0, "coins": -6.0, "grave": -7.0, "lock": -14.0, "foe_draw": -10.0, "foe_shot": -5.0,
 	"siege_start": -2.0, "harden_warn": -3.0, "hardened": 0.0, "blocked": -5.0, "shell_fire": -5.0, "shell_land": -1.0, "anchor_break": 0.0, "siege_lost": -2.0, "siege_won": 0.0, "revive": -3.0,
-	"warp": 1.0, "gate": -5.0, "chest": -4.0, "pickup": -13.0, "item_0": -10.0, "item_1": -8.0, "item_2": -6.0, "item_3": -4.0, "truck": -15.0, "truck_lost": -4.0, "crate": -8.0, "raid": -6.0, "wall_hit": -5.0, "elite_die": -4.0, "chain_slam": 1.0, "phase": 0.0, "chapter": -3.0, "mail": -14.0, "rift_wave": -7.0}
+	"warp": 1.0, "gate": -5.0, "chest": -4.0, "pickup": -13.0, "item_0": -10.0, "item_1": -8.0, "item_2": -6.0, "item_3": -4.0, "truck": -15.0, "truck_lost": -4.0, "crate": -8.0, "raid": -6.0, "wall_hit": -5.0, "elite_die": -4.0, "chain_slam": 1.0, "phase": 0.0, "chapter": -3.0, "mail": -14.0, "rift_wave": -7.0,
+	"paper": -11.0, "gavel": -3.0, "glass": -8.0, "flame": -12.0, "wind": -10.0, "spray": -14.0, "clock": -8.0, "thunder": -5.0, "splat": -7.0, "bell": -8.0, "nail": -7.0, "chainwhip": -6.0, "heartbeat": -4.0}
 const STEADY: Array[String] = ["cue", "cue_red", "win", "alarm", "ult_beat", "ult_ready", "level", "perfect", "item_0", "item_1", "item_2", "item_3", "chapter", "mail", "raid",
 	"siege_start", "harden_warn", "hardened", "siege_lost", "siege_won", "revive"]      # always the same pitch, so the ear can trust them
 const SFX_DB := -5.0
@@ -150,7 +157,9 @@ func on_event(e: Dictionary, my_cid: int = 0, my_pid: int = -1) -> void:
 		"stagger": play("stagger", at)
 		"cast":
 			if not Sim.mine(e, my_pid, my_cid) or e.get("spell", "bolt") not in ["blink", "ward"]:      # your own were fx already
-				play(e.get("spell", "bolt"), at)
+				var id := String(e.get("spell", "bolt"))
+				for c: Array in SPELL_CUES.get(id, [[id, 0.0]]):
+					play(c[0], at, c[1])
 		"boom": play("boom", at)
 		"zap": play("zap", at)
 		"ult":
@@ -393,8 +402,62 @@ func _sound(id: String) -> PackedFloat32Array:
 	var b := _new({"clash": 1.5, "roar": 2.4, "wreck": 1.5, "win": 2.2, "alarm": 1.4, "down": 1.6, "stagger": 0.9, "slam": 0.8, "frost": 0.8, "heal": 0.9, "die": 0.7, "broken": 0.8, "chain": 0.5, "build": 0.6, "perfect": 1.3, "gun_shotgun": 0.7, "gun_rail": 1.0, "gun_cannon": 1.0, "boom": 1.3, "ult_ready": 1.0, "ult_start": 1.4, "ult_beat": 0.6, "finisher": 2.2,
 		"ward": 0.8, "spikes": 0.8, "void": 1.8, "meteor": 1.3, "level": 1.6, "coins": 0.8, "grave": 0.8, "reload": 0.5, "lance": 0.7, "cue_red": 0.45,
 		"warp": 1.6, "gate": 1.5, "chest": 1.3, "item_1": 0.7, "item_2": 1.0, "item_3": 1.7, "truck": 0.7, "truck_lost": 1.2, "crate": 0.45, "raid": 1.3, "elite_die": 1.4, "chain_slam": 1.6, "phase": 1.8, "chapter": 2.4, "mail": 0.5, "rift_wave": 1.4,
-		"siege_start": 2.6, "harden_warn": 1.5, "hardened": 1.1, "blocked": 0.3, "shell_fire": 1.0, "shell_land": 1.7, "anchor_break": 1.5, "siege_lost": 2.8, "siege_won": 3.0, "revive": 1.0}.get(id, 0.4))
+		"siege_start": 2.6, "harden_warn": 1.5, "hardened": 1.1, "blocked": 0.3, "shell_fire": 1.0, "shell_land": 1.7, "anchor_break": 1.5, "siege_lost": 2.8, "siege_won": 3.0, "revive": 1.0,
+		"gavel": 0.6, "glass": 0.7, "flame": 0.6, "wind": 0.5, "clock": 0.7, "thunder": 1.3, "bell": 1.4, "chainwhip": 0.5, "heartbeat": 0.6}.get(id, 0.4))
 	match id:
+		"paper":                               # 6.3: what the attacks of single items need. A sheet pulled off the pile
+			_hiss(b, 0, 0.06, 2500, 7000, 0.8, 24, 0.004, 1800)
+			_hiss(b, 0.05, 0.2, 7500, 3500, 0.9, 15, 0.03, 2200, 4)
+		"gavel":                               # wood on wood in a big room
+			_hiss(b, 0, 0.03, 2600, 900, 1.3, 70)
+			_tone(b, 0, 0.16, 330, 210, 1.0, 26)
+			_tone(b, 0, 0.3, 150, 95, 1.0, 13)
+			_hiss(b, 0.03, 0.5, 1200, 300, 0.25, 8)
+		"glass":
+			_hiss(b, 0, 0.05, 9000, 6000, 1.0, 50, 0.001, 3000)
+			for i in 9:
+				_tone(b, i * 0.022 + 0.01 * (i % 3), 0.4, 2300 + (i * 737) % 2900, 2280 + (i * 737) % 2900, 0.24, 13)
+		"flame":
+			_hiss(b, 0, 0.55, 300, 1500, 1.1, 5, 0.07)
+			_hiss(b, 0.03, 0.4, 2200, 700, 0.5, 8, 0.05, 300, 3)
+			_tone(b, 0, 0.4, 70, 48, 0.4, 6)
+		"wind":
+			_hiss(b, 0, 0.48, 400, 2600, 1.0, 5, 0.15, 150)
+			_hiss(b, 0.12, 0.34, 2600, 700, 0.6, 8, 0.05, 200, 5)
+		"spray":
+			_hiss(b, 0, 0.34, 6500, 4200, 0.9, 8, 0.02, 2600)
+		"clock":                               # tick, tock, and a small spring
+			for i in 3:
+				_hiss(b, i * 0.16, 0.02, 7000, 4000, 1.0, 90, 0.0005, 1500, i + 1)
+				_tone(b, i * 0.16, 0.06, 2100 if i % 2 else 1650, 1600, 0.6, 50)
+			_metal(b, 0.32, 0.35, 1400, 0.22, 11)
+		"thunder":
+			_hiss(b, 0, 0.07, 9500, 3000, 1.6, 36, 0.0005, 700)
+			_hiss(b, 0.02, 1.2, 1300, 110, 1.3, 4)
+			_tone(b, 0.02, 0.9, 82, 34, 1.0, 5)
+			for i in 4:
+				_hiss(b, 0.12 + i * 0.13, 0.16, 900, 200, 0.6, 14, 0.01, 0, i + 2)
+		"splat":
+			_hiss(b, 0, 0.2, 1500, 250, 1.2, 19)
+			_tone(b, 0.01, 0.2, 260, 75, 0.7, 17)
+			_hiss(b, 0.06, 0.14, 2600, 800, 0.5, 22, 0.01, 200, 3)
+		"bell":
+			_metal(b, 0, 1.35, 660, 0.5, 3.6)
+			_tone(b, 0, 1.2, 660, 658, 0.4, 4)
+			_tone(b, 0, 0.7, 1322, 1318, 0.2, 7)
+		"nail":                                # one blow drives it in
+			_hiss(b, 0, 0.03, 8000, 3000, 1.2, 60, 0.0005, 900)
+			_metal(b, 0, 0.3, 980, 0.45, 15)
+			_tone(b, 0, 0.12, 200, 85, 0.9, 24)
+		"chainwhip":                           # links run out, and the end cracks
+			for i in 6:
+				_metal(b, i * 0.03, 0.1, 1900 + i * 170, 0.16, 38)
+			_hiss(b, 0, 0.2, 700, 4200, 0.6, 5, 0.12, 300)
+			_hiss(b, 0.2, 0.09, 9500, 2500, 1.5, 38, 0.0005, 900, 2)
+		"heartbeat":
+			_tone(b, 0, 0.18, 74, 44, 1.3, 15, 0, 0.006)
+			_tone(b, 0.17, 0.24, 62, 38, 1.0, 13, 0, 0.006)
+			_hiss(b, 0, 0.05, 420, 120, 0.4, 40)
 		"swing":
 			_hiss(b, 0, 0.24, 900, 5200, 1.0, 9, 0.05, 500)
 		"heavy":

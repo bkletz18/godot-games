@@ -200,7 +200,7 @@ Owners as before: business agent = sim/, data/defs.gd, test/sim_*.gd. Combat age
 
 ## A. Players are no longer companies
 - `state.mode`: "together" (every new game: Session sets it right after Sim.new) or "versus" (what a bare Sim.new() gives, so the old tests and a later Last Company Standing mode keep working: several companies, rivals, anger, as before). Everything in sections B to E applies only when mode == "together".
-- `state.players {pid:int -> {"name","color":int 0..3 (the ring and name tag, Defs.COLORS), "ceo": look, "cid": the company they work for, "on":bool at the table now, "weapon","armor","gun","item","gun_item","spells":[4 ids],"kit":[up to 6 Gear.KIT ids], "stats": {} see D}}`. What a player HOLDS is theirs; what can be held is the company's: `owned_gear`, `items`, `known_spells`, `hone`, and for now also `skills`, `points`, `xp`, `level` (shared; the skill tree is to be replaced by kits later, do not extend it). An item (company.items) can be in one player's hand at a time.
+- `state.players {pid:int -> {"name","color":int 0..3 (the ring and name tag, Defs.COLORS), "ceo": look, "cid": the company they work for, "on":bool at the table now, "weapon","armor","gun","item","gun_item","spells":[4 ids],"kit":[up to 6 Gear.KIT ids], "stats": {} see D}}`. What a player HOLDS is theirs; what can be held is the company's: `owned_gear`, `items`, `known_spells`, `hone`, and for now also `skills`, `points`, `xp`, `level` (shared then; since 6.3 skills and points are the player's, see Skill trees). An item (company.items) can be in one player's hand at a time.
 - `sim.add_player(cid, name, ceo) -> pid` (0 = full; at most 4 in together). pid 1 is always the host. In versus every company gets one player with pid == cid, made by add_company, so old code that passes a cid where a pid is meant keeps working there.
 - `static Sim.firm(state, pid) -> int` = state.players[pid].cid (0 if unknown). Works on a guest's copy.
 - `state.fighters` is keyed by pid. `sim.command(pid, what, args)` and `sim.fighter_event(pid, e)` take a pid. Inside, gear commands (equip, item_equip, spell_set, kit_take, kit_drop) change the player; everything else acts for Sim.firm(pid). Anybody in the company may give any company command.
@@ -622,6 +622,7 @@ The Flying slash, the three flashes, the shots and Ricochet have moves of their 
 - **Not done.** Sticky charge, lob, spells, storm, volley, the drawn dash, beam and sheathe still use the old clips.
 
 ## Version 5.12 raid notes
+**The plan, the people and the health of the parts are newer: see "Base rooms notes" at the end.**
 One enemy base, the ore depot in the Iron Hills. It has to be taken before the siege camp can be set. Rules in `sim/raid.gd` (no class_name: `Sim.Raid`), drawing in `view/raid.gd`, all numbers at the top of `sim/raid.gd`. Shared games only: versus has no `state.bases`.
 - **State.** `state.bases` {} or {"depot": {held "them"|"ours", x, y (corner cell), flip (gate to the north), free, hp [one per PARTS, -1 = only rock there], v, marks [{i, at, pid, until}], t0, took}}. Under 1 kB, in the slow snapshot, so a guest works out all the rest from it. `hid.raid` is the host's own (creatures, jobs, waves).
 - **The plan.** `SIZE` 12 x 9 cells, `PARTS` [kind, cells]: 0 to 13 walls, 14 gate, 15 to 17 guns, 18 to 20 spawners, 21 (`CORE`) core. `cells / rect / at_of(b, i)`, `alive(b, i)`, `left(b)`, `solid(state, cell)` (a part nobody walks through, or -1), `line(state)` (one short line), `middle(state)`.
@@ -720,7 +721,7 @@ A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", nex
 - **A tap is as in 5.12:** a mark, and the mortar sends `JOB` 4 shells if nobody runs the guns. A hold leaves the mortar out of it.
 - **The depot has moved.** It stood 258 to 278 m from headquarters. `Raid.find` now takes only places where every part is within 240 m (`Raid.reached`), as near the lair as that allows: 192 to 228 m from headquarters, 81 to 117 m from the lair on seeds 1 to 30; a place was found on all of 100 seeds. A save whose depot nobody has touched and that has no mortar gets it moved on loading; a raid that has begun stays where it is, out of the cannon's reach.
 - **So the camp no longer goes on the depot's ground**, which is too far from the lair now (the camp's limit is 60 m, and mortars reach 70 m). Once the depot is taken a camp goes anywhere 22 to 60 m from the lair, as before 5.12, and from there the cannon always reaches the lair. The mortar still moves to the depot when it falls, and then to the camp when that is set (`Raid.mortar_to`). A camp that already stands on the depot's ground in a 5.12 save stays.
-- **Health:** wall 900 (fighters do `WALL_BY_HAND` 0.4), gun 480, spawner 720, gate 900 as before, core 4800 -> 7500. `SORTIE` and `JOB` unchanged.
+- **Health** (the core is 3600 since the base rooms): wall 900 (fighters do `WALL_BY_HAND` 0.4), gun 480, spawner 720, gate 900 as before, core 4800 -> 7500. `SORTIE` and `JOB` unchanged.
 - **Measured** (`test/raid_wins.gd`, one scripted player on Normal, from the first step at the depot to the core's fall; the walk there is not in it). Swordsman, 12 raids each: no artillery 10.8 min, mortar 9.2, mortar and cannon 8.8, cannon with a friend at it 7.4 (11 of 12; on seed 11 the script got stuck behind a rock for 20 minutes). 6 raids each: cannon by itself 8.1, Gunner without artillery 12.1, Explosives without 9.0.
 - **Texts to change elsewhere:** the lesson "The big cannon" (ui/lessons.gd) still says it reaches the whole land and to fire at the hills. It now needs a spot near the camp.
 - **Tests.** `test/calls.gd` (headless, set XDG_DATA_HOME), `test/calls_map.gd` (the gunner's map, needs a window, quick), picture 8 of `test/raid_shots.tscn`.
@@ -764,6 +765,13 @@ A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", nex
 - A cannon call that somebody at the cannon leaves for `CANNON_AUTO` 16 s is fired by itself.
 - A ping right on a standing part of the depot means that part, whoever stands beside it.
 
+## Black ink land and boss air
+Chosen by the owner so the land fits the inked black, silver and rust characters.
+- **The light.** The open air has no blue in it: `MOON`, `AIR`, `NIGHT`, `HAZE` at the top of view/world_view.gd. The moon is stronger (`MOON_E`) and the land is dyed darker by about as much (`INK_GROUND`, `INK_CLIFF`: the `tint` of ground.gdshader and cliff.gdshader; plates of a base keep their colour), so only what stands on the land gets brighter.
+- **Boss air.** `BOSS_AIR` tints the air, distance, haze and moon while a boss fights: Warden faint violet, Foreman rust, Repo Man dirty amber, Chairman bone gold. A new boss needs a row there, or it fights in plain ink. All bosses but the Warden also dim the lamps and the portal further (`WAKE_LAMPS_HIRED`).
+- **Violet is the Land's.** No violet pool under guards, thugs and enforcers. A sprite's `tone` leaves violet pixels alone, so the seams of the lair's stones stay lit.
+- **Test.** `test/colour_shots.tscn -- <folder> <scenes> [quality]`: frozen pictures of every boss, the hired people, the depot and the first base.
+
 ## Weapon looks notes
 - The first 12 weapons are meshes of their own: `assets/bodies/arm-<weapon>.res`, loaded by `Held.solid` (view/held.gd), painted by `view/body_arm.gdshader` with the strip `outfits.png` that the outfits use (`Body.strip`). Only their look is new: grips, lengths and rules are as they were.
 - The ribbon on each takes the player's colour: `_mat("solid_<weapon>_<look>")`, one material for each of the `Sim.MOST_PLAYERS`.
@@ -780,6 +788,29 @@ A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", nex
 - **Drawn** by `view/six.gd`.
 - **Strength.** `test/sim_wins.gd`, class start and one mortar, of 24: Swordsman 14, Gunner 10, Explosives 8, Engineer 16, Medic 16, Mage 12. The scripted player hardly uses the second weapon and is alone, so this says little about help for others. `test/sim_party.gd` with 3 and 6 mixed players won 6 of 6.
 - **Tests.** `test/new_classes.gd` (headless), `test/new_shots.tscn` (pictures), `test/school.tscn -- <folder> klass:medic` and so on.
+
+## Skill trees (6.3)
+Together, every class has its own tree: `data/skill_tree.gd` (class SkillTree), 24 skills in the branches Spells, Weapons and Survival, 39 points in all. This replaces "do not extend it" above. Versus keeps `Gear.SKILLS` and its four columns.
+- **Whose.** `players[pid].skills {node id: 1}` and `players[pid].points`; both are in `Sim.HELD`, no longer in `SHARED`. A level gives a point to every seat of the company, away or not; a new seat gets level - 1. Loading makes sure that points + `SkillTree.spent(skills)` is at least level - 1, so old saves get everything back to spend again. `respec` is per player. Changing class keeps the places (`SkillTree.swap`).
+- **Numbers.** `Gear.stat(skills, what)` reads old and new skills. Host: `Arsenal.stat`; fighter: `_stats` in `set_gear`. Numbers that only kits had (`SkillTree.BY_KIT`) go through `Gear.perks`. A spell's price is `Gear.mana_cost(skills, id)`. Per spell: `sp_<id>` more power, `less_<id>` less mana, `long_<id>` seconds longer. Per weak spot: `<mark>_long` seconds. Business numbers (`SkillTree.COMPANY`): `Checks.skill` takes the best player at the table, never the sum.
+- **Limits.** At most 9 of 24 skills may be plain numbers (`SkillTree.PLAIN`), and a whole tree gives no more than +28% melee and +40% gun or spell. test/skill_tree.gd checks both.
+- **Page.** ui/tree.gd (UiTree) draws the fan and its signs (strokes in `SIGNS`, no picture files); ui/p_skills.gd holds the words, the points and the buttons. A click picks, a double click learns.
+- Tests: test/skill_tree.gd (headless), test/skill_tree_shots.tscn (clicks and pictures).
+
+## Spell looks notes
+- **Files.** `view/spells.gd` (`view.spells`, a node of its own) draws every spell of 6.2 for every player: from the `cast`, `chain`, `boom` and `move` (`zap`, `barrier`) events, from zones and shots, and from `f.halt`, `shield` and `bull` in the state. `view/spell_shapes.gd` makes the solid shapes, `spell_chrome`, `spell_ink` and `spell_ground.gdshader` paint them. Rules are in `combat/spells.gd`; nothing here changes them.
+- **Parts for others.** For this frame only, between `begin()` and `finish()` of the frame: `card` (upright), `line` (a to b), `flat` (on the ground), `solid` (sword, shard, splinter, coin, rock, mine, coil, magnet, bullet, horns, canopy, stamp, plate, ball). That play by themselves, from an event: `puff`, `streak`, `leave`, `chunk`, `grow`, `blast`, each with a `wait`. The kinds are the enums at the top.
+- **Colours.** `OF_CLASS`: bone and wax red Lawyer, gold Banker, fire Liquidator, lime Engineer, green Medic (blood red for Transfusion), ice Mage. Solid orange on the ground stays the creatures' warning, so no spell of a player marks its place with it.
+- **Cost.** One draw for the ground, one for the air, one for each shape in use; fixed pools (`INKS`, `FLATS`, `SOLIDS`, `MOST`), what does not fit is left out. Nothing is loaded or made while playing. `test/spells_cost.gd` measures script time and fails above 4 ms in a frame for one spell, 16 for all 24 together.
+- **Two renderers.** Forward+ mixes light and Compatibility mixes screen colours; the last lines of the shaders even that out. Look at both when you change a colour.
+- **Looking.** `test/spells_film.tscn -- <folder> <ids or all>` casts them by the real rules and saves pictures. Icons: `tools/spell_icons.py`.
+
+## Ultimate looks notes (6.5)
+- **Files.** `view/ults.gd` (`view.moves.ults`) draws the six ultimates, the six drawn attacks and what goes with them (flash, Flying slash, charges, the live wire, shields, ice on creatures) out of the parts of `view/spells.gd`. `view/moves.gd` and `view/six.gd` still read the state and the host's "move" events and call it. No rule, event or key changed.
+- **What each is.** Lawyer: ink strokes, court seals, chrome swords. Banker: a fan of gilt guns, coins over whoever is marked. Liquidator: a chrome bomber, bombs that lie nose down, real blasts. Engineer: a drop pod, coils and lightning. Medic: a great cross, a ring of light, helixes. Mage: an ice dragon, crystals out of the ground.
+- **Blasts.** `Ults.boom` takes the host's "boom" where a player's bomb lay, a mech landed or Nobody Dies began, so `world_view.gd` does not draw it a second time.
+- **New shapes** in `spell_shapes.gd`: gun, bomb, plane, pod, cross, crescent, head, rib, wing. Those with a nose look along y with their back to z: use `Ults._nose(way, size, roll)`. The dragon is drawn from the pools now, `Six._body_of_ice` is gone.
+- **Looking and cost.** `test/ults_film.tscn -- <folder> <ids or all>` presses the real keys and saves pictures; `test/ults_cost.gd` measures script time.
 
 ## Items of one class notes (6.2, 6.3)
 - **Main and second hand.** `Gear.main_hand(klass)` is "gun" for gun, blast, medic, mage and "blade" for blade, engineer. `Gear.STARTERS[klass]` holds what a new player gets: the main weapon and a magic item. `Gear.free_ammo(p)`: the held gun fills up again out of nothing (main guns, and every magic item in the gun slot). `Gear.spells_of(klass)`: the four spells of a class, `data/spells`/`combat/spells.gd` does the newer ones.
@@ -821,6 +852,12 @@ Chosen by the owner so the land fits the inked black, silver and rust characters
 - **Violet is the Land's.** No violet pool under guards, thugs and enforcers. A sprite's `tone` leaves violet pixels alone, so the seams of the lair's stones stay lit.
 - **Test.** `test/colour_shots.tscn -- <folder> <scenes> [quality]`: frozen pictures of every boss, the hired people, the depot and the first base.
 
+## 5.17: a fallen friend, outside a siege too
+- `state.fallen` `{pid: {"hold" 0..1, "by", "until"}}`: who still waits for a friend. Missing when nobody does. In a siege `state.siege.down` does this.
+- `fighters[pid].help` (bool): the use key is held for a fallen friend. Without it nobody is helped up, however near.
+- `SimSiege.can_help(state, pid)`: whom this player could help from where they stand, 0 for nobody. Works on a guest's state.
+- `state.shots[].heavy` (0 to 2): a heavy shot, drawn thick. Missing on every other shot.
+
 ## Warp pad notes
 - **Rules** in `sim/warp.gd` (`Sim.Warp`, no class_name on purpose). Together only. A building `warp_pad` ($450, 260 health, no levels) goes on the open ground within 16 m of the siege camp. One at a time; one beside a new camp takes the place of the old one. Headquarters is the other end. It works `WARMS` 20 s after it went up (`b.warm`).
 - **Command** `travel {to: "hq"|"camp"}`: "hq" within `REACH` 6 m of the pad, "camp" within 12 m of headquarters. Standing still for `TIME` 5 s (home) or 3 s (to the camp). Moving, a hit, striking somebody, going down or losing the pad call it off.
@@ -855,3 +892,25 @@ Chosen by the owner so the land fits the inked black, silver and rust characters
 - **Old saves.** `Sim.Smith.unhone` pays back everything that was spent on honing, once.
 - **New ability**: a row in `ABILITIES`, its case in `Forged.after` (or `Fighter.set_gear`), a glyph, a look in view/forged.gd.
 - **Tests.** `test/forge.gd` (headless: every ability on every weapon, strength, two players, found weapons, saves), `test/ui_forge.tscn` (presses the page's buttons), `test/forge_shots.tscn` (pictures).
+
+## Base rooms notes
+The ore depot is a building you go into, not only a wall with a core behind it. Rules in `sim/raid.gd`, drawing in `view/raid.gd`. It replaces the plan of 5.12; what is not named here is as before.
+- **The way in.** Gate, yard (two guns), front door, guard hall (the third gun). From the hall a door on the left to the barracks and through it to the hatchery, one on the right to the stores and through them to the power room. A power lock stands in the hatchery and one in the power room. Both broken: the vault door at the back of the hall opens by itself, and the core is in there.
+- **The plan.** `SIZE` 18 x 14 cells, 46 `PARTS`. Places 0 to 21 mean what they meant (0 to 13 walls, 14 gate, 15 to 17 guns, 18 to 20 spawners, 21 `CORE`). New: 22 and 23 walls, 24 to 27 the front of the building, 28 `FRONT`, 29 to 31 and 32 the inner doors, 33 `VAULT`, 34 and 35 locks, 36 the strongbox ("crate"), 37 to 45 "steel", which nothing breaks. `spot(b, p)` turns a place on the plan into metres, whichever way the gate faces: use it with `GATE` and never write a corner by hand. Whoever changes `PARTS` puts `PLAN` up.
+- **Rooms.** `ROOMS` {name, in: Rect2 on the plan, doors: parts, says}. `room(b, n)`, `room_at(b, at)` (-1 outside), `opened(b, n)` (one of its doors is down, or there is a hole in its outer wall, so shells or patient blows can make a way in from outside; the vault has steel round it). A new room is a line there, its walls and doors in `PARTS` and its people in `GARRISON`.
+- **Its people.** `GARRISON` [kind, place, room or -1 for the yard, elite]. Those of a room come into being when it opens (event `base` / `room`), so nobody runs out through a shut door.
+- **Shells** only hurt what is under the open sky: `roofed(i)`, `roof_says(i)` for the reason. That is walls, gate, yard guns. A cannon call on a roofed part is an ordinary ping.
+- **Through walls.** Nobody blinks or leaps into the shut vault (`solid` returns `VAULT` for its cells). Yard guns do not fire at somebody under a roof, the hall gun needs a clear line. `stops(kind)`: this kind stands in the way of shots and people.
+- **The strongbox**: $1,200 (`BOX_PAY`), a weapon with traits for a class that plays, 6 shells. Not needed to win.
+- **Repair crews** come at most 3 times in a raid (`Mend.MOST`).
+- **Old saves.** A depot of the old plan that still stands is put up anew, whole, also when its raid had begun. One that is taken keeps its middle.
+- **Drawing.** A roof for each room, which flies off when the room opens or you are in it. `view/raid.gd` `hides(at)`: is this under a closed roof? Creatures there are not drawn. Floors are pads with alpha 0.9 in `view/ground.gdshader`. New models `base_*` in `view/model_shapes.gd`; after a change run `test/models_bake.gd`.
+- **Measured** (`test/raid_wins.gd`, 3 raids each, Normal, alone, all won): Swordsman without artillery 10.9 min, with the mortar 13.2, with mortar and cannon 11.8, Gunner without 12.5, Explosives without 10.9. Artillery no longer makes it shorter, because it does not reach inside; it makes the yard safer.
+- **Known.** With the gate to the north (15 of the first 100 seeds) you walk towards the camera, and the locks and the core stand low on the screen. In `test/raid.gd` ENet warns that a snapshot is a little over its packet size (about 1400 of 1392 bytes); it did not before. It goes out in two pieces, so a lost one is a little more likely. Not looked into.
+- **Tests.** `test/raid.gd`, `test/raid_wins.gd`, `test/rooms_shots.tscn -- <folder> [0 or picture] [seed]` (one picture for each room).
+
+## Easier to learn notes (5.18)
+- **Words.** What hits build for the heavy blow is "charge" wherever a player reads it. In the code it is still `power` (`Fighter.built`, `net.power`). "Power" on screen is electricity only.
+- **Start guide** (`ui/guide.gd`). Together: farm, fields, hunt, drill, kitchen, refinery, skill, weapon, power, then the free factory. The tower and the tractor come after it, on the line at the top left (`Guide.later_step`, `UiHud.later_step`), each only once there is cash for it. `Guide.meanwhile` offers the skill point and a look at the Class page while the refinery or a later step waits.
+- **Keys.** M opens the map, X the market. `Settings._old_places` keeps the old two for somebody who put another action on M or X.
+- **First start.** `Settings.guard_asked` is false until the title page got an answer to what right click does. It is only asked while there is no settings file and no saved game yet, and nobody has to answer.

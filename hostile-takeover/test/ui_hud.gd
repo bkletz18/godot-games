@@ -176,7 +176,8 @@ func run() -> void:
 	c.steady = 310.0
 	c.profit = 2400.0
 	c.level = 1
-	c.points = 0
+	p.points = 0
+	p.skills = {}
 	p.kit = []
 	hud.fresh()
 	ui.goals.reset()
@@ -213,7 +214,7 @@ func run() -> void:
 	# M2: level up without a banner
 	var banner_was := hud._banner_at
 	c.level = 5
-	c.points = 1
+	p.points = 1
 	ui.show_event({"kind": "level", "cid": cid, "level": 5})
 	await frames(3)
 	ok(hud._banner_at == banner_was and UiHud._now() - hud._lv_at < 2.0, "a level gained shows no banner, only the note by the level number")
@@ -260,11 +261,11 @@ func run() -> void:
 	ui.right_click()
 	await shot("09_hud_class")
 
-	# U4: the skill columns
+	# U4: the skill tree
 	ui.open("skills")
 	await frames(8)
 	var heads := labels(ui._panels["skills"].body)
-	ok(heads.has("Body") and heads.has("Aim") and heads.has("Focus") and heads.has("Business") and not heads.has("Fighter") and not heads.has("Gunner"), "skill columns: Body, Aim, Focus, Business")
+	ok(heads.has("Blade work") and heads.has("1 skill point to spend"), "the tree of your class, with a skill picked and your points")      # 6.3
 	ok(UiSkills.plain("Spend 2 more in Fighter first") == "Spend 2 more in Body first", "and the reasons use the same names")
 	await shot("10_skills")
 	ui.right_click()

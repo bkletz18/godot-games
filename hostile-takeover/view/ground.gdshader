@@ -14,7 +14,7 @@ uniform float ledge = 0.64;                                     // how much of t
 uniform vec3 moon_from = vec3(-0.74, 0.62, 0.26);               // where the moonlight comes from
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D cells : filter_linear, repeat_disable;       // r soil, g water, b rock, a a ramp and the ground at its ends
-uniform sampler2D pads : source_color, filter_nearest, repeat_disable;       // company colour, a: 0 bare, 0.5 field, 1 paved
+uniform sampler2D pads : source_color, filter_nearest, repeat_disable;       // company colour, a: 0 bare, 0.5 field, 1 paved, 0.9 a floor indoors
 uniform sampler2D claims : source_color, filter_nearest, repeat_disable;     // company colour, a = owned
 uniform sampler2D help : filter_nearest, repeat_disable;        // r how good a spot is, g ore that wants a drill, b fertile soil in question
 uniform sampler2D closed : filter_linear, repeat_disable;       // r 1 = a closed region or past the edge of the map, one point a claim with a border of one
@@ -249,6 +249,18 @@ void fragment() {
 			rough = 0.34 + 0.25 * n1.g;
 			wet = max(smoothstep(0.52, 0.6, n1.b), 0.25);
 			trim = step(0.08, e) * step(e, 0.2) * step(0.35, fract((p.x + p.y) * 0.75));
+			if (pd.a < 0.95) {                     // indoors (5.17): dry floor plates a metre and a half wide in the colour of the room, bright enough to see who stands there
+				vec2 big = abs(fract(p / 2.0) - 0.5);
+				float gap = step(0.485, max(big.x, big.y));
+				float bolt = step(0.43, big.x) * step(0.43, big.y) * step(max(big.x, big.y), 0.465);
+				float m = fract(sin(dot(floor(p / 2.0), vec2(39.35, 11.14))) * 24634.6);
+				float scuff = smoothstep(0.52, 0.66, n1.b + (speck - 0.5) * 0.12);
+				col = pd.rgb * (0.8 + 0.3 * m) * mix(0.82, 1.12, n1.r) * (1.0 - scuff * 0.35) * (1.0 - gap * 0.7) + bolt * 0.06;
+				col *= mix(0.55, 1.0, smoothstep(0.0, 0.7, e));      // darker along the walls
+				rough = 0.7;
+				wet = 0.0;
+				trim = 0.0;
+			}
 		} else {
 			float row = fract(p.y);
 			float ridge = smoothstep(0.05, 0.4, row) * smoothstep(1.0, 0.65, row);
