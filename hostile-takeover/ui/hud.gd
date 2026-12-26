@@ -1127,7 +1127,9 @@ func special_now() -> Dictionary:
 	if not ui.together() or not Fighter.Specials.MOVES.has(id):
 		return {}
 	var need: int = Fighter.POWER_MAX if Fighter.Specials.is_first(id) else Fighter.Specials.FROM_POWER
-	return {"id": id, "title": Fighter.Specials.title(id), "sign": Fighter.Specials.MOVES[id].sign, "col": Fighter.Specials.color(id), "lit": float(ui.net.get("power", 0.0)) + 0.001 >= need}
+	var hands := Gear.held(Sim.look(ui.state, ui.pid))
+	var mine := String(Gear.HEAVY.get(hands.gun if Gear.GUNS.has(hands.gun) and id == "beam" else hands.weapon, "")) if Fighter.Specials.is_first(id) else ""      # what this weapon's own big attack is called
+	return {"id": id, "title": mine if mine != "" else Fighter.Specials.title(id), "sign": Fighter.Specials.MOVES[id].sign, "col": Fighter.Specials.color(id), "lit": float(ui.net.get("power", 0.0)) + 0.001 >= need}
 
 
 ## The two lines beside the marker of my pack: a leader's name and the move it carries, or what the pack is worth
@@ -1136,7 +1138,7 @@ static func pack_lines(pack: Dictionary, far: float) -> Array:
 	var pay := UiSkin.money(float(pack.get("pay", 0.0)))
 	if Fighter.Specials.LEADERS.has(lead):
 		return ["%s, %s" % [Fighter.Specials.carrier(lead), pay], "Carries %s, %d m" % [Fighter.Specials.title(lead), roundi(far)]]
-	return ["Pack, %s" % pay, "%d left, %d m" % [int(pack.get("left", 0)), roundi(far)]]
+	return ["Creatures, %s" % pay, "%d left, %d m" % [int(pack.get("left", 0)), roundi(far)]]
 
 
 ## The power marks for the heavy attack: small dots, gold once one is yours.

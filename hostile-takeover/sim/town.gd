@@ -4,7 +4,7 @@ extends RefCounted
 ## state.town {"open": bool, "goods": [offer], "next": when Miss Margin restocks}. The goods are the same for the whole table, and what is sold is gone.
 ## players[pid].town {"on": {quest: progress}, "done": [quest], "has": [ability], "first": bool, "dose": "", "till": state.t}. Quests, abilities, boons and doses are each player's own.
 ## companies[cid].meal {"id", "till"}: what the caterer served, for everybody in the company. One at a time.
-## Together it opens when the ore depot is yours: by then a company has money to spare. In a world without a depot, or against other companies, see step().
+## Together it opens when the ore depot is yours and the counterattack is over (Sim.Spoils.owes): by then a company has money to spare. In a world without a depot, or against other companies, see step().
 ## Money and goods are the company's, as everywhere. Most checks are static and work on a guest's state.
 
 const REACH := 12.0                    # from the portal, to go in. A little more than the menus ask, for a guest's late position
@@ -54,6 +54,8 @@ static func open(state: Dictionary) -> bool:
 static func how(state: Dictionary) -> String:
 	if not Sim.together(state):
 		return "The way opens with chapter 2"
+	if Sim.Spoils.owes(state, "town"):
+		return "Hold the ore depot first. The key comes after the counterattack"
 	return "Take the ore depot. The key hangs in its office" if not Sim.Raid.base(state).is_empty() else "Destroy a nest in the Iron Hills. One of them hides the key"
 
 
@@ -378,7 +380,7 @@ static func _pawn(sim: Sim, pid: int, id: int) -> String:
 static func step(sim: Sim) -> void:
 	var s := sim.state
 	var t: Dictionary = s.town
-	if not t.open and (Sim.Raid.ours(s) if Sim.together(s) else s.companies.values().any(func(c: Dictionary) -> bool: return not c.ai and int(c.get("chapter", 1)) >= 2)):
+	if not t.open and (Sim.Raid.ours(s) and not Sim.Spoils.owes(s, "town") if Sim.together(s) else s.companies.values().any(func(c: Dictionary) -> bool: return not c.ai and int(c.get("chapter", 1)) >= 2)):
 		unlock(sim)
 	for cid: int in s.companies:
 		if not s.companies[cid].get("meal", {}).is_empty() and full(s, cid) <= 0.0:

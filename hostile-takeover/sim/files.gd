@@ -13,7 +13,7 @@ const ALL := {
 		"text": "CHAIRMAN: Item four. If they win the hills, their shares are worth something. Then I would have to pay them.\nPAM: That is what the contract says, sir.\nCHAIRMAN: So we shut the portal the day before. Nobody can cash a share on the wrong side of a door.\nPAM: And the people?\nCHAIRMAN: What people?"},
 	"box": {"title": "Payroll, final", "sort": "Memo", "from": "The Chairman's office", "where": "In the ore depot. Break the strongbox in the treasury",
 		"text": "To Finance. Print no pay for the new company. The portal shuts before payday, and ink costs money. If anybody asks, the pay is in the post. If anybody asks where the post is, it is behind the portal."},
-	"leader": {"title": "Terms of employment", "sort": "Memo", "from": "The Chairman's office", "where": "With a pack leader. Beat one",
+	"leader": {"title": "Terms of employment", "sort": "Memo", "from": "The Chairman's office", "where": "With a leader of creatures. Beat one",
 		"text": "To the Warden of the Iron Hills. You will sleep. You will let nobody pass who has read less than three of our files, because they are only lost. Whoever has read three knows too much. Wake up for those.\nInitial every page.\n(Every page is initialled with a claw.)"},
 	"nest": {"title": "Staff list, Harrow Mining", "sort": "Memo", "from": "Personnel", "where": "In a creature nest in the Iron Hills. Destroy one",
 		"text": "The company before you. 41 staff. They reached the hills in spring, and the portal shut the same afternoon.\nStatus of all 41: left to pursue other opportunities.\nThe nest was lined with their name badges."},
@@ -29,7 +29,7 @@ const ANCHORS_BIG := 2                # for five or six players (SimSiege.big_te
 const BEST := 3                       # with all of them: the lowest tier of the weapon he drops, 3 = Legendary (SimAnger._loot)
 const NESTS := ["nest", "nest2"]
 const DEPOT := ["vault", "box"]
-const SPOTS := {"depot": "in the ore depot", "nest": "in a nest", "leader": "with a pack leader"}
+const SPOTS := {"depot": "in the ore depot", "nest": "in a nest", "leader": "with a leader of creatures"}
 const TELL := 6.0                     # seconds between two times he shrugs a blow off with words
 
 
@@ -103,6 +103,8 @@ static func _nests(state: Dictionary, all := false) -> Dictionary:
 
 ## Its own place is gone, so another source hands it over.
 static func moved(state: Dictionary, id: String) -> bool:
+	if id == "vault" and Sim.Spoils.owes(state, "file"):
+		return false
 	if id in DEPOT:
 		return not Sim.Raid.stands(state)
 	return id in NESTS and _nests(state, true).is_empty()
@@ -110,9 +112,11 @@ static func moved(state: Dictionary, id: String) -> bool:
 
 ## Where this one can be found now, in words.
 static func where(state: Dictionary, id: String) -> String:
+	if id == "vault" and Sim.Spoils.owes(state, "file"):
+		return "In the vault of the ore depot. Pam opens it once the counterattack is over"
 	if not moved(state, id):
 		return ALL[id].where
-	return "With the next pack leader" if _nests(state, true).is_empty() else "It was moved. Destroy a nest in the hills or beat a pack leader"
+	return "With the next leader of creatures" if _nests(state, true).is_empty() else "It was moved. Destroy a nest in the hills or beat a leader of creatures"
 
 
 ## Spots that hold a file nobody has found: [{"at": Vector2, "what": "depot" | "nest" | "leader"}]. A leader only while its pack is out.
@@ -211,7 +215,7 @@ static func saw(sim: Sim, e: Dictionary) -> void:
 		"base":
 			if e.what == "broken" and e.get("of", "") == "crate":
 				find(sim, "box", int(e.get("pid", 0)), e.get("at", Vector2.ZERO))
-			elif e.what == "won":
+			elif e.what == "rest" and e.get("part", "") == "file":
 				find(sim, "vault", int(e.get("pid", 0)), e.get("at", Vector2.ZERO))
 		"nest":
 			if e.what == "dead" and SimSiege._in_region(e.at):

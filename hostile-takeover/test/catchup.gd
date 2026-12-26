@@ -214,7 +214,7 @@ func _boss() -> void:
 	sim.emit_event({"kind": "boss", "what": "dead", "boss": "warden", "at": sim.hq_pos(1) + Vector2(30, 0)})
 	ok(s.boxes.size() == 1 and s.boxes.values()[0]["for"].keys() == [1] and _packs(sim, 2) == ["legend farm"], "a boss falls: the box is for who is there, a pack is kept for who is not")
 	sim.emit_event({"kind": "nest", "what": "dead", "cid": 1, "at": sim.hq_pos(1)})
-	sim.emit_event({"kind": "base", "what": "won", "cid": 1, "at": sim.hq_pos(1)})
+	sim.emit_event({"kind": "base", "what": "rest", "part": "pack", "cid": 1, "at": sim.hq_pos(1)})
 	ok(_packs(sim, 2) == ["legend farm", "basic farm", "rare farm"] and _packs(sim, 1) == ["basic farm", "rare farm"], "a nest and the depot: one each, there or not")
 
 

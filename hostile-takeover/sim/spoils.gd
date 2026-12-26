@@ -14,6 +14,9 @@ const CASH := 5000
 const EVERY := 4                      # each fourth mortar shell carries it. The cannon's always do
 const LASTS := 8.0
 const WIDE := 5.0                     # metres of tar or smoke, for a mortar shell
+## What else the depot gives comes after the counterattack, whichever way that went, and one thing at a time: new players met six new things at once here
+const REST: Array[String] = ["pack", "file", "town"]
+const APART := 8.0                    # seconds between two of them
 ## The counterattack
 const COMES := 90.0                   # seconds after the capture
 const POWER := 15.0                   # SimAnger.POWER, for one player
@@ -51,7 +54,8 @@ static func vote_of(state: Dictionary, pid: int) -> String:
 
 
 ## Right after the core broke.
-static func taken(sim: Sim, b: Dictionary) -> void:
+static func taken(sim: Sim, b: Dictionary, pid := 0) -> void:
+	b["rest"] = {"left": REST.duplicate(), "next": 0.0, "pid": pid}
 	b["prize"] = {"offer": ALL.keys(), "votes": [], "until": 0.0, "pick": ""}
 	b["storm"] = {"at": sim.state.t + COMES, "on": false, "n": 0, "hold": 1.0, "from": _from(sim)}
 	b["shut"] = false
@@ -120,6 +124,26 @@ static func storm(state: Dictionary) -> Dictionary:
 	return _b(state).get("storm", {})
 
 
+## Does the depot still owe this part of REST? Works on a guest's state. An old save owes nothing: it got everything at once.
+static func owes(state: Dictionary, part: String) -> bool:
+	var rest: Variant = _b(state).get("rest")
+	return rest is Dictionary and part in rest.get("left", [])
+
+
+## Hands over the next part once nobody is on the way any more. The packs, the files and the town listen for the event.
+static func _rest(sim: Sim, b: Dictionary) -> void:
+	var rest: Variant = b.get("rest")
+	if not rest is Dictionary or rest.left.is_empty() or not (storm(sim.state).is_empty() or b.get("shut", false)):
+		return
+	if float(rest.next) <= 0.0:
+		rest.next = sim.state.t + APART
+	if sim.state.t < float(rest.next):
+		return
+	rest.next = sim.state.t + APART
+	var part: String = rest.left.pop_front()
+	sim.emit_event({"kind": "base", "what": "rest", "part": part, "pid": int(rest.pid), "cid": SimSiege._cid(sim), "at": Sim.Raid.middle(sim.state)})
+
+
 static func shut(state: Dictionary) -> bool:
 	return _b(state).get("shut", false)
 
@@ -145,6 +169,7 @@ static func step(sim: Sim, dt: float) -> void:
 	if b.get("held", "") != "ours" or sim.foes == null:
 		return
 	_count(sim)
+	_rest(sim, b)
 	var w := storm(s)
 	if w.is_empty():
 		return

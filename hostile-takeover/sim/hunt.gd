@@ -12,11 +12,11 @@ const PAY := [2.5, 4.5, 8.0, 13.0, 19.0]      # times the usual bounty, by chapt
 const BONUS := 0.6                    # of the pack's bounties again, for beating all of it
 const CALLS_FOR := 600.0              # seconds a called pack is remembered
 const CALL_XP := [1.0, 0.5, 0.0]      # experience from the first, second and every further pack called within CALLS_FOR. The money stays whole
-const CALL_LINES := ["", "Called again so soon, this pack teaches half", "Called packs teach nothing more for now"]
+const CALL_LINES := ["", "Called again so soon, these teach half", "Creatures you call teach nothing more for now"]
 const OFF_ARENA := 10.0               # metres outside a lair's arena (Foes.ARENA) where no pack gathers
 const ARENA := 34.0                   # the same number as Foes.ARENA, for a game without the fighting code
 const BRUTE_PACK := {"brute": 1, "crawler": 2}      # together, the first pack after the guide: one brute, to try the Takeover on before the siege
-const BRUTE_LINE := "A brute leads this pack. Break its balance, then take it over"
+const BRUTE_LINE := "A brute leads this group. Break its balance, then take it over"
 ## Leaders (5.9, together only): one pack in LEAD_OF, somewhere in each row of that many, so there is never a long wait. The packs of the guide have none
 const Specials := preload("res://combat/specials.gd")
 const LEAD_OF := 4
@@ -66,7 +66,7 @@ static func _region(at: Vector2) -> String:
 ## "" = a pack could come now
 static func can_call(state: Dictionary, cid: int) -> String:
 	if state.hunt.has(cid):
-		return "Beat the pack you have first. Follow the marker"
+		return "Beat the creatures you called first. Follow the marker"
 	if SimRift.away(state, cid):
 		return "Not in here"
 	if state.get("boss", 0) != 0:
@@ -88,13 +88,13 @@ static func call_pack(sim: Sim, cid: int, pid := 0) -> String:
 	var h: Dictionary = sim.hid.get_or_add("hunt", {}).get_or_add(cid, {"fids": [], "next": 0.0, "called": -99.0})
 	var wait: float = h.called + CALL - sim.state.t
 	if wait > 0.0:
-		return "The next pack is %d seconds away" % ceili(wait)
+		return "You can call again in %d seconds" % ceili(wait)
 	if SimRift.inside(sim.state, pid):
 		return "Not in here"
 	var from := sim.where(pid if pid != 0 else cid)
 	if from == Vector2.INF:
 		from = sim.hq_pos(cid)
-	return "" if _send(sim, cid, h, from, 11.0, 17.0, pid if pid != 0 else cid) else "No room for a pack here. Try more open ground"
+	return "" if _send(sim, cid, h, from, 11.0, 17.0, pid if pid != 0 else cid) else "No room for creatures here. Try more open ground"
 
 
 ## What the next pack this company calls is worth in experience: 1, 0.5 or 0. Works on a guest's state only as far as the host has told it (the event).
@@ -190,7 +190,7 @@ static func _send(sim: Sim, cid: int, h: Dictionary, from: Vector2, near: float,
 		sim.news(BRUTE_LINE)
 	if boss != 0:
 		e["lead"] = lead
-		e["text"] = "%s leads a pack. It carries %s" % [Specials.carrier(lead), Specials.title(lead)]
+		e["text"] = "%s leads this group. It carries %s" % [Specials.carrier(lead), Specials.title(lead)]
 		sim.news(e.text)
 	if by != 0 and Sim.together(s):
 		var calls: Array = sim.hid.get_or_add("hunt_calls", {}).get_or_add(cid, [])
@@ -271,7 +271,7 @@ static func _watch(sim: Sim, cid: int, h: Dictionary) -> void:
 		h.next = s.t + 20.0
 	else:
 		var n := roundi(h.pay * BONUS)
-		sim.pay(cid, n, "Pack beaten", true, Vector2(w.x, w.y))
+		sim.pay(cid, n, "Group beaten", true, Vector2(w.x, w.y))
 		s.companies[cid]["hunts"] = int(s.companies[cid].get("hunts", 0)) + 1
 		sim.emit_event({"kind": "hunt", "what": "clear", "cid": cid, "n": n + roundi(h.pay), "at": Vector2(w.x, w.y)})
 		h.next = s.t + EVERY

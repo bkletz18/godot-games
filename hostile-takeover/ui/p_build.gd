@@ -243,7 +243,7 @@ func _gets(id: String) -> String:
 		"shield": return "Half damage to everything near it"
 		"exchange": return "12% more for everything you sell"
 		"camp": return "Holds shells, rations and ammo. You get up there, and change items"
-		"mortar": return "A shell every 4 s: where you ping at the ore depot, later at the Warden and his packs"
+		"mortar": return "A shell every 4 s: where you ping at the ore depot, later at the Warden and his creatures"
 		"warp_pad": return "The only quick way between the front and headquarters"
 		"claim":
 			var p := ui.rules.plot_prices()

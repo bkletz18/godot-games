@@ -367,7 +367,7 @@ func show_event(e: Dictionary) -> void:
 				show_reply("The %s you dropped is gone for good" % Defs.fmt(float(e.get("n", 0))))
 		"hunt":
 			if mine and e.get("what", "") == "start":
-				show_reply("A pack worth %s is near. Follow the marker" % Defs.fmt(float(e.get("n", 0))) if not e.has("lead") else String(e.get("text", "")), true)
+				show_reply("Creatures worth %s are near. Follow the marker" % Defs.fmt(float(e.get("n", 0))) if not e.has("lead") else String(e.get("text", "")), true)
 		"special":                       # 5.9: a leader's move is mine, or I put one on
 			if int(e.get("pid", 0)) == pid:
 				if e.get("what", "") == "won":

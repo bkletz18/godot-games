@@ -264,8 +264,11 @@ func begin(main_: Node, id_: String, klass_ := SKILL, pick_ := "") -> void:
 			if not "sabre" in c.owned_gear:
 				c.owned_gear.append("sabre")
 			me().weapon = "sabre"
+		"depot":
+			have({"shell": 90, "bread": 40, "ammo": 200})
+			company().orders["sell"] = false      # the shells stay in storage
 	var hq := home()
-	_spot = Rules.open(sim(), hq, 14.0, 26.0) if id != "siege" else Rules.open(sim(), World.lair("hills"), 30.0, 48.0, 9.0)
+	_spot = Rules.raid(sim(), ui.pid) if id == "depot" else hq + Vector2(6, 6) if id == "cards" else Rules.open(sim(), hq, 14.0, 26.0) if id != "siege" else Rules.open(sim(), World.lair("hills"), 30.0, 48.0, 9.0)
 	fighter().warp(_spot)
 	_list = Lessons.new()
 	_list.s = self
@@ -928,6 +931,143 @@ func siege_ready() -> void:
 			b.store[g] = SimSiege.cap(g)
 
 
+# ---- cards, the ore depot, the company files
+
+func give_pack() -> void:
+	if Packs.of(me()).is_empty():
+		SimPacks.give(sim(), ui.pid, "basic", "farm")
+
+
+func rip() -> void:
+	for x: Dictionary in Packs.of(me()).duplicate():
+		sim().command(ui.pid, "pack", {"id": x.id})
+
+
+## These cards are in the hand, unless they are on a move already.
+func deal(ids: Array) -> void:
+	for id_: String in ids:
+		if SimDeck.every(me()).all(func(x: Dictionary) -> bool: return x.id != id_):
+			SimDeck.add(sim(), ui.pid, id_)
+
+
+func stacked() -> Array:
+	return Deck.stack(me(), "attack")
+
+
+## Puts them on the attack in this order, whatever stood there. In a fight or far from home too: only a lesson does this.
+func stack(ids: Array) -> void:
+	deal(ids)
+	var d := SimDeck.book(me())
+	d.bag.append_array(d.on.get("attack", []))
+	d.on["attack"] = []
+	for id_: String in ids:
+		var x: Dictionary = d.bag.filter(func(k: Dictionary) -> bool: return k.id == id_)[0]
+		d.bag.erase(x)
+		d.on.attack.append(x)
+
+
+func depot() -> Dictionary:
+	return Sim.Raid.base(ui.state)
+
+
+func broken(i: int) -> bool:
+	return Sim.Raid.ours(ui.state) or not Sim.Raid.alive(depot(), i)
+
+
+func break_part(i: int) -> void:
+	if not broken(i):
+		sim().hurt_part(i, 1.0e6, ui.pid, "melee")
+
+
+## The room of the depot you are in, -1 outside.
+func room() -> int:
+	return Sim.Raid.room_at(depot(), pos())
+
+
+func to_room(i: int) -> void:
+	fighter().warp(Sim.Raid.Halls.door() if i == 0 else Sim.Raid.room(depot(), i).get_center())
+
+
+func read_plaques(ids: Array) -> void:
+	var b := depot()
+	for k: int in ids:
+		if not k in b.clues:
+			b.clues.append(k)
+	b.v = int(b.v) + 1
+
+
+## The bell that comes next, or the door on the way to it.
+func next_bell() -> Array:
+	var b := depot()
+	if broken(Sim.Raid.VAULT):
+		return []
+	if room() != 5:
+		return marker(Sim.Raid.at_of(b, 11), "mark", "Break this door" if not broken(11) else "The music room")
+	return marker(Sim.Raid.at_of(b, Sim.Raid.BELL + int(b.order[mini(int(b.rung), 3)])), "mark", "Hit this bell")
+
+
+func open_ballroom() -> void:
+	var b := depot()
+	for k: int in b.order:
+		sim().hurt_part(Sim.Raid.BELL + k, 1.0, ui.pid, "melee")
+	b.hp[Sim.Raid.VAULT] = minf(0.0, float(b.hp[Sim.Raid.VAULT]))
+	b.v = int(b.v) + 1
+
+
+func beat_foreman() -> void:
+	var b := depot()
+	sim().state.foes.erase(int(b.get("bfid", 0)))
+	b.boss = "dead"
+	b.ward = 0.0
+	b.v = int(b.v) + 1
+	fighter().warp(Sim.Raid.at_of(b, Sim.Raid.CORE) + Vector2(0, 5))
+
+
+## Its people and its walls are weak here, and you can't fall.
+func ease_depot() -> void:
+	var f := fighter()
+	var b := depot()
+	if not b.has("eased") and not b.is_empty():
+		b["eased"] = true
+		for i in b.hp.size():
+			if Sim.Raid.kind(i) in ["gate", "gun", "spawner", "door", "blast", "core"]:
+				b.hp[i] = float(b.hp[i]) * 0.3 if float(b.hp[i]) > 0.0 else b.hp[i]
+		b.v = int(b.v) + 1
+	f.hp = maxf(f.hp, f.max_hp * 0.35)
+	for x: Dictionary in sim().state.foes.values():
+		if not x.has("eased") and int(x.cid) == 0:
+			var k := 0.2 if Attacks.FOES[x.kind].get("boss", false) else 0.4
+			x["eased"] = true
+			x.max *= k
+			x.hp *= k
+
+
+## What a real game brings after the capture stays away.
+func no_storm() -> void:
+	var b := depot()
+	b["storm"] = {}
+	b["rest"] = {"left": [], "next": 0.0, "pid": 0}
+	b.erase("prize")
+
+
+func files() -> Array:
+	return Sim.Files.found(ui.state)
+
+
+func find_file(id_: String) -> void:
+	Sim.Files.find(sim(), id_, ui.pid, pos())
+
+
+## Beside the nest in the hills that is nearest to the Warden's lair, and it breaks soon. Returns {"id", "at"}
+func near_hills_nest() -> Dictionary:
+	var x := Rules.nearest(sim(), "nest", World.lair("hills"))
+	if x.is_empty():
+		return {}
+	go(Rules.open(sim(), x.at, 12.0, 20.0, 3.0))
+	sim().state.nests[x.id].hp = minf(float(sim().state.nests[x.id].hp), 160.0)
+	return x
+
+
 func lost_siege() -> bool:
 	return n("ev:siege:lost") > 0 or ui.venture.siege().get("phase", "") == "lost"
 
@@ -1133,7 +1273,7 @@ func how_line() -> String:
 	var want := nav if nav != "gear" else ("kit" if g.get("tab", "") == "kit" else "gear")
 	var now := ui.page_open(group)
 	if now == "":
-		return "{%s} opens %s" % [{"kit": "gear"}.get(want, want), {"kit": "Character", "gear": "Character", "assets": "Buildings", "bank": "the bank", "company": "Company", "skills": "Skills"}[want]]
+		return "{%s} opens %s" % [{"kit": "gear"}.get(want, want), {"kit": "Character", "gear": "Character", "assets": "Buildings", "bank": "the bank", "company": "Company", "skills": "Skills", "cards": "Cards"}[want]]
 	if now != want:
 		return "Choose %s at the top" % ui._page(group, want)[1]
 	if g.has("tab") and want == "gear" and ui._panels["gear"].tab != g.tab:

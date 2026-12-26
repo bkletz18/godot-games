@@ -141,6 +141,7 @@ func title() -> void:
 	await frames(5)
 	if pics:
 		await shot("title_learn_some")
+	ok(ui._title._box.scale.y > 0.8 and ui._title._box.get_global_rect().end.y <= ui.size.y, "all %d lessons fit on their page, at %d%% of its size" % [Lessons.LIST.size(), roundi(ui._title._box.scale.y * 100.0)])
 	ui._title.page("main")
 	await frames(5)
 	if pics:
@@ -160,7 +161,7 @@ func shot(name_: String) -> void:
 # ---------------------------------------------------------------- hands
 
 func hands_off() -> void:
-	for a: String in ["move_left", "move_right", "move_up", "move_down", "guard", "attack", "heavy", "draw", "orders"]:
+	for a: String in ["move_left", "move_right", "move_up", "move_down", "guard", "attack", "heavy", "draw", "orders", "ping"]:
 		if Input.is_action_pressed(a):
 			Input.action_release(a)
 
@@ -616,6 +617,72 @@ func drive(lesson_id: String, id: String, t: float) -> void:
 				press("swap")
 			if walk(where(to), 2.4) and every(12):
 				press("attack")
+		"rip":
+			if ui._rip.visible:
+				if every(20):
+					ui._rip._press()
+			elif every(20):
+				if not ui._panels.cards.visible:
+					ui.open("cards")
+				else:
+					button(ui._panels.cards, "Rip a pack")
+		"effect", "boost":
+			if ui._rip.visible:
+				if every(20):
+					ui._rip._press()
+			elif every(40):
+				var want := "burn" if id == "effect" else "wide"
+				for k: Dictionary in Deck.bag(school.me()):
+					if k.id == want:
+						ui.cmd("deck", {"do": "put", "c": k.c, "slot": "attack"})
+						break
+		"try":
+			if ui.panel_open():
+				ui.right_click()
+			elif not x.is_empty():
+				hit(x)
+		"gate", "front":      # the way through the rooms is not walked here: this is about the steps
+			var part: Vector2 = Sim.Raid.at_of(school.depot(), 14 if id == "gate" else Sim.Raid.FRONT)
+			if f.pos.distance_to(part) > 16.0 or id == "front" and f.pos.distance_to(part) > 8.0:
+				f.pos = part + Sim.Raid.out_way(school.depot()) * (13.0 if id == "gate" else 5.0)
+			point(part)
+			if every(120):
+				key("ping")
+		"in":
+			if every(90):
+				f.pos = Sim.Raid.at_of(school.depot(), Sim.Raid.FRONT)
+		"plaque": f.pos = Sim.Raid.Halls.spot(Sim.Raid.Halls.PLAQUES[2][1]) + Vector2(0, 4)
+		"bells":
+			var bell: Array = [Sim.Raid.at_of(school.depot(), Sim.Raid.BELL + int(school.depot().order[mini(int(school.depot().rung), 3)]))]
+			if f.pos.distance_to(bell[0]) > 4.0:
+				f.pos = bell[0] + Vector2(0, 2.4)
+			point(bell[0])
+			if every(50):
+				press("attack")
+		"foreman":
+			var o: Dictionary = Sim.Raid.boss_of(ui.state)
+			if o.is_empty():
+				f.pos = Sim.Raid.Halls.spot(Vector2(32, 20))
+			elif o.has("ward"):
+				point(where(o))
+				if t > 1.0 and every(90):
+					Input.action_press("ping")
+					key("ping")
+				elif every(75):
+					Input.action_release("ping")
+			elif not defend():
+				hit(o)
+		"core":
+			var core: Vector2 = Sim.Raid.at_of(school.depot(), Sim.Raid.CORE)
+			if f.pos.distance_to(core) > 5.0:
+				f.pos = core + Vector2(0, 3.6)
+			point(core)
+			if every(12):
+				press("attack")
+		"leader":
+			if not x.is_empty():
+				fight()
+		"lair": walk(World.lair("hills"), 18.0)
 		"sam", "look": walk(school._step.point.call()[0] if not school._step.point.call().is_empty() else f.pos, 1.0)
 		"revive":
 			walk(school._step.point.call()[0] if not school._step.point.call().is_empty() else f.pos, 1.0)

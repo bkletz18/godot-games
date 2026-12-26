@@ -531,8 +531,8 @@ func _show_prompt() -> void:
 			elif bid > 0:
 				text = "%s   %s" % [UiSkin.key("use"), Defs.BUILDS[session.state.builds[bid].kind].title]
 			# E is taken by the building's own menu, so the cannon and fast travel have keys of their own
-			if _at_cannon():
-				var wanted := SimSiege.calls(session.state).size()      # 5.14: shots your friends have called
+			var wanted := SimSiege.calls(session.state).size()      # 5.14: shots your friends have called
+			if _at_cannon() and (wanted > 0 or session.state.get("guide_done", false)):      # the key always works; the line waits for the end of the start guide
 				text += ("\n" if text != "" else "") + "%s   Man the cannon%s" % [UiSkin.key("cannon"), "" if wanted == 0 else "   %d shot%s called" % [wanted, "" if wanted == 1 else "s"]]
 			elif _at_mortar():
 				text += ("\n" if text != "" else "") + "%s   Aim the mortar" % UiSkin.key("cannon")

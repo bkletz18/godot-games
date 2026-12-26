@@ -175,7 +175,7 @@ static func todo(k: Dictionary, id: String) -> Dictionary:
 			return _build(k, id, "Plant %d field%s. Wheat sells by itself" % [left, "" if left == 1 else "s"], "farm", "field", "Pick the wheat seed, then click or drag over brown soil near your farm")
 		"hunt":
 			var on: bool = k.state.get("hunt", {}).has(k.cid)
-			return {"id": id, "text": "Quick cash: beat a pack of creatures", "nav": "", "in": hunt_line(k) if on else "Press %s to call one near you" % UiSkin.cap("hunt"), "cost": 0}
+			return {"id": id, "text": "Quick cash: beat a group of creatures", "nav": "", "in": hunt_line(k) if on else "Press %s to call one near you" % UiSkin.cap("hunt"), "cost": 0}
 		"drill": return _dig(k, id, "", "Dig up something to sell")
 		"kitchen": return _build(k, id, "Turn wheat into bread. It sells for three times as much", "make", "kitchen", "Click any green spot")
 		"tower": return _build(k, id, "Creatures will come. Protect your buildings", "defend", "tower", "Click a spot close to your farm and drill")

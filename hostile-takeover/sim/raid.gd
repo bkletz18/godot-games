@@ -1174,7 +1174,7 @@ static func _taken(sim: Sim, b: Dictionary, pid: int) -> void:
 			sim.foes.damage(x[0], 9999.0, 0, 0.0, "blast")
 	_yours(sim, b)
 	b["out"] = s.t + OUT                  # whoever is inside has that long to walk out
-	Sim.Spoils.taken(sim, b)
+	Sim.Spoils.taken(sim, b, pid)
 	sim.pay(cid, PAY, "Ore depot taken", true, at)
 	SimGrowth.add_xp(sim, cid, XP, "Ore depot taken")
 	for g: String in GOODS:

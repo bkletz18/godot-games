@@ -18,9 +18,12 @@ const LIST := [
 	{"id": "klass", "title": "Your class", "icon": "skills", "about": "What it does, and how it grows"},
 	{"id": "company", "title": "Your company", "icon": "company", "about": "Farm, mine, power, make and sell"},
 	{"id": "money", "title": "Growing bigger", "icon": "market", "about": "Factory, defense, contracts, skills"},
-	{"id": "land", "title": "Out in the land", "icon": "map", "about": "Map, crates, packs, nests, the Rift"},
+	{"id": "land", "title": "Out in the land", "icon": "map", "about": "Map, crates, creatures, nests, the Rift"},
+	{"id": "cards", "title": "Cards", "icon": "bag", "about": "Rip a pack, put cards on your moves"},
+	{"id": "depot", "title": "The ore depot", "icon": "defend", "about": "Shells, bells and the Foreman"},
+	{"id": "files", "title": "Company files", "icon": "mail", "about": "What opens the Warden's lair"},
 	{"id": "siege", "title": "The siege", "icon": "camp", "about": "Camp, mortar, cannon, the Warden"},
-	{"id": "friends", "title": "With friends", "icon": "people", "about": "One company, up to four of you"}]
+	{"id": "friends", "title": "With friends", "icon": "people", "about": "One company, up to six of you"}]
 const PUNCH := {"hp": 5.0, "still": true}      # a target: it takes a beating and gives none
 
 var s                                  # the runner, ui/school.gd
@@ -51,11 +54,14 @@ func recap(id: String) -> Array:
 	match id:
 		"fight": return ["Red means roll. Gold means guard as the ring touches you.", "Every hit builds charge. The heavy blow spends it.", "Too hard or too easy? Settings has Easy, Normal and Hard fights."]
 		"guns": return ["Your gun and your blade feed each other: hit, swap, shoot, swap.", "A Gunner, an Explosives expert, a Medic and a Mage start with the gun in hand, and theirs needs no ammo.", "Every class has four spells of its own. Mana comes back by itself."]
-		"moves": return ["A kill, a perfect parry or a roll through a blow opens a flash.", "Leaders come with some of the packs. Each one carries another move."]
+		"moves": return ["A kill, a perfect parry or a roll through a blow opens a flash.", "Leaders come with some of the groups. Each one carries another move."]
 		"klass": return ["Two items: your first trick. Four: the strong one. Six: a better ultimate.", "The factory makes them. You take them at headquarters or at the siege camp."]
 		"company": return ["In a real game the card at the top left leads you through these steps again, with real money.", "The game saves by itself, every half minute and when you leave."]
 		"money": return ["Watch the income by your cash. It is what comes in minute after minute.", "Finish the first steps of a real game and your first factory is free."]
-		"land": return ["The further out you go, the tougher the packs and the better the finds.", "Fall in the Rift and you lose two thirds of the bag."]
+		"land": return ["The further out you go, the tougher the creatures and the better the finds.", "Fall in the Rift and you lose two thirds of the bag."]
+		"cards": return ["Nests, crates, tough enemies and bosses hold packs. Your first one comes when the first steps of a real game are done.", "The same card twice raises its level. More moves open as your company grows."]
+		"depot": return ["A mortar and about 60 shells are enough. Friends can man the cannon while you point.", "After the counterattack you get a pack of cards, a company file and the key to the town, one after the other."]
+		"files": return ["Three of the five open the lair. It doesn't matter which.", "Lost one? The page Company files says where each of them is, and one that was missed turns up somewhere else."]
 		"siege": return ["Change how you hit him when he hardens.", "Lose, and he is a little weaker the next time. The run goes on."]
 		"friends": return ["Play with friends on the title page gives you a code to read out.", "Your friends need the same version of the game."]
 	return []
@@ -97,7 +103,7 @@ func _fight() -> Array:
 			"count": func() -> Array: return [s.n("fx:flask"), 1]},
 		{"id": "lock", "title": "Lock on", "text": "{lock} keeps your eyes on one creature, whatever the mouse does. The wheel goes to the next one. The same button lets go. Lock on now, then let go.",
 			"foes": [["crawler", PUNCH, 2, 6.0]], "done": func() -> bool: return s.n("locked") > 0 and not s.locked()},
-		{"id": "pack", "title": "Now all of it", "text": "A pack of three. Hit, build charge, spend it. Roll from red, guard against gold.",
+		{"id": "pack", "title": "Now all of it", "text": "A group of three. Hit, build charge, spend it. Roll from red, guard against gold.",
 			"foes": [["crawler", {}, 3, 7.0, true]], "count": func() -> Array: return [s.n("ev:foe_dead"), 3]}]
 
 
@@ -150,7 +156,7 @@ func _moves() -> Array:
 		{"id": "ride", "title": "Its fists are yours", "text": "Walk it into the others. {attack} swings, {heavy} slams. Nothing hurts you in there, but it lasts only 8 seconds. {use} leaps out and bursts the body.",
 			"foes": brute, "tick": func() -> void: s.shake("brute", 55.0), "count": func() -> Array: return [s.n("me:ride:end"), 1],
 			"hint": func() -> String: return "" if s.fighter().ride != 0 else "Take over a brute again: break its balance, then %s" % UiSkin.key("use")},
-		{"id": "leader", "skip": func() -> void: s.win_move("slash"), "title": "Beat a leader", "text": "Some packs have a leader with a name. It carries a special move, and the move is yours when it falls. This one throws a cutting wave. Parry it, or roll.",
+		{"id": "leader", "skip": func() -> void: s.win_move("slash"), "title": "Beat a leader", "text": "Some groups have a leader with a name. It carries a special move, and the move is yours when it falls. This one throws a cutting wave. Parry it, or roll.",
 			"foes": [["stalker", {"lead": "slash", "hp": 0.45}, 1, 8.0]], "count": func() -> Array: return [s.n("ev:special:won"), 1]},
 		{"id": "put_on", "skip": func() -> void: s.put_move("sabre", "slash"), "title": "Put the move on", "text": func() -> String: return "Moves are changed at headquarters. Pick your sabre on the Gear page, press Change beside the special move, then Put on.",
 			"goal": func() -> Dictionary: return {} if s.far_from_home(11.0) else {"id": "move", "nav": "gear", "tab": "melee", "in": "Press Change, then Put on beside Flying slash"},
@@ -268,7 +274,7 @@ func _klass() -> Array:
 			out.append({"id": "rank2", "title": "Rank 2: hits that heal", "text": "Now every parry, and every creature that falls near you, heals you and your friends close by. Beat these three.",
 				"foes": [["crawler", {"hp": 1.0}, 3, 5.0]], "count": func() -> Array: return [mini(s.n("ev:move:mend"), 2), 2]})
 		"mage":
-			out.append({"id": "rank2", "title": "Rank 2: the cold spreads", "text": "Now freezing one creature chills those within 3 metres, and shatters hit harder. Freeze the pack with {spell_1} and your wand.",
+			out.append({"id": "rank2", "title": "Rank 2: the cold spreads", "text": "Now freezing one creature chills those within 3 metres, and shatters hit harder. Freeze the group with {spell_1} and your wand.",
 				"foes": [["crawler", {"hp": 8.0, "still": true, "apart": 1.5}, 4, 4.0]], "tick": func() -> void: s.fighter().mana = s.fighter().max_mana, "count": func() -> Array: return [s.n("ev:kit:freeze"), 3]})
 		_:
 			out.append({"id": "rank2", "title": "Rank 2: twice, and in a chain", "text": "Now every bomb goes off twice, and what you kill explodes and hurts the rest. Roll in with {roll} and start the chain.",
@@ -356,7 +362,7 @@ func _land() -> Array:
 		{"id": "item", "title": "Use what you find", "text": "Found weapons have traits that change how you fight. This one was in the crate. Pick it on the Gear page under Loot and press Use it. The others can be sold for parts.",
 			"enter": func() -> void: s.find_item(), "goal": func() -> Dictionary: return {"id": "item", "nav": "gear", "tab": "items", "in": "Pick the weapon, then press Use it"},
 			"count": func() -> Array: return [s.n("cmd:item_equip"), 1]},
-		{"id": "hunt", "title": "Call a pack", "text": "{hunt} calls a pack of creatures near you. Beat all of it for cash and experience. Packs also come by themselves, and they are how you earn money when the company is slow.",
+		{"id": "hunt", "title": "Call creatures", "text": "{hunt} calls a group of creatures near you. Beat all of them for cash and experience. Groups also come by themselves, and they are how you earn money when the company is slow.",
 			"count": func() -> Array: return [s.n("ev:hunt:clear"), 1], "hint": func() -> String: return "" if s.ui.state.get("hunt", {}).is_empty() else "Follow the marker and beat all of them"},
 		{"id": "nest", "title": "Burn a nest", "text": "Nests keep sending creatures, and nobody can buy the land around them. Hit the nest itself. It pays well, and the plots beside it are for sale again.",
 			"enter": func() -> void: spot["nest"] = s.near_place("nest", 15.0), "point": func() -> Array: return s.marker(spot["nest"], "nest", "Creature nest"),
@@ -371,11 +377,91 @@ func _land() -> Array:
 			"done": func() -> bool: return not s.ui.facts.inside(), "hint": func() -> String: return "The clock runs. When it ends you go home by yourself" if s.t() > 12.0 else ""}]
 
 
-# ---------------------------------------------------------------- 8: the siege
+# ---------------------------------------------------------------- 8: cards
+
+func _cards() -> Array:
+	var weak := [["crawler", {"hp": 12.0, "still": true}, 2, 6.0]]
+	var page := func(how: String) -> Dictionary: return {"id": "cards", "nav": "cards", "tab": "build", "in": how}
+	return [
+		{"id": "rip", "title": "A pack of cards", "text": "Cards make your moves do more. They come in packs of three, and here is one. Open the Cards page and rip it, then click it until all three are turned over.",
+			"enter": func() -> void: s.give_pack(), "skip": func() -> void: s.rip(), "goal": func() -> Dictionary: return page.call("Press Rip a pack at the top"),
+			"count": func() -> Array: return [mini(s.n("ev:pack:open"), 1), 1]},
+		{"id": "effect", "title": "An effect goes first", "text": "Two more are in your hand now: Burn notice and Expansion. Burn notice is an effect card: it is what happens. Pick it, then click Attack. Your attack will leave fire on every third hit in a row.",
+			"enter": func() -> void: s.deal(["burn", "wide"]), "skip": func() -> void: s.stack(["burn"]), "goal": func() -> Dictionary: return page.call("Pick Burn notice in your hand, then click Attack"),
+			"done": func() -> bool: return not s.stacked().is_empty()},
+		{"id": "boost", "title": "A booster goes on top", "text": "Expansion is a booster: it makes the card under it stronger, and does nothing alone. This one makes the fire wider. Put it on Attack too.",
+			"skip": func() -> void: s.stack(["burn", "wide"]), "goal": func() -> Dictionary: return page.call("Pick Expansion in your hand, then click Attack"),
+			"done": func() -> bool: return s.stacked().size() >= 2},
+		{"id": "try", "title": "Try it", "text": "Close the page and hit these. The third hit in a row sets the ground on fire. With a gun it is every fifth bullet that lands.",
+			"foes": weak, "count": func() -> Array: return [s.n("ev:card:use"), 2],
+			"hint": func() -> String: return "Close the page with {close}" if s.ui.panel_open() else ""},
+		{"id": "where", "title": "Where and when", "text": "Cards change places at headquarters, at the siege camp and in the town, and never in a fight. Roll, Spell and Ultimate open later, and each says on the page what opens it."}]
+
+
+# ---------------------------------------------------------------- 9: the ore depot
+
+func _depot() -> Array:
+	var raid := Sim.Raid
+	var gate := 14
+	return [
+		{"id": "gate", "title": "The gate", "text": "The Warden's ore depot. Your mortar stands behind you. Walk to the marker, put the mouse on the gate and tap {ping}: the mortar fires where you point. You can also hit the gate yourself. In this lesson you can't fall.",
+			"tick": func() -> void: s.ease_depot(), "skip": func() -> void: s.break_part(gate),
+			"point": func() -> Array: return s.marker(raid.at_of(s.depot(), gate), "mark", "The gate: tap %s on it" % UiSkin.key("ping")), "done": func() -> bool: return s.broken(gate)},
+		{"id": "front", "title": "The front door", "text": "Go through the gate. The building's front door is armored, and only shells break it. Tap {ping} on it and stay out of the way of the guns.",
+			"tick": func() -> void: s.ease_depot(), "skip": func() -> void: s.break_part(raid.FRONT),
+			"point": func() -> Array: return s.marker(raid.at_of(s.depot(), raid.FRONT), "mark", "Front door: tap %s on it" % UiSkin.key("ping")), "done": func() -> bool: return s.broken(raid.FRONT)},
+		{"id": "in", "title": "Go inside", "text": "Walk through the hole where the front door was. Inside it is far bigger than it looks.",
+			"tick": func() -> void: s.ease_depot(), "skip": func() -> void: s.to_room(0),
+			"point": func() -> Array: return s.marker(raid.at_of(s.depot(), raid.FRONT), "mark", "Walk in"), "done": func() -> bool: return s.room() >= 0},
+		{"id": "plaque", "title": "Read the plaques", "text": "The ballroom is locked. Four bells open it, in the right order, and four plaques in the rooms give the order away. Three are read already. Break the door to the stores, on the right, and stand near the plaque on the wall.",
+			"enter": func() -> void: s.read_plaques([0, 1, 3]), "tick": func() -> void: s.ease_depot(), "skip": func() -> void: s.read_plaques([0, 1, 2, 3]),
+			"point": func() -> Array: return s.marker(raid.Halls.spot(raid.Halls.PLAQUES[2][1]) + Vector2(0, 2) if s.room() == 3 else raid.at_of(s.depot(), 13), "mark", "The plaque" if s.room() == 3 else "Break this door"),
+			"done": func() -> bool: return s.depot().get("clues", []).size() >= 4},
+		{"id": "bells", "title": "Ring the bells", "text": func() -> String: return "Go back and through the big door at the far end of the hall, into the music room. Hit the bells in this order: %s. A wrong one only means you start again." % raid.order_line(s.depot()),
+			"tick": func() -> void: s.ease_depot(), "skip": func() -> void: s.open_ballroom(),
+			"point": func() -> Array: return s.next_bell(), "count": func() -> Array: return [4 if s.broken(raid.VAULT) else int(s.depot().get("rung", 0)), 4]},
+		{"id": "foreman", "title": "The Foreman", "text": "Walk into the ballroom and beat him. Twice he puts on armor that your blows can't hurt. Hold {ping} on him then: the cannon at home fires through the glass roof and breaks it.",
+			"enter": func() -> void: s.have({"shell": 60}), "tick": func() -> void: s.ease_depot(), "skip": func() -> void: s.beat_foreman(),
+			"point": func() -> Array: return [] if s.room() == 8 else s.marker(raid.at_of(s.depot(), raid.VAULT), "boss", "The ballroom"),
+			"hint": func() -> String: return "He wears armor. Hold {ping} on him, or wait until it wears off" if float(s.depot().get("ward", 0.0)) > 0.0 else "",
+			"done": func() -> bool: return s.depot().get("boss", "") == "dead"},
+		{"id": "core", "title": "Break the core", "text": "The core stands at the far end of the ballroom. Break it and the depot is yours. In a real game, look into the treasury first: its strongbox holds a company file.",
+			"tick": func() -> void: s.ease_depot(), "skip": func() -> void: s.break_part(raid.CORE),
+			"point": func() -> Array: return s.marker(raid.at_of(s.depot(), raid.CORE), "mark", "The core"), "done": func() -> bool: return raid.ours(s.ui.state)},
+		{"id": "after", "title": "They want it back", "text": "In a real game they counterattack a minute and a half later. Keep your buildings there standing until it is over. Lose, and the depot is only shut down until you drive them off and repair it. Your siege camp goes on this ground.",
+			"enter": func() -> void: s.no_storm()}]
+
+
+# ---------------------------------------------------------------- 10: the company files
+
+func _files() -> Array:
+	var spot := {}
+	return [
+		{"id": "nest", "title": "Somebody was here before you", "text": "Another company tried this, and it went badly. Five of its files lie about in the hills, and the Warden's lair stays shut until you have three. Nests in the Iron Hills hold two of them. Hit this one until it breaks.",
+			"enter": func() -> void:
+				s.sim().state["files"] = {"found": []}
+				spot["nest"] = s.near_hills_nest(),
+			"skip": func() -> void: s.find_file("nest"),
+			"point": func() -> Array: return s.marker(spot["nest"], "nest", "Creature nest"), "done": func() -> bool: return not s.files().is_empty()},
+		{"id": "read", "title": "Read it", "text": "The page Company files shows the ones you have, and says where each of the others is. Open it with the button, look round, then close it.",
+			"enter": func() -> void: s.ui.open("files"), "look": ["files", ""]},
+		{"id": "leader", "title": "Leaders carry one", "text": "Some groups of creatures have a leader, with a name and a move of its own. The first leader you beat has a file on it. Beat this one.",
+			"foes": [["thug", {"lead": "slash", "hp": 0.35}, 1, 9.0, true]], "skip": func() -> void: s.find_file("leader"),
+			"done": func() -> bool: return s.files().size() >= 2},
+		{"id": "lair", "title": "Three open the lair", "text": "The last two lie in the ore depot: one in its strongbox, one that you get for taking it. You have been given the strongbox's here. That makes three, so the lair is open. Go and look, he is still asleep.",
+			"enter": func() -> void:
+				s.go(s.Rules.open(s.sim(), World.lair("hills"), 34.0, 44.0, 5.0))
+				s.find_file("box"),
+			"skip": func() -> void: s.go(World.lair("hills") + Vector2(0, 16)),
+			"point": func() -> Array: return s.marker(World.lair("hills"), "boss", "The Warden's lair"), "done": func() -> bool: return s.pos().distance_to(World.lair("hills")) < 22.0},
+		{"id": "more", "title": "Why find all five", "text": "The fourth file keeps creatures from helping him, the fifth leaves him fewer anchors to heal from, and with all five he drops a Legendary weapon."}]
+
+
+# ---------------------------------------------------------------- 11: the siege
 
 func _siege() -> Array:
 	return [
-		{"id": "camp", "skip": func() -> void: s.put("camp"), "title": "A camp near the lair", "text": "The Iron Hills belong to the Warden. In a real game you take his ore depot first. Here it is yours already, so a siege camp may stand near his lair: a place to heal, where the trucks bring shells and rations.",
+		{"id": "camp", "skip": func() -> void: s.put("camp"), "title": "A camp near the lair", "text": "The Iron Hills belong to the Warden. In a real game you take his ore depot first, and his lair stays shut until you have found three company files. Here the depot is yours already, so a siege camp may stand near his lair: a place to heal, where the trucks bring shells and rations.",
 			"goal": func() -> Dictionary: return s.build_goal("camp", "siege", "Click a green spot near the lair"), "done": func() -> bool: return s.has("camp")},
 		{"id": "mortar", "skip": func() -> void: s.put("mortar"), "title": "A mortar", "text": "It fires the camp's shells at him by itself, every few seconds. Shells hurt him whatever he has hardened against. Build it beside the camp.",
 			"goal": func() -> Dictionary: return s.build_goal("mortar", "siege", "Click a green spot beside the camp"), "done": func() -> bool: return s.has("mortar")},
@@ -409,7 +495,7 @@ func _siege() -> Array:
 			"tick": func() -> void: s.soften(), "done": func() -> bool: return s.n("ev:siege:won") > 0 or s.ui.venture.held("hills") == "ours"}]
 
 
-# ---------------------------------------------------------------- 9: friends
+# ---------------------------------------------------------------- 12: friends
 
 func _friends() -> Array:
 	return [
