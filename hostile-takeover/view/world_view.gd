@@ -737,7 +737,7 @@ func _mat(id: String) -> ShaderMaterial:
 			m.set_shader_parameter("shine", 0.7)       # the slits of the masks
 		else:
 			m.set_shader_parameter("shine", 1.6)
-			m.set_shader_parameter("lift", 0.20)
+			m.set_shader_parameter("lift", 0.09 if kind in BIG else 0.20)
 			m.set_shader_parameter("tall", kind in BULKY)
 			(m.next_pass as ShaderMaterial).set_shader_parameter("tall", kind in BULKY)
 		_mats[id] = m
@@ -2342,6 +2342,8 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 	var hot: Color = HOT.get(v.kind, VIOLET)
 	var hired: bool = v.kind in ["guard", "thug", "enforcer"]
 	var edge := Color(_color(v.cid), 0.8) if v.friend else (Color(1.0, 0.86, 0.68, 0.75) if hired else Color(0.74, 0.46, 1.0, 0.95))     # an outline keeps dark creatures off the dark ground: violet the Land's, bone white hired people. Red and orange only ever mean "it strikes now"
+	if v.kind in BIG:                        # a boss is large enough: its own colour, thinly
+		edge = Color(hot, 0.35)
 	if v.from:
 		edge = Color(_color(v.from), 0.85)
 	elif v.elite:
@@ -2524,7 +2526,7 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 	if _bleeding(f) and _rng.randf() < delta * 16.0:
 		fx.spark(Vector3(v.at.x + _rng.randf_range(-0.25, 0.25) * v.top, v.top * _rng.randf_range(0.3, 0.7), v.at.y + 0.15), Vector3(0, 0.3, 0), 0.7, 0.13, Color(0.9, 0.05, 0.1), 0, 8.0)
 	v.node.set_instance_shader_parameter("i_flip", v.flip)
-	v.node.set_instance_shader_parameter("i_fx", Vector4(flash, glow, melt, 0.70))
+	v.node.set_instance_shader_parameter("i_fx", Vector4(flash, glow, melt, 0.35 if v.kind in BIG else 0.70))
 	v.node.set_instance_shader_parameter("i_tint", tint)
 	v.node.set_instance_shader_parameter("i_edge", edge)
 	var w := v.top * (0.62 if v.kind != "crawler" else 1.6)

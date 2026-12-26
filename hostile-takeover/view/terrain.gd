@@ -117,7 +117,6 @@ func build(w: Object, mats: Dictionary) -> void:
 	for q: Array in [["closed", shut], ["noise_tex", noise], ["map_cells", Vector2(Defs.LAND)]]:
 		mist.set_shader_parameter(q[0], q[1])
 	_land = MeshInstance3D.new()
-	_land.layers = SHADE_LAYER                # the ground throws no shadow of a lamp on itself: that drew dark stripes in its light
 	_land.mesh = _land_mesh()
 	_land.material_override = ground
 	_land.custom_aabb = AABB(Vector3(-150, -5, -150), Vector3(300, 30, 300))
@@ -125,6 +124,7 @@ func build(w: Object, mats: Dictionary) -> void:
 	add_child(_land)
 	var shade := MeshInstance3D.new()
 	shade.name = "Shade"
+	shade.layers = SHADE_LAYER                # for the moon alone: lamps gain nothing from it
 	shade.mesh = _land.mesh
 	var plain := ShaderMaterial.new()
 	plain.shader = preload("ground_shade.gdshader")
@@ -148,8 +148,8 @@ func build(w: Object, mats: Dictionary) -> void:
 	_sheets.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_sheets.custom_aabb = _land.custom_aabb
 	add_child(_sheets)
-	var plain := ShaderMaterial.new()
-	plain.shader = preload("flora_shade.gdshader")
+	var dark := ShaderMaterial.new()
+	dark.shader = preload("flora_shade.gdshader")
 	for id: String in Flora.SHAPES:
 		if id == "grass":                     # grows in world_view.gd
 			continue
@@ -182,7 +182,7 @@ func build(w: Object, mats: Dictionary) -> void:
 			_shades["%s:%d" % [id, nr]] = sg
 			var sn := MultiMeshInstance3D.new()
 			sn.multimesh = sg
-			sn.material_override = plain
+			sn.material_override = dark
 			sn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			sn.layers = SHADE_LAYER
 			ViewFx.wide(sn)
