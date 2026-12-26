@@ -57,7 +57,7 @@ func _of(seen: Array, what: String, kind := "base") -> Array:
 
 func _before(sim: Sim, far: float) -> Vector2:
 	var b := Raid.base(sim.state)
-	return Raid.spot(b, Vector2(6, 9)) + Raid.out_way(b) * far
+	return Raid.spot(b, Raid.GATE) + Raid.out_way(b) * far
 
 
 ## The depot awake, Ann 28 m off, one gun and one wall broken

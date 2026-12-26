@@ -465,10 +465,11 @@ func _base(e: Dictionary) -> void:
 	var text := String(e.get("text", ""))
 	match String(e.get("what", "")):
 		"wake":
-			_hud.banner("THE ORE DEPOT", UiSkin.RED, "Break the gate or shell the walls. The core only falls by hand")
+			_hud.banner("THE ORE DEPOT", UiSkin.RED, "Break in. Two power locks hold the vault with the core shut")
 		"broken":
-			if String(e.get("of", "")) != "wall" or e.get("how", "") != "shell":
+			if text != "" and (String(e.get("of", "")) != "wall" or e.get("how", "") != "shell"):
 				show_reply(text, true)
+		"room": show_reply(text)         # 5.17: what is in the room somebody has just opened
 		"wave", "shrug", "sortie": show_reply(text)
 		"mark":
 			if int(e.get("pid", 0)) == pid:

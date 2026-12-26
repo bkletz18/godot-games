@@ -2121,7 +2121,7 @@ func _draw_foes(state: Dictionary, delta: float) -> void:
 	for fid: int in all:
 		var f: Dictionary = all[fid]
 		var v: FoeView = foes.get(fid)
-		if not here_too(Vector2(f.x, f.y)) and (World.in_rift(Vector2(f.x, f.y)) != inside or fid != boss):
+		if not here_too(Vector2(f.x, f.y)) and (World.in_rift(Vector2(f.x, f.y)) != inside or fid != boss) or raid.hides(Vector2(f.x, f.y)):
 			if v:
 				v.node.queue_free()
 				foes.erase(fid)

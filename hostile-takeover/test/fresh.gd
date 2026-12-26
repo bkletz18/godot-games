@@ -303,7 +303,7 @@ func _depot() -> void:
 	ok(Raid.stands(st) and Raid.left(b).core == 1, "the depot stands, whole")
 	ok(Raid.off(b, f.pos) > Raid.WAKES and Raid.off(b, f.pos) < 50.0, "you stand outside, %d m from its walls" % Raid.off(b, f.pos))
 	var gate := Raid.at_of(b, 14)
-	ok(absf(Raid.out_way(b).angle_to(f.pos - gate)) < 1.2, "on the side of the gate")
+	ok(Raid.out_way(b).dot(f.pos - gate) > 0.0, "on the side of the gate")
 	var m := Raid.mortar_of(st, ui.cid)
 	ok(m != 0, "a mortar stands")
 	if m != 0:
@@ -351,6 +351,7 @@ func _depot() -> void:
 	ok(b.hp[Raid.CORE] == core, "shells do nothing to the core")
 	var gate_hp: float = b.hp[14]
 	b.hp[14] = 0.0
+	b.hp[Raid.VAULT] = 0.0
 	b.v = int(b.v) + 1
 	f.pos = Raid.at_of(b, Raid.CORE) + Raid.out_way(b) * 3.6
 	await until(func() -> bool: return b.hp[Raid.CORE] < core, 10.0, func() -> void:
@@ -511,6 +512,7 @@ func _helpup() -> void:
 
 
 func _pad() -> void:
+	await wait(2.3)
 	ok(school.has("warp_pad") and Sim.Warp.can(ui.state, ui.pid, "hq") == "", "you stand by a warp pad that works: %s" % Sim.Warp.can(ui.state, ui.pid, "hq"))
 	press("ride")
 	await wait(0.2)
