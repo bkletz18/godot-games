@@ -80,7 +80,7 @@ func _land() -> void:
 					todo.append(p + d)
 		for y in Defs.MAP.y:
 			for x in Defs.MAP.x:
-				open += 0 if w.blocked(x, y) else 1
+				open += 0 if w.blocked(x, y) or Defs.TOWN.has_point(Vector2i(x, y)) else 1      # the town is reached through the portal alone: test/town.gd
 				if Vector2(x + 0.5 - 44, y + 0.5 - 36).length() <= 9.0:
 					ok(not w.blocked(x, y), "clear arena")
 		ok(open == seen.size(), "nothing sealed off, seed %d" % s)
@@ -861,7 +861,7 @@ func _help() -> void:
 ## help_cells takes shortcuts. They must give what asking about every cell gives.
 func _same_help(sim: Sim, a: int) -> void:
 	for kind: String in Defs.BUILDS:
-		if kind == "hq":
+		if kind == "hq" or kind == Sim.Warp.KIND:      # the pad goes on the camp's open ground only: test/warp.gd
 			continue
 		var f := Checks._facts(sim.state, sim.world, a, kind)
 		var slow := {}

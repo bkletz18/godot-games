@@ -364,6 +364,11 @@ var _yank := Vector2.INF              # where a chain is dragging us
 var _state := {}                      # what the lead passes as input.state: buildings, feuds and the siege
 var _last_input := {}
 var _stats := {}
+var abilities: Array = []              # what I learned in the town (Town.ABILITIES)
+var _dose := ""                        # what I drank at the apothecary's (Town.DOSES)
+var _meal := {}                       # what the caterer served the party (Town.MEALS)
+var boons: Array = []                  # what I keep for the rest of the game (data/boons.gd)
+var _second_rest := 0.0               # seconds until a killing blow is forgiven again
 var _mags := {}                       # gun -> shots left in it
 var bull := 0.0                       # 6.2: seconds left of the Bull market, in which shots follow each other faster
 var _gun_wait := 0.0
@@ -503,12 +508,20 @@ func set_gear(gear: Dictionary) -> void:
 	for what: String in ["moves", "move_on"]:
 		if gear.has(what):
 			_moves[what] = gear[what]
+	if gear.get("boons") is Array:
+		boons = gear.boons
+	if gear.get("town") is Dictionary:
+		abilities = gear.town.get("has", [])
+		_dose = String(gear.town.get("dose", ""))
+	if gear.has("stock"):                 # a whole look, not a piece of gear: without a meal in it there is none
+		_meal = gear.get("meal", {})
+	var lasting := {"boons": boons, "town": {"dose": _dose}, "meal": _meal}
 	var who := _seat.duplicate()
 	who["kit"] = kit
 	perks = Gear.perks(who)               # only your own class's items wake powers
 	klass = Gear.klass_of(who)
-	for what: String in ["stamina", "regen", "hp", "melee", "roll_cost", "speed", "riposte", "leech", "mag", "reload", "mana", "mana_regen", "spell_cost", "heal", "ult"]:
-		_stats[what] = Gear.stat(skills, what) + float(perks.get(what, 0.0))
+	for what: String in ["stamina", "regen", "hp", "melee", "roll_cost", "speed", "riposte", "leech", "mag", "reload", "mana", "mana_regen", "spell_cost", "heal", "ult", "hurt", "second"]:
+		_stats[what] = Gear.stat(skills, what) + float(perks.get(what, 0.0)) + Boons.stat(lasting, what)
 	_stats.heal += 0.15 if ceo == "intern" else 0.0
 	_stats.melee += Gear.own_part(klass, weapon)
 	max_hp = HP + Defs.ARMOR[armor].hp + _stats.hp
@@ -640,6 +653,9 @@ func helped(e: Dictionary) -> void:
 		"give":                       # the Beating heart takes from the healthier one
 			if not down:
 				hp = maxf(1.0, hp - float(e.get("n", 0.0)))
+		"tips":
+			heal(float(e.get("hp", 0.0)))
+			mana = minf(max_mana, mana + float(e.get("mana", 0.0)))
 		"nobody":
 			save_me(float(e.get("t", 0.0)))
 
@@ -811,6 +827,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	helping = false
 	if down:
 		return ev
+	_second_rest = maxf(0.0, _second_rest - dt)
 	helping = input.get("help", false) and act in ["idle", "walk"]
 	guard_t += dt
 	_press += dt
@@ -1114,6 +1131,8 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 				_done = true
 				flasks -= 1
 				heal(FLASK_HEAL * (1.0 + _stats.heal))
+				if "account" in abilities:
+					cover(Town.ACCOUNT, Town.ACCOUNT_TIME)
 				_fed = true
 				ev.append({"kind": "fx", "what": "flask", "at": pos})
 			if act_t >= FLASK_TIME:
@@ -2798,7 +2817,7 @@ func _timing(ev: Array) -> void:
 
 
 func _harm(n: float, by: int, extra: Dictionary, ev: Array) -> float:
-	n *= easing.hurt
+	n *= easing.hurt * maxf(0.2, 1.0 + _stats.get("hurt", 0.0))
 	if Own.on(_foes.get(by, {}), "bonesaw") > 50.0:
 		n *= Own.T.limb                   # the Medic took a limb of it
 	if (act == "draw" or act == "call") and not _last_input.get("solo", false):
@@ -2823,6 +2842,12 @@ func _harm(n: float, by: int, extra: Dictionary, ev: Array) -> float:
 		n = maxf(0.0, hp - 1.0)
 		iframes = maxf(iframes, 1.5)
 		_show("insured", ev)
+	if n >= hp and not down and _stats.get("second", 0.0) > 0.0 and _second_rest <= 0.0 and saved <= 0.0:
+		_second_rest = Boons.SECOND_REST
+		n = 0.0
+		hp = max_hp * Boons.SECOND_HP
+		iframes = maxf(iframes, 1.5)
+		ev.append({"kind": "fx", "what": "second", "at": pos})
 	if saved > 0.0 and n >= hp:
 		n = maxf(0.0, hp - 1.0)
 	hp = maxf(0.0, hp - n)

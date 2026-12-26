@@ -63,7 +63,6 @@ func fits(what: String) -> void:
 func game_pages() -> void:
 	var c: Dictionary = st.companies[cid]
 	var p: Dictionary = st.players[pid]
-	st.builds.erase(90001)
 	st.guide_done = true
 	ui.goals.hidden = true
 	c.cash = 60000.0
@@ -73,12 +72,11 @@ func game_pages() -> void:
 	c.items = [{"id": 501, "base": "edge", "tier": 3, "traits": ["vampiric", "leveraged", "catered"]}, {"id": 502, "base": "sabre", "tier": 0, "traits": ["renewable"]}]
 	c.forged = {}
 	p.merge({"klass": "blade", "weapon": "sabre", "gun": "scales", "item": 0, "gun_item": 0}, true)
-	st.builds[90001] = st.builds[sim.hq_bid(cid)].duplicate(true)
-	st.builds[90001].merge({"kind": "armory", "x": home.x + 5, "y": home.y, "level": 0, "short": ""}, true)
 	st.fighters[pid] = net
 	net.down = false
-	net.x = (home.x + 5) * Defs.CELL + 1.0
-	net.y = (home.y + 3) * Defs.CELL
+	st.town.open = true
+	net.x = Town.spot("smith").x + 1.0
+	net.y = Town.spot("smith").y + 1.5
 	ui.show_fighter(net)
 	var said := []
 	ui.send = func(what: String, args: Dictionary) -> void:

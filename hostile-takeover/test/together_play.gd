@@ -1,5 +1,5 @@
 extends Node
-## Plays one siege through in the real game, alone: camp, mortar, wake the Warden, a ride home to fire the headquarters cannon at him and back,
+## Plays one siege through in the real game, alone: camp, mortar, wake the Warden, a trip home over the warp pad to fire the headquarters cannon at him and back,
 ## both hardenings, anchors, the win. The fight is helped along so it takes a minute. godot --path . --fixed-fps 60 res://test/together_play.tscn -- <folder for pictures, or nothing> [quality]
 var main
 var S
@@ -60,7 +60,18 @@ func click(at: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 		await wait(0.05)
 
 
-## Home for the cannon and back: the ride from the camp, the map for aiming, a shot at the Warden, the warning circle, the landing, the ride back.
+## He and his pack are somewhere else for now: a hit would call the trip off
+func keep_off(st: Dictionary, at: Vector2) -> void:
+	for id: int in st.foes:
+		var f: Dictionary = st.foes[id]
+		if Vector2(f.x, f.y).distance_to(at) < 30.0:
+			var to := at + (Vector2(f.x, f.y) - at).normalized() * 34.0
+			f.x = to.x
+			f.y = to.y
+	P.hp = P.max_hp
+
+
+## Home for the cannon and back: the trip from the warp pad, the map for aiming, a shot at the Warden, the warning circle, the landing, the trip back.
 func cannon_trip(st: Dictionary, pid: int, cid: int, cb: int, fid: int) -> void:
 	var camp_at: Vector2 = Sim.build_pos(st.builds[cb])
 	var home: Vector2 = S.sim.hq_pos(cid)
@@ -73,19 +84,31 @@ func cannon_trip(st: Dictionary, pid: int, cid: int, cb: int, fid: int) -> void:
 		for e: Dictionary in list:
 			if e.kind == "cannon" and e.what == "land":
 				landed.append(e))
-	P.pos = camp_at + Vector2(0, 3.4)
+	var pad: int = Sim.Warp.pad_of(st, cid)
+	var pad_at: Vector2 = Sim.build_pos(st.builds[pad])
+	st.builds[pad].hp = 1.0e6
+	st.builds[pad].warm = 0.0
+	P.pos = pad_at + Vector2(0, 3.4)
 	await wait(0.4)
-	check(main._ride_to() == "hq" and not main._at_cannon(), "at the camp the ride home is offered")
+	check(main._travel_to() == "hq" and not main._at_cannon(), "at the pad the trip home is offered")
+	var wait_for := 0.0
+	while Sim.Warp.held(st, pid, "hq") != "" and wait_for < 20.0:
+		keep_off(st, pad_at)
+		await wait(0.2)
+		wait_for += 0.2
+	check(Sim.Warp.held(st, pid, "hq") == "", "nothing holds her (%s)" % Sim.Warp.held(st, pid, "hq"))
 	await shot("2b_camp_prompt")
 	press("ride")
 	await wait(0.1)
 	press("ride", false)
 	await wait(0.6)
-	check(st.get("rides", {}).has(pid), "the ride key starts the three seconds")
+	check(not Sim.Warp.going(st, pid).is_empty(), "the travel key starts the seconds")
 	await shot("2c_riding")
-	await wait(SimSiege.RIDE_TIME)
-	check(P.pos.distance_to(home) <= SimSiege.CANNON_REACH and not st.get("rides", {}).has(pid), "and she stands at headquarters (%.0f m from it)" % P.pos.distance_to(home))
-	check(main._at_cannon() and main._ride_to() == "camp", "where the cannon and the ride back are offered")
+	for i in roundi((Sim.Warp.TIME.hq + 0.2) / 0.1):
+		keep_off(st, pad_at)
+		await wait(0.1)
+	check(P.pos.distance_to(home) <= SimSiege.CANNON_REACH and Sim.Warp.going(st, pid).is_empty(), "and she stands at headquarters (%.0f m from it)" % P.pos.distance_to(home))
+	check(main._at_cannon() and main._travel_to() == "camp", "where the cannon and the trip back are offered")
 	await wait(0.5)
 	await shot("2d_hq_prompt")
 	press("cannon")
@@ -120,6 +143,8 @@ func cannon_trip(st: Dictionary, pid: int, cid: int, cb: int, fid: int) -> void:
 	await shot("2g_warning_circle")
 	var t := 0.0
 	while landed.is_empty() and t < 8.0:
+		boss.x = to.x                     # he stands where she aimed: this is about the shell, not about leading a shot
+		boss.y = to.y
 		P.hp = P.max_hp
 		await wait(0.05)
 		t += 0.05
@@ -129,15 +154,15 @@ func cannon_trip(st: Dictionary, pid: int, cid: int, cb: int, fid: int) -> void:
 	check(was - boss.hp >= SimSiege.CANNON_DMG * 0.4, "the Warden lost %.0f to it" % (was - boss.hp))
 	check(float(st.siege.dealt.get("blast", 0.0)) > 0.0 and float(st.siege.stats.get(pid, {}).get("shells", 0.0)) >= 1.0, "counted as blast, and as her shell")
 	check(is_equal_approx(P.hp, P.max_hp) or P.hp > P.max_hp * 0.5, "it did not hurt her")
-	# back at headquarters, the ride to the camp
+	# back at headquarters, the trip to the camp
 	P.pos = home + Vector2(0, 4.0)
 	P.hp = P.max_hp
 	await wait(0.5)
 	press("ride")
 	await wait(0.1)
 	press("ride", false)
-	await wait(SimSiege.RIDE_TIME + 0.6)
-	check(P.pos.distance_to(camp_at) <= SimSiege.RIDE_REACH, "the ride takes her back to the camp (%.0f m from it)" % P.pos.distance_to(camp_at))
+	await wait(Sim.Warp.TIME.camp + 0.6)
+	check(P.pos.distance_to(pad_at) <= Sim.Warp.REACH, "the pad takes her back to the camp (%.0f m from it)" % P.pos.distance_to(pad_at))
 	check(SimSiege.on(st), "and the siege is still on")
 	if st.builds.has(cb):
 		st.builds[cb].hp = full
@@ -188,6 +213,12 @@ func _ready() -> void:
 			if gun.x < 0 and S.sim.can_build(cid, "mortar", camp.x + dx, camp.y + dy) == "":
 				gun = camp + Vector2i(dx, dy)
 	check(gun.x >= 0 and S.sim.command(pid, "build", {"kind": "mortar", "x": gun.x, "y": gun.y}) == "", "a mortar beside it")
+	var pad := Vector2i(-1, -1)
+	for dy in range(-6, 7):
+		for dx in range(-6, 7):
+			if pad.x < 0 and S.sim.can_build(cid, "warp_pad", camp.x + dx, camp.y + dy) == "":
+				pad = camp + Vector2i(dx, dy)
+	check(pad.x >= 0 and S.sim.command(pid, "build", {"kind": "warp_pad", "x": pad.x, "y": pad.y}) == "", "and a warp pad")
 	var cb: int = S.sim.build_at(camp.x, camp.y)
 	st.builds[cb].store = {"shell": 40, "ration": 20, "k_edge": 2, "k_guard": 2}
 	await wait(0.5)

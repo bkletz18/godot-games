@@ -10,7 +10,9 @@ const Work := preload("res://sim/work.gd")      # the work order: a harder siege
 const Raid := preload("res://sim/raid.gd")      # 5.12: the ore depot, an enemy base to be raided before the siege
 const Mend := preload("res://sim/mend.gd")      # its repair crews
 const Diary := preload("res://sim/diary.gd")    # when each step of a run was reached, for the summary at its end
+const Box := preload("res://sim/box.gd")        # what a beaten boss leaves for everybody
 const Spoils := preload("res://sim/spoils.gd")  # the prize for taking it, and the counterattack
+const Warp := preload("res://sim/warp.gd")      # the warp pad: fast travel between headquarters and the front
 const VERSION := 5                    # of saved games. Older ones had no players apart from their companies
 const MOST_PLAYERS := 6               # at the table of one shared company
 ## What belongs to a player. In "versus" a company and its one player are the same Dictionary, so these sit beside the company's own fields
@@ -19,7 +21,7 @@ const SCRAP := 0.4                       # part of its price a building pays bac
 const SCRAP_MORE := 0.8
 const BANKER_CASH := 500.0               # what a Banker who joins a company brings, once (the founder's is in add_company)
 ## What the company lends every one of its fighters (see look)
-const SHARED := ["forged", "skills", "items", "research", "stock", "known_spells"]
+const SHARED := ["forged", "skills", "items", "research", "stock", "known_spells", "meal"]
 const SLOTS := 6                      # buildings take turns: each one is worked out every 6th step
 const YIELD := {"wheat": 4, "tomato": 3, "emberroot": 2}
 const WORK := 4.0                     # seconds a tractor needs for one ripe field
@@ -30,7 +32,7 @@ const DIG := 6.5                      # seconds per unit for a drill standing fu
 const PACE := {"kitchen": 0.4, "refinery": 1.6, "factory": 1.7}   # recipes run at this speed before upgrades and power
 ## How fast each ore comes out, against iron
 const ORE_SPEED := {"iron_ore": 1.0, "coal": 1.0, "oil": 0.8, "crystal": 0.6}
-const NO_UPGRADE := ["fence", "exchange"]
+const NO_UPGRADE := ["fence", "exchange", "warp_pad"]
 ## The grand buildings have one more step, and it takes things from the Rift as well as money
 const RARE := {"armory": {"essence": 25}, "shield": {"voidglass": 8, "heartstone": 1}, "reactor": {"voidglass": 12, "heartstone": 1}}
 const DOME := 14.0                    # metres a shield dome covers, 18 after its upgrade
@@ -87,7 +89,7 @@ func _init(world_seed: int = 1) -> void:
 	state = {"mode": "versus", "players": {}, "t": 0.0, "seed": world_seed, "land": World.LAND, "anger": 0.0, "goal": Defs.GOAL, "companies": {}, "claims": {}, "left": {}, "builds": {},
 		"market": {}, "news": [], "contracts": [], "vote": {}, "auctions": [], "foes": {}, "shots": [], "zones": [], "fighters": {},
 		"boss": 0, "boss_kind": "warden", "wake_at": 0.0, "graves": {}, "policy": {}, "wave": {},
-		"rift": {}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "board",
+		"rift": {}, "town": {"open": false, "goods": [], "next": 0.0}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "board",
 		"nests": {}, "caches": {}, "seen": {}, "regions": {}, "siege": {}}
 	hid = {"next": 1, "rng": 0, "paid": {}, "led": {}, "fair": {}, "mood": {}, "brain": {}, "won": false,
 		"shocks": [], "news_at": 100.0, "deal_at": 45.0, "vote_at": 0.0, "wave_at": 170.0, "calm": 0.0, "wake_at": 0.0,
@@ -959,6 +961,7 @@ func step(dt: float) -> void:
 		SimTrucks.danger(self)
 		SimNests.crates(self)
 		SimRift.step(self, 15.0 * dt)
+		SimTown.step(self)
 	if _tick % 30 == 12:
 		SimFeud.step(self, 30.0 * dt)
 	if _tick % 15 == 0:
@@ -978,6 +981,8 @@ func step(dt: float) -> void:
 	need_foes()
 	if together(state):
 		SimSiege.step(self, dt)
+		if _tick % 3 == 1:
+			Box.step(self, 3.0 * dt)
 		if _tick % 15 == 9:
 			Crew.step(self)
 			Diary.step(self)
@@ -1422,8 +1427,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return Spoils.command(self, pid, args)
 		"depot_fix":
 			return Spoils.fix(self, pid)
-		"ride":
-			return SimSiege.ride(self, pid, word(args, "to"))
+		"travel":
+			return Warp.command(self, pid, word(args, "to"))
 		"rush":
 			return SimSiege.rush(self, pid, args)
 		"breaker":
@@ -1520,10 +1525,14 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return SimMail.command(self, cid, what, args)
 		"rift":
 			return SimRift.command(self, pid, args)
+		"town":
+			return SimTown.command(self, pid, args)
 		"raid", "truce":
 			return SimFeud.command(self, cid, what, args)
 		"trucks":
 			return SimTrucks.command(self, cid, args)
+		"box":
+			return Box.command(self, pid, args)
 		"orders":
 			var key := word(args, "key")
 			if key == "rush":                 # the emergency delivery is given like an order (the wheel), and is the "rush" command
@@ -1563,6 +1572,8 @@ func _gear(pid: int, id: String) -> String:
 		return "You already own it"
 	if not Gear.can_hold(Gear.klass_of(p), id):
 		return _not_yours(id)
+	if together(state) and Town.only_from(id) != "":
+		return Town.ONLY
 	if c.relics < def.relic:
 		return "It needs %d more boss relic%s" % [def.relic - c.relics, "" if def.relic - c.relics == 1 else "s"]
 	var no := SimGrowth._buy(self, cid, def.title, def.cost, def.needs)
@@ -1606,9 +1617,12 @@ func fighter_event(pid: int, event: Dictionary) -> void:
 func emit_event(e: Dictionary) -> void:
 	_events.append(e)
 	SimAnger.saw(self, e)
+	SimTown.saw(self, e)
 	if together(state):
 		SimHunt.saw(self, e)
 		SimSiege.saw(self, e)
+		Box.saw(self, e)
+		Warp.saw(self, e)
 		Diary.saw(self, e)
 
 
@@ -1697,6 +1711,7 @@ func from_save(d: Dictionary) -> bool:
 		Crew.loaded(self)
 		Raid.loaded(self)
 		SimSiege.loaded(self)
+		Warp.loaded(self)
 	return true
 
 
@@ -1715,7 +1730,7 @@ func _own_spells() -> void:
 
 ## Fills in whatever a save from an older version doesn't have.
 func _catch_up() -> void:
-	var fresh := {"boss_kind": "warden", "wake_at": float(hid.get("wake_at", 0.0)), "graves": {}, "policy": {}, "wave": {}, "goal": 100000, "rift": {}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "worth", "regions": {}, "siege": {}}
+	var fresh := {"boss_kind": "warden", "wake_at": float(hid.get("wake_at", 0.0)), "graves": {}, "policy": {}, "wave": {}, "goal": 100000, "rift": {}, "town": {"open": false, "goods": [], "next": 0.0}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "worth", "regions": {}, "siege": {}}
 	state.merge(fresh)
 	if together(state) and state.regions.is_empty():
 		state.regions = SimSiege.regions()

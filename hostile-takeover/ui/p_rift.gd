@@ -1,6 +1,6 @@
 class_name UiPortal
 extends UiPanel
-## What the portal offers when you stand at it: a trip into the Rift, or a boss.
+## What the portal offers when you stand at it: a trip into the Rift, the town, or a boss.
 
 
 func opened() -> void:
@@ -9,12 +9,15 @@ func opened() -> void:
 
 
 func sig() -> String:
-	return "%s|%s|%s|%s|%d|%s" % [tab, ui.facts.rift().get("party", []), ui.facts.rift().get("phase", ""), ui.rules.boss_awake(), ui.facts.chapter(), ui.facts.goals_left()]
+	return "%s|%s|" % [SimTown.open(ui.state), SimTown.book(ui.my()).on] + "%s|%s|%s|%s|%d|%s" % [tab, ui.facts.rift().get("party", []), ui.facts.rift().get("phase", ""), ui.rules.boss_awake(), ui.facts.chapter(), ui.facts.goals_left()]
 
 
 func build() -> void:
 	head("portal", "The portal")
-	tabs([["rift", "The Rift"], ["boss", "Bosses"]])
+	tabs([["rift", "The Rift"], ["town", "The town"], ["boss", "Bosses"]])
+	if tab == "town":
+		_town()
+		return
 	if tab == "boss":
 		body.add_child(UiSkin.para("Bosses sleep in here. Beat one for a relic: relics make the best gear."))
 		for c: Dictionary in ui.facts.chapters():
@@ -33,6 +36,26 @@ func build() -> void:
 	body.add_child(note("grave", "Fall in there and you lose two thirds of your bag. What you have at home is safe.", UiSkin.RED))
 	body.add_child(note("defend", "Nothing attacks your base while you are inside.", UiSkin.BONE))
 	_enter()
+
+
+func _town() -> void:
+	var open := SimTown.open(ui.state)
+	body.add_child(UiSkin.para("%s. %s. Nobody attacks you there, and nobody attacks your base while all of you are away." % [Town.TITLE, Town.ABOUT], UiSkin.TEXT, 15))
+	body.add_child(UiTitle.gap(4))
+	body.add_child(UiSkin.head("Who you find there"))
+	for who: String in Town.PEOPLE:
+		var p: Dictionary = Town.PEOPLE[who]
+		body.add_child(UiW.Line.new([UiW.Glyph.new({"smith": "make", "merchant": "market", "doctor": "plus", "pawn": "bank", "notary": "todo", "chef": "people"}[who], 26, UiSkin.AMBER),
+			words("%s, %s" % [p.title, String(p.job).to_lower()], {"smith": "Abilities for your weapons", "merchant": "Rare weapons and goods from the Rift", "doctor": "Doses that make you alone stronger for a while", "pawn": "Buys the weapons you don't want", "notary": "Work, and the papers for it", "chef": "Meals that strengthen the whole party for a while"}[who])], Callable(), 10, 2))
+	body.add_child(UiTitle.gap(4))
+	body.add_child(note("todo", "All of them have quests. They pay with lasting boosts, abilities, and one weapon and one spell of your class that nobody can make.", UiSkin.BONE))
+	var on: Array = ui.facts.quests()
+	if not on.is_empty():
+		body.add_child(UiTitle.gap(4))
+		body.add_child(UiSkin.head("Your quests"))
+		for q: Dictionary in on:
+			body.add_child(words(q.title, q.line, UiSkin.AMBER if q.ready else UiSkin.TEXT))
+	foot.add_child(UiSkin.card([act("Go to the town", func() -> void: ui.cmd("town", {"do": "enter"}), func() -> float: return 0.0 if open else -1.0, func() -> String: return ui.facts.town_why(), "magic")], 10, UiSkin.AMBER.darkened(0.4)))
 
 
 func _find(pic: String, name_: String, about: String) -> Control:

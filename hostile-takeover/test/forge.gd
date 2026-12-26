@@ -194,7 +194,7 @@ func buying() -> void:
 	sim.state.fighters[pid] = {"x": 30.0, "y": 30.0, "down": false}
 	var put := func(a: String, id := "sabre") -> String: return sim.command(pid, "forge", {"id": id, "ability": a})
 	ok(put.call("bleed") == Sim.Smith.FAR and c.forged.is_empty() and c.cash == 50000.0, "nothing without a smith")
-	sim.state.builds[900] = {"cid": cid, "kind": "armory", "x": 15, "y": 14, "level": 0, "short": "", "w": 0.0, "hp": 340.0, "on": true}
+	sim.state.fighters[pid] = at_smith()
 	ok(put.call("bleed") == "" and c.forged == {"sabre": {"bleed": 1}} and c.cash == 50000.0 - Forge.cost("bleed", 1, "sabre").cash and c.stock.steel == 92, "beside one: Bleed for $%d and 8 steel" % Forge.cost("bleed", 1, "sabre").cash)
 	ok(Forge.cost("bleed", 1, "pipe").cash == 600 and Forge.cost("bleed", 3, "edge").cash > 3000 + 0.7 * Gear.WEAPONS.edge.cost, "a dearer weapon costs more: $%d for the last level on a %s" % [Forge.cost("bleed", 3, "edge").cash, Gear.WEAPONS.edge.title])
 	ok(sim.drain_events().any(func(e: Dictionary) -> bool: return e.kind == "forged" and e.pid == pid and e.level == 1), "everybody hears of it")
@@ -208,7 +208,7 @@ func buying() -> void:
 	c.owned_gear.append("edge")
 	ok(put.call("bleed").contains("steel") and put.call("frost") == "" and put.call("drain", "edge") == "" and put.call("frost", "edge") == "" and put.call("spark", "edge") == "", "goods are needed, and a relic weapon holds three")
 	var guest := sim.add_player(cid, "Bo", "", "blade")
-	sim.state.fighters[guest] = {"x": 32.0, "y": 31.0, "down": false}
+	sim.state.fighters[guest] = at_smith()
 	sim.state.rules.ask_spend = true
 	sim.state.rules.ask_over = 500
 	c.stock.steel = 50
@@ -257,6 +257,12 @@ func magic() -> void:
 	ok(spent == [true, true, true, false, true], "and four uses of the ledger, three times stamina: %s" % [spent])
 
 
+## A fighter in the town, beside the smith
+func at_smith() -> Dictionary:
+	var here := Town.spot("smith") + Vector2(1, 1)
+	return {"x": here.x, "y": here.y, "down": false}
+
+
 func shop() -> Array:
 	var sim := Sim.new(4)
 	sim.set_mode("together")
@@ -267,7 +273,7 @@ func shop() -> Array:
 	for good: String in ["steel", "parts", "fuel", "crystal", "essence", "voidglass"]:
 		c.stock[good] = 200
 	sim.state.fighters[pid] = {"x": 30.0, "y": 30.0, "down": false}
-	sim.state.builds[900] = {"cid": cid, "kind": "armory", "x": 15, "y": 14, "level": 0, "short": "", "w": 0.0, "hp": 340.0, "on": true}
+	sim.state.fighters[pid] = at_smith()
 	return [sim, cid, pid, c]
 
 

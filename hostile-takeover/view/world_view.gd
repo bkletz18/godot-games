@@ -10,7 +10,8 @@ extends Node3D
 ## mouse_ground(screen) / world_to_screen(at, height)
 ## set_mode("play" | "build"), set_ghost(kind, cell, ok, why), zoom_by(steps), allow_zoom
 ## set_help(kind)                      good spots for a building while placing it, "" = off
-## inside                              you are in the Rift: the land is hidden and ViewRift (rift.gd) is shown, and the other way round
+## inside                              you are in the Rift or in the town: the land is hidden and ViewRift (rift.gd) or ViewTown (town.gd) is shown
+## in_town                             ... and it is the town
 ## rift_places()                       metres of the two gates and the chest in the Rift's "choose" moment
 ## lock = fid, cue = Fighter.incoming()   set both every frame
 ## Sounds go out through Audio.cue(), which does nothing when there is no Audio node.
@@ -31,12 +32,25 @@ const WAKE_IN := 1.0                  # seconds until a woken boss has taken the
 const WAKE_OUT := 1.4                 # and until it is back
 const WAKE_LAMPS := 0.45              # what is left of every lamp then
 const WAKE_AIR := 0.78                # and of the light in the air
-const MOON := Color("a9b8d8")         # cold, pale light (it was 9db1e4)
-const AIR := Color("414a68")
-const MOON_E := 4.4                   # how strong it is
+const WAKE_LAMPS_HIRED := 0.22        # one who isn't the Land's (all but the Warden) also drowns the portal's violet
+## The open air is black ink and silver, like the inked characters: no blue in the light, so silver reads as silver
+const MOON := Color("c9ccd2")
+const MOON_E := 6.4                   # how strong it is. The land is dyed darker by as much, so only what stands on it gets brighter
+const AIR := Color("4a4b52")
+const NIGHT := Color("08080a")        # far away, and behind everything
+const HAZE := Color(0.15, 0.15, 0.17, 0.10)
+const INK_GROUND := Vector3(0.48, 0.50, 0.52)
+const INK_CLIFF := Vector3(0.42, 0.425, 0.435)
+const INK_LAIR := Vector4(0.62, 0.61, 0.62, 0.9)
+## What a boss turns the open air into while it fights: [air, far away, haze, moon]
+const BOSS_AIR := {
+	"warden": [Color("453d58"), Color("0b0713"), Color(0.17, 0.13, 0.26, 0.22), Color("c4c3dc")],       # faint violet
+	"foreman": [Color("6e4236"), Color("180804"), Color(0.40, 0.15, 0.08, 0.32), Color("dcc0b0")],      # rust
+	"repo": [Color("544a3a"), Color("100b05"), Color(0.28, 0.20, 0.10, 0.22), Color("d6ccba")],         # dirty amber
+	"board": [Color("6a6455"), Color("0f0d08"), Color(0.36, 0.33, 0.25, 0.20), Color("efe4cc")]}        # bone gold
 ## Lamps are warm amber or cold white: teal is the player's colour and violet the Land's
 const LAMP := {"hq": Color(1.0, 0.83, 0.58), "farm": Color(1.0, 0.80, 0.52), "drill": Color(0.85, 0.92, 1.0), "generator": Color(1.0, 0.62, 0.25), "kitchen": Color(0.85, 0.92, 1.0),
-	"camp": Color(1.0, 0.72, 0.4), "mortar": Color(1.0, 0.6, 0.25),
+	"camp": Color(1.0, 0.72, 0.4), "mortar": Color(1.0, 0.6, 0.25), "warp_pad": Color(0.35, 0.65, 1.0),
 	"refinery": Color(1.0, 0.5, 0.16), "factory": Color(1.0, 0.66, 0.3), "tower": ICE, "barracks": Color(0.8, 0.9, 1.0), "warehouse": Color(0.8, 0.9, 1.0),
 	"armory": Color(1.0, 0.55, 0.22), "shield": Color(0.35, 0.65, 1.0), "reactor": ICE, "exchange": Color(1.0, 0.80, 0.50)}
 ## Where smoke or sparks leave a building, in metres from its middle and up
@@ -50,6 +64,7 @@ const Tells := preload("tells.gd")
 const Freight := preload("freight.gd")
 const Siege := preload("siege.gd")
 const RaidView := preload("raid.gd")
+const BoxView := preload("box.gd")
 const Moves := preload("moves.gd")
 const Forged := preload("forged.gd")
 const Pings := preload("ping.gd")
@@ -262,13 +277,16 @@ var fx: ViewFx
 var overlay: ViewOverlay
 var terrain: ViewTerrain
 var rift: ViewRift
-var inside := false                    # you stand in the Rift
+var town: ViewTown
+var inside := false                    # you stand in the Rift, or in the town
+var in_town := false
 var tells: Tells                       # elites, traits, raids, loot beams
 var freight: Freight                   # trucks and crates
 var moves: Moves                       # 5.6: drawn attacks, the class ultimates and caught shots, for every player
 var forged: Forged                     # 6.3: the forge's abilities on the item in the hand, and its hammer
 var siege: Siege                       # the lair, the Warden's hardening, anchors, shells, marks, a mate who is down
 var raid: RaidView                     # 5.12: the ore depot: walls, guns, spawners, the core and the marks on them
+var boxes: BoxView                    # the severance package a beaten boss leaves, and the light that climbs out of it
 var pings: Pings                       # what players point at
 var rim := 1.0                         # 0 = fighters without their colour on them (for a picture of before)
 var foes: Dictionary = {}              # fid -> FoeView
@@ -447,6 +465,7 @@ func _ready() -> void:
 	freight = Freight.new(self)
 	siege = Siege.new(self)
 	raid = RaidView.new(self)
+	boxes = BoxView.new(self)
 	moves = Moves.new(self)
 	forged = Forged.new(self)
 	pings = Pings.new(self)
@@ -553,6 +572,7 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 	_home = Node3D.new()
 	_root.add_child(_home)
 	inside = false
+	in_town = false
 	terrain = ViewTerrain.new()
 	_home.add_child(terrain)
 	terrain.build(world, _sprite, _mats)
@@ -561,12 +581,16 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 	rift = ViewRift.new()
 	_root.add_child(rift)
 	rift.build(self, terrain.noise)
+	town = ViewTown.new()
+	_root.add_child(town)
+	town.build(self, terrain.noise)
 	_see_through = [terrain.ground, terrain.cliff]
 	for id: String in _mats:
 		if id.begins_with("rock_") or id.begins_with("tree_") or id.begins_with("deposit_") or id.begins_with("r:rift"):
 			_see_through.append(_mats[id])
 	freight.build()
 	siege.build(world)
+	_ink()
 	var p := _stand("portal", _home)
 	p.position = Vector3(_gate_at.x, 0, _gate_at.y)
 	_spots = [{"id": "portal", "at": _gate_at + Vector2(0, 2.2), "h": 3.5, "c": VIOLET, "e": 3.2, "r": 15.0, "w": 3.0},
@@ -633,12 +657,15 @@ func clear() -> void:
 	freight.clear()
 	siege.clear()
 	raid.clear()
+	boxes.clear()
 	moves.clear()
 	forged.clear()
 	pings.clear()
 	rift = null
+	town = null
 	_home = null
 	inside = false
+	in_town = false
 	lock = 0
 	cue = {}
 	ring = {}
@@ -1135,15 +1162,17 @@ func show_state(state: Dictionary, delta: float) -> void:
 	elif (_tick <= 0.0 or _scan_i >= 0) and not inside:
 		_scan_builds(state)
 	_draw_fighters(state, delta, real)
-	if World.in_rift(me_at) != inside:
+	if World.in_rift(me_at) != inside or World.in_town(me_at) != in_town:
 		_change_place()
-	elif inside and world.rift_key != rift.key:
+	elif inside and not in_town and world.rift_key != rift.key:
 		_lay_rift()
 	_move_camera(real)
 	if _pads_key == 0 and not inside:          # just arrived: the camera has only now got here
 		_scan_i = -1
 		_scan_builds(state, true)
-	if inside:
+	if in_town:
+		town.step(state, delta)
+	elif inside:
 		rift.step(state, delta)
 	else:
 		_draw_builds(delta)
@@ -1159,6 +1188,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 	_draw_foes(state, delta)
 	siege.step(state, delta, real)
 	raid.step(state, delta)
+	boxes.step(state, delta)
 	moves.step(delta)
 	forged.step(delta)
 	pings.step(real)
@@ -1176,7 +1206,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 
 ## Is this place on the side of the world you can see, and near enough to matter?
 func here_too(p: Vector2) -> bool:
-	return World.in_rift(p) == inside and (inside or p.distance_squared_to(me_at) < FAR * FAR or _seen.has_point(p))
+	return World.in_rift(p) == inside and World.in_town(p) == in_town and (inside or p.distance_squared_to(me_at) < FAR * FAR or _seen.has_point(p))
 
 
 static func rift_places() -> Dictionary:
@@ -1186,8 +1216,10 @@ static func rift_places() -> Dictionary:
 ## Through the portal, or back. The flash covers the cut.
 func _change_place() -> void:
 	inside = World.in_rift(me_at)
+	in_town = World.in_town(me_at)
 	_home.visible = not inside
-	rift.visible = inside
+	rift.visible = inside and not in_town
+	town.visible = in_town
 	RenderingServer.global_shader_parameter_set("height_map", _flat if inside else terrain.height_tex)
 	near_builds.clear()
 	_flashes.clear()
@@ -1202,7 +1234,10 @@ func _change_place() -> void:
 	for i in LAMPS:
 		_lamp_of[i] = {}
 		_lamps[i].light_energy = 0.0
-	if inside:
+	if in_town:
+		town.lay()
+		fx.set_still(town.still)
+	elif inside:
 		_lay_rift()
 	else:
 		_pads_key = 0
@@ -1224,6 +1259,15 @@ func _flash_cut() -> void:
 	_dist = PLAY.dist * zoom * 0.72             # and the camera settles back
 
 
+## Dyes the land and the stones round the lair. Once both are there
+func _ink() -> void:
+	terrain.ground.set_shader_parameter("tint", INK_GROUND)
+	terrain.cliff.set_shader_parameter("tint", INK_CLIFF)
+	for id: String in _mats:
+		if id.begins_with("lair_stone"):
+			_mats[id].set_shader_parameter("tone", INK_LAIR)
+
+
 func _mood(delta: float) -> void:
 	_hurt = maxf(0.0, _hurt - delta * 2.2)
 	var v: FighterView = fighters.get(me)
@@ -1233,7 +1277,7 @@ func _mood(delta: float) -> void:
 	_grade.set_shader_parameter("low", clampf(1.0 - v.hp / maxf(v.full, 1) / 0.3, 0, 1) if v and not v.down else 0.0)
 	var wake := smoothstep(0.0, 1.0, _wake)
 	_grade.set_shader_parameter("wake", wake)
-	var dim := lerpf(1.0, WAKE_LAMPS, wake)
+	var dim := lerpf(1.0, WAKE_LAMPS if _boss_kind() == "warden" else WAKE_LAMPS_HIRED, wake)
 	if dim != _dim:                         # the lamps on buildings, their light in the air and the pools on the ground
 		_dim = dim
 		if models:
@@ -1257,7 +1301,7 @@ func _mood(delta: float) -> void:
 	env.adjustment_brightness = lerpf(1.0, 0.85, _down)
 	var heat := _anger * 0.6                # only the old anger turns the air violet: a boss takes the light away instead
 	if inside:
-		var m := rift.mood()
+		var m := town.mood() if in_town else rift.mood()
 		env.background_color = m.back
 		env.fog_light_color = m.fog
 		env.ambient_light_color = m.air
@@ -1266,18 +1310,23 @@ func _mood(delta: float) -> void:
 	else:
 		_burn += delta
 		_moon.light_energy = MOON_E * lerpf(1.0, WAKE_AIR, wake)
-		_sky.set_shader_parameter("haze", Color(0.10, 0.14, 0.26, 0.10))
 		_sky.set_shader_parameter("calm", wake)
-		env.background_color = Color("070b18")
-		env.fog_light_color = Color("070b18").lerp(Color("1d0a26"), heat).lerp(Color("020203"), wake)
+		var haze := HAZE
+		env.background_color = NIGHT
+		env.fog_light_color = NIGHT.lerp(Color("1d0a26"), heat).lerp(Color("020203"), wake)
 		env.ambient_light_color = AIR.lerp(Color("7a559c"), heat * 0.7).lerp(Color("3c3e46"), wake * 0.6)
 		_moon.light_color = MOON.lerp(Color("c08aff"), heat * 0.8)
-		if _boss_kind() == "board":               # his office: gold on black
-			env.ambient_light_color = env.ambient_light_color.lerp(Color("8a7a5c"), _boss * 0.7)
-			env.fog_light_color = env.fog_light_color.lerp(Color("1c150a"), _boss)
-			_moon.light_color = _moon.light_color.lerp(Color("ffe2b0"), _boss * 0.7)
+		var his: Array = BOSS_AIR.get(_boss_kind(), [])
+		if his and _boss > 0.0:
+			env.ambient_light_color = env.ambient_light_color.lerp(his[0], _boss)
+			env.fog_light_color = env.fog_light_color.lerp(his[1], _boss)
+			env.background_color = env.background_color.lerp(his[1], _boss)
+			haze = haze.lerp(his[2], _boss)
+			_moon.light_color = _moon.light_color.lerp(his[3], _boss)
+		_sky.set_shader_parameter("haze", haze)
 	Audio.ear = me_at
-	Audio.rift = rift.depth if inside else 0
+	Audio.rift = rift.depth if inside and not in_town else 0
+	Audio.town = in_town
 	Audio.boss = _boss_kind() if _boss > 0.0 else ""
 
 
@@ -2103,7 +2152,7 @@ func _draw_foes(state: Dictionary, delta: float) -> void:
 	for fid: int in all:
 		var f: Dictionary = all[fid]
 		var v: FoeView = foes.get(fid)
-		if not here_too(Vector2(f.x, f.y)) and (World.in_rift(Vector2(f.x, f.y)) != inside or fid != boss):
+		if not here_too(Vector2(f.x, f.y)) and (World.in_rift(Vector2(f.x, f.y)) != inside or in_town or fid != boss):
 			if v:
 				v.node.queue_free()
 				foes.erase(fid)
@@ -2394,7 +2443,8 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 	elif v.friend or v.from:
 		fx.decal(v.at, Vector2(1.2, 1.2) * (1.0 if v.kind != "enforcer" else 1.5), Color(_color(v.from if v.from else v.cid), 0.6 if v.friend else 0.9), 4, 0.0, 0.06)
 	else:
-		fx.decal(v.at + Vector2(0, 0.6), Vector2(3.2, 2.6), Color(0.55, 0.2, 1.0, 0.07 * glow), 1)
+		if v.kind not in ["guard", "thug", "enforcer"]:      # violet is the Land's: hired people have no part in it
+			fx.decal(v.at + Vector2(0, 0.6), Vector2(3.2, 2.6), Color(0.55, 0.2, 1.0, 0.07 * glow), 1)
 
 
 func w_of(v: FoeView) -> float:            # half its width on the ground, roughly
@@ -3445,7 +3495,7 @@ func _flash_lamps(from: int, n: int) -> void:
 func _look_lamps(delta: float, most: int) -> void:
 	# the best few candidates near the camera get the real lights
 	var best: Array[Dictionary] = []
-	for list: Array[Dictionary] in [_wants, _spots]:
+	for list: Array[Dictionary] in [_wants, town.spots if in_town else _spots]:
 		for s: Dictionary in list:
 			var at: Vector2 = s.at
 			if not _seen.grow(6.0).has_point(at):
@@ -3590,7 +3640,19 @@ func play_event(e: Dictionary) -> void:
 						hitstop(0.07)
 						shake(0.45)
 						overlay.number(at, 2.6, "CRASH" if e.what == "crash" else "WALL", Color(1.0, 0.9, 0.7), 20, 0.8)
-		"ride" when e.has("fid"):              # 5.4: a player takes a brute over, or leaves it. Fast travel says "ride" too, without a creature
+		"travel":                              # the warp pad: the light gathers while it charges, and stays behind
+			var tc := _color_of(_who(e))
+			match e.get("what", ""):
+				"start":
+					fx.ring(at, 2.2, float(e.get("t", 3.0)), tc)
+					fx.cut(13, Vector3(at.x, 0.0, at.y + 0.1), Vector3(at.x, 5.0, at.y + 0.1), 0.7, float(e.get("t", 3.0)), tc)
+				"done":
+					var left: Variant = e.get("from")
+					for p: Vector2 in ([left, at] if left is Vector2 else [at]):
+						fx.ring(p, 3.5, 0.5, tc)
+						fx.burst(p, 0.6, 20, 6.0, 0.6, 0.12, tc.lightened(0.3), 2)
+						fx.cut(13, Vector3(p.x, 0.0, p.y + 0.1), Vector3(p.x, 8.0, p.y + 0.1), 1.4, 0.4, tc)
+		"ride":                                # 5.4: a player takes a brute over, or leaves it
 			var rc := _color_of(_who(e))
 			fx.ring(at, 4.5, 0.5, rc)
 			fx.burst(at, 1.4, 26, 7.0, 0.7, 0.13, rc.lightened(0.3), 2)
@@ -3603,6 +3665,24 @@ func play_event(e: Dictionary) -> void:
 			moves.six.kit(e, at, near)
 		"move":
 			moves.event(e, at, _color_of(_who(e)), _who(e) == me, near)
+			if e.get("what", "") == "counter":   # the town's Counter-offer: a parry everybody around feels
+				var cr: float = e.get("r", 4.0)
+				fx.ring(at, cr, 0.3, Color(1.0, 0.86, 0.5))
+				fx.burst(at, 0.9, 18, 8.0, 0.4, 0.12, Color(1.0, 0.9, 0.6), 2)
+				flash(at, 1.4, Color(1.0, 0.85, 0.5), 5.0, 9.0, 0.25)
+		"town":
+			if e.get("what", "") == "dose":
+				fx.ring(at, 2.4, 0.4, Color(0.5, 1.0, 0.7))
+				fx.burst(at, 1.0, 18, 3.0, 0.9, 0.11, Color(0.6, 1.0, 0.75), 0, -2.0)
+				Audio.cue("item_1", at)
+			elif e.get("what", "") == "buy":
+				Audio.cue("item_0", at)
+		"quest":
+			if e.get("what", "") == "done":
+				fx.ring(at, 5.0, 0.6, GOLD)
+				fx.burst(at, 1.2, 40, 6.0, 1.2, 0.13, GOLD, 0, 6.0)
+				flash(at, 2.0, GOLD, 6.0, 12.0, 0.5)
+				Audio.cue("item_3", at)
 		"beam":
 			if e.get("what", "") == "start":
 				flash(at, 1.4, BEAM_COL, 8.0, 14.0, 0.5)
@@ -3809,6 +3889,13 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 			Audio.cue("lock", at, 0.1 * int(e.get("n", 1)))
 		"draw":
 			Audio.cue("foe_draw", at)
+		"second":                          # the Golden parachute caught a killing blow
+			fx.ring(at, 7.0, 0.7, GOLD)
+			fx.burst(at, 1.0, 44, 7.0, 1.1, 0.15, GOLD, 0, 3.0)
+			flash(at, 1.6, GOLD, 6.0, 10.0, 0.6)
+			_white = maxf(_white, 0.25)
+			overlay.word("GOLDEN PARACHUTE", GOLD, 1.6)
+			Audio.cue("revive", at)
 		"ward":
 			if e.has("n"):                     # it took a hit
 				fx.burst(at, 1.2, 10, 5.0, 0.35, 0.1, Color(0.6, 0.85, 1.0), 2)

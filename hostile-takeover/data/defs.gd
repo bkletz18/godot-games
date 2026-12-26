@@ -6,6 +6,7 @@ const CELL := 2.0                     # metres
 const MAP := Vector2i(288, 256)       # cells: the land, then a strip of rock, then the Rift
 const LAND := Vector2i(288, 216)      # the part with claims, deposits, buildings and waves
 const RIFT := Rect2i(28, 220, 40, 32) # where the Rift is laid out, in cells
+const TOWN := Rect2i(180, 220, 40, 32)      # where the town is laid out, in cells: far from the Rift, in the same strip below the land
 const CLAIM := 8                      # a claim is 8x8 cells
 const CLAIMS := Vector2i(36, 27)
 const REGION := Vector2i(12, 9)       # claims in one region
@@ -84,6 +85,7 @@ const BUILDS := {
 	"reactor": {"title": "Crystal reactor", "size": Vector2i(3, 3), "cost": 12000, "hp": 700, "power": 70, "anger": 2.0, "on": "", "about": "Enormous power, and everything you own works 15% faster. Burns 10 crystal a minute from your storage and nearly stops without it. The land hates it"},
 	"camp": {"title": "Siege camp", "size": Vector2i(2, 2), "cost": 300, "hp": 520, "power": 0, "anger": 0.0, "on": "", "about": "One at a time, 22 to 60 m from the Warden's lair, once you have taken the ore depot. Trucks bring it shells, rations and kit; towers, fences, guard posts and one mortar may stand within 16 m of it"},
 	"mortar": {"title": "Siege mortar", "size": Vector2i(2, 2), "cost": 600, "hp": 300, "power": 0, "anger": 0.0, "on": "", "about": "One at a time. In range of the ore depot it fires where you ping, with shells from storage. Beside your siege camp it fires the camp's shells by itself, at the Warden, his anchors or the nearest pack. Upgrades make it fire faster"},
+	"warp_pad": {"title": "Warp pad", "size": Vector2i(2, 2), "cost": 450, "hp": 260, "power": 0, "anger": 0.0, "on": "", "about": "One at a time, within 16 m of your siege camp. Takes you home and back. It doesn't work in a fight, and enemies can destroy it"},
 	"exchange": {"title": "Trading tower", "size": Vector2i(3, 3), "cost": 25000, "hp": 900, "power": -14, "anger": 0.4, "on": "", "about": "All your goods sell for 12% more. One per company"},
 }
 ## The story. "need" is how much of each goal. "boss" may be woken when all goals are met (SimStory.progress says how far a company is), and beating it opens the next chapter.

@@ -6,22 +6,9 @@ extends RefCounted
 
 const Forge := preload("res://data/forge.gd")
 const FAR := "Go to the blacksmith for that"
-## Until the town and its blacksmith are in the game, an armory of your own does his work
-const STAND_IN := "armory"
-
-
-## THE one place that says where forging is allowed: "" when this player may forge where they stand. Works on a guest's copy.
-## With the town (sim/town.gd) this becomes: return "" if practice or SimTown.at(state, pid, "smith") else FAR, and STAND_IN with its button goes
+## THE one place that says where forging is allowed: "" when this player may forge where they stand. Works on a guest's copy
 static func at_forge(state: Dictionary, pid: int, practice := false) -> String:
-	if practice:
-		return ""
-	var f: Variant = state.get("fighters", {}).get(pid)
-	if not f is Dictionary or f.get("down", false):
-		return FAR
-	for b: Dictionary in state.get("builds", {}).values():
-		if b.kind == STAND_IN and int(b.cid) == Sim.firm(state, pid) and Vector2(f.x, f.y).distance_to(Sim.build_pos(b)) <= Forge.REACH:
-			return ""
-	return FAR
+	return "" if practice or SimTown.at(state, pid, "smith", SimTown.SLACK) else FAR
 
 
 ## "" when it can go on now, or one level up, money and goods aside. it: the found weapon, {} for a plain one
@@ -85,7 +72,7 @@ static func command(sim: Sim, pid: int, what: String, args: Dictionary) -> Strin
 		it.traits.erase(over)
 	mine[ability] = level
 	_put(c, id, it, mine)
-	sim.emit_event({"kind": "forged", "cid": cid, "pid": pid, "id": id, "item": int(it.get("id", 0)), "ability": ability, "level": level, "at": sim.where(pid)})
+	sim.emit_event({"kind": "forged", "cid": cid, "pid": pid, "id": id, "item": int(it.get("id", 0)), "ability": ability, "level": level, "at": Town.spot("smith") if SimTown.inside(sim.state, pid) else sim.where(pid)})
 	return ""
 
 

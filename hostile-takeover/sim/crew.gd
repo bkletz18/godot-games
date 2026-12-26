@@ -13,7 +13,7 @@ const PING_SPAN := 5.0                # in this many seconds
 const GUIDE_EVERY := 1.0              # seconds between looks at the tutorial steps
 const FREE := {"factory": 1}          # the reward for finishing the tutorial
 ## Commands that buy something. Paying a loan back, shares and the like are not purchases
-const BUYS := ["claim", "build", "upgrade", "hq", "machine", "robots", "research", "gear", "forge", "spell_learn", "respec", "trucks", "buy", "rift", "rush", "breaker", "depot_fix"]
+const BUYS := ["claim", "build", "upgrade", "hq", "machine", "robots", "research", "gear", "forge", "spell_learn", "respec", "trucks", "buy", "rift", "town", "rush", "breaker", "depot_fix"]
 
 
 static func rules() -> Dictionary:
@@ -80,6 +80,7 @@ static func named(what: String, args: Dictionary, why: String) -> String:
 		"forge": return "forging"
 		"respec": return "retraining"
 		"rift": return "a trip into the Rift"
+		"town": return why.to_lower() if why != "" else "something from the town"
 		"trucks": return "a truck" if why == "Truck" else "better trucks"
 		"rush": return "an emergency delivery"
 		"breaker": return "a breaker shell"
@@ -122,6 +123,7 @@ static func cost_of(sim: Sim, pid: int, what: String, args: Dictionary) -> int:
 			return int(Gear.SPELLS.get(Sim.word(args, "id"), {}).get("cost", 0))
 		"respec": return SimGrowth.respec_cost(c)
 		"forge": return Sim.Smith.price(s, pid, args)
+		"town": return SimTown.cost_of(s, args)
 		"depot_fix": return Sim.Spoils.FIX if Sim.Spoils.can_fix(s, pid) == "" else 0
 		"rush": return SimSiege.RUSH_COST if SimSiege.can_rush(s, pid, Sim.word(args, "good")) == "" else 0
 		"breaker": return SimSiege.BREAKER_COST if SimSiege.can_breaker(s, pid) == "" else 0

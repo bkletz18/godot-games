@@ -103,7 +103,7 @@ func _ready() -> void:
 	add_child(_notes)
 	for p: Array in [["build", UiBuild.new(self, 480)], ["market", UiMarket.new(self, 480)], ["bank", UiBank.new(self, 480)],
 			["stocks", UiStocks.new(self, 480)], ["assets", UiAssets.new(self, 480)], ["company", UiCompany.new(self, 480)], ["gear", UiGear.new(self, 480)], ["skills", UiSkills.new(self, 480)], ["target", UiTarget.new(self, 340)],
-			["chapter", UiChapter.new(self, 480)], ["venture", UiVenturePanel.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)], ["forge", UiForge.new(self, 480)]]:
+			["chapter", UiChapter.new(self, 480)], ["venture", UiVenturePanel.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)], ["town", UiTown.new(self, 480)], ["forge", UiForge.new(self, 480)]]:
 		var n: UiPanel = p[1]
 		_panels[p[0]] = n
 		add_child(n)
@@ -377,6 +377,8 @@ func show_event(e: Dictionary) -> void:
 				if not e.get("item", {}).is_empty():
 					got.append(facts.title(e["item"]))
 				show_reply("In the crate: %s" % (", ".join(got) if not got.is_empty() else "nothing but dust"), true)
+		"box":
+			_box(e)
 		"raid":
 			_raid(e)
 		"siege":
@@ -391,18 +393,70 @@ func show_event(e: Dictionary) -> void:
 					show_reply("%s calls a shot on the %s%s" % [UiSkin.pl_name(state, int(e.get("pid", 0))), String(e.get("name", "target")).to_lower(), "" if _map.visible else ". %s: man the cannon" % UiSkin.key("cannon")], true)
 			elif e.get("what", "") == "shrug" and int(e.get("pid", 0)) == pid:
 				show_reply(String(e.get("text", "")))
-		"ride":
+		"travel":
 			if int(e.get("pid", 0)) == pid and e.get("what", "") == "cancel":
-				show_reply({"moved": "The ride is off: you moved", "hurt": "The ride is off: you were hit", "gone": "The ride is off: the camp is gone"}.get(String(e.get("why", "")), "The ride is off"))
+				show_reply({"moved": "Travel stopped: you moved", "hurt": "Travel stopped: you were hit", "fought": "Travel stopped: you are fighting", "gone": "Travel stopped: the warp pad is gone"}.get(String(e.get("why", "")), "Travel stopped"))
 		"rift":
 			if mine or facts.inside():
 				match String(e.get("what", "")):
 					"open", "deeper": _hud.banner("DEPTH %d" % facts.depth(), UiSkin.BONE, "An elite is waiting at the bottom" if facts.depth() % 3 == 0 else "")
+		"town":
+			_town(e)
+		"quest":
+			_quest(e)
 	_hud.event(e)
 	goals.event(e)
 	school.event(e)
 	_cards.event(e)
 	_notes.event(e)
+
+
+func _town(e: Dictionary) -> void:
+	var me_ := int(e.get("pid", 0)) == pid
+	match String(e.get("what", "")):
+		"open":
+			_hud.banner("THE PORTAL LEADS TO A TOWN", UiSkin.AMBER, "Shops, a blacksmith and people with work for you. Go to the portal")
+		"enter":
+			if me_:
+				_hud.place(Town.TITLE, Town.ABOUT)
+			elif int(e.get("cid", 0)) == cid:
+				_hud.say("%s went to the town" % UiSkin.pl_name(state, int(e.get("pid", 0))))
+		"dose":
+			if me_:
+				show_reply("%s: %s" % [Town.DOSES[e.id].title, Town.DOSES[e.id].about], true)
+		"meal":
+			if int(e.get("cid", 0)) == cid:
+				show_reply("%s for everybody: %s" % [Town.MEALS[e.id].title, Town.MEALS[e.id].about] if me_ else "%s bought %s for the party: %s" % [UiSkin.pl_name(state, int(e.get("pid", 0))), String(Town.MEALS[e.id].title).to_lower(), Town.MEALS[e.id].about], true)
+		"hungry":
+			if int(e.get("cid", 0)) == cid:
+				show_reply("The party's meal has worn off")
+		"sober":
+			if me_:
+				show_reply("Your dose has worn off")
+
+
+func _quest(e: Dictionary) -> void:
+	if int(e.get("pid", 0)) != pid or not Town.QUESTS.has(e.get("id", "")):
+		return
+	var q: Dictionary = Town.QUESTS[e.id]
+	match String(e.get("what", "")):
+		"accept":
+			show_reply("Quest: %s" % q.title, true)
+		"ready":
+			show_reply("%s is done. Take it to %s in the town" % [q.title, Town.PEOPLE[q.to].title], true)
+		"done":
+			var got: Dictionary = e.get("got", {})
+			var what := String(q.title)
+			if got.has("ability"):
+				what = Town.ABILITIES[got.ability].title
+			elif got.has("item"):
+				what = facts.title(got.item)
+			elif got.has("spell"):
+				what = Gear.SPELLS[got.spell].title
+			elif got.has("boon"):
+				what = Boons.TOWN[got.boon].title
+			_hud.banner(what.to_upper(), UiSkin.AMBER, Town.reward_text(e.id, Gear.klass_of(my())) if not got.has("ability") else Town.ABILITIES[got.ability].about)
+			show_reply("%s: \"%s\"" % [Town.PEOPLE[q.to].title, q.done], true)
 
 
 ## A team mate (or you) pointed at something: a mark on the small map and the big one in their colour with their name, and a short line.
@@ -459,6 +513,24 @@ func _siege(e: Dictionary) -> void:
 		"retreat": show_reply(String(e.get("text", "Retreat. Everybody out")))
 		"ready", "auto_shells": show_reply(String(e.get("text", "")), true)
 		"pack", "anchors_back": show_reply(String(e.get("text", "")))
+
+
+## The box a boss leaves (sim/box.gd). What I drew is said under the name the view shows; a friend's draw in one short line.
+func _box(e: Dictionary) -> void:
+	var text := String(e.get("text", ""))
+	match String(e.get("what", "")):
+		"drop":
+			if Sim.Box.waits(Sim.Box.all(state).get(int(e.get("id", 0)), {}), pid):
+				show_reply("The boss left a severance package. Everybody gets a draw of their own", true)
+		"got":
+			var row: Dictionary = Sim.Box.prize(String(e.get("item", "")))
+			if int(e.get("pid", 0)) == pid:
+				show_reply(text if row.is_empty() else "%s: yours for the rest of the game" % row["title"], true)
+			else:
+				show_reply("%s drew %s" % [UiSkin.pl_name(state, int(e.get("pid", 0))), text], true)
+		"home":
+			if pid in e.get("who", []):
+				show_reply(text, true)
 
 
 ## 5.12: the raid on the ore depot. Taking it gets a card of its own (UiCards).
@@ -825,14 +897,17 @@ func open_item(id: int) -> void:
 	_panels["gear"].redo()
 
 
-## What E does where you stand, when it is something the menus take care of: [key action, text] or []. The portal, for now.
+## What E does where you stand, when it is something the menus take care of: [key action, text] or []. The portal, and people in the town.
 func prompt() -> Array:
+	var who := facts.folk()
+	if who != "":
+		return ["use", "Go home" if who == "gate" else "Talk to %s, %s" % [Town.PEOPLE[who].title, String(Town.PEOPLE[who].job).to_lower()]]
 	if not facts.at_portal() or facts.rift().get("phase", "") == "boss" and rules.boss_awake():
 		return []
-	return ["use", "The portal: the Rift and the bosses"]
+	return ["use", "The portal: %sthe Rift and the bosses" % ("the town, " if SimTown.open(state) else "")]
 
 
-## Opens a panel by name: build market bank stocks company gear skills chapter mail portal forge, or the map.
+## Opens a panel by name: build market bank stocks company gear skills chapter mail portal town forge, or the map.
 func open(id: String, tab := "") -> void:
 	if id == "map":
 		open_map()
@@ -950,6 +1025,8 @@ func _process(dt: float) -> void:
 			close_panel(_panels["portal"])      # you walked away, or went in
 		if _panels["forge"].visible and Sim.Smith.at_forge(state, pid, practice) != "":
 			close_panel(_panels["forge"])
+		if _panels["town"].visible and facts.folk() != _panels["town"].who:
+			close_panel(_panels["town"])
 		goals.tick()
 		_cards.tick()
 		_walk()
@@ -1002,7 +1079,7 @@ func _badges() -> void:
 	for id: String in _nav_btns:
 		var b: UiW.Nav = _nav_btns[id]
 		var hint: bool = nav_for(String(want.get("nav", ""))) == id and not nav_on(id)
-		b.visible = (not practice or id == "character") and not (id == "build" and facts.inside()) and not (id == "stocks" and together())
+		b.visible = (not practice or id == "character") and not (id == "build" and (facts.inside() or facts.in_town())) and not (id == "stocks" and together())
 		if b.badge != int(n.get(id, 0)) or b.hint != hint:
 			b.badge = int(n.get(id, 0))
 			b.hint = hint
@@ -1035,6 +1112,13 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e.is_action("use") and (_panels["portal"].visible or facts.at_portal() and not is_building()):
 		toggle("portal")
+		accept_event()
+		return
+	if e.is_action("use") and facts.folk() != "" and not is_building():
+		if facts.folk() == "gate":
+			cmd("town", {"do": "leave"})
+		else:
+			toggle("town")
 		accept_event()
 		return
 	if e.is_action("map") and not practice:

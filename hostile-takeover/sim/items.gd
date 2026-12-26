@@ -17,6 +17,8 @@ static func roll(sim: Sim, power: float, least := 0) -> Dictionary:
 		if f != "" and f not in classes:
 			classes.append(f)
 	var it := Gear.roll_item(sim._rng, tier, "", classes)
+	while Sim.together(sim.state) and Town.only_from(it.base) != "":      # those come from the town's quests alone
+		it = Gear.roll_item(sim._rng, tier, "", classes)
 	it.id = sim.new_id()
 	return it
 

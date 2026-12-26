@@ -543,7 +543,7 @@ func _draw_top() -> void:
 	var tools := 140.0 if _map_x.visible else 100.0
 	_map_x.position = Vector2(w - 122, 7)
 	_map_x.tooltip_text = "Map (%s)" % UiSkin.key("map")
-	_chap.visible = not ui.practice and not ui.left_taken() and not ui.facts.inside() and not ui.on_stage() and hills_shown()
+	_chap.visible = not ui.practice and not ui.left_taken() and not ui.facts.inside() and not ui.facts.in_town() and not ui.on_stage() and hills_shown()
 	if ui.practice:             # no company to run here
 		_goal_x.visible = false
 		_goals_end = BAR + 8.0
@@ -578,7 +578,7 @@ func _draw_top() -> void:
 	_mail_x.badge = new_
 	_mail_x.tooltip_text = "Mail (%s)%s" % [UiSkin.key("mail"), ". %d unread" % new_ if new_ > 0 else ""]
 	if not race:
-		_draw_goals(c)
+		_draw_left(c)
 		return
 	# anger
 	x = maxf(x + 26.0, 420.0 if slim else 500.0)
@@ -614,7 +614,7 @@ func _draw_top() -> void:
 		from = gx - 62.0
 		_t(c, Vector2(from, 34), rt, UiSkin.AMBER if rank == 1 else UiSkin.TEXT, 22, "t")
 	_hover(3, from, w - tools + 8.0, "What your company is worth, and what it needs %s.\nYou are number %d of %d." % ["for this chapter" if story > 0.0 else "to win", rank, st["companies"].size()])
-	_draw_goals(c)
+	_draw_left(c)
 
 
 func _hover(i: int, from: float, to: float, text: String) -> void:
@@ -736,6 +736,29 @@ func _draw_rift(c: Control) -> void:
 	_goals_end = r.end.y + 8.0
 
 
+func _draw_left(c: Control) -> void:
+	_draw_goals(c)
+	_draw_quests(c)
+
+
+## The quests you carry, under the goals: what is left to do, or who waits for it
+func _draw_quests(c: Control) -> void:
+	if ui.practice or ui.left_taken() or ui.on_stage() or ui.school.shown() or ui.rules.boss_awake() or ui.venture.fighting() or ui.facts.inside():
+		return
+	var list := ui.facts.quests()
+	if list.is_empty():
+		return
+	var r := Rect2(8, _goals_end, 326, 10.0 + 38.0 * list.size())
+	UiSkin.plate(c, r, Color(UiSkin.PANEL, 0.88), Color("54403a"), 8)
+	for i in list.size():
+		var q: Dictionary = list[i]
+		var y := r.position.y + 6.0 + 38.0 * i
+		_g(c, "ok" if q.ready else "todo", Vector2(r.position.x + 9, y + 8), 18, UiSkin.AMBER if q.ready else UiSkin.DIM)
+		_t(c, Vector2(r.position.x + 36, y + 15), q.title, UiSkin.TEXT, 14, "b")
+		_t(c, Vector2(r.position.x + 36, y + 32), _fit(q.line, 280.0, 13), UiSkin.AMBER if q.ready else UiSkin.DIM, 13)
+	_goals_end = r.end.y + 8.0
+
+
 func _draw_goals(c: Control) -> void:
 	_goals_end = BAR + 8.0
 	if ui.facts.inside():
@@ -747,7 +770,7 @@ func _draw_goals(c: Control) -> void:
 		return
 	if _chap.visible:
 		_goals_end = BAR + 50.0
-	_goal_x.visible = ui.goals.active() and not ui.left_taken() and not ui.rules.boss_awake() and not ui.on_stage()
+	_goal_x.visible = ui.goals.active() and not ui.facts.in_town() and not ui.left_taken() and not ui.rules.boss_awake() and not ui.on_stage()
 	if not _goal_x.visible:
 		if ui.school.shown():
 			_goals_end = ui.school.bottom()
@@ -1386,6 +1409,11 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 	var wave := ui.rules.wave()
 	if not wave.is_empty() and wave["mine"] and wave["at"] != null:
 		_pointer(c, wave["at"], me, "warn", "Attack", "from here", UiSkin.RED)
+	if ui.facts.in_town():
+		for q: Dictionary in ui.facts.quests():
+			if q.ready and Town.spot(q.to).distance_to(me) > Town.NEAR:
+				_pointer(c, Town.spot(q.to), me, "ok", String(Town.PEOPLE[q.to].title), "Waits for you", UiSkin.AMBER)
+		return
 	if ui.facts.inside():
 		var box: Variant = ui.facts.chest()
 		if box != null and ui.facts.rift().get("phase", "") == "choose":
@@ -1420,7 +1448,9 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 			_pointer(c, raid["at"], me, "people", "Raid", "from here", UiSkin.RED)
 		if not b.is_empty():
 			_pointer(c, (Vector2(b["x"], b["y"]) + Vector2(Defs.BUILDS[b["kind"]]["size"]) * 0.5) * Defs.CELL, me, "defend", String(Defs.BUILDS[b["kind"]]["title"]), "they want this", UiSkin.AMBER)
-	if ui.goals.to_portal():
+	if ui.facts.quests().any(func(q: Dictionary) -> bool: return q.ready) and not ui.facts.at_portal() and not ui.venture.fighting() and not ui.school.on():
+		_pointer(c, UiFacts.portal(), me, "portal", "Quest done", "To the town, %d m" % roundi(UiFacts.portal().distance_to(me)), UiSkin.AMBER)
+	elif ui.goals.to_portal():
 		_pointer(c, UiFacts.portal(), me, "portal", "The portal", "%d m" % roundi(UiFacts.portal().distance_to(me)), UiSkin.VIOLET)
 	var call := ui.venture.depot_call()
 	if not call.is_empty() and not ui.school.on():
