@@ -90,7 +90,7 @@ func _slip(n: Dictionary, pic: String, title: String, text: String, cb: Callable
 	p.size_flags_horizontal = Control.SIZE_SHRINK_END
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	p.add_theme_stylebox_override("panel", UiSkin.box(UiSkin.PANEL, line, 10, 8))
+	p.add_theme_stylebox_override("panel", UiSkin.note(line, 12, 9))
 	var t := UiSkin.para(text, UiSkin.TEXT)
 	t.max_lines_visible = 3
 	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

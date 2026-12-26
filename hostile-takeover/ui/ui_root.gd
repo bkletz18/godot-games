@@ -63,6 +63,7 @@ var _wait := 0.0
 var _dirty := true
 var _tip := ""
 var _tip_ok := true
+var _just_dropped := ""            # the group of the page that made room for the one that opens now
 
 const TOP := 56.0          # panels start here
 const LOW := 72.0          # and end this far above the bottom
@@ -529,10 +530,11 @@ func show_reply(text: String, good := false) -> void:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	p.add_theme_stylebox_override("panel", UiSkin.box(UiSkin.PANEL, line, 14, 8))
+	p.add_theme_stylebox_override("panel", UiSkin.note(line, 16, 9))
 	p.add_child(UiSkin.row([UiW.Glyph.new("ok" if good else "warn", 18, line), UiSkin.lab(text, UiSkin.TEXT, 15, true)], 8))
 	p.set_meta("t", text)
 	_toast.add_child(p)
+	UiSkin.enter(p, Vector2(0, 12))
 	var tw := p.create_tween()
 	tw.tween_interval(2.6)
 	tw.tween_property(p, "modulate:a", 0.0, 0.4)
@@ -851,9 +853,15 @@ func open_panel(p: UiPanel) -> void:
 	if p != _panels["target"]:
 		for o: UiPanel in _stack.duplicate():
 			if o != p and o != _panels["target"]:
+				_just_dropped = group_of(String(_panels.find_key(o)))
 				_drop(o)
+	var paging := not p.visible and _just_dropped == group_of(String(_panels.find_key(p))) and _just_dropped != ""
+	_just_dropped = ""
 	_stack.erase(p)
 	_stack.append(p)
+	if not p.visible and not paging:      # from one page of a menu to the next the window stays where it is
+		p.visible = true
+		p.come_in()
 	p.visible = true
 	_keep_page.call_deferred(p)
 	p.opened()

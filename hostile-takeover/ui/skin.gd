@@ -42,9 +42,9 @@ const FACE_LO := 0.17
 const FACE_HI := 0.42
 const NAME_PX := 34                    # the blackletter is never drawn smaller than this
 const ART := "res://assets/ui/"
-## The drawn parts: [corner, padding left, top, right, bottom, does the middle repeat]
-const PARTS := {"frame": [32, 22, 16, 22, 26, false], "box": [8, 12, 9, 12, 10, false], "slot": [8, 7, 7, 7, 7, false], "slot_on": [8, 7, 7, 7, 7, false], "key": [8, 6, 0, 6, 2, false],
-	"wax": [8, 20, 7, 20, 10, false], "wax_hi": [8, 20, 7, 20, 10, false], "wax_off": [8, 20, 7, 20, 10, false], "paper": [32, 26, 20, 26, 22, true]}
+## The drawn parts, made by test/ui_make.py: [corner, padding left, top, right, bottom, how far it reaches outside its box (thorns)]
+const PARTS := {"frame": [48, 24, 18, 24, 24, 10], "box": [12, 14, 11, 14, 12, 0], "note": [12, 14, 9, 14, 9, 0], "slot": [10, 7, 7, 7, 7, 0], "slot_on": [10, 7, 7, 7, 7, 0], "slot_hot": [10, 7, 7, 7, 7, 0], "key": [6, 6, 0, 6, 2, 0],
+	"wax": [12, 20, 7, 20, 8, 0], "wax_hi": [12, 20, 7, 20, 8, 0], "wax_off": [12, 20, 7, 20, 8, 0], "btn": [12, 12, 4, 12, 4, 0], "btn_hi": [12, 12, 4, 12, 4, 0], "btn_on": [12, 12, 4, 12, 4, 0], "paper": [32, 26, 20, 26, 22, 0]}
 const SIZE := 14                       # normal text
 
 static var _fonts := {}
@@ -95,9 +95,9 @@ static func art(kind: String, pad_x := -1, pad_y := -1) -> StyleBox:
 		s.content_margin_top = k[2]
 		s.content_margin_right = k[3]
 		s.content_margin_bottom = k[4]
-		if k[5]:
-			s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
-			s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+		s.set_expand_margin_all(k[5])
+		s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+		s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
 		_parts[kind] = s
 	var out: StyleBoxTexture = _parts[kind].duplicate()
 	if pad_x >= 0:
@@ -124,17 +124,93 @@ static func draw_art(c: CanvasItem, r: Rect2, kind: String, tint := Color.WHITE)
 	sb.modulate_color = Color.WHITE
 
 
-## A bar with its bronze edge: kind is "health", "stamina", "mana" or "bone".
-static func bar(c: CanvasItem, r: Rect2, part_: float, kind: String, alpha := 1.0) -> void:
-	c.draw_rect(r.grow(2), Color(LINE, alpha))
+## The same box with its rim in a colour of its own: a warning, a note, a player's card.
+static func note(col: Color, pad_x := -1, pad_y := -1) -> StyleBox:
+	var sb := art("note", pad_x, pad_y)
+	if sb is StyleBoxTexture:
+		(sb as StyleBoxTexture).modulate_color = col
+	return sb
+
+
+## A bar in its iron: spikes at both ends, hammered metal inside. r is the bar itself: the iron stands round it, reach() px at each end.
+## ghost: what was there a moment ago, still shown in bone. Bars lower than 6 px, or shorter than their two ends, get a plain edge.
+static func tube(c: CanvasItem, r: Rect2, v: float, col: Color, ghost := -1.0, alpha := 1.0) -> void:
+	r = Rect2(r.position.round(), r.size.round())
+	var kind := "tube" if r.size.y >= 12.0 else "tube_thin"
+	var t := part(kind)
+	var iron: bool = t != null and r.size.y >= 6.0 and r.size.x >= 48.0
+	if not iron:
+		c.draw_rect(r.grow(1), Color(LINE, alpha))
 	c.draw_rect(r, Color(Color("120b0d"), alpha))
-	var w := roundf(r.size.x * clampf(part_, 0.0, 1.0))
-	if w > 0.0:
-		var t := part("bar_" + kind)
-		if t != null:
-			c.draw_texture_rect_region(t, Rect2(r.position, Vector2(w, r.size.y)), Rect2(0, 0, 1, t.get_height()), Color(1, 1, 1, alpha))
-		else:
-			c.draw_rect(Rect2(r.position, Vector2(w, r.size.y)), Color({"health": HEALTH, "stamina": STAMINA, "mana": MANA}.get(kind, BONE), alpha))
+	if ghost > v:
+		c.draw_rect(Rect2(r.position, Vector2(roundf(r.size.x * clampf(ghost, 0.0, 1.0)), r.size.y)), Color(BONE, alpha))
+	pour(c, r, v, col, alpha)
+	if not iron:
+		return
+	var cap := (t.get_width() - 8.0) * 0.5
+	var k := r.size.y / (t.get_height() - 14.0)      # the ends grow with the bar
+	var hole := cap - 1.0                 # where the hole begins in the picture
+	var y := r.position.y - 7.0 * k
+	var h := t.get_height() * k
+	var tint := Color(1, 1, 1, alpha)
+	c.draw_texture_rect_region(t, Rect2(r.position.x - hole * k, y, cap * k, h), Rect2(0, 0, cap, t.get_height()), tint)
+	c.draw_texture_rect_region(t, Rect2(r.position.x + (cap - hole) * k, y, r.size.x - (cap - hole) * k * 2.0, h), Rect2(cap, 0, 8, t.get_height()), tint)
+	c.draw_texture_rect_region(t, Rect2(r.end.x - (cap - hole) * k, y, cap * k, h), Rect2(cap + 8, 0, cap, t.get_height()), tint)
+
+
+## How far the iron of a bar h px high stands out at each end.
+static func reach(h: float) -> float:
+	return 25.0 * h / 14.0 if h >= 12.0 else 19.0 * h / 7.0
+
+
+## The metal in a bar, without its iron.
+static func pour(c: CanvasItem, r: Rect2, v: float, col: Color, alpha := 1.0) -> void:
+	var w := roundf(r.size.x * clampf(v, 0.0, 1.0))
+	if w <= 0.0:
+		return
+	var t := part("fill")
+	if t == null:
+		c.draw_rect(Rect2(r.position, Vector2(w, r.size.y)), Color(col, alpha))
+		return
+	var tint := Color(col.r * 1.35, col.g * 1.35, col.b * 1.35, alpha)
+	var z := t.get_size()
+	var x := 0.0
+	while x < w:
+		var n := minf(z.x, w - x)
+		c.draw_texture_rect_region(t, Rect2(r.position + Vector2(x, 0), Vector2(n, r.size.y)), Rect2(0, 0, n, z.y), tint)
+		x += n
+	if w > 3.0 and v < 0.999:            # the edge that moves is the brightest thing in it
+		c.draw_rect(Rect2(r.position + Vector2(w - 2.0, 0), Vector2(2, r.size.y)), Color(col.lightened(0.45), alpha))
+
+
+## A bar by name, for older callers: kind is "health", "stamina", "mana" or "bone".
+static func bar(c: CanvasItem, r: Rect2, part_: float, kind: String, alpha := 1.0) -> void:
+	tube(c, r, part_, {"health": HEALTH, "stamina": STAMINA, "mana": MANA}.get(kind, BONE), -1.0, alpha)
+
+
+## Dark behind words that stand over the world: solid in the middle, gone at both ends, with a thin line above and below.
+static func band(c: CanvasItem, r: Rect2, alpha := 0.8, line := BRONZE) -> void:
+	var no := Color(BG, 0.0)
+	var yes := Color(BG, alpha)
+	var x := [r.position.x, r.position.x + r.size.x * 0.28, r.position.x + r.size.x * 0.72, r.end.x]
+	for i in 3:
+		var a: Color = no if i == 0 else yes
+		var b: Color = no if i == 2 else yes
+		c.draw_polygon(PackedVector2Array([Vector2(x[i], r.position.y), Vector2(x[i + 1], r.position.y), Vector2(x[i + 1], r.end.y), Vector2(x[i], r.end.y)]), PackedColorArray([a, b, b, a]))
+	if line.a > 0.0:
+		for y: float in [r.position.y, r.end.y]:
+			fade_line(c, Vector2(r.position.x, y), r.size.x, line, false)
+
+
+## A line that thins out to both sides, with a diamond in its middle or where at says (0..1).
+static func fade_line(c: CanvasItem, from: Vector2, w: float, col := BRONZE, gem := true, at := 0.5) -> void:
+	var m := from + Vector2(w * at, 0)
+	var no := Color(col, 0.0)
+	c.draw_polygon(PackedVector2Array([from, m + Vector2(0, -1), m + Vector2(0, 1)]), PackedColorArray([no, col, col]))
+	c.draw_polygon(PackedVector2Array([from + Vector2(w, 0), m + Vector2(0, 1), m + Vector2(0, -1)]), PackedColorArray([no, col, col]))
+	if gem:
+		diamond(c, m, 4.5, col)
+		diamond(c, m, 2.5, BLOOD)
 
 
 ## Ink, blood and bone only (ui/tone.gdshader). cells above 0 also cuts the picture into that many big pixels across.
@@ -154,12 +230,9 @@ static func diamond(c: CanvasItem, at: Vector2, r := 5.0, col := BLOOD) -> void:
 	c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]), col)
 
 
-## The box of the prompt over the world ("E   Headquarters", "5   Man the cannon"): ink with a blood rule along the bottom, square corners.
-static func prompt_box() -> StyleBoxFlat:
-	var b := box(Color(BG, 0.92), BLOOD, 16, 8, 0)
-	b.border_width_bottom = 2
-	b.set_corner_radius_all(0)
-	return b
+## The box of the prompt over the world ("E   Headquarters", "5   Man the cannon"): the blood red plate, with room round the words.
+static func prompt_box() -> StyleBox:
+	return art("btn_on", 20, 8)
 
 
 static func box(bg: Color, line := Color.TRANSPARENT, pad_x := 8, pad_y := 4, w := 1) -> StyleBoxFlat:
@@ -179,12 +252,27 @@ static func cut(s: StyleBoxFlat, _n: int) -> StyleBoxFlat:
 	return s
 
 
-## A plain straight plate for code that draws by hand (n, the old cut corner, is not used).
+## A plate for code that draws by hand: corners cut off, a line round it, a brighter tick in each corner. n is not used.
 static func plate(c: CanvasItem, r: Rect2, bg: Color, line := Color.TRANSPARENT, _n := 6.0, w := 1.0) -> void:
-	if bg.a > 0.0:
-		c.draw_rect(r, bg)
-	if line.a > 0.0:
-		c.draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), line, false, maxf(w, 1.0))
+	r = Rect2(r.position.round(), r.size.round())
+	var k := 5.0 if minf(r.size.x, r.size.y) >= 24.0 else (3.0 if minf(r.size.x, r.size.y) >= 12.0 else 0.0)
+	var a := r.position
+	var b := r.end
+	var pts := PackedVector2Array([a + Vector2(k, 0), Vector2(b.x - k, a.y), Vector2(b.x, a.y + k), b - Vector2(0, k), b - Vector2(k, 0), Vector2(a.x + k, b.y), Vector2(a.x, b.y - k), a + Vector2(0, k)]) if k > 0.0 \
+		else PackedVector2Array([a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)])
+	if bg.a > 0.0 and r.has_area():
+		c.draw_colored_polygon(pts, bg)
+	if line.a <= 0.0:
+		return
+	pts.append(pts[0])
+	c.draw_polyline(pts, line, maxf(w, 1.0))
+	if k >= 5.0 and bg.a > 0.0:
+		var hi := Color(line.lerp(Color("efd9b2"), 0.55), line.a)
+		for q: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
+			var at := a + r.size * q
+			var d := Vector2(1.0 - q.x * 2.0, 1.0 - q.y * 2.0)
+			c.draw_line(at + Vector2(d.x * k, 0), at + Vector2(0, d.y * k), hi, maxf(w, 1.0) + 0.5)
+			c.draw_line(at + Vector2(d.x * k, 0), at + Vector2(d.x * (k + 6.0), 0), hi, maxf(w, 1.0))
 
 
 ## Only the edge of a drawn box, over whatever is there already: its corners, and between them the outer px of its sides.
@@ -194,6 +282,8 @@ static func draw_frame(c: CanvasItem, r: Rect2, kind := "frame", px := 2.0) -> v
 		c.draw_rect(r, LINE, false, 2.0)
 		return
 	var n := float(PARTS[kind][0])
+	r = r.grow(PARTS[kind][5])
+	px += float(PARTS[kind][5]) * 1.6
 	var z := t.get_size()
 	var mid := z - Vector2(n, n) * 2.0
 	for x: float in [0.0, 1.0]:
@@ -226,6 +316,50 @@ static func on_map(c: CanvasItem, at: Vector2, s: String, col := TEXT, px := 14,
 	c.draw_string(fo, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
 
 
+## Do menus move? A player can switch it off (Settings "menu_motion"): everything is then where it ends up at once.
+static func motion() -> bool:
+	return bool(Settings.v("menu_motion"))
+
+
+## A menu comes in: from a little to one side (from), fading, and settling. Only what is drawn moves: clicks land where the menu ends up.
+static func enter(c: Control, from := Vector2(28, 0), t := 0.2, wait := 0.0) -> void:
+	if not motion() or not c.is_inside_tree():
+		return
+	_stop(c)
+	c.offset_transform_enabled = true
+	c.offset_transform_visual_only = true
+	c.offset_transform_position = from
+	c.modulate.a = 0.0
+	var tw := c.create_tween().set_parallel()
+	tw.tween_property(c, "offset_transform_position", Vector2.ZERO, t).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(wait)
+	tw.tween_property(c, "modulate:a", 1.0, t * 0.7).set_delay(wait)
+	c.set_meta("tw", tw)
+
+
+## Something was pressed or picked: it gives a little and springs back.
+static func press(c: Control, k := 0.95) -> void:
+	if not motion() or not c.is_inside_tree():
+		return
+	_stop(c)
+	c.modulate.a = 1.0
+	c.offset_transform_enabled = true
+	c.offset_transform_visual_only = true
+	c.offset_transform_position = Vector2.ZERO
+	c.offset_transform_pivot_ratio = Vector2(0.5, 0.5)
+	c.offset_transform_scale = Vector2.ONE * k
+	var tw := c.create_tween()
+	tw.tween_property(c, "offset_transform_scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	c.set_meta("tw", tw)
+
+
+static func _stop(c: Control) -> void:
+	if not c.has_meta("tw"):
+		return
+	var old: Variant = c.get_meta("tw")
+	if old is Tween and (old as Tween).is_valid():
+		(old as Tween).kill()
+
+
 static func theme() -> Theme:
 	if _theme:
 		return _theme
@@ -236,7 +370,7 @@ static func theme() -> Theme:
 	t.set_stylebox("panel", "PanelContainer", art("frame"))
 	t.set_constant("separation", "VBoxContainer", 6)
 	t.set_constant("separation", "HBoxContainer", 6)
-	t.set_stylebox("panel", "TooltipPanel", box(Color("161011"), BRONZE, 10, 8))
+	t.set_stylebox("panel", "TooltipPanel", art("box"))
 	t.set_color("font_color", "TooltipLabel", TEXT)
 	t.set_font_size("font_size", "TooltipLabel", SIZE)
 	t.set_stylebox("normal", "LineEdit", box(BG, LINE, 10, 6))
@@ -244,10 +378,15 @@ static func theme() -> Theme:
 	t.set_color("font_color", "LineEdit", TEXT)
 	t.set_color("font_placeholder_color", "LineEdit", DIM)
 	t.set_color("caret_color", "LineEdit", BONE)
-	var bar := box(Color("140f10"), Color.TRANSPARENT, 4, 0)
+	var bar := box(Color("140f10"), LINE, 6, 0)
 	t.set_stylebox("scroll", "VScrollBar", bar)
 	for k: String in ["grabber", "grabber_highlight", "grabber_pressed"]:
-		t.set_stylebox(k, "VScrollBar", box(LINE if k == "grabber" else BRONZE, Color.TRANSPARENT, 4, 0))
+		var g := StyleBoxTexture.new()
+		g.texture = part("grip")
+		g.texture_margin_top = 12
+		g.texture_margin_bottom = 12
+		g.modulate_color = Color(0.8, 0.8, 0.8) if k == "grabber" else Color(1.25, 1.2, 1.15)
+		t.set_stylebox(k, "VScrollBar", g if g.texture != null else box(LINE if k == "grabber" else BRONZE, Color.TRANSPARENT, 4, 0))
 	_theme = t
 	return t
 
@@ -310,7 +449,7 @@ static func col(kids: Array, sep := 4) -> VBoxContainer:
 
 static func card(kids: Array, sep := 5, line := LINE) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", art("box") if line == LINE else box(CELL, line, 12, 10, 2))
+	p.add_theme_stylebox_override("panel", art("box") if line == LINE else note(line, 14, 11))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(col(kids, sep))
 	return p
@@ -348,21 +487,13 @@ static func name_lab(text: String, px := NAME_PX, col_ := BONE) -> Label:
 
 
 static func head(text: String) -> Control:
-	var l := lab(text, BONE, SIZE, true)
-	var r := ColorRect.new()
-	r.color = LINE
-	r.custom_minimum_size.y = 2
-	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := lab(text, BONE, SIZE + 1, true)
+	var r := UiW.Rule.new(true)
 	return row([l, r], 8)
 
 
-static func rule() -> ColorRect:
-	var r := ColorRect.new()
-	r.color = LINE
-	r.custom_minimum_size.y = 2
-	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return r
+static func rule() -> Control:
+	return UiW.Rule.new()
 
 
 static func icon(id: String, px := 20.0) -> TextureRect:

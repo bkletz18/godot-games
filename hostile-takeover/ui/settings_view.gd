@@ -66,8 +66,7 @@ func _fill() -> void:
 		_panel.remove_child(k)
 		k.queue_free()
 	_panel.custom_minimum_size = Vector2(minf(760.0, size.x - 24.0), minf(690.0 if _tab == "keys" else 620.0, size.y - 24.0))
-	var t := UiSkin.lab("Settings", UiSkin.TEXT, 22)
-	t.add_theme_font_override("font", UiSkin.font("t"))
+	var t := UiSkin.name_lab("Settings")
 	var bar := UiSkin.row([], 0)
 	for d: Array in [["play", "Game"], ["graphics", "Graphics"], ["sound", "Sound"], ["keys", "Keys"]]:
 		var b := UiW.Btn.new(d[1], func() -> void:
@@ -200,6 +199,8 @@ func _play() -> void:
 	_switch("parry_words", "Parry words", "Says early, late or perfect after you guard")
 	_switch("numbers", "Damage numbers", "")
 	_switch("minimap", "Small map", "In the top right corner, while no menu is open there")
+	_switch("hud_orbs", "Health and mana in orbs", "In the middle at the bottom. Off, they are bars on the left")
+	_switch("menu_motion", "Moving menus", "Menus slide in and answer the mouse. Off, they are simply there")
 	_switch("hitstop", "Freeze on hit", "Hard hits stop the action for a blink")
 	_switch("hold_attack", "Hold to attack", "Hold the button down and the combo goes on by itself")
 	_switch("pad_slow", "Controller: aim slows over enemies", "With the right stick the aim turns slower while an enemy is under it")

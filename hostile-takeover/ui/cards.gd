@@ -22,7 +22,7 @@ func _init(ui_: UiRoot) -> void:
 	ui = ui_
 	visible = false
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_panel.add_theme_stylebox_override("panel", UiSkin.cut(UiSkin.box(UiSkin.PANEL, Color("66544d"), 26, 22), 16))
+	_panel.add_theme_stylebox_override("panel", UiSkin.art("frame", 30, 26))
 	add_child(_panel)
 
 
@@ -259,7 +259,7 @@ func _choose() -> void:
 
 func _side(icon: String, name_: String, col: Color, lines: Array, b: UiW.Btn) -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiSkin.box(UiSkin.CELL, col.darkened(0.4), 20, 18))
+	p.add_theme_stylebox_override("panel", UiSkin.note(col, 20, 18))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.custom_minimum_size.x = minf(340.0, (ui.size.x - 120.0) * 0.5)
 	var h := UiSkin.lab(name_, UiSkin.TEXT, 24)

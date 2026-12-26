@@ -239,7 +239,7 @@ func game_pages() -> void:
 	for b: UiW.Nav in ui._nav.get_children():
 		if b.visible:
 			var f := UiSkin.font("b")
-			ok(f.get_string_size(b.get_meta("label"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x <= b.size.x - 8.0, "the name %s fits its button" % b.get_meta("label"))
+			ok(f.get_string_size(b.get_meta("label"), HORIZONTAL_ALIGNMENT_LEFT, -1, UiW.Nav.NAME_PX).x <= b.size.x - 8.0, "the name %s fits its button" % b.get_meta("label"))
 	ok(ui._nav.get_global_rect().position.x > 400.0 or ui.size.x < 1160.0, "the buttons stay right of your health plate")
 	whole("the calm HUD")
 	await shot("h1_calm")
