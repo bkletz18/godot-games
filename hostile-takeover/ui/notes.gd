@@ -37,6 +37,16 @@ func event(e: Dictionary) -> void:
 		"truck":
 			if e.get("what", "") == "lost":
 				_queue.append({"pic": "truck_side", "title": "You lost a truck", "text": "Walk over its crates to save the goods. A new truck comes by itself in a minute", "tab": ["market", "trucks"], "at": now})
+		"pack":
+			if e.get("what", "") == "got" and int(e.get("pid", 0)) == ui.pid:
+				_queue.append({"pack": int(e.get("id", 0)), "kind": String(e.get("pack", "basic")), "from": String(e.get("from", "")), "at": now})
+		"deck":
+			if int(e.get("pid", 0)) == ui.pid:
+				if e.get("what", "") == "step":
+					var s: Array = Deck.STEPS[clampi(int(e.get("step", 0)), 0, Deck.STEPS.size() - 1)]
+					_queue.append({"pic": "pack_basic", "title": "Your build grows", "text": "Cards on %d moves now, up to %d in a stack" % [int(s[0]), int(s[1])], "tab": ["cards", "build"], "at": now})
+				elif e.get("what", "") == "ask":
+					_queue.append({"pic": "pack_rare", "title": "%s wants to trade" % UiSkin.pl_name(ui.state, int(e.get("by", 0))), "text": "Click to see which cards", "tab": ["cards", "trade"], "at": now})
 	if _queue.size() > 6:
 		_queue.pop_front()
 
@@ -74,6 +84,16 @@ func tick(calm: bool) -> void:
 		var who := ui.facts.sender(String(m.get("from", "board")))
 		var pam := String(m.get("from", "")) == "assistant"
 		_slip(n, who[1], who[0], String(m.get("text" if pam else "subject", "")), func() -> void: ui.open_mail(int(n["mail"])), "Click to answer" if UiFacts.open_choice(m) else "", UiSkin.LINE)
+	elif n.has("pack"):
+		if ui._rip.visible or ui._rip.due > 0.0:      # one is being ripped, or opens by itself
+			_queue.push_back(n)
+			return
+		if not Packs.of(ui.my()).any(func(x: Dictionary) -> bool: return int(x.id) == int(n["pack"])):
+			if now - float(n["at"]) < 4.0:
+				_queue.push_back(n)
+			return
+		var k: Dictionary = Packs.KINDS.get(n["kind"], Packs.KINDS.basic)
+		_slip(n, Packs.icon(n["kind"]), "Your first pack of cards" if n["from"] == "first" else "%s found" % k.title, "Three cards for your build", func() -> void: ui.open_pack(int(n["pack"])), "Click to rip it open", (k.color as Color).lightened(0.25))
 	elif n.has("item"):
 		var i: Dictionary = n["item"]
 		var names: Array[String] = []

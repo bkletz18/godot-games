@@ -52,6 +52,8 @@ var _menu: UiPause               # ui/pause_menu.gd
 var _settings: UiSettings
 var _toast: VBoxContainer
 var _cards: UiCards
+var _pips: UiDeckPips            # ui/deck_pips.gd: the cards on your moves while you fight
+var _rip: UiRip                  # ui/rip.gd: a pack in your hands
 var _notes: UiNotes
 var _map: UiMap
 var _mini: UiMapMini
@@ -74,8 +76,8 @@ const MORE := [["chapter", KEY_J], ["mail", KEY_P]]      # menus without a butto
 const NAV := [["build", "Build", "build"], ["company", "Company", "company"], ["market", "Market", "market"], ["character", "Character", "gear"], ["map", "Map", "map"], ["stocks", "Stocks", "stocks"]]
 ## The two buttons that hold several pages: [page id, name, the panel it shows, that panel's tab or ""]
 const PAGES := {"company": [["company", "Overview", "company", ""], ["assets", "Buildings", "assets", ""], ["bank", "Bank", "bank", ""]],
-	"character": [["kit", "Class", "gear", "kit"], ["gear", "Gear", "gear", ""], ["skills", "Skills", "skills", ""]]}
-const OLD_KEYS := ["gear", "skills", "bank", "assets"]      # keys from before the five buttons: each still opens its page
+	"character": [["kit", "Class", "gear", "kit"], ["gear", "Gear", "gear", ""], ["skills", "Skills", "skills", ""], ["cards", "Cards", "cards", ""]]}
+const OLD_KEYS := ["cards", "gear", "skills", "bank", "assets"]      # keys from before the five buttons: each still opens its page
 
 
 func _ready() -> void:
@@ -92,6 +94,8 @@ func _ready() -> void:
 	school = UiSchool.new(self)
 	_hud = UiHud.new(self)
 	add_child(_hud)
+	_pips = UiDeckPips.new(self)
+	add_child(_pips)
 	_mini = UiMapMini.new(self)
 	add_child(_mini)
 	_stage = UiStage.new()
@@ -101,7 +105,7 @@ func _ready() -> void:
 	_notes = UiNotes.new(self)
 	add_child(_notes)
 	for p: Array in [["build", UiBuild.new(self, 480)], ["market", UiMarket.new(self, 480)], ["bank", UiBank.new(self, 480)],
-			["stocks", UiStocks.new(self, 480)], ["assets", UiAssets.new(self, 480)], ["company", UiCompany.new(self, 480)], ["gear", UiGear.new(self, 480)], ["skills", UiSkills.new(self, 480)], ["target", UiTarget.new(self, 340)],
+			["stocks", UiStocks.new(self, 480)], ["assets", UiAssets.new(self, 480)], ["company", UiCompany.new(self, 480)], ["gear", UiGear.new(self, 480)], ["skills", UiSkills.new(self, 480)], ["cards", UiDeck.new(self, 480)], ["target", UiTarget.new(self, 340)],
 			["chapter", UiChapter.new(self, 480)], ["venture", UiVenturePanel.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)]]:
 		var n: UiPanel = p[1]
 		_panels[p[0]] = n
@@ -122,6 +126,8 @@ func _ready() -> void:
 		_nav.add_child(b)
 	_map = UiMap.new(self)
 	add_child(_map)
+	_rip = UiRip.new(self)
+	add_child(_rip)
 	add_child(school)                  # over the map: a lesson goes on while you look at it
 	_toast = UiSkin.col([], 6)
 	add_child(_toast)
@@ -148,7 +154,7 @@ func _layout() -> void:
 		if id == "target":
 			_place(n, 0, 0, 0, 0, 8, TOP, 348, TOP)
 			continue
-		if id == "skills":
+		if id == "skills" or id == "cards":
 			n.custom_minimum_size.x = size.x - 16.0 if size.x < 1160.0 else minf(size.x - 356.0, 1040.0)      # leaves your health in view when there is room
 		n.grow_horizontal = Control.GROW_DIRECTION_BEGIN      # whatever is wider than planned grows into the screen, never off its right edge
 		_place(n, 1, 0, 1, 1, -8 - n.custom_minimum_size.x, TOP, -8, -low())
@@ -192,7 +198,7 @@ func _shown_nav() -> int:
 
 ## The chapter, mail and map keys, for as long as the project itself has none for them.
 static func ensure_keys() -> void:
-	for m: Array in MORE + [["map", KEY_X], ["assets", KEY_U], ["orders", KEY_T]]:
+	for m: Array in MORE + [["map", KEY_X], ["assets", KEY_U], ["orders", KEY_T], ["cards", KEY_6]]:
 		if not InputMap.has_action(m[0]):
 			InputMap.add_action(m[0])
 			var e := InputEventKey.new()
@@ -238,6 +244,7 @@ func setup(my_pid: int, my_cid := 0) -> void:
 	goals.reset()
 	ensure_keys()
 	_cards.fresh()
+	_rip.fresh()
 	_notes.fresh()
 	if hosting:
 		_cards.push({"kind": "invite"})
@@ -393,6 +400,9 @@ func show_event(e: Dictionary) -> void:
 		"travel":
 			if int(e.get("pid", 0)) == pid and e.get("what", "") == "cancel":
 				show_reply({"moved": "Travel stopped: you moved", "hurt": "Travel stopped: you were hit", "fought": "Travel stopped: you are fighting", "gone": "Travel stopped: the warp pad is gone"}.get(String(e.get("why", "")), "Travel stopped"))
+		"deck":
+			if int(e.get("pid", 0)) == pid:
+				_deck(e)
 		"rift":
 			if mine or facts.inside():
 				match String(e.get("what", "")):
@@ -401,7 +411,19 @@ func show_event(e: Dictionary) -> void:
 	goals.event(e)
 	school.event(e)
 	_cards.event(e)
+	_rip.event(e)
+	_pips.event(e)
 	_notes.event(e)
+
+
+## Something happened to my cards
+func _deck(e: Dictionary) -> void:
+	var who := UiSkin.pl_name(state, int(e.get("by", 0)))
+	match String(e.get("what", "")):
+		"merge": show_reply("%s is level %d now" % [Deck.title(e.id), int(e.get("lv", 2))], true)
+		"scrap": show_reply("%s became %d essence" % [Deck.title(e.id), int(e.get("n", 0))], true)
+		"traded": show_reply("You and %s traded cards" % who, true)
+		"refused": show_reply("%s does not want to trade" % who)
 
 
 ## A team mate (or you) pointed at something: a mark on the small map and the big one in their colour with their name, and a short line.
@@ -562,7 +584,7 @@ func mouse_over_ui() -> bool:
 		return true
 	if not _hud.visible:
 		return false
-	if _map.visible:
+	if _map.visible or _rip.visible:
 		return true
 	var m := get_global_mouse_position()
 	if _cards.visible or _notes.over(m) or _nav.get_global_rect().has_point(m) or _hud.over(m):
@@ -583,7 +605,7 @@ func holding() -> bool:
 
 
 func panel_open() -> bool:
-	return not _stack.is_empty() or _menu.visible or _settings.visible or _map.visible
+	return not _stack.is_empty() or _menu.visible or _settings.visible or _map.visible or _rip.visible
 
 
 ## Is something open that the "what E does here" prompt (main.gd) would be drawn over? Any page (also Skills and the target page,
@@ -609,6 +631,9 @@ func right_click() -> bool:
 	if _menu.visible:
 		_menu.visible = false
 		_changed()
+		return true
+	if _rip.visible:
+		_rip.close()
 		return true
 	if _map.visible:
 		close_map()
@@ -772,6 +797,16 @@ func _page(group: String, id: String) -> Array:
 	return PAGES[group][0]
 
 
+## A pack in your hands: this one, or the best one you have. Says why when it can't be opened here.
+func open_pack(id := 0) -> void:
+	var why := SimPacks.can_open(state, pid)
+	if why != "":
+		show_reply(why)
+		return
+	_rip.open(id)
+	_changed()
+
+
 ## The page of a big menu that is on screen now, "" when the menu is shut.
 func page_open(group: String) -> String:
 	for pg: Array in PAGES[group]:
@@ -799,6 +834,8 @@ func pages_of(p: UiPanel) -> Array:
 	var out := []
 	var now := page_open(g)
 	for pg: Array in PAGES[g]:
+		if pg[0] == "cards" and not together():
+			continue
 		out.append([pg[0], pg[1], pg[0] == now, pg[3], g])
 	return out
 
@@ -837,7 +874,7 @@ func open(id: String, tab := "") -> void:
 		open_map()
 		return
 	id = _panel_id(id)
-	if id == "stocks" and together():
+	if id == "stocks" and together() or id == "cards" and not together():
 		return
 	open_panel(_panels[id])
 	if tab != "":
@@ -893,7 +930,7 @@ func _changed() -> void:
 		_nav_btns[id].on = nav_on(id)
 		_nav_btns[id].queue_redraw()
 	_dirty = true
-	panel_changed.emit(not _stack.is_empty() or _map.visible)
+	panel_changed.emit(not _stack.is_empty() or _map.visible or _rip.visible)
 
 
 func nav_on(id: String) -> bool:
@@ -917,7 +954,7 @@ func free_right() -> float:
 
 
 func left_taken() -> bool:
-	return _panels["target"].visible or _panels["skills"].visible
+	return _panels["target"].visible or _panels["skills"].visible or _panels["cards"].visible
 
 
 func tip() -> Array:
@@ -994,7 +1031,7 @@ func _walk() -> void:
 func _badges() -> void:
 	var m := me()
 	var vote: Dictionary = state.get("vote", {})
-	var n := {"character": int(m.get("points", 0)), "company": rules.offers().size() + (1 if not together() and not vote.is_empty() and not vote.get("yes", {}).has(cid) else 0)}
+	var n := {"character": int(m.get("points", 0)) + (Packs.of(my()).size() + SimDeck.asked(state, pid).size() if together() else 0), "company": rules.offers().size() + (1 if not together() and not vote.is_empty() and not vote.get("yes", {}).has(cid) else 0)}
 	var want := goals.want()
 	for id: String in _nav_btns:
 		var b: UiW.Nav = _nav_btns[id]
