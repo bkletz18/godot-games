@@ -3,8 +3,8 @@ extends RefCounted
 ## A friend who missed time, or who joins late, is brought level with the others as they sit down. Nobody grinds alone for what the team did without them.
 ## Shared games only. It closes the gap and never pays for staying away: everything here stops at what the others at the table have, or below it.
 ##   Skill points: one for every company level, on every seat, whether somebody sits in it or not (SimGrowth.add_xp, Sim.add_player). Nothing to do here but say so.
-##   Card packs: a sealed pack for each one everybody at the table was handed: nests, the ore depot, the siege camp (SimPacks.all).
-##   For a boss's box, which holds a Legendary pack, a Basic one of that boss's world. Packs handed out by turn even out by themselves.
+##   Card packs: a sealed pack for each one everybody at the table was handed: nests, the ore depot, the siege camp (SimPacks.all),
+##   and the same pack as in the box a boss leaves (Box.saw). Packs handed out by turn even out by themselves.
 ##   Their cards are bound: nobody can stay away, or come again under another name, to give cards to the others.
 ##   Class items: lent, up to what the player with the fewest carries. A lent item goes back to nobody, and a real one takes its place.
 ##   Special moves: those that everybody else at the table owns.
