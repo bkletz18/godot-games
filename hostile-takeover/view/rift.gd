@@ -11,7 +11,7 @@ const ROCK := 2
 const PER := 2                         # points a cell in the plan
 ## One look per depth, round and round. No reds, oranges or golds on the ground: those belong to warnings. The green of the first one is dull, because bright teal is you.
 const LOOKS := [
-	{"glow": Color("2fae96"), "deep": Color("020a12"), "storm": Color("0d4a5e"), "light": Color("a9d8ea"), "air": Color("4f7f92"), "rock": Color("c8e6ea")},
+	{"glow": Color("3f9a5c"), "deep": Color("020a12"), "storm": Color("0d4a5e"), "light": Color("a9d8ea"), "air": Color("4f7f92"), "rock": Color("c8e6ea")},
 	{"glow": Color("5b9dff"), "deep": Color("03061a"), "storm": Color("1d2f8c"), "light": Color("a8bcff"), "air": Color("5566a4"), "rock": Color("c4d0ff")},
 	{"glow": Color("b06bff"), "deep": Color("0a0318"), "storm": Color("4a1a8a"), "light": Color("cbb0ff"), "air": Color("70559c"), "rock": Color("dcc8ff")},
 	{"glow": Color("9dff6a"), "deep": Color("030d06"), "storm": Color("1c5a24"), "light": Color("c6eab4"), "air": Color("5b8660"), "rock": Color("d4eac8")},
@@ -218,7 +218,8 @@ func _dress(o: Vector2i, size: Vector2i) -> void:
 			var turn: float = e[0].x * 1.7 + e[0].y * 0.9
 			g[0].set_instance_transform(i, Transform3D(Basis(Vector3.UP, sin(turn) * 0.9).scaled(Vector3.ONE * s), Vector3(e[0].x, e[2] if e.size() > 2 else 0.0, e[0].y)))
 			g[0].set_instance_color(i, Color.WHITE)
-		g[1].set_shader_parameter("violet", Vector4(look.glow.r, look.glow.g, look.glow.b, 1.0))
+		var lit: Color = look.glow.darkened(0.35)      # the crystals burn lower than any player
+		g[1].set_shader_parameter("violet", Vector4(lit.r, lit.g, lit.b, 1.0))
 		g[1].set_shader_parameter("tint", Vector3.ONE.lerp(Vector3(look.rock.r, look.rock.g, look.rock.b), 0.7) * 0.46)
 
 
