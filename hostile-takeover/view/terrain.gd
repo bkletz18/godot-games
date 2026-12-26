@@ -145,8 +145,8 @@ func build(w: Object, sprite_shader: Shader, mats: Dictionary) -> void:
 		m.set_shader_parameter("tall", true)
 		if id == "deposit_crystal":           # paler and icier: teal is the player's colour
 			m.set_shader_parameter("tone", Vector4(0.74, 0.88, 1.0, 0.8))
-		elif id.begins_with("rock"):          # charcoal, like the ground they stand on
-			m.set_shader_parameter("tone", Vector4(0.95, 0.95, 0.98, 0.7 * STONE))
+		elif id.begins_with("rock"):          # black ink, like the ground they stand on
+			m.set_shader_parameter("tone", Vector4(0.60, 0.60, 0.62, 0.9))
 		if id.begins_with("tree"):
 			m.set_shader_parameter("sway", 0.03)
 		mats[id] = m
