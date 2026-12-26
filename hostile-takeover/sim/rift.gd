@@ -408,6 +408,8 @@ static func _clear(sim: Sim) -> void:
 			r.items[pid].append_array(items)
 		sim.emit_event({"kind": "rift", "what": "loot", "cid": cid, "pid": pid, "at": mid, "goods": goods.duplicate(), "items": items.duplicate(true)})
 	sim.emit_event({"kind": "rift", "what": "clear", "cid": 0, "at": mid})
+	if r.depth % 3 == 0:
+		Sim.Box.deep(sim, r, mid)
 
 
 static func _bag(r: Dictionary, cid: int, goods: Dictionary) -> void:
