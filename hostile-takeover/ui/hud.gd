@@ -1070,6 +1070,9 @@ func _draw_place_name(c: Control) -> void:
 		y += 30.0
 	var px := 48 if span.y - span.x > 520.0 else 36
 	var tw := _wide(_place, px, "n")
+	if ui.facts.in_town():                # white marble behind it
+		var wide := maxf(tw, _wide(_place_sub, 15)) + 60.0
+		c.draw_rect(Rect2(w * 0.5 - wide * 0.5, y - px, wide, px + 50.0), Color(0.05, 0.045, 0.06, 0.74 * al))
 	UiSkin.on_map(c, Vector2(w * 0.5, y), _place, Color(UiSkin.BONE, al), px, "n")
 	c.draw_rect(Rect2(w * 0.5 - tw * 0.5 * minf(age * 2.0, 1.0), y + 11, tw * minf(age * 2.0, 1.0), 2), Color(UiSkin.BLOOD, al * 0.9))
 	for s in UiMap._wrap(_place_sub, minf(span.y - span.x - 20.0, 620.0)):

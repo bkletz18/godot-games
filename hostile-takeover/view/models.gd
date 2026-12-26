@@ -19,20 +19,23 @@ extends RefCounted
 
 const KINDS: Array[String] = ["hq", "farm", "drill", "generator", "refinery", "kitchen", "tower", "factory", "warehouse", "barracks", "armory", "forge", "shield", "reactor", "exchange", "fence", "camp", "mortar", "warp_pad",
 	"rampart", "rampart_gate",           # 5.12: an enemy base's wall, a cell at a time, and its gate, two cells wide
-	"town_stall", "town_clinic", "town_pawn", "town_canteen", "town_stamp", "town_lamp", "town_desk", "town_house",      # nobody builds these: they stand in the town (town_shapes.gd)
+	"town_forge", "town_stall", "town_clinic", "town_pawn", "town_canteen", "town_stamp", "town_lamp", "town_desk", "town_house",
+	"town_statue", "town_gate", "town_isle", "town_spire", "town_bridge", "town_tree", "town_urn",      # nobody builds these: they stand in the town (town_shapes.gd)
 	"package",                           # what a beaten boss leaves: shut and open (view/box.gd)
 	"camp_store", "mortar_tube"]      # the last two are parts: what a camp holds, and the half of a mortar that turns
 const PARTS := {"camp": "camp_store", "mortar": "mortar_tube"}
-const MOST := {"hq": 3, "armory": 1, "forge": 1, "shield": 1, "reactor": 1, "exchange": 0, "fence": 0, "camp": 0, "mortar": 0, "warp_pad": 0, "camp_store": 3, "mortar_tube": 0, "rampart": 0, "rampart_gate": 0, "package": 1, "town_stall": 0, "town_clinic": 0, "town_pawn": 0, "town_canteen": 0, "town_stamp": 0, "town_lamp": 0, "town_desk": 0}      # how often it can be upgraded; every other kind 2
+const MOST := {"hq": 3, "armory": 1, "forge": 1, "shield": 1, "reactor": 1, "exchange": 0, "fence": 0, "camp": 0, "mortar": 0, "warp_pad": 0, "camp_store": 3, "mortar_tube": 0, "rampart": 0, "rampart_gate": 0, "package": 1, "town_stall": 0, "town_clinic": 0, "town_pawn": 0, "town_canteen": 0, "town_stamp": 0, "town_lamp": 0, "town_desk": 0,
+	"town_forge": 0, "town_statue": 1, "town_gate": 0, "town_isle": 0, "town_bridge": 0, "town_urn": 0}      # how often it can be upgraded; every other kind 2
 const DIR := "res://assets/models/"
 ## Heights in real metres where a fence post holds its wires
 const WIRES := [1.4, 2.4]
-const RUNS := ["hq", "warehouse", "barracks", "armory", "forge", "exchange", "tower", "camp", "mortar", "warp_pad", "rampart_gate", "town_stall", "town_clinic", "town_pawn", "town_canteen", "town_stamp", "town_lamp", "town_desk", "town_house"]      # lit even when they have nothing to do
+const RUNS := ["hq", "warehouse", "barracks", "armory", "forge", "exchange", "tower", "camp", "mortar", "warp_pad", "rampart_gate", "town_stall", "town_clinic", "town_pawn", "town_canteen", "town_stamp", "town_lamp", "town_desk", "town_house", "town_forge", "town_gate"]      # lit even when they have nothing to do
 const Shapes := preload("model_shapes.gd")
 
 static var _mesh: Dictionary = {}
 static var _solid: ShaderMaterial
 static var _air: ShaderMaterial
+static var _marble: ShaderMaterial      # the town has an atlas of its own
 
 
 static func has(kind: String) -> bool:
@@ -51,7 +54,7 @@ static func mesh(kind: String, level: int = 0) -> ArrayMesh:
 			m = load(DIR + id + ".res")
 		if m == null:                      # nobody baked it: takes a moment
 			m = Shapes.build(kind, _level(kind, level))
-		m.surface_set_material(0, material())
+		m.surface_set_material(0, marble() if kind.begins_with("town_") else material())
 		if m.get_surface_count() > 1:
 			m.surface_set_material(1, glow_material())
 		_mesh[id] = m
@@ -80,6 +83,18 @@ static func material() -> ShaderMaterial:
 	return _solid
 
 
+static func marble() -> ShaderMaterial:
+	if _marble == null:
+		_marble = ShaderMaterial.new()
+		_marble.shader = preload("model.gdshader")
+		var a := _picture("town_atlas")
+		_marble.set_shader_parameter("atlas", a)
+		_marble.set_shader_parameter("atlas_size", a.get_size())
+		_marble.set_shader_parameter("glow", _picture("town_glow"))
+		_marble.set_shader_parameter("lift", 0.04)
+	return _marble
+
+
 static func glow_material() -> ShaderMaterial:
 	if _air == null:
 		_air = ShaderMaterial.new()
@@ -91,6 +106,7 @@ static func glow_material() -> ShaderMaterial:
 static func forget() -> void:
 	_mesh.clear()
 	_solid = null
+	_marble = null
 	_air = null
 
 

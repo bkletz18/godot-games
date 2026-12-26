@@ -19,7 +19,7 @@ const FIRE := Color(1.0, 0.45, 0.1)
 
 static func build(kind: String, level: int = 0) -> ArrayMesh:
 	var k := Kit.new(deg_to_rad(TURNED.get(kind, TownShapes.TURNED.get(kind, 35.0))))
-	k.tiles = JSON.parse_string(FileAccess.get_file_as_string(TILES)).tiles
+	k.tiles = JSON.parse_string(FileAccess.get_file_as_string(TownShapes.TILES if kind.begins_with("town_") else TILES)).tiles
 	var real: Array = []                  # lamps for the game: [place, colour, energy, range]
 	match kind:
 		"hq": _hq(k, level, real)
