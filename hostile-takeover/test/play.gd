@@ -24,11 +24,11 @@ func _count() -> void:
 		ms.append((now - last) / 1000.0)
 		gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
 	last = now
-	if now - said > 1000000 and ms.size() > 1:
+	if part != "" and now - said > 1000000 and ms.size() > 1:
 		said = now
 		ms.sort()
 		gpu.sort()
-		print("PLAY %s %-8s frame %5.1f ms, worst %6.1f, card %5.1f (best %5.1f)" % [Time.get_time_string_from_system(), part, ms[ms.size() / 2], ms[-1], gpu[gpu.size() / 2], gpu[0]])
+		print("PLAY %s %-8s frame %5.1f ms, worst %6.1f, card %5.1f (best %5.1f), rules and drawing calls %4.1f, enemies %d" % [Time.get_time_string_from_system(), part, ms[ms.size() / 2], ms[-1], gpu[gpu.size() / 2], gpu[0], Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, main.session.state.foes.size()])
 		rows.get_or_add(part, []).append(ms[ms.size() / 2])
 		ms.clear()
 		gpu.clear()
@@ -36,6 +36,9 @@ func _count() -> void:
 
 func _part(what: String, secs: int, foes: int) -> void:
 	part = what
+	ms.clear()                             # what came before does not count
+	gpu.clear()
+	last = 0
 	var f: Fighter = main.fighter
 	var ways := ["move_right", "move_down", "move_left", "move_up"]
 	for i in secs * 2:
@@ -53,11 +56,24 @@ func _part(what: String, secs: int, foes: int) -> void:
 			var sim: Sim = main.session.sim
 			for k in foes - sim.state.foes.values().filter(func(x: Dictionary) -> bool: return x.act != "dead").size():
 				Rules.foe(sim, main.ui.pid, "crawler", f.pos + Vector2.from_angle(k * 1.1) * 7.0, {})
+		_also(i)
 		await create_timer(0.5).timeout
 
 
+func _also(_i: int) -> void:
+	pass
+
+
 func _go() -> void:
-	var a := OS.get_cmdline_user_args()
+	await _begin(OS.get_cmdline_user_args())
+	for round_ in 2:
+		await _part("stand", 8, 0)
+		await _part("walk", 8, 0)
+		await _part("fight", 12, 6)
+	_end()
+
+
+func _begin(a: PackedStringArray) -> void:
 	main = load("res://main.tscn").instantiate()
 	root.add_child(main)
 	for i in 30:
@@ -71,14 +87,13 @@ func _go() -> void:
 	RenderingServer.viewport_set_measure_render_time(rid, true)
 	print("PLAY card %s, %s, %s, limit %d, vsync %d, %dx%d at %.2f" % [RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name(), Settings.v("quality"), Engine.max_fps, DisplayServer.window_get_vsync_mode(), root.size.x, root.size.y, root.scaling_3d_scale])
 	process_frame.connect(_count)
-	for round_ in 2:
-		await _part("stand", 8, 0)
-		await _part("walk", 8, 0)
-		await _part("fight", 12, 6)
+
+
+func _end() -> void:
 	process_frame.disconnect(_count)
 	for p: String in rows:
 		var r: Array = rows[p]
 		r.sort()
-		print("PLAY sum %-6s middle second %5.1f ms, best %5.1f, slowest %5.1f, seconds more than 1.5 times the best: %d of %d" % [p, r[r.size() / 2], r[0], r[-1], r.filter(func(x: float) -> bool: return x > r[0] * 1.5).size(), r.size()])
+		print("PLAY sum %-8s middle second %5.1f ms, best %5.1f, slowest %5.1f, seconds more than 1.5 times the best: %d of %d" % [p, r[r.size() / 2], r[0], r[-1], r.filter(func(x: float) -> bool: return x > r[0] * 1.5).size(), r.size()])
 	print("PLAY done")
 	quit()
