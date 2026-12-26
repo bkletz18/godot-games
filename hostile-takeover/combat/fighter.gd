@@ -1555,7 +1555,7 @@ func _heavy_shot(input: Dictionary, ev: Array) -> bool:
 	if sp == "sticky":                    # thrown by hand: it needs no bullet
 		_begin_special(sp, level(), input, ev)
 		return true
-	if Own.HEAVY.has(gun) and gun != "rail":      # 6.3: every gun has its own. The Rail rifle's is the beam
+	if Own.HEAVY.has(gun) and gun != "rail" and sp != "ricochet":      # 6.3: every gun has its own. The Rail rifle's is the beam
 		return _begin_own(gun, "heavy", input, ev)
 	if mag <= 0:
 		if reload_left <= 0.0:
@@ -2119,7 +2119,7 @@ func _mouse(input: Dictionary, far := DRAW_FAR) -> Vector2:
 
 ## Alone the world is slow while we draw, so our own clock is counted up to match real seconds
 func _real_k(input: Dictionary, what: String) -> float:
-	return float(SLOW[what][0]) if input.get("solo", false) else 1.0
+	return float(slow_time(what, input.get("solo", false))[0])
 
 
 func _begin_draw(input: Dictionary, ev: Array) -> void:

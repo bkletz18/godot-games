@@ -729,7 +729,10 @@ func have(goods: Dictionary) -> void:
 func arm(gun: String, hand := "") -> void:
 	if not Gear.can_hold(Gear.klass_of(me()), gun):
 		gun = String(Gear.STARTERS[Gear.klass_of(me())].gun)
-	if String(me().get("gun", "")) == "":
+		if Gear.GUNS[gun].get("magic", false):      # 6.3: a lesson about guns needs one that fires bullets
+			gun = {"blade": "returner", "engineer": "rivet"}.get(Gear.klass_of(me()), gun)
+	var held := String(me().get("gun", ""))
+	if held == "" or Gear.GUNS.get(held, {}).get("magic", false):
 		if not gun in company().owned_gear:
 			company().owned_gear.append(gun)
 		me()["gun"] = gun

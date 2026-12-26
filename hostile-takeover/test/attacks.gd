@@ -176,6 +176,10 @@ func mana() -> void:
 				for e: Dictionary in f.step(DT, {"aim": Vector2(53, 50), what + "_hit": first}, foes, Callable()):
 					if e.kind == "strike":
 						hits[e.fid] = true
+					elif e.kind == "own" and e.what == "heavy":      # 6.3: the host says whom it hurt (main.gd passes it on), once for each
+						for fid: int in foes:
+							hits[fid] = true
+							f.own_landed(10.0)
 				first = false
 				t += DT
 			plain = Fighter.MANA_TIME * t
