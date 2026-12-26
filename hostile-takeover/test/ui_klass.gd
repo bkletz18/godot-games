@@ -160,7 +160,7 @@ func practice_page() -> void:
 		ui.menu_choice.connect(c.callable)
 	ui.practice = was
 	ok(t._pklass == "gun" and seen.size() == 1 and seen[0][0] == "practice" and seen[0][1].get("klass", "") == "gun", "and the fight is started as a Gunner")
-	ok(texts(t).contains("Bullets pin an enemy"), "the page says what the class does")
+	ok(texts(t).contains("Bullets slow an enemy and leave it exposed"), "the page says what the class does")
 	await shot("0_practice_pick")
 	t.page("main")
 	await frames(3)
