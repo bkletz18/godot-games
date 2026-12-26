@@ -194,8 +194,8 @@ func _fill() -> void:
 
 
 func _main() -> void:
-	var t := UiSkin.name_lab(shown_name(), 104, UiSkin.TITLE_RED)      # the one place the title red is used
-	t.add_theme_constant_override("line_spacing", -22)
+	var t := UiSkin.name_lab(shown_name(), 92, UiSkin.TITLE_RED)      # the one place the title red is used
+	t.add_theme_constant_override("line_spacing", -20)
 	_box.add_child(t)
 	_box.add_child(UiSkin.lab("The land is priceless. We made an offer.", UiSkin.BONE, 18, true))
 	_box.add_child(gap(10))
@@ -239,7 +239,7 @@ func _ask_guard() -> Control:
 	return c
 
 
-## The name as the title page prints it: blackletter capitals can't be read in a row, so only the first letters are.
+## The name as the title page prints it: only the first letters are capitals.
 static func shown_name(name_ := "") -> String:
 	var out: Array[String] = []
 	for line in name_lines(name_).split("\n"):
@@ -263,7 +263,7 @@ static func name_lines(name_ := "") -> String:
 
 
 func _choice(icon: String, name_: String, about: String, cb: Callable, kind := "") -> UiW.Btn:
-	var b := UiW.Btn.new(name_, cb, kind).big(400, 62, 19)
+	var b := UiW.Btn.new(name_, cb, kind).big(400, 60, 19)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	for s: String in ["normal", "hover", "pressed"]:       # room for the icon on the left, and the line below the name
@@ -271,11 +271,11 @@ func _choice(icon: String, name_: String, about: String, cb: Callable, kind := "
 		box.content_margin_left = 62
 		box.content_margin_bottom = 26
 		b.add_theme_stylebox_override(s, box)
-	var g := UiW.Glyph.new(icon, 28, UiSkin.BONE)
+	var g := UiW.Glyph.new(icon, 28, UiSkin.BONE if kind != "go" else Color("1a150c"))
 	g.position = Vector2(18, 15)
 	g.size = Vector2(28, 28)
 	b.add_child(g)
-	var l := UiSkin.lab(about, Color("e6c9a8") if kind == "go" else UiSkin.DIM, 14)
+	var l := UiSkin.lab(about, Color("4a3d22") if kind == "go" else UiSkin.DIM, 14)
 	l.position = Vector2(62, 31)
 	b.add_child(l)
 	return b
@@ -336,7 +336,7 @@ func _slots_page() -> void:
 		var n := int(d.slot)
 		var p := PanelContainer.new()
 		p.set_meta("slot", n)
-		p.add_theme_stylebox_override("panel", UiSkin.box(UiSkin.PANEL, Color("54403a"), 14, 10))
+		p.add_theme_stylebox_override("panel", UiSkin.art("box", 14, 10))
 		p.custom_minimum_size = Vector2(560, 84)
 		p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		var words := UiSkin.col([UiSkin.lab("Slot %d" % n, UiSkin.DIM, 13)], 1)
@@ -379,7 +379,7 @@ func _slot_row() -> void:
 		var on := n == _slot
 		var p := PanelContainer.new()
 		p.set_meta("slot", n)
-		p.add_theme_stylebox_override("panel", UiSkin.box(Color("2a1016") if on else UiSkin.PANEL, UiSkin.BONE if on else Color("54403a"), 12, 8, 2 if on else 1))
+		p.add_theme_stylebox_override("panel", UiSkin.art("slot_on" if on else "slot", 12, 8))
 		p.custom_minimum_size = Vector2(KLASS_W, 0)
 		p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var what := UiSkin.lab(slot_line(d).replace("\n", ", ") if d.used else "Empty", UiSkin.TEXT if d.used else UiSkin.DIM, 13)
@@ -410,7 +410,7 @@ func _replace_page() -> void:
 	var d: Dictionary = _slots[clampi(_slot, 1, _slots.size()) - 1]
 	_title("Replace this saved game?", "A slot keeps one company.")
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiSkin.box(UiSkin.PANEL, UiSkin.AMBER, 14, 12))
+	p.add_theme_stylebox_override("panel", UiSkin.note(UiSkin.AMBER, 14, 12))
 	p.custom_minimum_size.x = 560
 	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var held := UiSkin.lab("Slot %d holds %s" % [_slot, "%s: %s, %s" % [d.name, Session.played(d.t).to_lower(), d.region] if d.ok else "a game that can't be opened"], UiSkin.TEXT, 17, true)
@@ -534,7 +534,7 @@ func _klass_cards(guest: bool) -> void:
 		kids.append(UiSkin.row([UiSkin.num(l[0], 120, UiSkin.DIM), what], 10))
 	var p := PanelContainer.new()
 	p.set_meta("klass_more", _klass)
-	p.add_theme_stylebox_override("panel", UiSkin.box(UiSkin.PANEL, UiSkin.BLOOD, 12, 10, 1))
+	p.add_theme_stylebox_override("panel", UiSkin.note(UiSkin.GOLD, 14, 10))
 	p.add_child(UiSkin.col(kids, 3))
 	var both := UiSkin.col([r, p], 10)     # as wide as the cards, whatever they come to
 	both.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -548,7 +548,7 @@ func _klass_card(id: String) -> Control:
 	var col: Color = KLASS_COL.get(id, UiSkin.BONE)
 	var p := PanelContainer.new()
 	p.set_meta("klass", id)
-	p.add_theme_stylebox_override("panel", UiSkin.box(Color("2a1016") if on else UiSkin.PANEL, UiSkin.BLOOD if on else UiSkin.LINE, 12, 10, 2))
+	p.add_theme_stylebox_override("panel", UiSkin.art("slot_on" if on else "slot", 12, 10))
 	p.custom_minimum_size = Vector2(KLASS_W, 0)
 	p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var art := TextureRect.new()
@@ -678,7 +678,7 @@ func _practice() -> void:
 		var on: bool = _boss == id
 		var p := PanelContainer.new()
 		p.set_meta("boss", id)
-		p.add_theme_stylebox_override("panel", UiSkin.box(Color("2a1016") if on else UiSkin.PANEL, UiSkin.BLOOD if on else UiSkin.LINE, 12, 12, 2))
+		p.add_theme_stylebox_override("panel", UiSkin.art("slot_on" if on else "slot", 12, 12))
 		p.custom_minimum_size = Vector2(minf(196.0, (size.x - 100.0) / 4.0 - 12.0), 0)
 		p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var state_ := UiSkin.row([UiW.Glyph.new("ok" if id in won else "todo", 16, UiSkin.BONE if id in won else UiSkin.DIM), UiSkin.lab("Beaten" if id in won else "Not beaten yet", UiSkin.BONE if id in won else UiSkin.DIM)], 6)

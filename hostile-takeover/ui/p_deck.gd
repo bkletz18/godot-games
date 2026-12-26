@@ -336,7 +336,7 @@ class Column extends Control:
 		var all := Rect2(Vector2.ZERO, size)
 		var chosen := of_.slot == id
 		draw_rect(all, Color(UiSkin.CELL_HI if chosen or _in else UiSkin.CELL, 0.95))
-		var line := UiSkin.BLOOD if chosen else UiSkin.LINE
+		var line := UiSkin.GOLD if chosen else UiSkin.LINE
 		if can:
 			line = Color("ffcf5e").lerp(UiSkin.BRONZE, 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006))
 		draw_rect(all.grow(-1.0), line, false, 2.0)

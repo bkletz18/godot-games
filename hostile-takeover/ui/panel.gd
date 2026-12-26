@@ -123,7 +123,7 @@ func tabs(list: Array) -> void:
 		b.custom_minimum_size.y = 32
 		b.set_meta("tab", id)
 		r.add_child(b)
-	pinned.add_child(UiSkin.col([r, UiSkin.rule()], 0))
+	pinned.add_child(UiSkin.col([r, Mark.new(self, "tab", r)], 0))
 
 
 ## The pages of a menu with several (Company: Overview, Buildings, Bank). The chosen one has the red diamond.
@@ -139,7 +139,52 @@ func pages(list: Array) -> void:
 		if t[3] != "":
 			b.set_meta("tab", t[3])
 		r.add_child(b)
-	pinned.add_child(r)
+	pinned.add_child(UiSkin.col([r, Mark.new(self, "page", r)], 0))
+
+
+## The line under a row of pages or tabs, with the red diamond under the chosen one. The diamond slides over when another is picked.
+class Mark extends Control:
+	static var seen := {}                 # kind -> where the diamond stood last, in screen pixels, and when: the row is made anew at every pick
+	var kind := ""
+	var _row: Control
+	var _x := -1.0
+
+	func _init(p: UiPanel, kind_: String, row: Control) -> void:
+		kind = kind_ + ("" if kind_ == "page" else String(p.title.text))
+		_row = row
+		custom_minimum_size.y = 9
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(dt: float) -> void:
+		var to := -1.0
+		for b: Control in _row.get_children():
+			if b is UiW.Btn and String((b as UiW.Btn).kind).ends_with("_on"):
+				to = b.global_position.x + b.size.x * 0.5
+		if to < 0.0 or size.x <= 0.0:
+			return
+		if _x < 0.0:
+			var old: Array = seen.get(kind, [to, -9999])
+			_x = float(old[0]) if UiSkin.motion() and Time.get_ticks_msec() - int(old[1]) < 400 else to
+			queue_redraw()
+		elif not is_equal_approx(_x, to):
+			_x = lerpf(_x, to, 1.0 - exp(-18.0 * dt)) if UiSkin.motion() and absf(_x - to) > 0.5 else to
+			queue_redraw()
+		seen[kind] = [_x, Time.get_ticks_msec()]
+
+	func _draw() -> void:
+		var y := 4.5
+		draw_rect(Rect2(0, y - 0.5, size.x, 1), UiSkin.LINE)
+		if _x < 0.0:
+			return
+		var x := _x - global_position.x
+		var big := kind == "page"
+		var half := 34.0 if big else 24.0
+		draw_rect(Rect2(x - half, y - 1.0, half * 2.0, 2.0), UiSkin.GOLD)
+
+
+## The menu comes in from its own side of the screen.
+func come_in() -> void:
+	UiSkin.enter(self, Vector2(-28 if anchor_left < 0.5 else 28, 0))
 
 
 func _redo_soon() -> void:
