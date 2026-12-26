@@ -268,7 +268,7 @@ func run() -> void:
 	# U4: the skill tree
 	ui.open("skills")
 	await frames(8)
-	var heads := labels(ui._panels["skills"].body)
+	var heads := labels(ui._panels["skills"])      # with big menus the picked skill stands above the tree
 	ok(heads.has("Blade work") and heads.has("1 skill point to spend"), "the tree of your class, with a skill picked and your points")      # 6.3
 	ok(UiSkills.plain("Spend 2 more in Fighter first") == "Spend 2 more in Body first", "and the reasons use the same names")
 	await shot("10_skills")

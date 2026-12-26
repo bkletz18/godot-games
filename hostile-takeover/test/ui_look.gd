@@ -247,7 +247,7 @@ func game_pages() -> void:
 	# each button opens its menu, the same button shuts it
 	for id: String in ["build", "company", "market", "character", "map"]:
 		var b: UiW.Nav = ui._nav_btns[id]
-		ui._cards.visible = false         # a card that comes by itself would lie over the buttons
+		await no_cards()
 		await click(b.get_global_rect().get_center())
 		await frames(6)
 		ok(ui.nav_on(id) and b.on, "the %s button opens it%s" % [id, "" if ui.nav_on(id) else ", under the pointer is %s" % get_viewport().gui_get_hovered_control()])
@@ -291,6 +291,7 @@ func game_pages() -> void:
 		await shot("c3_bank_%s" % t[0])
 	ui.right_click()
 	await frames(3)
+	await no_cards()
 	await click(ui._nav_btns["company"].get_global_rect().get_center())
 	await frames(6)
 	ok(bank.visible, "the Company button comes back to the page it was left on")
@@ -501,3 +502,14 @@ func game_pages() -> void:
 	st.foes[fid].act = "sleep"
 	await frames(30)
 	ok(not hud._down_tone.visible, "and comes back when you are up")
+
+
+## Puts away the cards that come by themselves. With big menus on a small screen the row of buttons is hidden while one is up.
+func no_cards() -> void:
+	for i in 40:
+		ui._cards._queue.clear()
+		if ui._cards.visible:
+			ui._cards.close()
+		if ui._nav.visible and not ui._cards.visible:
+			return
+		await frames(3)

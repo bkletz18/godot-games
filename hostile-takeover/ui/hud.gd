@@ -1339,6 +1339,11 @@ func _pointer(c: Control, at: Vector2, me: Vector2, icon: String, top: String, l
 	if body.intersects(r):
 		q.y = body.position.y - 30.0 if u.y <= 0.3 or body.end.y + 30.0 > area.end.y + 22.0 else body.end.y + 30.0
 		r.position.y = q.y - 22.0
+	if siege.low > 0.0 and r.position.y < siege.low + 4.0:      # nor on what the boss's plate says
+		q.y = siege.low + 30.0
+		if body.intersects(Rect2(r.position.x, siege.low + 8.0, w, 44)):
+			q.y = body.end.y + 30.0
+		r.position.y = q.y - 22.0
 	for f in _flags:
 		if f.grow(6.0).intersects(r):
 			q.y = f.end.y + 34.0
