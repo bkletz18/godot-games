@@ -879,6 +879,17 @@ Chosen by the owner so the land fits the inked black, silver and rust characters
 - **Violet is the Land's.** No violet pool under guards, thugs and enforcers. A sprite's `tone` leaves violet pixels alone, so the seams of the lair's stones stay lit.
 - **Test.** `test/colour_shots.tscn -- <folder> <scenes> [quality]`: frozen pictures of every boss, the hired people, the depot and the first base.
 
+## Merger ultimates notes (6.4)
+Two players of one company press the ultimate key one after the other and the two become one move.
+- **Rules** are in `combat/mergers.gd` (`Moves.Mergers`), called from `Moves.from_fighter` and `Moves.step`. The first one's ultimate runs unchanged and gives the shape. For `WINDOW` seconds a friend within `FAR` metres, with a class and a full meter, joins with the same key. The host decides: an ultimate of their own that reaches it inside that time is turned into a merger too, so pressing at the same moment works.
+- **The partner's part** is `PULSES` blows on what the shape reaches (`REACH`, a fan for the Gunner, along the line for Carpet Bomb and Storm Dragon). They are dealt, credited and typed as the partner's own (`HOW`), with `more.merger` and `more.plain`. So the Warden's hardening touches only the half it should. Each class adds one thing in `_touch`: balance (Swordsman), pin (Gunner), a throw at the end (Explosives expert), short circuit and slowness (Engineer), ice (Mage). A Medic heals, shields both and makes the company hit harder, as Nobody Dies does.
+- **Strength.** `WORTH[first class][partner's class]`. `test/mergers.gd` plays all 36 merged, and unmerged with both fired at once. On a boss (warden) each must do 1.1 to 1.25 times as much (measured 1.15 to 1.19). On a brute only the average is held (1.14; single pairs 0.82 to 1.73, since a brute is thrown about). If an ultimate changes, run it and set `WORTH` again.
+- **Fighter.** `can_join()` is the friend's pid or 0. Act `merge` for `STANCE` seconds, safe for `SAFE`. `helped()` hears `offer`, `merger` and the `refuse` of a `merge`, which gives the meter back. `to_net()` adds `join` and `join_left`.
+- **Host events** (`kind` "move"): `offer` {for, klass, t}, `merger` {cid, with, a, b, at, to, t}, `pulse` {cid = the partner, with, a, b, at, r, fids, n}. a is the class that gave the shape, b the partner's.
+- **Drawn** by `view/mergers.gd` with the parts of `view/spells.gd`. The hint "Both full" stays away after `TOLD_ENOUGH` mergers (`merged` in seen.cfg).
+- **Alone** nothing is different: no offer, no wait. Versus works inside one company only.
+- **Tests.** `test/mergers.gd` (headless), one check in `test/together.gd` (a host and a guest over the network), `test/mergers_film.tscn` (pictures).
+
 ## 5.17: a fallen friend, outside a siege too
 - `state.fallen` `{pid: {"hold" 0..1, "by", "until"}}`: who still waits for a friend. Missing when nobody does. In a siege `state.siege.down` does this.
 - `fighters[pid].help` (bool): the use key is held for a fallen friend. Without it nobody is helped up, however near.

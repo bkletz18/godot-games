@@ -1316,7 +1316,7 @@ func _draw_spells(c: Control, n: Dictionary) -> void:
 		if flash > 0.0:
 			UiSkin.plate(c, r, Color(1, 1, 1, flash * 0.35), UiSkin.BONE.lerp(Color.WHITE, flash), 8, 2.0)
 		UiW.Key.paint(c, Vector2(x - 3, y - 9), UiSkin.cap("spell_%d" % (i + 1)), 12, UiSkin.TEXT if ok else UiSkin.DIM)
-	_draw_ult(c, Vector2(cx, y + px * 0.5 - 2.0), 33.0 if small else 36.0, ult, String(n.get("klass", "")))
+	_draw_ult(c, Vector2(cx, y + px * 0.5 - 2.0), 33.0 if small else 36.0, ult, String(n.get("klass", "")), n)
 	_row = Rect2(cx - w * 0.5, y - 84.0, w, px + 84.0)
 
 
@@ -1340,7 +1340,7 @@ const ULT_NAMES := {"blade": "Thousand Cuts", "gun": "Bullet Storm", "blast": "C
 const DRAW_NAMES := {"blade": "Dash cut", "gun": "Marked shots", "blast": "Bomb line", "engineer": "Live wire", "medic": "Rounds", "mage": "Ice wall"}
 const ULT_GAP := 0.09                  # radians between two bars
 
-func _draw_ult(c: Control, at: Vector2, rad: float, ult: float, klass := "") -> void:
+func _draw_ult(c: Control, at: Vector2, rad: float, ult: float, klass := "", n := {}) -> void:
 	var now := _now()
 	var full := ult >= 100.0
 	if full and _ult_was < 100.0:
@@ -1378,7 +1378,12 @@ func _draw_ult(c: Control, at: Vector2, rad: float, ult: float, klass := "") -> 
 		return
 	# 5.17: the two attacks stand above the ring, each with its key, and light up on their own
 	var can := ult >= Fighter.DRAW_COST - 0.01
-	_sign(c, at + Vector2(0, -rad - 72.0), "ultimate", ULT_NAMES.get(klass, "Ultimate"), full, true, pulse, "%d of %d bars" % [floori(ult / Fighter.DRAW_COST + 0.01), bars])
+	var to := int(n.get("join", 0))
+	if to != 0:                           # 6.4: a friend has just fired theirs: the same key joins it
+		var mate: Dictionary = ui.state.get("fighters", {}).get(to, {})
+		_sign(c, at + Vector2(0, -rad - 72.0), "ultimate", "Join: " + Fighter.Mergers.title(String(mate.get("klass", "")), klass), true, true, pulse)
+	else:
+		_sign(c, at + Vector2(0, -rad - 72.0), "ultimate", ULT_NAMES.get(klass, "Ultimate"), full, true, pulse, "%d of %d bars" % [floori(ult / Fighter.DRAW_COST + 0.01), bars])
 	_sign(c, at + Vector2(0, -rad - 42.0), "draw", DRAW_NAMES.get(klass, "Drawn attack"), can, true, pulse, "needs 1 bar")
 
 

@@ -74,7 +74,7 @@ const DRAW_PTS := 40
 const DRAW_FAR := 14.0                # the line stays this close to you
 const DRAW_GUARD := 0.4               # with friends: share of a hit that gets through while you draw
 const DRAW_MOVE := 0.3                # share of your walking speed while you draw
-const BUSY := ["draw", "dash", "volley", "lob", "cuts", "sheathe", "storm", "call"]      # acts that take no other orders
+const BUSY := ["draw", "dash", "volley", "lob", "cuts", "sheathe", "storm", "call", "merge"]      # acts that take no other orders
 ## Swordsman: you dash along the line and cut everything it touches
 const DASH_SPEED := 32.0
 const DASH_WIDE := 1.3                # half the width of the cut
@@ -104,6 +104,7 @@ const FLASH_MODE := "together"        # the shared game only: versus fights as b
 
 # The special moves (5.9): from power 2 on the heavy key gives the move that is on the weapon in the hand. See combat/specials.gd; the host's part is in combat/moves.gd
 const Six := preload("res://combat/six.gd")
+const Mergers := preload("res://combat/mergers.gd")
 const Specials := preload("res://combat/specials.gd")
 const SP_ACTS := {"slash": {"w": 0.36, "end": 0.78}, "toss": {"w": 0.28, "end": 0.6}}      # seconds until it leaves the hand, and the whole move
 const SWAP_STA := 30.0                # 5.10: stamina for swapping blade and gun right after a hit (together only)
@@ -336,6 +337,8 @@ var mag_max := 0
 var reload_left := 0.0                # 0 = not reloading
 var reload_time := 1.0
 var ult := 0.0                        # 0..100
+var join_pid := 0                     # 6.4: this friend's ultimate has just begun, and our key would join it
+var join_left := 0.0
 var stage := {}                       # the running ultimate, see Ult.make
 var max_stamina := STAMINA
 var max_mana := MANA
@@ -673,6 +676,17 @@ func helped(e: Dictionary) -> void:
 		"tips":
 			heal(float(e.get("hp", 0.0)))
 			mana = minf(max_mana, mana + float(e.get("mana", 0.0)))
+		"offer":
+			join_pid = int(e.get("pid", 0))
+			join_left = float(e.get("t", 0.0))
+		"merger":
+			if int(e.get("with", 0)) == pid:
+				_merged()
+		"refuse":                     # we were not in time: nothing is lost
+			if e.get("of", "") == "merge":
+				ult = 100.0
+				if act == "merge":
+					_go("idle")
 		"nobody":
 			save_me(float(e.get("t", 0.0)))
 
@@ -701,6 +715,27 @@ func _card(e: Dictionary) -> void:
 	if e.get("tow") is Vector2:
 		_tow = e.tow
 		_tow_left = 0.35
+
+
+## 6.4: the friend whose ultimate we can join with a press right now, 0 when there is none
+func can_join() -> int:
+	if join_left <= 0.0 or klass == "" or ult < 100.0 or down:
+		return 0
+	var p: Dictionary = _state.get("fighters", {}).get(join_pid, {})
+	return join_pid if not p.is_empty() and pos.distance_to(Vector2(p.x, p.y)) <= Mergers.FAR else 0
+
+
+## The host says our ultimate went into a friend's. If we had started our own at the same moment, it ends here
+func _merged() -> void:
+	join_left = 0.0
+	ult = 0.0
+	_carpet_left = 0.0
+	path.clear()
+	if down:
+		return
+	if act != "merge":
+		_go("merge")
+	iframes = maxf(iframes, Mergers.SAFE)
 
 
 ## A Medic's shield: it soaks up n, for so many seconds. It never makes a bigger one smaller
@@ -740,7 +775,7 @@ func to_net() -> Dictionary:
 		"down": down, "help": helping, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
 		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0),
 		"klass": klass, "caught": caught, "pts": path, "marks": marks, "cuts": _cut_n, "armed": _carpet_left > 0.0,
-		"saved": saved, "flash": flash_left, "flash_fid": flash_fid, "special": special(), "own": own_id, "own_what": own_what, "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW, "bull": bull, "plates": plates}
+		"saved": saved, "join": can_join(), "join_left": join_left, "flash": flash_left, "flash_fid": flash_fid, "special": special(), "own": own_id, "own_what": own_what, "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW, "bull": bull, "plates": plates}
 
 
 ## Resting at headquarters: call it every tick while there. Flasks come back after a second of it
@@ -896,6 +931,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	saved = maxf(0.0, saved - dt)
 	_wind = maxf(0.0, _wind - dt)
 	_roll_ago = 0.0 if act == "roll" else _roll_ago + dt
+	join_left = maxf(0.0, join_left - dt)
 	flash_left = maxf(0.0, flash_left - dt)
 	if caught > 0:
 		_caught_left -= dt
@@ -1176,6 +1212,10 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 			_sheathing(input, ev)
 		"storm":
 			_storming(dt, ev)
+		"merge":
+			iframes = maxf(iframes, 0.25)
+			if act_t >= Mergers.STANCE:
+				_go("idle")
 		"call":
 			_calling(input, ev)
 		"roll":
@@ -2165,6 +2205,16 @@ func ult_target() -> int:
 
 
 func _begin_ult(input: Dictionary, ev: Array) -> bool:
+	if can_join() != 0:                   # 6.4: a friend has just fired theirs: the two become one
+		join_left = 0.0
+		ult = 0.0
+		reload_left = 0.0
+		combo = 0
+		iframes = maxf(iframes, 0.25)
+		_go("merge")
+		ev.append({"kind": "move", "what": "merge"})
+		ev.append({"kind": "fx", "what": "merge", "at": pos})
+		return true
 	if klass != "":                       # a class has an ultimate of its own, and it needs no target
 		return _begin_klass(input, ev)
 	var fid := ult_target()
