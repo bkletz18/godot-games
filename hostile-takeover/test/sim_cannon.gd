@@ -1,6 +1,6 @@
 extends SceneTree
 ## Together: the headquarters cannon (four shells a shot, five seconds in the air, a big blast on creatures, nests, the Warden and his anchors)
-## and the ride between the siege camp and headquarters. godot --headless -s test/sim_cannon.gd
+## and the trip home for it (the warp pad itself: test/warp.gd). godot --headless -s test/sim_cannon.gd
 
 var bad := 0
 const DT := 1.0 / 30.0
@@ -19,7 +19,6 @@ func _init() -> void:
 	_siege()
 	_stones()
 	_save()
-	_ride()
 	_holds()
 	_fuzz()
 	print("sim_cannon: ", "all fine" if bad == 0 else "%d failed" % bad)
@@ -107,9 +106,9 @@ func _versus() -> void:
 	old.state.companies[cid].stock["shell"] = 40
 	_stand(old, cid, old.hq_pos(cid) + Vector2(0, 4))
 	ok(old.command(cid, "cannon", {"at": old.hq_pos(cid) + Vector2(30, 0)}) == "Not in this mode", "no cannon in versus")
-	ok(old.command(cid, "ride", {"to": "camp"}) == "Not in this mode", "and no ride")
+	ok(old.command(cid, "travel", {"to": "camp"}) == "Not in this mode", "and no fast travel")
 	_run(old, 1.0)
-	ok(not old.state.has("cannon") and not old.state.has("rides") and int(old.state.companies[cid].stock.shell) == 40, "versus is as it was")
+	ok(not old.state.has("cannon") and not old.state.has("travel") and int(old.state.companies[cid].stock.shell) == 40, "versus is as it was")
 
 
 func _refused() -> void:
@@ -311,81 +310,9 @@ func _save() -> void:
 	var land := _events(seen, "cannon", "land")
 	ok(land.size() == 1 and land[0].hit and is_equal_approx(was - again.state.nests[nid].hp, SimSiege.CANNON_DMG), "it lands on time and bites (%.0f)" % (was - again.state.nests[nid].hp))
 	ok(again.state.cannon.shells.is_empty(), "once")
-	# a ride does not outlive a save: nobody is at the table yet
-	var camp := _build(sim, a[2], "camp")
-	_stand(sim, bo, Sim.build_pos(sim.state.builds[camp]) + Vector2(0, 3))
-	ok(sim.command(bo, "ride", {"to": "hq"}) == "", "Bo starts a ride")
-	var other := Sim.new(1)
-	ok(other.from_save(JSON.parse_string(JSON.stringify(sim.to_save()))), "saved in the middle of a ride")
-	seen = _run(other, 4.0)
-	ok(other.state.get("rides", {}).is_empty() and _events(seen, "warp").is_empty(), "the ride is dropped, nobody is moved")
 
 
-func _ride() -> void:
-	var a := _fresh()
-	var sim: Sim = a[0]
-	var cid: int = a[1]
-	var ann: int = a[2]
-	var bo: int = a[3]
-	_stand(sim, ann, _home(sim, cid))
-	ok(sim.command(ann, "ride", {"to": "camp"}).contains("Set a camp"), "no camp, no ride: " + sim.command(ann, "ride", {"to": "camp"}))
-	ok(sim.command(ann, "ride", {"to": "moon"}) == "Ride where?" and sim.command(ann, "ride", {}) == "Ride where?", "only to the camp or home")
-	sim.state.companies[cid].orders.supply = false      # the trucks would take the shells to the camp
-	var camp := _build(sim, ann, "camp")
-	var at_camp := Sim.build_pos(sim.state.builds[camp])
-	ok(sim.command(ann, "ride", {"to": "hq"}).begins_with("The ride home leaves from the siege camp"), "home only from the camp")
-	_stand(sim, bo, at_camp + Vector2(SimSiege.RIDE_REACH + 4.0, 0))
-	ok(sim.command(bo, "ride", {"to": "hq"}).begins_with("The ride home leaves"), "Bo is too far from the camp")
-	ok(sim.command(bo, "ride", {"to": "camp"}).begins_with("The ride to the camp leaves from headquarters"), "and far from headquarters")
-	_stand(sim, bo, at_camp + Vector2(0, 3), true)
-	ok(sim.command(bo, "ride", {"to": "hq"}) == "You can't ride while you are down", "not while down")
-	# Bo (a guest) rides home
-	_stand(sim, bo, at_camp + Vector2(0, 3))
-	ok(SimSiege.can_ride(sim.state, bo, "hq") == "" and sim.command(bo, "ride", {"to": "hq"}) == "", "Bo rides home from the camp")
-	var seen := sim.drain_events()
-	ok(_events(seen, "ride", "start").size() == 1 and sim.state.rides.has(bo) and is_equal_approx(sim.state.rides[bo].at, sim.state.t + SimSiege.RIDE_TIME), "the three seconds begin")
-	seen = _run(sim, SimSiege.RIDE_TIME - 0.3)
-	ok(_events(seen, "warp").is_empty() and sim.where(bo).distance_to(at_camp) < 4.0, "still at the camp")
-	seen = _run(sim, 0.5)
-	var warp := _events(seen, "warp")
-	ok(warp.size() == 1 and warp[0].pid == bo and warp[0].cid == cid and warp[0].at.distance_to(sim.hq_pos(cid)) <= SimSiege.CANNON_REACH, "then Bo's own machine is told to put him at headquarters")
-	ok(sim.where(bo).distance_to(sim.hq_pos(cid)) <= SimSiege.CANNON_REACH and not sim.state.rides.has(bo) and _events(seen, "ride", "done").size() == 1, "and the rules have him there")
-	ok(SimSiege.can_fire(sim.state, bo) == "", "within reach of the cannon: " + SimSiege.can_fire(sim.state, bo))
-	# and back
-	ok(sim.command(bo, "ride", {"to": "camp"}) == "", "back to the camp")
-	seen = _run(sim, SimSiege.RIDE_TIME + 0.2)
-	ok(_events(seen, "warp").size() == 1 and sim.where(bo).distance_to(at_camp) <= SimSiege.RIDE_REACH, "he is beside the camp again")
-	ok(SimSiege.can_ride(sim.state, bo, "hq") == "", "from where he can ride home again")
-	# walking off calls it off
-	ok(sim.command(bo, "ride", {"to": "hq"}) == "", "again")
-	_run(sim, 1.0)
-	_stand(sim, bo, sim.where(bo) + Vector2(SimSiege.RIDE_SLACK + 0.5, 0))
-	seen = _run(sim, SimSiege.RIDE_TIME)
-	var off := _events(seen, "ride", "cancel")
-	ok(off.size() == 1 and off[0].why == "moved" and off[0].pid == bo and _events(seen, "warp").is_empty() and not sim.state.rides.has(bo), "a step aside calls the ride off")
-	# so does a blow
-	ok(sim.command(bo, "ride", {"to": "hq"}) == "", "once more")
-	_run(sim, 1.0)
-	sim.state.fighters[bo].hp = 80.0
-	seen = _run(sim, SimSiege.RIDE_TIME)
-	off = _events(seen, "ride", "cancel")
-	ok(off.size() == 1 and off[0].why == "hurt" and _events(seen, "warp").is_empty(), "a blow calls the ride off")
-	# healing does not
-	ok(sim.command(bo, "ride", {"to": "hq"}) == "", "and once more")
-	_run(sim, 1.0)
-	sim.state.fighters[bo].hp = 95.0
-	seen = _run(sim, SimSiege.RIDE_TIME)
-	ok(_events(seen, "warp").size() == 1, "getting better does not")
-	# the camp goes while somebody rides to it
-	ok(sim.command(bo, "ride", {"to": "camp"}) == "", "to the camp")
-	_run(sim, 1.0)
-	ok(sim.command(ann, "demolish", {"bid": camp}) == "", "Ann knocks the camp down")
-	seen = _run(sim, SimSiege.RIDE_TIME)
-	off = _events(seen, "ride", "cancel")
-	ok(off.size() == 1 and off[0].why == "gone" and _events(seen, "warp").is_empty() and sim.where(bo).distance_to(sim.hq_pos(cid)) <= SimSiege.CANNON_REACH, "no camp to arrive at: he stays")
-
-
-## Alone, going home for the cannon must not lose the siege: a ride and a fresh shot keep it alive.
+## Alone, going home for the cannon must not lose the siege: a trip and a fresh shot keep it alive.
 func _holds() -> void:
 	var sim := Sim.new(7)
 	sim.set_mode("together")
@@ -398,6 +325,10 @@ func _holds() -> void:
 	sim.state.companies[cid].orders.supply = false
 	var camp := _build(sim, ann, "camp")
 	var at_camp := Sim.build_pos(sim.state.builds[camp])
+	var pad := _build(sim, ann, "warp_pad")
+	ok(pad != 0, "a warp pad beside it")
+	sim.state.builds[pad].hp = 1.0e7
+	sim.state.builds[pad].warm = 0.0
 	_begin(sim, ann)
 	sim.hid.siege.pack_at = 1.0e9                       # nobody guards the camp while she is away: no pack,
 	sim.state.builds[camp].hp = 1.0e7                   # and the Warden, who walks over and breaks it within 20 s, gets nowhere
@@ -407,10 +338,10 @@ func _holds() -> void:
 	ok(sim.command(ann, "cannon", {"at": World.lair("hills")}) == "", "she fires: " + SimSiege.can_fire(sim.state, ann))
 	_run(sim, SimSiege.CANNON_HOLDS - 1.0)
 	ok(SimSiege.on(sim.state), "a shot holds the siege for half a minute")
-	var back := sim.command(ann, "ride", {"to": "camp"})
-	ok(back == "", "she rides back: " + back)
-	_run(sim, SimSiege.RIDE_TIME + 0.3)
-	ok(SimSiege.on(sim.state) and sim.where(ann).distance_to(at_camp) < SimSiege.RIDE_REACH and at_camp.distance_to(World.lair("hills")) <= SimSiege.LOST_REACH, "and is back at the camp with the siege on")
+	var back := sim.command(ann, "travel", {"to": "camp"})
+	ok(back == "", "she travels back: " + back)
+	_run(sim, Sim.Warp.TIME.camp + 0.3)
+	ok(SimSiege.on(sim.state) and sim.where(ann).distance_to(Sim.Warp.pad_at(sim.state, cid)) < Sim.Warp.REACH and at_camp.distance_to(World.lair("hills")) <= SimSiege.LOST_REACH, "and is back at the camp with the siege on")
 	_stand(sim, ann, _home(sim, cid))
 	var seen := _run(sim, SimSiege.LOST_AFTER + 2.0)
 	ok(not SimSiege.on(sim.state) and _events(seen, "siege", "lost").size() == 1, "staying away without firing still loses it")
@@ -425,24 +356,27 @@ func _fuzz() -> void:
 	rng.seed = 11
 	var lair := World.lair("hills")
 	_build(sim, a[2], "camp")
+	var pad := _build(sim, a[2], "warp_pad")
 	sim.state.companies[cid].orders.supply = false      # or the trucks take shells to the camp
 	var junk := [null, -1, 0, 1, 99999, 1.5, NAN, INF, "", "hq", "camp", true, [], [1, 2], [NAN, 1.0], ["a", "b"], {}, Vector2(1, 2), Vector2(INF, 0), lair, Vector2(-1.0e9, 4)]
 	var keys := ["at", "to", "do", "id", "x", "y"]
 	var fired := 0
 	var rode := 0
 	for i in 3000:
+		if sim.state.builds.has(pad):
+			sim.state.builds[pad].hp = 260.0
 		var pid: int = [a[2], a[3], 0, 5, -1][rng.randi() % 5]
 		var args := {}
 		for k in rng.randi() % 3:
 			args[keys[rng.randi() % keys.size()]] = junk[rng.randi() % junk.size()]
-		var what: String = ["cannon", "ride", "siege"][rng.randi() % 3]
+		var what: String = ["cannon", "travel", "siege"][rng.randi() % 3]
 		if what == "cannon" and rng.randf() < 0.6:
 			args = {"at": lair + Vector2(rng.randf_range(-40, 40), rng.randf_range(-40, 40))}
-		if what == "ride" and rng.randf() < 0.6:
+		if what == "travel" and rng.randf() < 0.6:
 			args = {"to": ["hq", "camp"][rng.randi() % 2]}
 		var said := sim.command(pid, what, args)
 		fired += 1 if what == "cannon" and said == "" else 0
-		rode += 1 if what == "ride" and said == "" else 0
+		rode += 1 if what == "travel" and said == "" else 0
 		if i % 5 == 0:
 			var camp := Checks.camp_at(sim.state, cid)
 			_stand(sim, a[2], sim.hq_pos(cid) + Vector2(rng.randf_range(-9, 9), rng.randf_range(-9, 9)), rng.randf() < 0.15)
@@ -451,7 +385,7 @@ func _fuzz() -> void:
 			_run(sim, 0.3)
 	_run(sim, SimSiege.CANNON_FLIGHT + 1.0)
 	var left := int(sim.state.companies[cid].stock.get("shell", 0))
-	print("fuzz: 3000 commands, %d shots, %d rides, %d shells left" % [fired, rode, left])
-	ok(fired > 10 and rode > 10, "shots were fired and rides taken")
+	print("fuzz: 3000 commands, %d shots, %d trips, %d shells left" % [fired, rode, left])
+	ok(fired > 10 and rode > 3, "shots were fired and trips taken")
 	ok(left == 400 - fired * SimSiege.CANNON_SHELLS and left >= 0, "four shells a shot, never more, never fewer")
 	ok(sim.state.cannon.shells.is_empty(), "nothing hangs in the air for ever")

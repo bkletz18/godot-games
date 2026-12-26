@@ -564,11 +564,13 @@ func _grown() -> void:
 		ok(sim.command(a, "hone", {"id": "pistol"}) == "", "hone with an armory")
 	ok(sim.command(a, "hone", {"id": "pistol"}) != "" and c.hone.pistol == 5, "five steps at most")
 	# spells
-	ok(sim.command(a, "spell_set", {"slot": 0, "id": "lance"}) != "", "unknown spell")
-	ok(sim.command(a, "spell_learn", {"id": "lance"}) == "" and sim.command(a, "spell_learn", {"id": "lance"}) != "", "learn a spell once")
-	ok(sim.command(a, "spell_set", {"slot": 0, "id": "lance"}) == "" and c.spells == ["lance", "frost", "chain", "heal"], "ready a spell")
-	ok(sim.command(a, "spell_set", {"slot": 3, "id": "lance"}) == "" and c.spells == ["heal", "frost", "chain", "lance"], "swap slots")
-	ok(sim.command(a, "spell_set", {"slot": 4, "id": "lance"}) != "" and sim.command(a, "spell_set", {"id": "lance"}) != "", "four slots")
+	var last: String = Gear.spells_of(Gear.klass_of(c)).filter(func(id: String) -> bool: return not Gear.knows(c, id))[0]      # 6.2: one that has to be learnt
+	ok(sim.command(a, "spell_set", {"slot": 0, "id": last}) != "", "unknown spell")
+	var told := sim.command(a, "spell_learn", {"id": last})
+	ok(told == "" and sim.command(a, "spell_learn", {"id": last}) != "", "learn a spell once: %s %s" % [last, told])
+	ok(sim.command(a, "spell_set", {"slot": 0, "id": last}) == "" and c.spells == [last, "frost", "chain", "heal"], "ready a spell")
+	ok(sim.command(a, "spell_set", {"slot": 3, "id": last}) == "" and c.spells == ["heal", "frost", "chain", last], "swap slots")
+	ok(sim.command(a, "spell_set", {"slot": 4, "id": last}) != "" and sim.command(a, "spell_set", {"id": last}) != "", "four slots")
 	# firsts and milestones
 	var f: Array = _seen(sim.drain_events(), "xp")
 	ok(f.filter(func(e): return e.why == "First generator").size() == 1, "a first counts once")
@@ -870,7 +872,7 @@ func _help() -> void:
 ## help_cells takes shortcuts. They must give what asking about every cell gives.
 func _same_help(sim: Sim, a: int) -> void:
 	for kind: String in Defs.BUILDS:
-		if kind == "hq":
+		if kind == "hq" or kind == Sim.Warp.KIND:      # the pad goes on the camp's open ground only: test/warp.gd
 			continue
 		var f := Checks._facts(sim.state, sim.world, a, kind)
 		var slow := {}

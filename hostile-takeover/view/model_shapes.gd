@@ -7,7 +7,7 @@ const Kit := preload("model_kit.gd")
 const TILES := "res://assets/models/tiles.json"
 const TURNED := {"hq": 35.0, "farm": 35.0, "drill": 32.0, "generator": 35.0, "refinery": 24.0, "kitchen": 33.0, "tower": 45.0, "factory": 33.0, "warehouse": 28.0,
 	"barracks": 32.0, "armory": 30.0, "forge": 30.0, "shield": 45.0, "reactor": 45.0, "exchange": 38.0, "fence": 45.0,
-	"camp": 30.0, "camp_store": 30.0, "mortar": 30.0, "mortar_tube": 30.0, "rampart": 0.0, "rampart_gate": 0.0}
+	"camp": 30.0, "camp_store": 30.0, "mortar": 30.0, "mortar_tube": 30.0, "warp_pad": 30.0, "rampart": 0.0, "rampart_gate": 0.0}
 const WARM := Color(1.0, 0.50, 0.14)
 const COLD := Color(0.72, 0.84, 1.0)
 const ICE := Color(0.80, 0.92, 1.0)      # cold white: was teal, which is the player's colour now
@@ -41,6 +41,7 @@ static func build(kind: String, level: int = 0) -> ArrayMesh:
 		"camp_store": _camp_store(k, level)
 		"mortar": _mortar(k, real)
 		"mortar_tube": _mortar_tube(k)
+		"warp_pad": _warp_pad(k, real)
 		"rampart": _rampart(k)
 		"rampart_gate": _rampart_gate(k, real)
 	var mesh := k.bake()
@@ -1451,6 +1452,29 @@ static func _mortar(k: Kit, real: Array) -> void:
 	k.can(Vector3(1.3, 0, 0.55), 0.035, 1.1, "stack", "", 5)
 	k.amber(Vector3(1.3, 1.14, 0.55), 1.3)
 	real.append([Vector3(1.2, 1.2, 0.8), Color(1.0, 0.6, 0.25), 1.2, 6.0])
+
+
+## A round plate with a blue ring let into it and four posts that lean over it
+static func _warp_pad(k: Kit, real: Array) -> void:
+	k.can(Vector3.ZERO, 1.62, 0.16, "slab", "concrete", 12)
+	k.can(Vector3(0, 0.16, 0), 1.36, 0.14, "stack", "platefine", 12, 1.3)
+	k.can(Vector3(0, 0.3, 0), 1.08, 0.05, "blue", "blue", 12)
+	k.can(Vector3(0, 0.3, 0), 0.86, 0.08, "steelflat", "plateroof", 12)
+	k.can(Vector3(0, 0.38, 0), 0.34, 0.05, "neon", "blue", 8)
+	for i in 4:
+		var a := PI * 0.5 * i + PI * 0.25
+		var d := Vector3(sin(a), 0, cos(a))
+		var keep := k.at
+		k.at = k.on(d * 1.36, a)
+		k.box(Vector3.ZERO, Vector3(0.4, 0.5, 0.36), "bunker", "platefine", {"front": "hazard", "in": Vector2(0.04, 0.04)})
+		k.at = keep
+		k.bar(d * 1.36 + Vector3(0, 0.45, 0), d * 1.12 + Vector3(0, 1.5, 0), 0.1, "beam")
+		k.can(d * 1.12 + Vector3(0, 1.46, 0), 0.11, 0.2, "blue", "blue", 6)
+		k.halo(d * 1.12 + Vector3(0, 1.58, 0), 0.5, Color(BLUE, 0.85))
+	k.pool(Vector3(0, 0.45, 0), Vector2(2.4, 2.4), Color(BLUE, 0.6))
+	k.lamp(Vector3(0, 0.9, 0.3), BLUE, 1.2, 2.4)
+	_crate(k, Vector3(-1.45, 0, 1.2), 0.36, 0.4)
+	real.append([Vector3(0, 1.0, 0.4), Color(0.35, 0.65, 1.0), 1.4, 7.0])
 
 
 ## The part of the mortar that turns: its table, legs and barrel. Points along +x of the map until i_aim turns it
