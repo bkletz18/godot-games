@@ -84,15 +84,16 @@ func _build() -> void:
 	var c := ui.me()
 	var step: Array = Deck.step_of(c)
 	var w := (_wide() - 4 * 8.0) / 5.0
-	var high := ui.size.y - UiRoot.TOP - ui.low() - 420.0      # what is left for a card when the hand shows under the moves
-	var card := Vector2(minf(w - 18.0, clampf(high / 1.4, 96.0, 160.0)), 0)
+	var high := ui.size.y - UiRoot.TOP - ui.low() - 482.0      # what is left for a card when the hand shows under the moves. A small window gets small ones
+	var card := Vector2(minf(w - 18.0, clampf(high / 1.4, 78.0, 160.0)), 0)
 	card.y = card.x * 1.4
+	var strip := minf(27.0, card.y * 0.2)      # how much of a card shows under the next one
 	var x := _find(pick)
 	var r := UiSkin.row([], 8)
 	for s: String in Deck.SLOTS:
 		var on := Deck.stack(_p(), s)
 		var why := "" if x.is_empty() or on.has(x) else Deck.why_not(c, on, s, x.id)
-		var col := Column.new(self, s, on, Vector2(w, 40.0 + card.y + 27.0 * (int(step[1]) - 1) + 10.0), card, Deck.locked(c, s))
+		var col := Column.new(self, s, on, Vector2(w, 40.0 + card.y + strip * (int(step[1]) - 1) + 10.0), card, strip, Deck.locked(c, s))
 		col.can = not x.is_empty() and not on.has(x) and why == ""
 		r.add_child(col)
 	body.add_child(r)
@@ -105,7 +106,7 @@ func _build() -> void:
 	if hand.is_empty():
 		body.add_child(UiSkin.para("Every card you have is on a move. Tough enemies, nests, crates and bosses hold more packs.", UiSkin.DIM))
 	else:
-		body.add_child(_flow_of(hand, HAND_W, func(k: Dictionary) -> void: _choose(int(k.c)), func(k: Dictionary) -> bool: return int(k.c) == pick, func(k: Dictionary) -> bool: return _fits_nowhere(k)))
+		body.add_child(_flow_of(hand, HAND_W if high > 130.0 else 96.0, func(k: Dictionary) -> void: _choose(int(k.c)), func(k: Dictionary) -> bool: return int(k.c) == pick, func(k: Dictionary) -> bool: return _fits_nowhere(k)))
 	_detail()
 
 
@@ -287,7 +288,7 @@ class Column extends Control:
 	var empty_ := false
 	var _in := false
 
-	func _init(p: UiDeck, s: String, on: Array, room: Vector2, card: Vector2, locked: String) -> void:
+	func _init(p: UiDeck, s: String, on: Array, room: Vector2, card: Vector2, strip: float, locked: String) -> void:
 		of_ = p
 		id = s
 		lock = locked
@@ -299,7 +300,7 @@ class Column extends Control:
 			var c := p._card(on[i], card.x)
 			c.lv = Deck.level_in(on, i)
 			c.size = card
-			c.position = Vector2((room.x - card.x) * 0.5, 40.0 + 27.0 * i)
+			c.position = Vector2((room.x - card.x) * 0.5, 40.0 + strip * i)
 			c.onto = self
 			c.picked = int(on[i].c) == p.pick
 			c.over.connect(func(yes: bool) -> void: c.z_index = 3 if yes else 0)
