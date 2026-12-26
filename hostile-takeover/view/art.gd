@@ -10,7 +10,7 @@ const BUILD_SIZE := {
 	"hq": Vector2(6.0, 8.0), "farm": Vector2(4.0, 4.2), "field": Vector2(4.0, 2.6), "claim": Vector2(4.0, 2.0), "drill": Vector2(4.0, 6.0), "generator": Vector2(4.0, 3.8), "kitchen": Vector2(4.0, 4.0),
 	"refinery": Vector2(6.0, 5.6), "factory": Vector2(6.0, 6.0), "tower": Vector2(2.0, 4.6), "barracks": Vector2(4.0, 3.0), "warehouse": Vector2(4.0, 3.2),
 	"fence": Vector2(1.1, 2.0), "armory": Vector2(4.0, 4.4), "shield": Vector2(4.0, 5.2), "reactor": Vector2(6.0, 7.0), "exchange": Vector2(6.0, 9.5),
-	"camp": Vector2(4.0, 3.6), "mortar": Vector2(4.0, 3.0)}
+	"camp": Vector2(4.0, 3.6), "mortar": Vector2(4.0, 3.0), "warp_pad": Vector2(4.0, 2.6)}
 ## Everything else is scaled by HEIGHT in metres.
 const HEIGHT := {
 	"ceo": 1.9, "foe_crawler": 1.15, "foe_spitter": 2.1, "foe_brute": 3.1, "foe_guard": 1.95, "foe_warden": 6.5, "foe_bulwark": 3.0, "foe_stalker": 1.9, "foe_needler": 2.4, "foe_foreman": 6.8, "grave": 0.9, "nest": 3.6, "nest_dead": 1.9, "cache": 1.25, "cache_open": 1.25,
@@ -560,6 +560,16 @@ static func _build(k: String) -> Image:
 			p.box(96, 70, 18, 14, Color("6a5236"))
 			p.r(100, 62, 4, 9, AMBER)
 			p.r(106, 62, 4, 9, AMBER)
+			return p.done()
+		"warp_pad":
+			var p := Px.new(120, 78, 32)
+			p.ell(60, 58, 50, 17, Color("2b3446"), 0.3)
+			p.ell(60, 54, 44, 14, Color("3b4a66"), 0.3)
+			p.ell(60, 53, 32, 10, Color("4aa0ff"), 0.2)
+			p.ell(60, 53, 25, 7, Color("16264a"), 0.2)
+			for x: float in [12.0, 100.0]:
+				p.box(x, 22, 8, 36, STEEL)
+				p.r(x, 16, 8, 8, Color("8cc8ff"))
 			return p.done()
 	var q := Px.new(64, 64)
 	q.box(2, 2, 60, 60, STEEL)
