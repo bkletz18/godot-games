@@ -178,6 +178,7 @@ static func step(sim: Sim, dt: float) -> void:
 	_cannon(sim)
 	_fallen(sim, cid, part)
 	Sim.Warp.step(sim)
+	_fallen(sim, cid, part)
 	_rushes(sim)
 	Sim.Raid.step(sim, part)
 	Sim.Spoils.step(sim, part)
@@ -1781,7 +1782,7 @@ static func call_at(state: Dictionary, c: Dictionary) -> Vector2:
 	match c.get("of", ""):
 		"part":
 			var b := Sim.Raid.base(state)
-			return Sim.Raid.at_of(b, id) if id != Sim.Raid.CORE and Sim.Raid.alive(b, id) else Vector2.INF
+			return Sim.Raid.at_of(b, id) if not Sim.Raid.roofed(id) and Sim.Raid.alive(b, id) else Vector2.INF
 		"foe":
 			var f = state.get("foes", {}).get(id)
 			return Vector2(f.x, f.y) if f is Dictionary and int(f.get("cid", 0)) == 0 and not f.get("act", "") in ["dead", "sleep"] else Vector2.INF

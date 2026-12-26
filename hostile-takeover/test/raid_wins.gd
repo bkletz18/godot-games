@@ -174,7 +174,11 @@ func raid(world_seed: int, klass: String, guns: String, shells: int) -> Dictiona
 		t += DT
 		sim.step(DT)
 		_roads(sim)
+		if OS.has_environment("SLOW") and fmod(t, 60.0) < DT:
+			print("   ", roundi(t), " at ", f.pos, " ", Raid.line(sim.state), " foes ", sim.state.foes.size(), " hp ", roundi(f.hp))
 		for e: Dictionary in sim.drain_events():
+			if OS.has_environment("SLOW") and e.kind == "base" and e.what in ["broken", "room", "mended"]:
+				print("   ", roundi(t), " ", e.what, " ", e.get("part", ""), " ", e.get("of", ""), e.get("name", ""))
 			if e.kind == "base" and e.what == "aim" and e.to.distance_to(f.pos) < 3.0 and bot.rng.randf() > bot.miss:
 				dodge.append(t + float(e.t) + 0.05 + f.pos.distance_to(e.at) / 17.0 - 0.25)
 			if e.kind == "base" and e.what == "won":
@@ -251,7 +255,7 @@ func storm(world_seed: int, klass: String) -> Dictionary:
 	Sim.Spoils.taken(sim, b)
 	b.storm.at = 1.0
 	_roads(sim)
-	var mid := Raid.spot(b, Vector2(6, 5))
+	var mid := Raid.middle(sim.state)
 	var home := sim.hq_pos(cid) + Vector2(0, 5)
 	var f := Fighter.new(pid, Sim.look(sim.state, pid))
 	f.set_ease(EASE)
@@ -318,13 +322,13 @@ func _by_gun(sim: Sim, gun: int) -> Vector2:
 
 func _outside(sim: Sim) -> Vector2:
 	var b := Raid.base(sim.state)
-	return Raid.spot(b, Vector2(6, 9)) + Raid.out_way(b) * 6.0
+	return Raid.spot(b, Raid.GATE) + Raid.out_way(b) * 6.0
 
 
 ## The open ground EYES metres before the gate, as near to straight ahead as the land allows.
 func _eyes(sim: Sim) -> void:
 	var b := Raid.base(sim.state)
-	var from := Raid.spot(b, Vector2(6, 9))
+	var from := Raid.spot(b, Raid.GATE)
 	var best := INF
 	for deg in range(-85, 86, 5):
 		for far in range(int(EYES), int(EYES) + 8):
@@ -332,7 +336,7 @@ func _eyes(sim: Sim) -> void:
 			var q := Vector2i((at / Defs.CELL).floor())
 			if not _way.is_in_boundsv(q) or _way.is_point_solid(q) or Raid.off(b, at) <= Raid.WAKES + 1.0:
 				continue
-			var worst := absf(deg) * 0.1 + at.distance_to(Raid.at_of(b, 20))
+			var worst := absf(deg) * 0.1 + at.distance_to(Raid.at_of(b, Raid.FRONT))
 			if worst < best:
 				best = worst
 				eyes = at
@@ -345,7 +349,7 @@ func _calling(sim: Sim, cid: int, pid: int, there: bool) -> bool:
 	var flying: Array = sim.state.get("cannon", {}).get("shells", [])
 	var left := int(sim.state.companies[cid].stock.get("shell", 0)) / SimSiege.CANNON_SHELLS - calls.size()
 	if left > 0 and calls.size() < 2:
-		for i: int in [15, 16, 1, 17, 20, 18, 19]:
+		for i: int in [15, 16, 1, Raid.FRONT]:
 			if not Raid.alive(b, i) or Raid.at_of(b, i).distance_to(eyes) > SimSiege.CANNON_EYES:
 				continue
 			var coming := calls.filter(func(c: Dictionary) -> bool: return int(c.tid) == i).size() + flying.filter(func(x: Dictionary) -> bool: return x.at.distance_to(Raid.at_of(b, i)) < 1.0).size()
@@ -357,9 +361,9 @@ func _calling(sim: Sim, cid: int, pid: int, there: bool) -> bool:
 	return not calls.is_empty() or not flying.is_empty()
 
 
-## What the shells are for: the guns in front, a wall beside the gate, then the spawners. -1 = that is done.
+## What the shells are for: the guns in the yard, a wall beside the gate, the front door. The roof stops the rest. -1 = that is done.
 func _next_shell(b: Dictionary) -> int:
-	for i: int in [15, 16, 1, 18, 20, 19, 17]:
+	for i: int in [15, 16, 1, Raid.FRONT]:
 		if Raid.alive(b, i):
 			return i
 	return -1
@@ -389,7 +393,7 @@ func _walled(sim: Sim, from: Vector2, to: Vector2) -> bool:
 		return false
 	for j in 12:
 		var hit := Raid.solid(sim.state, Vector2i((from.lerp(to, j / 12.0) / Defs.CELL).floor()))
-		if hit >= 0 and Raid.kind(hit) == "wall":
+		if hit >= 0 and Raid.kind(hit) in ["wall", "steel", "door", "vault", "gate"]:
 			return true
 	return false
 
@@ -425,7 +429,8 @@ func _drive(sim: Sim, f: Fighter, bot: RefCounted, b: Dictionary, shelling: bool
 		return stay
 	var goal := -1
 	var open: bool = not Raid.alive(b, 14) or not Raid.alive(b, 1)
-	for i: int in ([15, 16, 17, 20, 19, 18, 21] if open else [14]):
+	# 5.17: the yard, the hall, the west wing with its lock, the east wing with the strongbox and the other lock, then the vault
+	for i: int in ([15, 16, Raid.FRONT, 17, 29, 20, 31, 18, 34, 30, 36, 32, 19, 35, 21] if open else [14]):
 		if Raid.alive(b, i):
 			goal = i
 			break

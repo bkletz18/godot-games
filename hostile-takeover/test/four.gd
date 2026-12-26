@@ -209,6 +209,7 @@ func _depot() -> bool:
 	for n in 200:
 		if Sim.Raid.ours(sim.state):
 			break
+		Sim.Raid.base(sim.state).hp[Sim.Raid.VAULT] = 0.0      # both power locks are broken
 		Sim.Raid.hurt(sim, Sim.Raid.CORE, 500.0, 1 + n % 4, "melee")
 		await wait(0.3)
 	act = ["idle", "idle", "idle", "idle"]

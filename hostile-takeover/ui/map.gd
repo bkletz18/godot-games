@@ -895,13 +895,13 @@ static func depot(c: Control, ui_: UiRoot, put: Callable, cell_: float) -> void:
 		var box := Rect2(a, r.size / Defs.CELL * cell_)
 		var hurt: float = 1.0 - float(b["hp"][i]) / Sim.Raid.HP[kind]
 		match kind:
-			"wall", "gate":
-				c.draw_rect(box, (UiSkin.AMBER if kind == "gate" else Color("9a8f86")).darkened(hurt * 0.6))
+			"wall", "gate", "door", "steel", "vault":
+				c.draw_rect(box, (Color("9a8f86") if kind == "wall" else Color("5f5752") if kind == "steel" else UiSkin.RED if kind == "vault" else UiSkin.AMBER).darkened(hurt * 0.6))
 			_:
 				var mid_ := box.get_center()
 				var rad := maxf(box.size.x * 0.5, 3.0)
 				c.draw_circle(mid_, rad + 1.0, UiSkin.BG, true, -1.0, true)
-				c.draw_circle(mid_, rad, {"gun": UiSkin.RED, "spawner": UiSkin.VIOLET, "core": UiSkin.AMBER}[kind].darkened(hurt * 0.5), true, -1.0, true)
+				c.draw_circle(mid_, rad, {"gun": UiSkin.RED, "spawner": UiSkin.VIOLET, "core": UiSkin.AMBER, "lock": UiSkin.BONE, "crate": Color("c9a24b")}[kind].darkened(hurt * 0.5), true, -1.0, true)
 	for m: Dictionary in ui_.venture.marks():
 		var p: Vector2 = put.call(m["at"])
 		var col := UiSkin.pl_color(ui_.state, int(m.get("pid", 0)))
@@ -928,7 +928,7 @@ func _draw_mortar(c: Control) -> void:
 		var i := Sim.Raid.part_at(b, at)
 		if i >= 0:
 			at = Sim.Raid.at_of(b, i)
-			what = "The core: only by hand" if i == Sim.Raid.CORE else "%s, about %d shells" % [Sim.Raid.NAMES[Sim.Raid.kind(i)], ceili(float(b["hp"][i]) / SimSiege.SHELL_DMG)]
+			what = "%s: only by hand" % Sim.Raid.NAMES[Sim.Raid.kind(i)] if Sim.Raid.roofed(i) else "%s, about %d shells" % [Sim.Raid.NAMES[Sim.Raid.kind(i)], ceili(float(b["hp"][i]) / SimSiege.SHELL_DMG)]
 		var p := pixel(at / Defs.CELL)
 		c.draw_circle(p, SimSiege.SHELL_R / Defs.CELL * k, Color(col, 0.18), true, -1.0, true)
 		c.draw_arc(p, SimSiege.SHELL_R / Defs.CELL * k, 0, TAU, 40, col, 2.0, true)

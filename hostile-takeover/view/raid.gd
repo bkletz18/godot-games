@@ -1,5 +1,5 @@
 extends RefCounted
-## The ore depot as you see it (5.12): thick walls and a gate, guns (the defense tower's model in their red), spawners (nests), the core (the crystal
+## The ore depot as you see it (5.12, rooms since 5.17: each has a roof until somebody breaks in): thick walls and a gate, guns (the defense tower's model in their red), spawners (nests), the core (the crystal
 ## reactor in red), warning lines before a gun fires, and the marks of what was pinged. It reads state.bases and the "base" events. The rules are sim/raid.gd.
 
 const Raid := preload("res://sim/raid.gd")
@@ -8,6 +8,7 @@ const VIOLET := Color(0.72, 0.28, 1.0)
 const GUN := 1.0                       # size of a gun next to a defense tower
 const CORE := 0.62                      # and of the core next to a crystal reactor, which is three cells wide
 const SPAWNER := 0.72                   # and of a spawner next to a nest
+const FLOORS := [Color("6d6a6b"), Color("6e6552"), Color("5d5168"), Color("77613f"), Color("52687c"), Color("7c4a45")]      # the floor of each of Raid.ROOMS
 const LOW := 0.16                       # what is left standing of a wall that fell
 const NEAR := 70.0                      # metres from which it is drawn
 
@@ -15,6 +16,7 @@ var _view: Node3D
 var _rng := RandomNumberGenerator.new()
 var _parts := {}                        # part -> {"nodes": [Node3D],"at","hp","flash","alive","top"}
 var _key := ""                          # which depot the pieces belong to
+var _roofs := {}                        # room -> {"nodes": [Node3D],"off": 0 on .. 1 gone}
 var _aims: Array[Dictionary] = []       # {"part","at","to","t","life"}
 var _way := {}                          # gun -> where it points
 var _glow := 0.0
@@ -27,6 +29,7 @@ func _init(view: Node3D) -> void:
 
 func clear() -> void:                   # the pieces go with the land they stand on
 	_parts.clear()
+	_roofs.clear()
 	_aims.clear()
 	_way.clear()
 	_key = ""
@@ -37,7 +40,58 @@ func _gone() -> void:
 		for n: Node3D in p.nodes:
 			if is_instance_valid(n):
 				n.queue_free()
+	for r: Dictionary in _roofs.values():
+		for n: Node3D in r.nodes:
+			if is_instance_valid(n):
+				n.queue_free()
 	clear()
+
+
+## Can you see into this room? One that is broken open, or that you stand in
+func _seen(b: Dictionary, n: int) -> bool:
+	return n < 0 or Raid.opened(b, n) or Raid.room(b, n).has_point(_view.me_at)
+
+
+## Somebody under a roof that is still on: not drawn
+func hides(at: Vector2) -> bool:
+	if _roofs.is_empty():
+		return false
+	var b := Raid.base(_view._state)
+	return b.get("held", "") == "them" and Raid.off(b, at) <= 0.0 and not _seen(b, Raid.room_at(b, at))
+
+
+func _roof(b: Dictionary, n: int) -> void:
+	var r := Raid.room(b, n)
+	var nodes: Array[Node3D] = []
+	for y in roundi(r.size.y / Defs.CELL):
+		for x in roundi(r.size.x / Defs.CELL):
+			var at := r.position + (Vector2(x, y) + Vector2.ONE * 0.5) * Defs.CELL
+			if _view.world.blocked(int(at.x / Defs.CELL), int(at.y / Defs.CELL)):
+				continue
+			nodes.append(_model("base_roof", at, 1.0, 1 if (x + y * 2) % 5 == 1 else 2 if (x * 2 + y) % 7 == 3 else 0))
+	_roofs[n] = {"nodes": nodes, "off": 0.0}
+	if _seen(b, n):
+		_roofs[n].off = 1.0
+		for m: Node3D in nodes:
+			m.visible = false
+
+
+## A roof goes when its room is broken open: the plates fly up and are gone, the ones nearest to you first
+func _step_roofs(b: Dictionary, delta: float) -> void:
+	for n: int in _roofs:
+		var o: Dictionary = _roofs[n]
+		var want := 1.0 if _seen(b, n) else 0.0
+		if o.off == want:
+			continue
+		if o.off == 0.0:
+			_view.fx.dust(Raid.room(b, n).get_center(), 20, 4.0)
+		o.off = move_toward(o.off, want, delta * 1.6)
+		for m: Node3D in o.nodes:
+			var late := clampf(Vector2(m.position.x, m.position.z).distance_to(_view.me_at) / 14.0, 0.0, 1.0) * 0.5
+			var u := smoothstep(0.0, 1.0, clampf((float(o.off) - late) * 2.0, 0.0, 1.0))
+			m.visible = u < 0.99
+			m.position.y = u * 2.6
+			m.scale = Vector3.ONE * maxf(0.01, 1.0 - u)
 
 
 ## No grass and loose stones on its yard
@@ -59,11 +113,22 @@ func pads(state: Dictionary, cells: Dictionary) -> void:
 	var col: Color = Color("6b2a22") if b.held == "them" else _view._color(_view.firm)
 	var floors: Array[Rect2i] = []
 	for i in Raid.PARTS.size():
-		if b.held == "them" or Raid.kind(i) in ["wall", "gate"]:
+		if b.held == "them" or Raid.kind(i) in ["wall", "gate", "steel"]:
 			floors.append(Raid.cells(b, i))
 	if b.held == "them":
-		var core := Raid.cells(b, Raid.CORE)
-		floors.append(core.merge(Raid.cells(b, 14)))
+		var way := Raid.cells(b, 14)      # the way from the gate to the building, and every room
+		floors.append(way.merge(Raid.cells(b, Raid.FRONT)))
+		var inner := func(r: Rect2i, c: Color) -> void:
+			for y in range(r.position.y, r.end.y):
+				for x in range(r.position.x, r.end.x):
+					if not _view.world.blocked(x, y):
+						cells[Vector2i(x, y)] = Color(c, 0.9)
+		for n in Raid.ROOMS.size():
+			var in_ := Raid.room(b, n)
+			inner.call(Rect2i(Vector2i(in_.position / Defs.CELL), Vector2i(in_.size / Defs.CELL)), FLOORS[n])
+		for i in Raid.PARTS.size():       # and the sills of the doors
+			if Raid.kind(i) in ["door", "vault"]:
+				inner.call(Raid.cells(b, i), FLOORS[0])
 	for r: Rect2i in floors:
 		for y in range(r.position.y, r.end.y):
 			for x in range(r.position.x, r.end.x):
@@ -91,6 +156,9 @@ func step(state: Dictionary, delta: float) -> void:
 		_key = key
 		for i in Raid.PARTS.size():
 			_stand(b, i)
+		for n in Raid.ROOMS.size():
+			_roof(b, n)
+	_step_roofs(b, delta)
 	var fx: ViewFx = _view.fx
 	var beat := 0.5 + 0.5 * sin(fx.now * 2.4)
 	for i: int in _parts:
@@ -109,6 +177,13 @@ func step(state: Dictionary, delta: float) -> void:
 			_fall(p, kind, i, b)
 		p.alive = hp > 0.0
 		p.hp = hp
+		if kind == "steel":
+			continue
+		var under := Raid.room_at(b, p.at)      # what stands in a closed room is out of sight and gives no light
+		var seen := _seen(b, under)
+		if under >= 0:
+			for n: Node3D in p.nodes:
+				n.visible = seen
 		var hurt := 1.0 - hp / float(Raid.HP[kind])
 		var at: Vector2 = p.at
 		for n: Node3D in p.nodes:
@@ -121,7 +196,23 @@ func step(state: Dictionary, delta: float) -> void:
 					if kind == "gun":
 						BuildModels.aim(n, float(_way.get(i, PI * 0.5)))
 					BuildModels.step(n, fx.now)
+		if kind == "vault" and not p.alive and p.sink < 1.0:
+			p.sink = minf(1.0, p.sink + delta * 0.7)
+			for n: Node3D in p.nodes:
+				n.position.y = -2.4 * smoothstep(0.0, 1.0, p.sink)
+		if not seen:
+			continue
 		match kind:
+			"lock":
+				if p.alive:
+					fx.decal(at + Vector2(0, 0.6), Vector2(5, 4), Color(0.75, 0.9, 1.0, 0.14 + 0.1 * beat), 5, at.x)
+					_view._wants.append({"id": "bl%d" % i, "at": at + Vector2(0, 1.0), "h": 2.0, "c": Color(0.75, 0.9, 1.0), "e": 1.2 + 0.8 * beat, "r": 7.0, "w": 1.8})
+			"vault":
+				if p.alive:
+					_view._wants.append({"id": "bvault", "at": at + Raid.out_way(b) * 1.4, "h": 1.6, "c": RED, "e": 1.2 + 1.0 * beat, "r": 7.0, "w": 1.8})
+			"crate":
+				if p.alive:
+					_view._wants.append({"id": "bbox", "at": at + Vector2(0, 1.0), "h": 1.6, "c": Color(1.0, 0.8, 0.45), "e": 1.0, "r": 5.0, "w": 1.2})
 			"spawner":
 				fx.decal(at + Vector2(0, 0.4), Vector2(4.6, 3.2), Color(0, 0, 0, 0.85), 0)
 				if p.alive:
@@ -133,7 +224,7 @@ func step(state: Dictionary, delta: float) -> void:
 					fx.decal(at + Vector2(0, 0.8), Vector2(9, 7), Color(RED, 0.2 + 0.12 * beat), 5, at.x)
 					fx.mark(at, 3.4, 0.0, 0.07, {"shape": 17, "r": 2.9, "width": 0.24, "p": clampf(1.0 - hurt, 0.0, 1.0), "col": RED.lerp(Color(1.0, 0.75, 0.4), beat * 0.4)})
 					_view._wants.append({"id": "bcore", "at": at + Vector2(0, 1.6), "h": 3.0, "c": RED, "e": 1.8 + 1.4 * beat, "r": 12.0, "w": 2.6})
-			"gun", "wall", "gate":
+			"gun", "wall", "gate", "door":
 				if hurt > 0.4 and p.alive and _rng.randf() < delta * 3.0:
 					fx.spark(Vector3(at.x + _rng.randf_range(-0.6, 0.6), 1.6, at.y + 0.5), Vector3(0.3, 1.5, 0), 1.9, 1.0, Color(0.04, 0.04, 0.05, 0.6), 1, -0.2)
 				if kind == "gun" and p.alive:
@@ -179,8 +270,8 @@ func _color(pid: int) -> Color:
 	return Defs.COLORS[posmod(int(p.get("color", 0)), Defs.COLORS.size())] if p is Dictionary else Color.WHITE
 
 
-func _model(kind: String, at: Vector2, size := 1.0) -> Node3D:
-	var n := BuildModels.make(kind, 0, RED)
+func _model(kind: String, at: Vector2, size := 1.0, level := 0) -> Node3D:
+	var n := BuildModels.make(kind, level, RED)
 	_view._home.add_child(n)
 	n.position = Vector3(at.x, 0, at.y)
 	n.scale = Vector3.ONE * size
@@ -195,13 +286,17 @@ func _stand(b: Dictionary, i: int) -> void:
 	var alive := float(b.hp[i]) > 0.0
 	var nodes: Array[Node3D] = []
 	match kind:
-		"wall":
+		"wall", "steel":
 			var r := Raid.cells(b, i)
 			for y in range(r.position.y, r.end.y):
 				for x in range(r.position.x, r.end.x):
 					if not _view.world.blocked(x, y):
-						nodes.append(_model("rampart", (Vector2(x, y) + Vector2.ONE * 0.5) * Defs.CELL))
+						nodes.append(_model("rampart" if kind == "wall" else "base_steel", (Vector2(x, y) + Vector2.ONE * 0.5) * Defs.CELL))
 		"gate": nodes.append(_model("rampart_gate", at))
+		"door": nodes.append(_model("base_door", at, 1.0, 1 if Raid.cells(b, i).size.y > 1 else 0))
+		"vault": nodes.append(_model("base_vault", at))
+		"lock": nodes.append(_model("base_lock", at))
+		"crate": nodes.append(_model("base_box", at))
 		"gun": nodes.append(_model("tower", at, GUN))
 		"core": nodes.append(_model("reactor", at, CORE))
 		"spawner":
@@ -209,13 +304,15 @@ func _stand(b: Dictionary, i: int) -> void:
 			n.scale *= SPAWNER
 			n.position = Vector3(at.x, 0, at.y + 0.6)
 			nodes.append(n)
-	_parts[i] = {"nodes": nodes, "at": at, "hp": float(b.hp[i]), "flash": 0.0, "alive": alive}
+	_parts[i] = {"nodes": nodes, "at": at, "hp": float(b.hp[i]), "flash": 0.0, "alive": alive, "sink": 0.0}
 	if not alive:
 		_lie(_parts[i], kind)
 
 
 ## What is left of it lies low
 func _lie(p: Dictionary, kind: String) -> void:
+	if kind == "vault":                   # that one goes down into the floor, see step
+		return
 	for n: Node3D in p.nodes:
 		if kind == "spawner":
 			_view._dress(n, "nest_dead")
@@ -288,7 +385,9 @@ func event(e: Dictionary) -> void:
 			_view.overlay.number(at, 3.4, "NO EFFECT", Color(0.8, 0.85, 0.95), 20, 1.2)
 		"broken":
 			if e.get("of", "") != "wall":
-				_view.overlay.number(at, 3.4, {"gate": "GATE OPEN", "gun": "GUN DESTROYED", "spawner": "SPAWNER DESTROYED"}.get(e.get("of", ""), ""), Color(1.0, 0.8, 0.45), 22, 1.6)
+				_view.overlay.number(at, 3.4, {"gate": "GATE OPEN", "vault": "THE VAULT IS OPEN", "lock": "POWER LOCK BROKEN", "crate": "STRONGBOX OPEN", "gun": "GUN DESTROYED", "spawner": "SPAWNER DESTROYED"}.get(e.get("of", ""), ""), Color(1.0, 0.8, 0.45), 22, 1.6)
+		"room":
+			_view.overlay.number(at, 3.0, String(e.get("name", "")).to_upper(), Color(1.0, 0.86, 0.6), 26, 2.2)
 		"mended":
 			fx.dust(at, 14, 2.4)
 			fx.ring(at, 3.5, 0.6, RED)
@@ -311,7 +410,14 @@ func paint(o: Control) -> void:
 	if b.get("held", "") != "them" or _view.inside or _parts.is_empty():
 		return
 	var core := Raid.at_of(b, Raid.CORE)
-	if core.distance_to(_view.me_at) < 26.0:
+	for i in Raid.PARTS.size():
+		var kind := Raid.kind(i)
+		if kind in ["lock", "vault", "crate"] and Raid.alive(b, i) and _seen(b, Raid.room_at(b, Raid.at_of(b, i))) and Raid.at_of(b, i).distance_to(_view.me_at) < 16.0:
+			if kind == "vault" and not _seen(b, Raid.HALL):
+				continue
+			var locks: int = Raid.left(b).lock
+			o._text(_view.world_to_screen(Raid.at_of(b, i), 2.6), {"lock": "POWER LOCK", "crate": "STRONGBOX", "vault": "LOCKED: %d POWER LOCK%s LEFT" % [locks, "" if locks == 1 else "S"]}[kind], 15, {"lock": Color(0.8, 0.92, 1.0), "crate": Color(1.0, 0.82, 0.5), "vault": Color(1.0, 0.5, 0.4)}[kind])
+	if _seen(b, Raid.ROOMS.size() - 1) and core.distance_to(_view.me_at) < 26.0:
 		var part := ceili(float(b.hp[Raid.CORE]) / Raid.HP.core * 100.0)
 		o._text(_view.world_to_screen(core, 1.4), "CORE %d%%" % part, 16, Color(1.0, 0.72, 0.6))
 	for f: Dictionary in _view._state.get("foes", {}).values():

@@ -76,7 +76,7 @@ func _go() -> void:
 	for i in 9:
 		sim.step(1.0 / 30.0)
 	var b := Raid.base(sim.state)
-	var before := Raid.spot(b, Vector2(6, 9)) + Raid.out_way(b) * 34.0
+	var before := Raid.spot(b, Raid.GATE) + Raid.out_way(b) * 34.0
 	var home := sim.hq_pos(cid) + Vector2(0, 4)
 	for e: Array in [[ann, home], [bo, before], [cy, before + Vector2(5, 0)]]:
 		sim.state.fighters[e[0]] = {"x": e[1].x, "y": e[1].y, "dir": 0.0, "hp": 100.0, "max": 100.0, "sta": 100.0, "max_sta": 100.0, "mana": 0.0, "max_mana": 100.0, "flasks": 3, "act": "idle", "act_t": 0.0, "combo": 0, "down": false,
@@ -92,7 +92,7 @@ func _go() -> void:
 	while not ui.land.done:
 		ui.land.follow(ui)
 	sim.drain_events()
-	ok(sim.command(bo, "call", {"at": Raid.at_of(b, 1)}) == "" and sim.command(bo, "call", {"at": Raid.at_of(b, 1)}) == "" and sim.command(cy, "call", {"at": Raid.at_of(b, 17)}) == "", "Bo and Cy call shots")
+	ok(sim.command(bo, "call", {"at": Raid.at_of(b, 1)}) == "" and sim.command(bo, "call", {"at": Raid.at_of(b, 1)}) == "" and sim.command(cy, "call", {"at": Raid.at_of(b, 16)}) == "", "Bo and Cy call shots")
 	for e: Dictionary in sim.drain_events():
 		ui.show_event(e)
 	await create_timer(1.0).timeout
@@ -101,12 +101,12 @@ func _go() -> void:
 	var map: UiMap = ui._map
 	ok(map.visible and map.aim, "the map opens for aiming")
 	ui.show_state(sim.state)
-	await point(map.global_position + map.pixel(Raid.at_of(b, 17) / Defs.CELL))
+	await point(map.global_position + map.pixel(Raid.at_of(b, 16) / Defs.CELL))
 	await shot("1_calls_under_the_mouse")
-	await point(map.global_position + map.pixel((Raid.at_of(b, 17) + Vector2(70, 5)) / Defs.CELL))
+	await point(map.global_position + map.pixel((Raid.at_of(b, 16) + Vector2(70, 5)) / Defs.CELL))
 	await shot("2_out_of_reach")
-	await click(map.global_position + map.pixel(Raid.at_of(b, 17) / Defs.CELL) + Vector2(9, 6))
-	ok(sim.state.cannon.shells.size() == 1 and sim.state.cannon.shells[0].at == Raid.at_of(b, 17) and SimSiege.calls(sim.state).size() == 2, "one click beside the sign answers that call")
+	await click(map.global_position + map.pixel(Raid.at_of(b, 16) / Defs.CELL) + Vector2(9, 6))
+	ok(sim.state.cannon.shells.size() == 1 and sim.state.cannon.shells[0].at == Raid.at_of(b, 16) and SimSiege.calls(sim.state).size() == 2, "one click beside the sign answers that call")
 	ui.show_state(sim.state)
 	await point(map.global_position + map.pixel(before / Defs.CELL))
 	await shot("3_fired")

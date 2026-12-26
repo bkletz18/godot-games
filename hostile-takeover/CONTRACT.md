@@ -622,6 +622,7 @@ The Flying slash, the three flashes, the shots and Ricochet have moves of their 
 - **Not done.** Sticky charge, lob, spells, storm, volley, the drawn dash, beam and sheathe still use the old clips.
 
 ## Version 5.12 raid notes
+**The plan, the people and the health of the parts are newer: see "Base rooms notes" at the end.**
 One enemy base, the ore depot in the Iron Hills. It has to be taken before the siege camp can be set. Rules in `sim/raid.gd` (no class_name: `Sim.Raid`), drawing in `view/raid.gd`, all numbers at the top of `sim/raid.gd`. Shared games only: versus has no `state.bases`.
 - **State.** `state.bases` {} or {"depot": {held "them"|"ours", x, y (corner cell), flip (gate to the north), free, hp [one per PARTS, -1 = only rock there], v, marks [{i, at, pid, until}], t0, took}}. Under 1 kB, in the slow snapshot, so a guest works out all the rest from it. `hid.raid` is the host's own (creatures, jobs, waves).
 - **The plan.** `SIZE` 12 x 9 cells, `PARTS` [kind, cells]: 0 to 13 walls, 14 gate, 15 to 17 guns, 18 to 20 spawners, 21 (`CORE`) core. `cells / rect / at_of(b, i)`, `alive(b, i)`, `left(b)`, `solid(state, cell)` (a part nobody walks through, or -1), `line(state)` (one short line), `middle(state)`.
@@ -720,7 +721,7 @@ A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", nex
 - **A tap is as in 5.12:** a mark, and the mortar sends `JOB` 4 shells if nobody runs the guns. A hold leaves the mortar out of it.
 - **The depot has moved.** It stood 258 to 278 m from headquarters. `Raid.find` now takes only places where every part is within 240 m (`Raid.reached`), as near the lair as that allows: 192 to 228 m from headquarters, 81 to 117 m from the lair on seeds 1 to 30; a place was found on all of 100 seeds. A save whose depot nobody has touched and that has no mortar gets it moved on loading; a raid that has begun stays where it is, out of the cannon's reach.
 - **So the camp no longer goes on the depot's ground**, which is too far from the lair now (the camp's limit is 60 m, and mortars reach 70 m). Once the depot is taken a camp goes anywhere 22 to 60 m from the lair, as before 5.12, and from there the cannon always reaches the lair. The mortar still moves to the depot when it falls, and then to the camp when that is set (`Raid.mortar_to`). A camp that already stands on the depot's ground in a 5.12 save stays.
-- **Health:** wall 900 (fighters do `WALL_BY_HAND` 0.4), gun 480, spawner 720, gate 900 as before, core 4800 -> 7500. `SORTIE` and `JOB` unchanged.
+- **Health** (the core is 3600 since the base rooms): wall 900 (fighters do `WALL_BY_HAND` 0.4), gun 480, spawner 720, gate 900 as before, core 4800 -> 7500. `SORTIE` and `JOB` unchanged.
 - **Measured** (`test/raid_wins.gd`, one scripted player on Normal, from the first step at the depot to the core's fall; the walk there is not in it). Swordsman, 12 raids each: no artillery 10.8 min, mortar 9.2, mortar and cannon 8.8, cannon with a friend at it 7.4 (11 of 12; on seed 11 the script got stuck behind a rock for 20 minutes). 6 raids each: cannon by itself 8.1, Gunner without artillery 12.1, Explosives without 9.0.
 - **Texts to change elsewhere:** the lesson "The big cannon" (ui/lessons.gd) still says it reaches the whole land and to fire at the hills. It now needs a spot near the camp.
 - **Tests.** `test/calls.gd` (headless, set XDG_DATA_HOME), `test/calls_map.gd` (the gunner's map, needs a window, quick), picture 8 of `test/raid_shots.tscn`.
@@ -763,6 +764,13 @@ A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", nex
 - `application/config/version` in project.godot is the version in that file. Change it with each build, together with `ui/fresh.gd`.
 - A cannon call that somebody at the cannon leaves for `CANNON_AUTO` 16 s is fired by itself.
 - A ping right on a standing part of the depot means that part, whoever stands beside it.
+
+## Black ink land and boss air
+Chosen by the owner so the land fits the inked black, silver and rust characters.
+- **The light.** The open air has no blue in it: `MOON`, `AIR`, `NIGHT`, `HAZE` at the top of view/world_view.gd. The moon is stronger (`MOON_E`) and the land is dyed darker by about as much (`INK_GROUND`, `INK_CLIFF`: the `tint` of ground.gdshader and cliff.gdshader; plates of a base keep their colour), so only what stands on the land gets brighter.
+- **Boss air.** `BOSS_AIR` tints the air, distance, haze and moon while a boss fights: Warden faint violet, Foreman rust, Repo Man dirty amber, Chairman bone gold. A new boss needs a row there, or it fights in plain ink. All bosses but the Warden also dim the lamps and the portal further (`WAKE_LAMPS_HIRED`).
+- **Violet is the Land's.** No violet pool under guards, thugs and enforcers. A sprite's `tone` leaves violet pixels alone, so the seams of the lair's stones stay lit.
+- **Test.** `test/colour_shots.tscn -- <folder> <scenes> [quality]`: frozen pictures of every boss, the hired people, the depot and the first base.
 
 ## Weapon looks notes
 - The first 12 weapons are meshes of their own: `assets/bodies/arm-<weapon>.res`, loaded by `Held.solid` (view/held.gd), painted by `view/body_arm.gdshader` with the strip `outfits.png` that the outfits use (`Body.strip`). Only their look is new: grips, lengths and rules are as they were.
@@ -829,6 +837,12 @@ Chosen by the owner so the land fits the inked black, silver and rust characters
 - **Violet is the Land's.** No violet pool under guards, thugs and enforcers. A sprite's `tone` leaves violet pixels alone, so the seams of the lair's stones stay lit.
 - **Test.** `test/colour_shots.tscn -- <folder> <scenes> [quality]`: frozen pictures of every boss, the hired people, the depot and the first base.
 
+## 5.17: a fallen friend, outside a siege too
+- `state.fallen` `{pid: {"hold" 0..1, "by", "until"}}`: who still waits for a friend. Missing when nobody does. In a siege `state.siege.down` does this.
+- `fighters[pid].help` (bool): the use key is held for a fallen friend. Without it nobody is helped up, however near.
+- `SimSiege.can_help(state, pid)`: whom this player could help from where they stand, 0 for nobody. Works on a guest's state.
+- `state.shots[].heavy` (0 to 2): a heavy shot, drawn thick. Missing on every other shot.
+
 ## Warp pad notes
 - **Rules** in `sim/warp.gd` (`Sim.Warp`, no class_name on purpose). Together only. A building `warp_pad` ($450, 260 health, no levels) goes on the open ground within 16 m of the siege camp. One at a time; one beside a new camp takes the place of the old one. Headquarters is the other end. It works `WARMS` 20 s after it went up (`b.warm`).
 - **Command** `travel {to: "hq"|"camp"}`: "hq" within `REACH` 6 m of the pad, "camp" within 12 m of headquarters. Standing still for `TIME` 5 s (home) or 3 s (to the camp). Moving, a hit, striking somebody, going down or losing the pad call it off.
@@ -837,3 +851,19 @@ Chosen by the owner so the land fits the inked black, silver and rust characters
 - **Events** `{"kind": "travel", "what": "start"|"cancel" ("why": "moved"|"hurt"|"fought"|"gone")|"done", "pid","cid","to","at"}`, then the usual "warp". Never "ride": that kind is the Takeover's, and the view draws the word TAKEOVER for it. That is what players saw when they pressed G.
 - The key's action is still called `ride`, so that changed keys are kept.
 - **Tests.** `test/warp.gd` (headless), the guest's side in `test/together.gd`, a trip home in the middle of a siege in `test/together_play.tscn`.
+
+## Base rooms notes
+The ore depot is a building you go into, not only a wall with a core behind it. Rules in `sim/raid.gd`, drawing in `view/raid.gd`. It replaces the plan of 5.12; what is not named here is as before.
+- **The way in.** Gate, yard (two guns), front door, guard hall (the third gun). From the hall a door on the left to the barracks and through it to the hatchery, one on the right to the stores and through them to the power room. A power lock stands in the hatchery and one in the power room. Both broken: the vault door at the back of the hall opens by itself, and the core is in there.
+- **The plan.** `SIZE` 18 x 14 cells, 46 `PARTS`. Places 0 to 21 mean what they meant (0 to 13 walls, 14 gate, 15 to 17 guns, 18 to 20 spawners, 21 `CORE`). New: 22 and 23 walls, 24 to 27 the front of the building, 28 `FRONT`, 29 to 31 and 32 the inner doors, 33 `VAULT`, 34 and 35 locks, 36 the strongbox ("crate"), 37 to 45 "steel", which nothing breaks. `spot(b, p)` turns a place on the plan into metres, whichever way the gate faces: use it with `GATE` and never write a corner by hand. Whoever changes `PARTS` puts `PLAN` up.
+- **Rooms.** `ROOMS` {name, in: Rect2 on the plan, doors: parts, says}. `room(b, n)`, `room_at(b, at)` (-1 outside), `opened(b, n)` (one of its doors is down, or there is a hole in its outer wall, so shells or patient blows can make a way in from outside; the vault has steel round it). A new room is a line there, its walls and doors in `PARTS` and its people in `GARRISON`.
+- **Its people.** `GARRISON` [kind, place, room or -1 for the yard, elite]. Those of a room come into being when it opens (event `base` / `room`), so nobody runs out through a shut door.
+- **Shells** only hurt what is under the open sky: `roofed(i)`, `roof_says(i)` for the reason. That is walls, gate, yard guns. A cannon call on a roofed part is an ordinary ping.
+- **Through walls.** Nobody blinks or leaps into the shut vault (`solid` returns `VAULT` for its cells). Yard guns do not fire at somebody under a roof, the hall gun needs a clear line. `stops(kind)`: this kind stands in the way of shots and people.
+- **The strongbox**: $1,200 (`BOX_PAY`), a weapon with traits for a class that plays, 6 shells. Not needed to win.
+- **Repair crews** come at most 3 times in a raid (`Mend.MOST`).
+- **Old saves.** A depot of the old plan that still stands is put up anew, whole, also when its raid had begun. One that is taken keeps its middle.
+- **Drawing.** A roof for each room, which flies off when the room opens or you are in it. `view/raid.gd` `hides(at)`: is this under a closed roof? Creatures there are not drawn. Floors are pads with alpha 0.9 in `view/ground.gdshader`. New models `base_*` in `view/model_shapes.gd`; after a change run `test/models_bake.gd`.
+- **Measured** (`test/raid_wins.gd`, 3 raids each, Normal, alone, all won): Swordsman without artillery 10.9 min, with the mortar 13.2, with mortar and cannon 11.8, Gunner without 12.5, Explosives without 10.9. Artillery no longer makes it shorter, because it does not reach inside; it makes the yard safer.
+- **Known.** With the gate to the north (15 of the first 100 seeds) you walk towards the camera, and the locks and the core stand low on the screen. In `test/raid.gd` ENet warns that a snapshot is a little over its packet size (about 1400 of 1392 bytes); it did not before. It goes out in two pieces, so a lost one is a little more likely. Not looked into.
+- **Tests.** `test/raid.gd`, `test/raid_wins.gd`, `test/rooms_shots.tscn -- <folder> [0 or picture] [seed]` (one picture for each room).

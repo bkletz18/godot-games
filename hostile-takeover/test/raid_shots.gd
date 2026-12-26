@@ -56,7 +56,7 @@ func _ready() -> void:
 	sim.state.cannon.calls.append(sim.state.cannon.calls[0].duplicate())
 	await _shot("8", gate + out_ * 7.0, 60)
 	st.erase("cannon")
-	for i: int in [1, 14, 15]:
+	for i: int in [1, 14, 15, Raid.FRONT, Raid.VAULT]:
 		b.hp[i] = 0.0
 		b.v += 1
 	b.hp[2] = 90.0
