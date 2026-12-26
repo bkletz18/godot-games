@@ -26,9 +26,12 @@ func frames(n: int) -> void:
 
 func shot(name_: String) -> void:
 	await frames(14)
+	RenderingServer.render_loop_enabled = true
+	await frames(4)
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, name_])
 	print("shot ", name_)
+	RenderingServer.render_loop_enabled = false
 
 
 ## A building that only the menus see: a copy of headquarters with another kind, somewhere else.
@@ -52,6 +55,7 @@ func siege(more: Dictionary) -> void:
 
 
 func _ready() -> void:
+	RenderingServer.render_loop_enabled = false      # needs --fixed-fps: nothing is drawn while the test only waits. Take it out if the game gets GPU particles
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		out = args[0]

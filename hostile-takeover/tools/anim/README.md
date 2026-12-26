@@ -36,6 +36,7 @@ Ask for the picture with empty hands: a weapon in it gets melted into the body. 
 
 - A long thing has a `path` down its middle, each point [left, up, ahead, how thick] from the joint that holds it, and `flat` for blades. A flat thing has an `outline`, `thick` and `bevel`.
 - `color` and `plates` make its skin. `glow` is what shines: the part between `lit`, or the biggest `cracks`.
+- `rough` on a flat thing makes it a slab broken out of rock instead (`boulder`): how far its plates stand out, with `bulge` for a thicker middle and `curl` for sides that bend back. Its skin gets worn edges and pits.
 - `at` shifts it from the joint, `rest` is how it is held [tip down, turned left, sideways] whatever the hand does. In a clip with `"swing": {"baton": "back"}` it goes with the hand and returns to rest; `"go"` never returns, for dying.
 - `hidden` things only appear in a clip that has `show`, such as the arrow. In `keys` a thing can be turned like a joint.
 - `recolor` swaps a bright colour of the older pictures for another, since teal now only means the player.
@@ -60,6 +61,10 @@ The crawler has six legs, so the hero's moves do not fit it. `legs.py` gives its
 ## True 3D bodies (5.5)
 1. `python3 tools/anim/bodies.py hero <model.glb> <raw folder>`, or a creature's json from tools/anim/creatures/ in place of `hero`. Writes `<raw folder>/<kind>.bin` and `.json`, and the skin `assets/bodies/<kind>.webp`.
 2. `godot --headless --path . --import`, then `godot --headless --path . -s res://tools/anim/bodies_bake.gd -- <raw folder>` writes `assets/bodies/<kind>.res`.
+   Tails (`tail`) and things in its hands (`held`) from the settings above come along: a tail as five bones that sway, a thing as one bone. Triangles that would face inward are turned round.
+   `tone` [darkest, brightest, how much of its own colour is left] and `curve` (0.8, less is lighter) lighten a skin that is too black for the dark land; what glows is left alone. Without `tone` the skin stays as it was painted.
+   Then look at it: `test/foe_look.gd` shows several kinds close up beside each other, `test/beast_film.gd` a whole life. Check it on the dark rock and on the red earth, from behind too, and beside the brute and the crawler: they are the measure for how light, how grey and how detailed a creature is.
+   A kind with a body needs `beast_<kind>.json` (how long its moves are, in which picture a blow lands) but no `beast_<kind>.png`. Leave that picture sheet out, or it only takes memory.
 3. A model made again loses the hero's moves made by hand: do the next part after it, before `bodies_bake.gd`.
 
 ## Moves of the hero made by hand (5.11)

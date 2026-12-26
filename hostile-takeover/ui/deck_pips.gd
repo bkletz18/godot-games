@@ -29,7 +29,7 @@ func _art(id: String) -> Texture2D:
 func _process(_d: float) -> void:
 	visible = ui._hud.visible and ui.together() and not ui._panels["cards"].visible and not ui._map.visible and not Deck.of(ui.my()).get("on", {}).is_empty()
 	if visible:
-		position = Vector2(12, ui.size.y - 166.0 - PIC.y)
+		position = Vector2(24, ui.size.y - 134.0 - PIC.y)
 		queue_redraw()
 
 

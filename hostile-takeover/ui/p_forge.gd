@@ -16,6 +16,7 @@ var _over := ""            # the trait that would make room
 
 
 func opened() -> void:
+	tab = "own"
 	_pick("", 0)           # the one in your hand comes first again
 
 
@@ -61,6 +62,7 @@ func sig() -> String:
 
 
 func build() -> void:
+	pinned.add_theme_constant_override("separation", 4)      # the list below needs the room
 	head("make", "Blacksmith")
 	var all := weapons()
 	if all.is_empty():
@@ -100,7 +102,7 @@ class Thing extends Control:
 	var _hot := false
 
 	func _init(cb: Callable) -> void:
-		custom_minimum_size = Vector2(50, 50)
+		custom_minimum_size = Vector2(38, 38)
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		hit.connect(cb)
 		mouse_entered.connect(func() -> void: _hot = true; queue_redraw())
@@ -170,7 +172,7 @@ func _anvil() -> void:
 	var thing := it()
 	var places := HFlowContainer.new()
 	places.add_theme_constant_override("h_separation", 14)
-	places.add_theme_constant_override("v_separation", 4)
+	places.add_theme_constant_override("v_separation", 0)
 	places.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var full := _full()
 	for id: String in Forge.traits(thing):
@@ -194,7 +196,7 @@ func _anvil() -> void:
 		name.add_child(UiSkin.lab("+%d%% damage" % more, UiSkin.AMBER, 14, true) if more > 0 else UiSkin.lab("Each level adds %d%% damage" % roundi(Forge.DMG * 100.0), UiSkin.DIM, 13))
 	var v := UiSkin.col([name, places], 4)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pinned.add_child(UiSkin.card([UiSkin.row([UiSkin.icon("gear_" + item, 44), v], 10)], 6))
+	pinned.add_child(UiSkin.card([UiSkin.row([UiSkin.icon("gear_" + item, 36), v], 10)], 6))
 
 
 ## What only this weapon can do: earned by fighting with it, never bought. One card for each rank: what it gives, and what there is to do for it
@@ -270,7 +272,7 @@ func _foot() -> void:
 		kids.append(UiSkin.row([UiW.Btn.new("Take it off", func() -> void:
 			_off = false
 			ui.cmd("forge_off", _args({"ability": a})), "bad").wide(), UiW.Btn.new("Keep it", func() -> void: _ask(false)).wide()], 6))
-		foot.add_child(UiSkin.card(kids, 8))
+		foot.add_child(UiSkin.card(kids, 5))
 		return
 	if lv > 0:
 		top.add_child(UiW.Btn.new("Take off...", func() -> void: _ask(true)))
@@ -287,7 +289,7 @@ func _foot() -> void:
 		kids.append(needs(c.needs))
 		kids.append(act("Forge it on" if lv == 0 else "Make it level %d" % (lv + 1), func() -> void: ui.cmd("forge", _args({"ability": a, "over": over})), func() -> float: return float(c.cash),
 			func() -> String: return first(["No room. Click the trait above that it replaces for good" if full and over == "" else "", Sim.Smith.can_forge(ui.state, ui.pid, id, a, thing, over, ui.practice), short_goods(c.needs), short_of(c.cash)])))
-	foot.add_child(UiSkin.card(kids, 8))
+	foot.add_child(UiSkin.card(kids, 5))
 
 
 func _ask(yes: bool) -> void:

@@ -87,12 +87,14 @@ func draw(c: Control, span: Vector2, y: float) -> float:
 		tips = UiHud.lines_of(tip, tw, 14, "")
 	var crack: Array = v.breaker_line()      # one row more while there is something to break
 	var crack_h := ROW + 5.0 if crack[0] != "" else 0.0
-	var h := 62.0 + UiHud.NAME_UP + ROW * (rows.size() + tips.size()) + crack_h
+	var head := hud.head_h()
+	var h := head + 2.0 + ROW * (rows.size() + tips.size()) + crack_h
 	var hot: bool = now[4]
 	var beat := 0.5 + 0.5 * sin(UiHud._now() * 12.0)
-	UiSkin.plate(c, Rect2(x - 12, y - 4, w + 24, h), Color(UiSkin.BG, 0.88), UiSkin.AMBER.lerp(Color.WHITE, beat * 0.5) if hot else UiSkin.LINE, 9, 2.0 if hot else 1.0)
+	var lift := head + 2.0                # the shadow is only behind the words under his bar
+	UiSkin.plate(c, Rect2(x - 12, y - 4 + lift, w + 24, h - lift + 4.0), Color(UiSkin.BG, 0.78), UiSkin.AMBER.lerp(Color.WHITE, beat * 0.5) if hot else UiSkin.LINE, 9, 2.0 if hot else 1.0)
 	_head(c, b, x, y, w)
-	var ry := y + 60.0 + UiHud.NAME_UP
+	var ry := y + head + 2.0
 	if hot:
 		c.draw_rect(Rect2(x - 10, ry - 1, w + 20, ROW * (rows.size() + tips.size())), Color(UiSkin.AMBER, 0.10 + 0.12 * beat))
 	var tx := x
@@ -111,7 +113,7 @@ func draw(c: Control, span: Vector2, y: float) -> float:
 	if crack_h > 0.0:
 		hud._g(c, "blast", Vector2(x + 2, ry + 2), 18, UiSkin.BONE if crack[1] else UiSkin.DIM)
 		hud._t(c, Vector2(x + 32, ry + 17), hud._fit(crack[0], w - 32.0, 14, "b" if crack[1] else ""), UiSkin.BONE if crack[1] else UiSkin.DIM, 14, "b" if crack[1] else "")
-	low = y + h
+	low = y + h + 2.0
 	return low + 4.0
 
 
@@ -141,42 +143,14 @@ func incoming(c: Control, span: Vector2, y: float) -> float:
 
 ## Name, stage, health with the 66% and 33% marks, and how close he is to a stagger. On the right his anchors once he has rooted.
 func _head(c: Control, b: Dictionary, x: float, y: float, w: float) -> void:
-	var nw := hud._t(c, Vector2(x, y + 27), "The Warden", UiSkin.BONE, 36, "n")
-	y += UiHud.NAME_UP
 	var stage := ui.venture.stage()
-	for i in 3:
-		UiSkin.diamond(c, Vector2(x + nw + 20 + i * 16, y + 10), 6.0, UiSkin.BLOOD if i <= stage else Color("3a2c28"))
-	var free := w - nw - 70.0                 # room right of the name and the stage marks
-	var stag := float(b.get("stag", 0.0)) > 0.0
 	var all: Array = ui.venture.siege().get("anchors", [])
-	if stag:
-		var s := "STAGGERED! HIT HIM HARD" if UiHud._wide("STAGGERED! HIT HIM HARD", 15, "b") <= free else "STAGGERED!"
-		hud._t(c, Vector2(x, y + 17), s, UiSkin.AMBER, 15, "b", w, HORIZONTAL_ALIGNMENT_RIGHT)
-	elif stage >= 2 and not all.is_empty():
-		_anchors(c, all, x, y, w, free)
-	elif int(ui.net.get("lock", 0)) == int(ui.state.get("boss", -1)):
-		hud._t(c, Vector2(x, y + 16), "Locked on", UiSkin.BONE, 14, "b", w, HORIZONTAL_ALIGNMENT_RIGHT)
-	else:
-		var s := "to lock on"
-		var kw := UiW.Key.cap_width(UiSkin.key("lock"), 12)
-		if UiHud._wide(s) + kw + 7.0 <= free:
-			hud._t(c, Vector2(x, y + 16), s, UiSkin.DIM, 14, "", w, HORIZONTAL_ALIGNMENT_RIGHT)
-			UiW.Key.paint(c, Vector2(x + w - UiHud._wide(s) - kw - 7, y), UiSkin.key("lock"), 12)
 	var hp := clampf(float(b.get("hp", 0.0)) / maxf(float(b.get("max", 1.0)), 1.0), 0.0, 1.0)
 	_slow = maxf(hp, _slow - 0.005)
-	var bar := Rect2(x, y + 27, w, 15)
-	hud._bar(c, bar, hp, UiSkin.HEALTH, _slow)
-	var marks: Array = UiVenture.rule("STAGES", [0.66, 0.33])
-	for m: Variant in marks:
-		var mx := x + w * float(m)
-		var gone := hp < float(m)
-		var col := Color("705f58") if gone else Color.WHITE
-		c.draw_rect(Rect2(mx - 1.5, bar.position.y - 4, 3, bar.size.y + 8), Color(0, 0, 0, 0.85))
-		c.draw_rect(Rect2(mx - 0.5, bar.position.y - 4, 1.5, bar.size.y + 8), col)
-		c.draw_colored_polygon(PackedVector2Array([Vector2(mx - 5, bar.position.y - 7), Vector2(mx + 5, bar.position.y - 7), Vector2(mx, bar.position.y - 1)]), col)
-	var pv := 1.0 if stag else clampf(float(b.get("posture", 0.0)) / 100.0, 0.0, 1.0)
-	c.draw_rect(Rect2(x, y + 49, w, 6), Color("271f1c"))
-	c.draw_rect(Rect2(x + w * (1.0 - pv) * 0.5, y + 49, w * pv, 6), UiSkin.TEXT if stag else UiSkin.AMBER)
+	var right := Callable()
+	if stage >= 2 and not all.is_empty():
+		right = func(ax: float, ay: float, aw: float, free: float) -> void: _anchors(c, all, ax, ay, aw, free)
+	hud.boss_head(c, x, y, w, "The Warden", hp, _slow, stage + 1, float(b.get("posture", 0.0)), float(b.get("stag", 0.0)) > 0.0, UiVenture.rule("STAGES", [0.66, 0.33]), int(ui.net.get("lock", 0)) == int(ui.state.get("boss", -1)), right)
 
 
 ## A family's sign on a small shield.
@@ -276,7 +250,7 @@ func draw_side(c: Control, r: Rect2) -> void:
 		list = []
 		fixed -= SIDE_ROW + 8.0
 	side = Rect2(r.position, Vector2(r.size.x, fixed + list.size() * (SIDE_ROW - 2.0)))
-	UiSkin.plate(c, side, Color(UiSkin.BG, 0.88), Color("3a2c28"), 9)
+	UiSkin.plate(c, side, Color(UiSkin.BG, 0.6), UiSkin.LINE, 9)
 	var y := r.position.y + 6.0
 	hud._g(c, "camp", Vector2(x, y + 2), 17, UiSkin.TEXT if has else UiSkin.AMBER)
 	if not has:
