@@ -9,7 +9,7 @@ var _sure := false
 ## skills must not sound like classes. Only the names shown change: the ids and the saves stay.
 const NAMES := {"fight": "Body", "gun": "Aim", "magic": "Focus", "trade": "Business"}
 ## 5.7: the column that suits each class is marked as suggested. Nothing is locked.
-const SUGGEST := {"blade": "fight", "gun": "gun", "blast": "fight"}
+const SUGGEST := {"blade": "fight", "gun": "gun", "blast": "fight", "engineer": "fight", "medic": "fight", "mage": "magic"}
 
 
 static func branch(id: String) -> String:

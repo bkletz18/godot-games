@@ -96,6 +96,7 @@ const FLASH_BOSS := ["parry", "roll"] # what opens it on a boss: a kill beside h
 const FLASH_MODE := "together"        # the shared game only: versus fights as before
 
 # The special moves (5.9): from power 2 on the heavy key gives the move that is on the weapon in the hand. See combat/specials.gd; the host's part is in combat/moves.gd
+const Six := preload("res://combat/six.gd")
 const Specials := preload("res://combat/specials.gd")
 const SP_ACTS := {"slash": {"w": 0.36, "end": 0.78}, "toss": {"w": 0.28, "end": 0.6}}      # seconds until it leaves the hand, and the whole move
 const SWAP_STA := 30.0                # 5.10: stamina for swapping blade and gun right after a hit (together only)
@@ -183,6 +184,42 @@ const CATCH_HOLD := 6.0               # seconds a caught shot hangs beside you b
 const CATCH_DMG := [2.0, 2.5, 3.0]    # times the shot's own damage, by how many are thrown together
 const CATCH_FAN := 0.05               # radians between them
 const CATCH_POSTURE := 40.0
+## 6.1. The Engineer's Live wire (drawn) and Mech Drop
+const WIRE_TIME := 6.0
+const WIRE_TICK := 0.5
+const WIRE_WIDE := 0.9                # half its width
+const WIRE_DMG := 13.0                # each bite
+const WIRE_POSTURE := 6.0
+const MECH_FAR := 12.0                # metres from you it can land
+const MECH_IN := 0.9                  # seconds until it is down
+const MECH_R := 4.0
+const MECH_DMG := 110.0
+const MECH_POSTURE := 60.0
+const MECH_TIME := 12.0
+const MECH_PART := 0.8                # share of the blows it borrows from the Foreman
+## The Medic's Emergency rounds (drawn) and Nobody Dies
+const ROUNDS_DMG := 2.2               # times the weapon's damage
+const ROUNDS_WIDE := 2.2              # team mates this close to the line are helped
+const ROUNDS_HEAL := 20.0
+const NOBODY_TIME := 6.0
+const NOBODY_MORE := 0.35             # everybody of the company hits this much harder meanwhile
+const NOBODY_EVERY := 1.0
+const NOBODY_HEAL := 4.0
+const NOBODY_R := 6.0
+const NOBODY_DMG := 80.0
+const NOBODY_POSTURE := 50.0
+## The Mage's Ice wall (drawn) and Storm Dragon, which flies the path a bomber would
+const SPINE_GAP := 1.7
+const SPINE_MOST := 10
+const SPINE_R := 1.4
+const SPINE_WORTH := 2.0              # times a stone spike
+const DRAGON_IN := 0.5
+const DRAGON_SPEED := 9.0
+const DRAGON_TICK := 0.25
+const DRAGON_R := 3.6
+const DRAGON_DMG := 70.0
+const DRAGON_POSTURE := 16.0
+const DRAWS_AWAY := ["blast", "engineer", "mage"]      # their line starts under the mouse, the others' at their own feet
 const BUFFER := 0.6                   # a press is remembered this long, until the body is free to do it
 const BUFFER_SWING := 1.5             # pressed in the middle of a swing, it is kept until that swing lets go: at most this long
 const CANCEL := ["roll", "guard"]     # what may leave a swing while it still winds up, and once its blow has landed
@@ -361,8 +398,9 @@ var _shots := {}                      # shot id -> [where we think it is, where 
 var _burn := 0.0
 var _rest := 0.0
 var _resting := false
-var klass := ""                       # your class as the rules store it (Gear.klass_of): "blade", "gun", "blast" or ""
+var klass := ""                       # your class as the rules store it (Gear.klass_of): a Gear.FAMILIES key, or ""
 var _seat := {}                       # "klass" as the player's record has it, once the gear has said
+var saved := 0.0                      # 6.1: seconds left in which nothing can bring us down (Nobody Dies)
 var caught := 0                       # parried shots hanging beside us
 var path := PackedVector2Array()      # the line being drawn, or the one a dash runs along
 var marks := PackedInt32Array()       # the Gunner's marks, in order
@@ -436,6 +474,8 @@ func set_gear(gear: Dictionary) -> void:
 	klass = Gear.klass_of(who)
 	for what: String in ["stamina", "regen", "hp", "melee", "roll_cost", "speed", "riposte", "leech", "mag", "reload", "mana", "mana_regen", "spell_cost", "heal", "ult"]:
 		_stats[what] = Gear.stat(skills, what) + float(perks.get(what, 0.0))
+	_stats.heal += 0.15 if ceo == "intern" else 0.0
+	_stats.melee += Gear.own_part(klass, weapon)
 	max_hp = HP + Defs.ARMOR[armor].hp + _stats.hp
 	max_stamina = STAMINA + _stats.stamina
 	max_mana = MANA + _stats.mana
@@ -482,7 +522,7 @@ static func swing_of(a: String, with: String, shape := "") -> Dictionary:
 	if not _blows.has(key):
 		var w: Dictionary = Defs.WEAPONS.get(with, Defs.WEAPONS.pipe)
 		var s: Dictionary = SWINGS.get(a, SWINGS.swing1).duplicate()
-		s.merge(FEEL.get(with, {}).get(a, {}), true)
+		s.merge(FEEL.get(Gear.twin(with), {}).get(a, {}), true)
 		if SHAPES.has(shape):
 			var g: Dictionary = SHAPES[shape]
 			s.half *= g.get("half", 1.0)
@@ -492,7 +532,7 @@ static func swing_of(a: String, with: String, shape := "") -> Dictionary:
 			if g.has("pull"):
 				s.pull = g.pull
 		elif shape.begins_with("p"):
-			var wide: float = POWER_FEEL.get(with, {}).get("wide", 1.0) * (1.15 if shape == "p2" else 1.0)
+			var wide: float = POWER_FEEL.get(Gear.twin(with), {}).get("wide", 1.0) * (1.15 if shape == "p2" else 1.0)
 			s.half *= wide
 			if s.has("r"):
 				s.r *= wide
@@ -521,7 +561,7 @@ func level() -> int:
 
 
 func _gain(n: float) -> void:
-	var feel: Dictionary = POWER_FEEL.get(weapon, {}) if hand == "blade" else {}
+	var feel: Dictionary = POWER_FEEL.get(Gear.twin(weapon), {}) if hand == "blade" else {}
 	built = minf(POWER_MAX, built + n * feel.get("gain", 1.0))
 	_built_left = POWER_HOLD * feel.get("hold", 1.0)
 
@@ -530,6 +570,32 @@ func _gain(n: float) -> void:
 func shot_landed() -> void:
 	hit_landed()
 	_gain(POWER_GUN / maxf(1.0, float(Gear.GUNS.get(gun, {}).get("shots", 1))))
+
+
+## 6.1: the host's word on what a Medic of our company did ("move" events with "for": one pid, or a list of them)
+func helped(e: Dictionary) -> void:
+	var whom: Variant = e.get("for")
+	if not (pid in whom if whom is Array else whom == pid):
+		return
+	match String(e.get("what", "")):
+		"cover":
+			cover(float(e.get("n", 0.0)), float(e.get("t", 0.0)))
+		"mend":
+			heal(float(e.get("n", 0.0)))
+		"nobody":
+			save_me(float(e.get("t", 0.0)))
+
+
+## A Medic's shield: it soaks up n, for so many seconds. It never makes a bigger one smaller
+func cover(n: float, time: float) -> void:
+	if not down and shield <= n:
+		shield = n
+		_shield_left = time
+
+
+## Nobody Dies: for so many seconds nothing can take the last of our health
+func save_me(time: float) -> void:
+	saved = maxf(saved, time)
 
 
 ## Something of ours hit a creature: a swap right now gives stamina. Blows tell it themselves, for the rest main passes the host's word on
@@ -557,7 +623,7 @@ func to_net() -> Dictionary:
 		"down": down, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
 		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0),
 		"klass": klass, "caught": caught, "pts": path, "marks": marks, "cuts": _cut_n, "armed": _carpet_left > 0.0,
-		"flash": flash_left, "flash_fid": flash_fid, "special": special(), "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW}
+		"saved": saved, "flash": flash_left, "flash_fid": flash_fid, "special": special(), "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW}
 
 
 ## Resting at headquarters: call it every tick while there. Flasks come back after a second of it
@@ -700,6 +766,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_chill -= dt
 	_ride_wait -= dt
 	_carpet_left -= dt
+	saved = maxf(0.0, saved - dt)
 	flash_left = maxf(0.0, flash_left - dt)
 	if caught > 0:
 		_caught_left -= dt
@@ -720,7 +787,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_combo_left -= dt
 	if _press > SPAM:
 		_spam = 0
-	mana = minf(max_mana, mana + ((MANA_TIME_MAGE if ceo == "mage" else MANA_TIME) + _stats.mana_regen) * dt)
+	mana = minf(max_mana, mana + ((MANA_TIME_MAGE if ceo in Gear.CASTERS else MANA_TIME) + _stats.mana_regen) * dt)
 	_wait -= dt
 	if _wait <= 0.0:
 		stamina = minf(max_stamina, stamina + REGEN * (1.0 + _stats.regen) * (Gear.TUNE.low_regen if _low() else 1.0) * (0.3 if act == "guard" else 1.0) * dt)
@@ -1816,7 +1883,7 @@ func _begin_draw(input: Dictionary, ev: Array) -> void:
 	marks.clear()
 	_path_len = 0.0
 	_mark_on = 0
-	path.append(_mouse(input) if klass == "blast" else pos)
+	path.append(_mouse(input) if klass in DRAWS_AWAY else pos)
 	reload_left = 0.0
 	combo = 0
 	_go("draw")
@@ -1853,7 +1920,7 @@ func _drawing(input: Dictionary, ev: Array) -> void:
 		return
 	ult = maxf(0.0, ult - DRAW_COST)
 	match klass:
-		"blade":
+		"blade", "medic":
 			path[0] = pos
 			if _path_len < DASH_LEAST or path.size() < 2:
 				var way := (m - pos).normalized() if m.distance_to(pos) > 0.3 else Vector2.from_angle(dir)
@@ -1863,14 +1930,14 @@ func _drawing(input: Dictionary, ev: Array) -> void:
 			_dash_d = 0.0
 			iframes = maxf(iframes, 0.15)
 			_go("dash")
-			ev.append({"kind": "move", "what": "dash", "pts": path.duplicate()})
+			ev.append({"kind": "move", "what": "dash" if klass == "blade" else "rounds", "pts": path.duplicate()})
 		"gun":
 			_volley_i = -1
 			_go("volley")
 			ev.append({"kind": "move", "what": "volley", "fids": Array(marks), "gun": gun})
 		_:
 			_go("lob")
-			ev.append({"kind": "move", "what": "trail", "pts": path.duplicate()})
+			ev.append({"kind": "move", "what": {"engineer": "wire", "mage": "spines"}.get(klass, "trail"), "pts": path.duplicate()})
 	ev.append({"kind": "fx", "what": "draw_end", "at": pos, "klass": klass, "done": true})
 
 
@@ -2132,6 +2199,12 @@ func _begin_klass(input: Dictionary, ev: Array) -> bool:
 			_tick = 0.0
 			_go("storm")
 			ev.append({"kind": "move", "what": "storm"})
+		"engineer":
+			_go("lob")
+			ev.append({"kind": "move", "what": "mech", "to": _mouse(input, MECH_FAR)})
+		"medic":
+			_go("lob")
+			ev.append({"kind": "move", "what": "nobody"})
 		_:
 			path.clear()
 			path.append(_mouse(input, CARPET_FAR))
@@ -2248,8 +2321,11 @@ func _calling(input: Dictionary, ev: Array) -> void:
 		path.resize(2)
 		path[0] = pos + way * 2.0
 		path[1] = pos + way * (2.0 + CARPET_STRAIGHT)
-	_carpet_left = CARPET_CLICK
 	_go("idle")
+	if klass == "mage":
+		ev.append({"kind": "move", "what": "dragon", "pts": path.duplicate()})
+		return
+	_carpet_left = CARPET_CLICK
 	ev.append({"kind": "move", "what": "carpet", "pts": path.duplicate()})
 	ev.append({"kind": "fx", "what": "carpet", "at": pos})
 
@@ -2451,6 +2527,8 @@ func _harm(n: float, by: int, extra: Dictionary, ev: Array) -> float:
 		n = maxf(0.0, hp - 1.0)
 		iframes = maxf(iframes, 1.5)
 		_show("insured", ev)
+	if saved > 0.0 and n >= hp:
+		n = maxf(0.0, hp - 1.0)
 	hp = maxf(0.0, hp - n)
 	var e := {"kind": "hurt", "by": by, "n": n}
 	e.merge(extra)

@@ -15,11 +15,17 @@ const REST := 8.0                     # seconds between the end of one ultimate 
 ## What a company's skills and honing give. Works for a company without those fields too
 static func stat(h: Foes, cid: int, what: String) -> float:
 	var c := h.company(cid)
-	return Gear.stat(c.get("skills", {}), what) + Gear.carried(c, what)      # 5.7: the items' numbers and what the class rank adds
+	var own := Gear.own_part(Gear.klass_of(c), String(h.owned(cid, "weapon", ""))) if what == "melee" else 0.0
+	return Gear.stat(c.get("skills", {}), what) + Gear.carried(c, what) + own      # 5.7: the items' numbers and what the class rank adds
 
 
 static func hone(h: Foes, cid: int, id: String) -> float:
 	return 1.0 + Gear.HONE_DMG * clampi(int(h.company(cid).get("hone", {}).get(id, 0)), 0, Gear.HONE_MOST)
+
+
+## How hard a player's spells hit
+static func spell_power(h: Foes, pid: int) -> float:
+	return (1.25 if h.company(pid).get("ceo", "") in Gear.CASTERS else 1.0) * (1.0 + stat(h, pid, "spell"))
 
 
 # ---- guns ----
@@ -112,7 +118,7 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 			mine.last_earned = not perks.has("final")      # the kit's burst is no trait: a boss feels it without a parry first
 		mine.merge({"spd": g.speed, "left": g.range / g.speed, "dmg": g.dmg * power, "posture": g.posture,
 			"pierce": 0 if g.has("blast") else pierce, "blast": g.get("blast", 0.0), "how": "gun"})
-		add_shot(h, Attacks.GUN_SHOT[id], at + Vector2.from_angle(dir) * 0.5, way, cid, 0, mine)
+		add_shot(h, Attacks.gun_shot(id), at + Vector2.from_angle(dir) * 0.5, way, cid, 0, mine)
 	var said := {"kind": "shot", "cid": cid, "gun": id, "at": at, "dir": dir}
 	if heavy >= 0:
 		said.heavy = heavy
@@ -273,7 +279,7 @@ static func cast(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) 
 	h.casts[cid] = h.t
 	at = h.near_me(at, e, 3.0 if id != "blink" else Fighter.BLINK + 3.0)
 	var dir: float = e.get("dir", me.get("dir", 0.0))
-	var power := (1.25 if c.get("ceo", "") == "mage" else 1.0) * (1.0 + stat(h, cid, "spell"))
+	var power := spell_power(h, cid)
 	var ahead := Vector2.from_angle(dir)
 	var to: Vector2 = e.get("to", at + ahead * 6.0) if e.get("to") is Vector2 and e.to.is_finite() else at + ahead * 6.0
 	to = at + (to - at).limit_length(METEOR_MAX)
@@ -570,7 +576,7 @@ static func _wall(h: Foes, s: Dictionary, to: Vector2) -> bool:
 		var bid := h.rival_build(s.cid, to)
 		if bid != 0:
 			var info: Dictionary = h.shot_info[s.id]
-			var n: float = info.dmg * Gear.WRECK.get(h.owned(s.cid, "gun", ""), 0.4)
+			var n: float = info.dmg * Gear.WRECK.get(Gear.twin(h.owned(s.cid, "gun", "")), 0.4)
 			h.raze(s.cid, bid, n)
 	if cell == Foes.BASE and s.cid == 0 and h.shot_info.get(s.id, {}).get("over", false):
 		return false                      # the guns of a base shoot over its own walls
@@ -607,6 +613,8 @@ static func step_zones(h: Foes, dt: float) -> void:
 							if not hit.has(fid):
 								hit[fid] = true
 								h.damage(fid, 26.0 * z.power, z.cid, 62.0, "spell")
+								if z.get("ice", false):      # 6.1: the Mage's Ice wall
+									h.Moves.Six.freeze(h, fid, z.cid)
 			"void":
 				z.tick -= dt
 				var bite: bool = z.tick <= 0.0
@@ -616,6 +624,8 @@ static func step_zones(h: Foes, dt: float) -> void:
 					h.pull(fid, at, dt)
 					if bite:
 						h.damage(fid, 7.0 * z.power, z.cid, 3.0, "spell")
+			"turret":                     # 6.1: the Engineer's
+				h.Moves.Six.step_turret(h, z, dt)
 			"meteor":
 				if z.left <= 0.0:
 					boom(h, at, z.r, 125.0 * z.power, 70.0, z.cid, "spell")

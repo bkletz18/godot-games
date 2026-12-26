@@ -69,7 +69,7 @@ const RIM_EDGE := 0.6                   # how bright the thin line in a player's
 const RIM_GLOW := 0.3                   # and the pool of that colour on the ground under them
 const HEAVY: Array[String] = ["heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush", "light"]
 const BIG: Array[String] = ["warden", "foreman", "repo", "board"]
-const BULKY: Array[String] = ["brute", "bulwark", "warden", "foreman", "repo", "board"]
+const BULKY: Array[String] = ["brute", "bulwark", "warden", "foreman", "repo", "board", "mech"]
 const PEOPLE: Array[String] = ["thug", "enforcer"]      # hired by a rival: "from" sent them, "cid" is who they are after
 const HOT := {"warden": Color("9a4dff"), "foreman": Color(1.0, 0.5, 0.12), "repo": Color(1.0, 0.45, 0.12), "board": Color(1.0, 0.90, 0.62)}
 const TIER: Array[Color] = [Color("c3cedd"), Color("4aa8ff"), Color("b96bff"), Color("ffc24a")]
@@ -82,7 +82,12 @@ const GUN_KICK := {"pistol": 0.35, "shotgun": 0.75, "rail": 0.6, "cannon": 0.9}
 const TRAIL := {
 	"pipe": {"style": 0, "c": Color("b9c8e0"), "mix": 0.25}, "sabre": {"style": 0, "c": Color("7ff4e6"), "mix": 0.45}, "daggers": {"style": 1, "c": Color("d6e6ff"), "mix": 0.2},
 	"spear": {"style": 1, "c": Color("fff0c0"), "mix": 0.15}, "hammer": {"style": 2, "c": Color("ff9a3c"), "mix": 0.0}, "ripper": {"style": 3, "c": Color("ff5a2b"), "mix": 0.0},
-	"edge": {"style": 4, "c": Color("c07bff"), "mix": 0.0}, "glaive": {"style": 3, "c": Color("ff4468"), "mix": 0.1}}
+	"edge": {"style": 4, "c": Color("c07bff"), "mix": 0.0}, "glaive": {"style": 3, "c": Color("ff4468"), "mix": 0.1},
+	"wrench": {"style": 0, "c": Color("cfc4b4"), "mix": 0.25}, "breaker": {"style": 2, "c": Color("e8b070"), "mix": 0.0}, "drip": {"style": 1, "c": Color("f2e6d0"), "mix": 0.15},
+	"bonesaw": {"style": 1, "c": Color("f2e6d0"), "mix": 0.15}, "cane": {"style": 0, "c": Color("dcebff"), "mix": 0.1}, "scythe": {"style": 3, "c": Color("cfe2ff"), "mix": 0.0}}
+## The flash and the shots of guns that differ from the plain powder of a pistol. By gun, then by its twin
+const POWDER := {"rail": Color(0.35, 1.0, 0.95), "cannon": Color(0.75, 0.4, 1.0), "arc": Color(1.0, 0.96, 0.84), "dart": Color(1.0, 0.9, 0.76), "needle": Color(1.0, 0.92, 0.8),
+	"shard": Color(0.8, 0.9, 1.0), "icicle": Color(0.8, 0.9, 1.0), "returner": Color(1.0, 0.94, 0.82)}
 ## What a hit feels like by "how": number size and colour, seconds of hitstop, shake
 const FEEL := {
 	"melee": [20, Color(1, 0.97, 0.92), 0.05, 0.1], "heavy": [28, Color(1, 0.9, 0.7), 0.06, 0.3], "gun": [18, Color(1.0, 0.85, 0.45), 0.012, 0.0], "spell": [22, Color(0.72, 0.82, 1.0), 0.02, 0.1],
@@ -121,6 +126,7 @@ class Mover:
 
 class FoeView:
 	var node: MeshInstance3D
+	var skin := ""                         # whose body it has: its own kind, but for the mech
 	var move := Mover.new()
 	var kind := ""
 	var at := Vector2.ZERO
@@ -339,6 +345,9 @@ var _still_key := 0
 var _crop_mm: Dictionary = {}          # crop art -> MultiMesh
 var _crop_t := 0.0
 var _shots: Dictionary = {}            # id -> Mover
+var _coming: Array = []                 # thrown blades on their way back: [where, whose]
+var _blades: Array[MeshInstance3D] = []
+var _blades_n := 0
 var _tractors: Dictionary = {}         # cid -> {"node","at","flip"}
 var _ghost: MeshInstance3D
 var _ghost_model: Node3D
@@ -1184,6 +1193,7 @@ func _change_place() -> void:
 	overlay.wipe()
 	fx.set_wires([])
 	_shots.clear()
+	_coming.clear()
 	tells.leave()
 	_flash_cut()
 	_scan_i = -1
@@ -1772,7 +1782,7 @@ func _slash(v: FighterView, s: Dictionary, act: String, life: float) -> void:
 
 
 func _swung(v: FighterView, act: String) -> void:
-	Audio.cue("thrust" if act in ["thrust", "flurry"] or v.weapon in ["daggers", "spear"] else ("heavy" if act in HEAVY or v.weapon == "hammer" else "swing"), v.at)
+	Audio.cue("thrust" if act in ["thrust", "flurry"] or Gear.twin(v.weapon) in ["daggers", "spear"] else ("heavy" if act in HEAVY or Gear.twin(v.weapon) == "hammer" else "swing"), v.at)
 
 
 ## The weapon is its own card. It hangs on the hand's place in the current picture and gets the same flip, tilt, squash and lift,
@@ -1820,7 +1830,7 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 			var room := (at.y - 0.04) / maxf(0.1, size.x * (1.0 - item.x))
 			if sin(want) > room:
 				want = asin(clampf(room, -1, 1)) if cos(want) >= 0.0 else PI - asin(clampf(room, -1, 1))
-	want -= v.kick * float(GUN_KICK.get(v.gun, 0.5)) if shooting else 0.0
+	want -= v.kick * float(GUN_KICK.get(Gear.twin(v.gun), 0.5)) if shooting else 0.0
 	v.grip = want if v.arm != INF or Fighter.SWINGS.has(v.act) or v.act in ["roll", "down", "ult"] else lerp_angle(v.grip, want, 1.0 - exp(-delta * 24.0))
 	if solid:
 		_hold_solid(v, id, gun, shooting, reload, size, item, sq, delta)
@@ -1867,7 +1877,7 @@ func _hold_solid(v: FighterView, id: String, gun: bool, shooting: bool, reload: 
 			d = Vector3(0, 0.75 + 0.12 * sin(reload * 28.0), 0.65).normalized()
 		elif shooting:
 			var rise: float = (h[1] as Vector3).y if v.act == "shoot" else 0.0      # 5.11: the hand throws the barrel up, as far as the move says
-			d = (d * sqrt(1.0 - rise * rise) + Vector3.UP * rise).normalized() if v.act == "shoot" else (d + Vector3.UP * v.kick * float(GUN_KICK.get(v.gun, 0.5))).normalized()
+			d = (d * sqrt(1.0 - rise * rise) + Vector3.UP * rise).normalized() if v.act == "shoot" else (d + Vector3.UP * v.kick * float(GUN_KICK.get(Gear.twin(v.gun), 0.5))).normalized()
 		over = Vector3.UP
 	elif v.act in ["idle", "walk"] and not v.down:
 		var long := size.x * (1.0 - float(item.x))
@@ -1995,23 +2005,24 @@ func _draw_trails() -> void:
 ## The flash, the case and the recoil. from = the end of the barrel
 func _fired(v: FighterView, dir: float, from: Vector3) -> void:
 	v.kick = 1.0
+	var like := Gear.twin(v.gun)
 	var d := Vector2.from_angle(dir)
 	var g := Vector3(d.x, 0, d.y)
 	from.z += 0.1
-	var big: float = {"pistol": 0.8, "shotgun": 1.5, "rail": 1.3, "cannon": 1.8}.get(v.gun, 1.0)
-	var c: Color = {"rail": Color(0.35, 1.0, 0.95), "cannon": Color(0.75, 0.4, 1.0)}.get(v.gun, Color(1.0, 0.72, 0.28))
+	var big: float = {"pistol": 0.8, "shotgun": 1.5, "rail": 1.3, "cannon": 1.8}.get(like, 1.0)
+	var c: Color = POWDER.get(v.gun, Color(1.0, 0.72, 0.28))
 	fx.cut(12, from - g * 0.1, from + g * big * 1.1, 0.5 * big, 0.1, c)
 	fx.spark(from, Vector3.ZERO, 0.09, 2.0 * big, c, 3)
 	fx.burst(Vector2(from.x, from.z), from.y, int(6 * big), 9.0, 0.22, 0.09, c, 2, 5.0, d)
 	fx.spark(from, g * 1.4 + Vector3(0, 0.5, 0), 0.7, 0.55 * big, Color(0.35, 0.36, 0.42, 0.35), 1, -0.3, 2.0)
-	if v.gun != "rail":                       # the empty case
+	if like == "rail":
+		fx.cut(13, from, from + g * float(Defs.GUNS[v.gun].range), 0.5, 0.32, c)
+	elif not v.gun in ["arc", "shard", "icicle", "returner"]:      # the empty case
 		fx.spark(Vector3(v.at.x, 1.15, v.at.y + 0.1), Vector3(-d.x * 1.6 + _rng.randf_range(-0.5, 0.5), 3.2, 0.6), 0.8, 0.11, Color(1.0, 0.78, 0.3), 0, 11.0)
-	else:
-		fx.cut(13, from, from + g * float(Defs.GUNS.rail.range), 0.5, 0.32, c)
 	flash(Vector2(from.x, from.z), 1.4, c, 5.0 * big, 9.0, 0.14)
 	if v.pid == me:
-		shake({"pistol": 0.14, "shotgun": 0.42, "rail": 0.5, "cannon": 0.55}.get(v.gun, 0.2))
-	Audio.cue("gun_" + v.gun, v.at)
+		shake({"pistol": 0.14, "shotgun": 0.42, "rail": 0.5, "cannon": 0.55}.get(like, 0.2))
+	Audio.cue("gun_" + like, v.at)
 
 
 ## The creature an ultimate holds in place, closest to a point
@@ -2031,7 +2042,7 @@ func _begin_keyed(v: FighterView, act: String, net: Dictionary) -> void:
 		"flash":
 			v.how = {"gun": "gun" if v.hand == "gun" else "", "blast": "blast"}.get(net.get("klass", ""), "")
 		"shoot":
-			v.how = "land" if v.act == "flash" else ("" if v.gun == "pistol" else "heavy")
+			v.how = "land" if v.act == "flash" else ("" if Gear.twin(v.gun) == "pistol" else "heavy")
 		"idle":
 			v.tail = v.act if v.act in ["slash", "flash", "shoot"] else ""
 			v.tail_t = v.t
@@ -2108,11 +2119,12 @@ func _draw_foes(state: Dictionary, delta: float) -> void:
 		if v == null:
 			v = FoeView.new()
 			v.kind = f.kind
-			v.node = _stand("foe_%s_idle" % f.kind)
+			v.skin = "foreman" if f.kind == "mech" else String(f.kind)      # 6.1: the Engineer's mech has the Foreman's body, smaller
+			v.node = _stand("foe_%s_idle" % v.skin)
 			v.elite = bool(f.get("elite", false))
 			v.lead = String(f.get("lead", ""))
-			v.scale = (1.45 if int(f.elite) >= 2 or v.lead != "" else 1.2) if v.elite and f.kind not in BIG else 1.0
-			v.top = Art.info("foe_%s_idle" % f.kind).top * v.scale
+			v.scale = (1.45 if int(f.elite) >= 2 or v.lead != "" else 1.2) if v.elite and f.kind not in BIG else (Moves.Six.MECH_SIZE if f.kind == "mech" else 1.0)
+			v.top = Art.info("foe_%s_idle" % v.skin).top * v.scale
 			v.hp = f.hp
 			v.ghost = f.hp
 			v.phase = f.phase
@@ -2128,7 +2140,7 @@ func _draw_foes(state: Dictionary, delta: float) -> void:
 		if not all.has(fid) or foes[fid].gone > 0.0:
 			var v: FoeView = foes[fid]
 			var melted := 0.0                       # a creature that lay dead in the rules has dissolved once already: go on from there, not from the start
-			if v.gone <= 0.0 and v.act == "dead" and v.kind not in BIG and not Beast.has(v.kind):      # drawn beasts lie there and have not melted yet
+			if v.gone <= 0.0 and v.act == "dead" and v.kind not in BIG and not Beast.has(v.skin):      # drawn beasts lie there and have not melted yet
 				melted = clampf((v.t - 0.45) / 0.5 if v.from else v.t, 0.0, 1.0)
 			v.act = "dead"
 			v.gone += delta
@@ -2306,52 +2318,58 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 		push = had.push
 		sq = had.sq
 		tint = had.tint
-	if Art.info("foe_%s_idle" % v.kind).real and pose in ["hurt", "slam"] and not Art.is_real("foe_%s_%s" % [v.kind, pose]):
+	if Art.info("foe_%s_idle" % v.skin).real and pose in ["hurt", "slam"] and not Art.is_real("foe_%s_%s" % [v.skin, pose]):
 		pose = "stagger" if pose == "hurt" else "windup"
-	elif pose == "hurt" and not Art.is_real("foe_%s_hurt" % v.kind):
+	elif pose == "hurt" and not Art.is_real("foe_%s_hurt" % v.skin):
 		pose = "stagger"
-	elif pose == "slam" and not Art.is_real("foe_%s_slam" % v.kind):
+	elif pose == "slam" and not Art.is_real("foe_%s_slam" % v.skin):
 		pose = "windup"
-	var drawn := Beast.has(v.kind)
-	var solid := Body.has(v.kind)
+	var drawn := Beast.has(v.skin)
+	var solid := Body.has(v.skin)
 	var touch: Array = []
 	if drawn:                                    # the body moves by itself, so the card only leans, shakes and steps a little
 		v.walked += v.at.distance_to(was) / v.scale if act in ["walk", "attack"] else 0.0
 		v.woke = 0.0 if act == "sleep" else v.woke + delta
 		if absf(look.y) > 0.2:
 			v.back = look.y < 0.0
-		var got := Beast.pick(v.kind, act, v.t, f.atk, float(f.get("stag", 0.0)), v.walked, fx.now + fid * 0.37, v.woke)
-		if v.open and got[0] == "idle" and Body.clip(v.kind, "open"):      # the Repo Man's door after a parry
+		var got := Beast.pick(v.skin, act, v.t, f.atk, float(f.get("stag", 0.0)), v.walked, fx.now + fid * 0.37, v.woke)
+		if v.open and got[0] == "idle" and Body.clip(v.skin, "open"):      # the Repo Man's door after a parry
 			got[0] = "open"
 		if solid:
-			v.node.material_override = _mat("body_" + v.kind)
-			Body.show(v.node, v.kind, got[0], got[1], delta)
+			v.node.material_override = _mat("body_" + v.skin)
+			Body.show(v.node, v.skin, got[0], got[1], delta)
 		else:
-			v.node.material_override = _mat("beast_" + v.kind)
-			touch = Beast.touches(v.kind, Beast.show(v.node, v.kind, ("b_" if v.back else "f_") + String(got[0]), got[1]))
+			v.node.material_override = _mat("beast_" + v.skin)
+			touch = Beast.touches(v.skin, Beast.show(v.node, v.skin, ("b_" if v.back else "f_") + String(got[0]), got[1]))
 		tilt = 0.0
 		sq = sq if act == "sleep" else Vector2.ONE      # its breath
-		lift = (lift if act in ["held", "spawn"] or act == "roar" and v.kind == "repo" else 0.0) - (0.0 if solid else Beast.sole(v.kind) * v.scale)
+		lift = (lift if act in ["held", "spawn"] or act == "roar" and v.kind == "repo" else 0.0) - (0.0 if solid else Beast.sole(v.skin) * v.scale)
 		if act == "dead":
 			melt = 0.0                               # it falls and lies there; it dissolves once the rules have let go of it
 	else:
-		_dress(v.node, "foe_%s_%s" % [v.kind, pose])
+		_dress(v.node, "foe_%s_%s" % [v.skin, pose])
 	var q := v.at + push
 	if solid:                                    # a heavy body takes its time to turn, but always looks where it strikes
 		v.face = lerp_angle(v.dir if v.face == INF else v.face, v.dir, 1.0 - exp(-delta * (5.0 if big and act != "attack" else 14.0)))
 		v.node.transform = Body.frame(Vector3(q.x, lift, q.y), Body.yaw(v.face), v.scale) * Transform3D(Basis.from_scale(Vector3(sq.x, sq.y, sq.x)), Vector3.ZERO)
-		for t: Array in Body.touches(v.kind, v.node):
+		for t: Array in Body.touches(v.skin, v.node):
 			var on := v.node.transform * Vector3(t[0], 0, t[1])
 			touch.append([Vector2(on.x, on.z), float(t[2]) * Body.WIDE * v.scale])
 	else:
 		v.node.scale *= Vector3(sq.x * v.scale, sq.y * v.scale, 1)
 		v.node.transform.basis = Basis(Vector3.BACK, -tilt * v.flip) * Basis.from_scale(v.node.scale)
 		v.node.position = Vector3(q.x, lift, q.y)
-	if v.slow > 0.0 and tint.w == 0.0:
+	if float(f.get("ice", 0.0)) > 0.0 and act != "dead":      # 6.1: frozen by a Mage
+		tint = moves.six.frozen(v, delta)
+	elif v.slow > 0.0 and tint.w == 0.0:
 		tint = Vector4(0.4, 0.8, 1.0, 0.6)
 	elif v.from and tint.w == 0.0:
 		var cc := _color(v.from)
 		tint = Vector4(cc.r, cc.g, cc.b, 0.22)
+	if f.has("mech"):
+		moves.six.mech(v, f, delta)
+		if tint.w == 0.0:
+			tint = Vector4(0.86, 1.0, 0.5, 0.42)      # painted, so it is not taken for the Foreman
 	if melt < 0.5 and act != "dead":
 		tint = tells.foe(v, f, delta, tint)
 	if fid == lock:
@@ -2558,21 +2576,25 @@ func _foe_lands(v: FoeView, a: Dictionary) -> void:
 # ---------------------------------------------------------------- shots and zones
 
 func _draw_shots(state: Dictionary, delta: float) -> void:
+	_blades_n = 0
 	var here := {}
 	for s: Dictionary in state.get("shots", []):
 		if not here_too(Vector2(s.x, s.y)):
 			continue
 		here[s.id] = true
+		var mine: bool = s.get("cid", 0) != 0
 		var m: Mover = _shots.get(s.id)
 		if m == null:
 			m = Mover.new()
 			_shots[s.id] = m
+			if mine and int(s.get("fid", 0)) == 0 and fighters.has(int(s.cid)):
+				m.set_meta("gun", fighters[int(s.cid)].gun)
+				m.set_meta("pid", int(s.cid))
 			if s.kind == "slug":                    # the shotgun going off, once a volley
 				Audio.cue("gun_shotgun", m.at if m.at != Vector2.INF else Vector2(s.x, s.y))
 			if s.kind in ["needle", "scrap", "memo", "slug", "ball"]:
 				fx.burst(Vector2(s.x, s.y), 1.1, 8, 6.0, 0.25, 0.1, Color(1.0, 0.45, 0.75), 2, 4.0, Vector2.from_angle(s.dir))
 		m.feed(Vector2(s.x, s.y), delta)
-		var mine: bool = s.get("cid", 0) != 0
 		var d := Vector2.from_angle(s.dir)
 		if not mine:                           # a second shot behind the one the ring shows still gets its sound
 			var rel := (me_at - m.at).rotated(-float(s.dir))
@@ -2583,13 +2605,23 @@ func _draw_shots(state: Dictionary, delta: float) -> void:
 		var here3 := Vector3(m.at.x, 1.0, m.at.y)
 		var g := Vector3(d.x, 0, d.y)
 		var c := Color(1.0, 0.75, 0.3)
+		var from: String = m.get_meta("gun", "")
+		if s.kind in ["bullet", "pellet", "rail", "shell"]:
+			c = POWDER.get(from, POWDER.get(Attacks.GUN_SHOT.find_key(s.kind), c))
 		match s.kind:
+			"bullet", "pellet" when from == "returner":      # the blade itself, turning
+				_spin_blade(m.at, int(m.get_meta("pid")), c)
+				continue
+			"bullet", "pellet" when from == "launcher":      # a small grenade
+				moves.bomb(here3, Color(1.0, 0.62, 0.3), 0.6)
+				fx.line(11, here3 - g * 0.9, here3, 0.2, Color(0.8, 0.7, 0.6, 0.6))
+				continue
 			"bullet", "pellet":
 				var long := 1.6 if s.kind == "bullet" else 0.8
 				fx.line(11, here3 - g * long, here3 + g * 0.15, 0.24 if s.kind == "bullet" else 0.17, c)
 				continue
 			"rail":
-				fx.line(11, here3 - g * 4.0, here3 + g * 0.3, 0.5, Color(0.35, 1.0, 0.95))
+				fx.line(11, here3 - g * 4.0, here3 + g * 0.3, 0.5, c)
 				continue
 			"needle":
 				c = Color(0.35, 1.0, 0.85) if mine else Color(1.0, 0.35, 0.65)
@@ -2636,11 +2668,15 @@ func _draw_shots(state: Dictionary, delta: float) -> void:
 				fx.line(11, here3 - g * 2.4, here3 + g * 0.6, 0.7, c)
 				fx.spark(here3, Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0, 1.5), _rng.randf_range(-1, 1)), 0.5, 0.13, c, 0, 5.0)
 				fx.decal(m.at, Vector2(3.4, 2.4), Color(c, 0.6), 1)
+			"shell" when from == "icicle":           # a spear of ice
+				fx.line(11, here3 - g * 2.2, here3 + g * 0.9, 0.8, c)
+				fx.line(12, here3 - g * 0.6, here3 + g * 1.0, 0.3, Color.WHITE)
+				fx.spark(here3 - g * 0.5, Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0, 1.5), _rng.randf_range(-1, 1)), 0.5, 0.13, c, 0, 5.0)
+				fx.decal(m.at, Vector2(3.4, 2.4), Color(c, 0.35), 1)
 			"shell":
-				c = Color(0.75, 0.4, 1.0)
 				fx.glow(2, here3, 1.7, 1.7, c)
 				fx.glow(2, here3, 0.8, 0.8, Color.WHITE)
-				fx.spark(here3, -g * 1.5 + Vector3(0, _rng.randf_range(-0.3, 0.8), 0), 0.5, 0.5, Color(0.3, 0.16, 0.45, 0.5), 1)
+				fx.spark(here3, -g * 1.5 + Vector3(0, _rng.randf_range(-0.3, 0.8), 0), 0.5, 0.5, Color(c * 0.4, 0.5), 1)
 				fx.decal(m.at, Vector2(4.0, 3.2), Color(c, 0.7), 1)
 			_:
 				var fire: bool = s.kind == "bolt"
@@ -2653,7 +2689,41 @@ func _draw_shots(state: Dictionary, delta: float) -> void:
 	for id: int in _shots.keys():
 		if not here.has(id):
 			fx.burst(_shots[id].at, 1.0, 6, 5.0, 0.3, 0.1, Color(1, 0.8, 0.5), 2)
+			if _shots[id].get_meta("gun", "") == "returner":
+				_coming.append([_shots[id].at, _shots[id].get_meta("pid")])
 			_shots.erase(id)
+	for k: Array in _coming.duplicate():         # the thrown blade flies home. Only to be seen: it does nothing on the way
+		var v: FighterView = fighters.get(k[1])
+		if v == null or k[0].distance_to(v.at) < 0.8 or k[0].distance_to(v.at) > 30.0:
+			_coming.erase(k)
+			continue
+		k[0] = k[0].move_toward(v.at, 34.0 * delta)
+		_spin_blade(k[0], k[1], POWDER.returner)
+	for i in range(_blades_n, _blades.size()):
+		_blades[i].visible = false
+
+
+## The Lawyer's thrown blade: the weapon itself, flat and turning. The cards for it are kept and used again
+func _spin_blade(at: Vector2, pid: int, c: Color) -> void:
+	if _blades_n >= _blades.size():
+		var n := _stand("held_returner")
+		n.mesh = Held.solid("returner")
+		n.scale = Vector3.ONE
+		_blades.append(n)
+	var b: MeshInstance3D = _blades[_blades_n]
+	_blades_n += 1
+	var v: FighterView = fighters.get(pid)
+	var art := Art.info("held_returner")
+	var m := float(Held.item("returner").m)
+	var a := fx.now * 30.0
+	var d := Vector3(cos(a), 0, sin(a))
+	b.material_override = _mat("solid_returner_%d" % (v.look if v else 0))
+	b.visible = true
+	var basis := Basis(d * m, d.cross(Vector3.UP) * m * art.h / art.w, Vector3.UP * m)
+	b.transform = Transform3D(basis, Vector3(at.x, 1.0, at.y) - basis * Vector3(0.0, 0.5, 0))
+	b.set_instance_shader_parameter("i_foot", Vector2(at.x - b.position.x, at.y - b.position.z))
+	fx.line(11, Vector3(at.x, 1.0, at.y) - d.cross(Vector3.UP) * 0.4, Vector3(at.x, 1.0, at.y) + d.cross(Vector3.UP) * 0.4, 0.1, Color(c, 0.35))
+	fx.decal(at, Vector2(1.4, 1.0), Color(0, 0, 0, 0.4), 0)
 
 
 static func k_of(s: Dictionary) -> Dictionary:
@@ -2672,6 +2742,9 @@ func _draw_zones(state: Dictionary) -> void:
 			_wants.append({"id": "z%d" % i, "at": at, "h": 1.5, "c": c, "e": 2.6, "r": z.r + 4.0, "w": 2.0})
 			i += 1
 			continue
+		if z.kind == "turret":                 # 6.1: an Engineer's
+			moves.six.turret(z, _color_of(int(z.get("cid", 0))))
+			continue
 		if z.kind == "void":
 			fx.mark(at, z.r + 0.4, 0.0, 0.08, {"shape": 13, "r": z.r, "col": c, "fade": clampf(z.left * 3.0, 0, 1)})
 			fx.glow(2, Vector3(at.x, 1.0, at.y), 1.8, 1.8, c)
@@ -2686,11 +2759,14 @@ func _draw_zones(state: Dictionary) -> void:
 		if z.kind == "spikes":                 # the ground cracks, then they burst out
 			var key := "%d,%.1f,%.1f" % [int(z.get("n", 0)), z.x, z.y]
 			if z.left > 0.7:
-				fx.decal(at, Vector2.ONE * 2.6, Color(1.0, 0.65, 0.25, 0.7), 1)
+				fx.decal(at, Vector2.ONE * 2.6, Color(1.0, 0.65, 0.25, 0.7) if not z.get("ice", false) else Color(Moves.Six.ICE, 0.7), 1)
 				_risen.erase(key)
 			elif not _risen.has(key):
 				_risen[key] = true
-				_spike(at, Vector2.from_angle(z.get("dir", 0.0)))
+				if z.get("ice", false):        # 6.1: the Mage's Ice wall
+					moves.six.ice(at, Vector2.from_angle(z.get("dir", 0.0)))
+				else:
+					_spike(at, Vector2.from_angle(z.get("dir", 0.0)))
 			continue
 		if z.kind == "meteor":                  # it falls for as long as the zone has left
 			var fall: float = z.get("life", z.get("max", 1.0))
@@ -3489,6 +3565,8 @@ func play_event(e: Dictionary) -> void:
 			shake(0.4 * near)
 			if _who(e) == me and e.get("what", "") == "start":
 				overlay.word("TAKEOVER", rc.lightened(0.3), 0.9)
+		"kit":                                 # 6.1: chilled, frozen, shattered
+			moves.six.kit(e, at, near)
 		"move":
 			moves.event(e, at, _color_of(_who(e)), _who(e) == me, near)
 		"beam":
@@ -3856,7 +3934,7 @@ func _ult_cut(weapon: String, mid: Vector3, top: float, c: Color, k: float, n: i
 	var long := (top * 0.55 + 1.3) * k
 	var a := _rng.randf_range(0.25, 0.95) * (1.0 if n % 2 == 0 else -1.0)
 	var d := Vector3(cos(a), sin(a), 0) * long
-	match weapon:
+	match Gear.twin(weapon):
 		"daggers":                                # a flick of small cuts
 			for i in 3:
 				var o := Vector3(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.4, 0.4), 0)

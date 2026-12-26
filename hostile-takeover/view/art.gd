@@ -1611,6 +1611,42 @@ static func _icon(k: String) -> Image:
 			p.box(15, 5, 6, 9, Color("8fb8b8"))
 			p.r(14, 2, 8, 4, Color("8a5a34"))
 			p.r(13, 19, 10, 6, Color("e8f4e0"))
+		"k_coil":                                # 6.1: the items of the Engineer, the Medic and the Mage
+			for y in [8, 14, 20, 26]:
+				p.line(Vector2(7, y + 3), Vector2(29, y - 1), 4, Color("d07a3a"))
+			p.line(Vector2(18, 2), Vector2(18, 34), 3, Color("8b9098"))
+		"k_battery":
+			p.box(9, 8, 18, 25, Color("3c4a2a"))
+			p.r(14, 3, 8, 6, Color("aab2bd"))
+			p.poly([Vector2(20, 11), Vector2(12, 21), Vector2(17, 21), Vector2(15, 30), Vector2(24, 19), Vector2(19, 19)], Color("cdf25a"))
+		"k_apron":
+			p.poly([Vector2(12, 4), Vector2(24, 4), Vector2(26, 13), Vector2(31, 15), Vector2(29, 33), Vector2(7, 33), Vector2(5, 15), Vector2(10, 13)], Color("8a5a34"))
+			p.box(12, 19, 12, 8, Color("a8743f"))
+		"k_gauze":
+			p.cyl(7, 9, 20, 20, Color("e8e4da"))
+			p.r(15, 13, 5, 13, Color("d8304a"))
+			p.r(11, 17, 13, 5, Color("d8304a"))
+			p.poly([Vector2(26, 22), Vector2(34, 26), Vector2(33, 32), Vector2(24, 29)], Color("cfcabd"))
+		"k_salts":
+			p.box(11, 14, 14, 19, Color("3f9a74"))
+			p.box(14, 6, 8, 9, Color("8fd8b8"))
+			p.r(13, 3, 10, 4, Color("e8e4da"))
+			p.r(13, 20, 10, 7, Color("e8e4da"))
+		"k_scrubs":
+			p.poly([Vector2(11, 5), Vector2(18, 12), Vector2(25, 5), Vector2(34, 12), Vector2(30, 19), Vector2(27, 17), Vector2(27, 33), Vector2(9, 33), Vector2(9, 17), Vector2(6, 19), Vector2(2, 12)], Color("4fae88"))
+		"k_prism":
+			p.poly([Vector2(18, 3), Vector2(33, 30), Vector2(3, 30)], Color("b9d8ff"))
+			p.poly([Vector2(18, 3), Vector2(20, 30), Vector2(3, 30)], Color("e8f3ff"))
+			p.line(Vector2(18, 14), Vector2(31, 28), 2, Color("ffffff"))
+		"k_vial":
+			p.ell(18, 24, 9, 10, Color("7f9dff"))
+			p.box(15, 5, 6, 13, Color("c3cedd"))
+			p.r(13, 2, 10, 4, Color("8a5a34"))
+			p.r(13, 21, 3, 6, Color("e8f3ff"))
+		"k_rime":
+			p.poly([Vector2(6, 24), Vector2(12, 8), Vector2(25, 5), Vector2(32, 18), Vector2(27, 32), Vector2(11, 33)], Color("8fb2d6"))
+			p.poly([Vector2(12, 8), Vector2(25, 5), Vector2(21, 19)], Color("e8f3ff"))
+			p.poly([Vector2(6, 24), Vector2(12, 8), Vector2(21, 19), Vector2(11, 33)], Color("b9d8ff"))
 		"golem":
 			p.ell(18, 18, 14, 14, Color("3a4356"))
 			p.ell(18, 18, 8, 8, VIOLET)

@@ -110,7 +110,7 @@ func _hit(sim: Sim, fid: int, n: float, pid: int, how: String) -> float:
 func _goods() -> void:
 	ok(Defs.GOODS.has("shell") and Defs.GOODS.has("ration") and not Defs.trades("shell") and not Defs.trades("ration"), "shells and rations are goods nobody trades")
 	ok(Defs.RECIPES.shell.at == "factory" and Defs.RECIPES.ration.at == "kitchen", "made in the factory and the food plant")
-	ok(Gear.KIT.size() == 9, "nine kit items")
+	ok(Gear.KIT.size() == 18, "eighteen kit items")
 	for id: String in Gear.KIT:
 		var g := Defs.kit_good(id)
 		ok(Defs.GOODS.has(g) and Defs.GOODS[g].kind == "kit" and not Defs.trades(g), "kit good " + g)
@@ -1036,6 +1036,9 @@ func _one_mortar() -> void:
 			_stand(sim, ann, World.lair("hills") + Vector2(6, 0))
 			n += _events(_run(sim, 1.0), "shell").size()
 			f.hp = f.max
+			for own: int in [camp, mortar]:      # creatures that reach the camp must not end the count
+				if sim.state.builds.has(own):
+					sim.state.builds[own].hp = Sim.max_hp(sim.state.builds[own])
 		fired.append(n)
 	ok(fired[0] >= 9 and fired[0] <= 10 and fired[1] >= 13 and fired[1] <= 14 and fired[2] >= 17 and fired[2] <= 18, "shells in 40 s by level: %s" % str(fired))
 	ok(sim.command(ann, "upgrade", {"bid": mortar}) == "Already as good as it gets" and int(sim.state.builds[mortar].level) == SimSiege.MORTAR_TOP, "level 3 is the top")

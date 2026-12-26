@@ -1283,7 +1283,7 @@ func _draw_chain(c: Control, n: int) -> void:
 
 
 ## 5.6: the meter has three bars. One buys a drawn attack (the draw key under it lights up), all three the ultimate of your class
-const ULT_NAMES := {"blade": "Thousand Cuts", "gun": "Bullet Storm", "blast": "Carpet Bomb"}
+const ULT_NAMES := {"blade": "Thousand Cuts", "gun": "Bullet Storm", "blast": "Carpet Bomb", "engineer": "Mech Drop", "medic": "Nobody Dies", "mage": "Storm Dragon"}
 const ULT_GAP := 0.09                  # radians between two bars
 
 func _draw_ult(c: Control, at: Vector2, rad: float, ult: float, klass := "") -> void:

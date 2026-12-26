@@ -217,8 +217,9 @@ func friends() -> void:
 			for r in p.find_children("*", "TextureRect", true, false):
 				has_art = has_art or r.texture != null
 			var t := text_of(p)
-			check(has_art and not t.contains("First weapon") and not t.contains("only for the host") and t.contains(Gear.STARTERS[p.get_meta("klass")].play) and t.contains("For the company"), "the %s card has a picture, how it plays, and what it gives the company" % p.get_meta("klass"))
+			check(has_art and not t.contains("First weapon") and not t.contains("only for the host") and t.contains(Gear.STARTERS[p.get_meta("klass")].play), "the %s card has a picture and how it plays" % p.get_meta("klass"))
 	check(cards == Gear.STARTERS.size(), "every class has a card (%d)" % cards)
+	check(klass_more().contains("For the company"), "and under them stands what the picked class gives the company")
 	await shot("6_friends_step2_join")
 	main.ui.right_click()
 	check(T._at == "join", "right click goes back to step 1")
@@ -235,6 +236,14 @@ func klass_cards() -> Dictionary:
 		if p.has_meta("klass") and p.is_visible_in_tree():
 			out[p.get_meta("klass")] = p
 	return out
+
+
+## What the panel under the cards says about the class that is picked
+func klass_more() -> String:
+	for p in T.find_children("*", "PanelContainer", true, false):
+		if p.has_meta("klass_more") and p.is_visible_in_tree():
+			return text_of(p)
+	return ""
 
 
 func on_screen(what: String) -> void:
@@ -267,15 +276,15 @@ func klass() -> void:
 	check(T._at == "solo" and btn("Start solo", T) != null, "a new game asks everything on one page")
 	var free := T._slot                   # the empty slot this part of the test plays in, and empties again
 	var cards := klass_cards()
-	check(cards.size() == 3 and cards.keys() == Gear.STARTERS.keys(), "one pick: three cards")
+	check(cards.size() == 6 and cards.keys() == Gear.STARTERS.keys(), "one pick: six cards")
 	for id: String in cards:
 		var t := text_of(cards[id])
 		var has_art := 0
 		for r in cards[id].find_children("*", "TextureRect", true, false):
 			has_art += 1 if r.texture != null else 0
 		var s: Dictionary = Gear.STARTERS[id]
-		check(has_art >= 2 and t.contains(Defs.CEOS[s.ceo].title) and t.contains(Defs.CEOS[s.ceo].about) and t.contains(Gear.FAMILIES[id].title) and t.contains(s.play) and t.contains(Gear.KIT[s.kit[0]].title) and t.contains(Gear.KIT[s.kit[1]].title) and t.contains(s.start),
-			"the %s card: a still, the character and the class, the weapon, both items, how it plays, what works at once and what the company gets" % Gear.FAMILIES[id].title)
+		check(has_art >= 2 and t.contains(Defs.CEOS[s.ceo].title) and t.contains(Gear.FAMILIES[id].title) and t.contains(s.play),
+			"the %s card: a still, the weapon, the character, the class and how it plays" % Gear.FAMILIES[id].title)
 	on_screen("the class page alone")
 	await shot("k2_class_solo_%s" % size_)
 	# clicking a card picks it
@@ -286,6 +295,17 @@ func klass() -> void:
 	gun.gui_input.emit(e)
 	await wait(0.2)
 	check(T._klass == "gun", "a click picks the Gunner")
+	for id: String in Gear.STARTERS:      # the panel under the cards tells the rest about the one that is picked
+		var s: Dictionary = Gear.STARTERS[id]
+		T._klass = id
+		T._fill()
+		await wait(0.1)
+		var more := klass_more()
+		check(more.contains(Defs.CEOS[s.ceo].about) and more.contains(Gear.KIT[s.kit[0]].title) and more.contains(Gear.KIT[s.kit[1]].title) and more.contains(s.start), "%s: both items, what works at once and what the company gets" % Gear.FAMILIES[id].title)
+		on_screen("the page with the %s" % Gear.FAMILIES[id].title)
+	T._klass = "gun"
+	T._fill()
+	await wait(0.1)
 	main.ui.right_click()
 	check(T._at == "main", "right click goes back to the first page")
 	await hit("New game", T)
@@ -319,7 +339,7 @@ func klass() -> void:
 	await wait(0.8)
 	check(chose.size() == 1 and chose[0][0] == "host" and chose[0][1].get("klass", "") == "blast", "Start hosting sends the class")
 	p = S.state.players[S.my_pid] if S.role == Session.Role.HOST else {}
-	check(p.get("weapon", "") == "sabre" and p.get("kit", []) == ["fuse", "satchel"], "the hosted game starts with the Explosives expert's set")
+	check(p.get("weapon", "") == "pipe" and p.get("gun", "") == "launcher" and p.get("kit", []) == ["fuse", "satchel"], "the hosted game starts with the Explosives expert's set")
 	main._on_menu("menu", {})
 	await wait(0.3)
 	DirAccess.remove_absolute(Session.slot_path(free))
@@ -331,7 +351,7 @@ func klass() -> void:
 	T._addr.text = "192.168.1.20"
 	T._typed(T._addr.text)
 	await hit("Join", T)
-	check(T._at == "who" and text_of(T).contains("Step 2 of 2") and btn("Join the game", T) != null and klass_cards().size() == 3, "joining: step 2 is your name and the pick")
+	check(T._at == "who" and text_of(T).contains("Step 2 of 2") and btn("Join the game", T) != null and klass_cards().size() == 6, "joining: step 2 is your name and the pick")
 	on_screen("the class page for a guest")
 	await shot("k5_class_guest_%s" % size_)
 	main.ui.right_click()

@@ -11,10 +11,10 @@ const GUARD_COST := 40
 const WAKE_COST := 3000
 const WAKE_FOREMAN := 8000
 const WAKE := {"repo": 1000, "warden": WAKE_COST, "foreman": WAKE_FOREMAN, "board": 20000}
-const SIZE := {"crawler": 0.5, "brute": 0.9, "bulwark": 0.9, "warden": 1.5, "foreman": 1.6, "repo": 1.2, "board": 1.6, "thug": 0.5, "enforcer": 0.8, "needler": 0.5, "stalker": 0.5}      # metres, for touching a fence
+const SIZE := {"crawler": 0.5, "brute": 0.9, "bulwark": 0.9, "warden": 1.5, "foreman": 1.6, "repo": 1.2, "board": 1.6, "thug": 0.5, "enforcer": 0.8, "mech": 1.0, "needler": 0.5, "stalker": 0.5}      # metres, for touching a fence
 const BOSSES := {"warden": "The Warden", "foreman": "The Foreman", "repo": "The Repo Man", "board": "The Chairman"}
 const BOSS_STAYS := 480.0
-const BOUNTY := {"crawler": 10, "spitter": 20, "brute": 55, "bulwark": 60, "stalker": 40, "needler": 40, "thug": 25, "enforcer": 60}
+const BOUNTY := {"crawler": 10, "spitter": 20, "brute": 55, "bulwark": 60, "stalker": 40, "needler": 40, "thug": 25, "enforcer": 60, "mech": 0}
 ## What each creature takes out of a wave's strength
 const POWER := {"crawler": 1.0, "spitter": 1.6, "stalker": 2.2, "needler": 2.4, "brute": 3.0, "bulwark": 3.2}
 const FALL := 0.9                     # anger lost per minute when nothing feeds it
@@ -170,7 +170,7 @@ static func saw(sim: Sim, e: Dictionary) -> void:
 static func _pets(sim: Sim, cid: int) -> int:
 	var n := 0
 	for f: Dictionary in sim.state.foes.values():
-		n += 1 if f.cid == cid and f.kind != "guard" else 0
+		n += 1 if f.cid == cid and not f.kind in ["guard", "mech"] else 0
 	return n
 
 

@@ -722,7 +722,10 @@ func have(goods: Dictionary) -> void:
 
 
 ## A gun if you have none, and what is in your hand.
+## gun: the pistol of the first classes. Another class gets the gun it starts with (6.1)
 func arm(gun: String, hand := "") -> void:
+	if not Gear.can_hold(Gear.klass_of(me()), gun):
+		gun = String(Gear.STARTERS[Gear.klass_of(me())].gun)
 	if String(me().get("gun", "")) == "":
 		if not gun in company().owned_gear:
 			company().owned_gear.append(gun)

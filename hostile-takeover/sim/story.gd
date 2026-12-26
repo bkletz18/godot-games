@@ -22,7 +22,7 @@ static func progress(state: Dictionary, cid: int) -> Array:
 		var n := 0.0
 		match g.id:
 			"weapon":
-				n = 1.0 if c.get("items", []).size() > 0 or c.owned_gear.any(func(id: String) -> bool: return id != "pipe" and Gear.WEAPONS.has(id)) else 0.0
+				n = 1.0 if c.get("items", []).size() > 0 or c.owned_gear.any(func(id: String) -> bool: return id != "pipe" and (Gear.WEAPONS.has(id) or Gear.GUNS.has(id))) else 0.0
 			"worth":
 				n = maxf(0.0, c.worth)
 			"jobs":

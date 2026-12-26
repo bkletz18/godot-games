@@ -961,7 +961,7 @@ func guns() -> void:
 				first = foe.max - foe.hp
 		var shot: int = g.ev.filter(func(e: Dictionary) -> bool: return e.kind == "shoot").size()
 		var loads: int = g.ev.filter(func(e: Dictionary) -> bool: return e.kind == "reload").size()
-		ok(loads > 1 and shot + g.f.mag == d.mag + (100 - g.c.stock.ammo) and g.sim.log.get("shot", 0) == shot and kinds.has(Attacks.GUN_SHOT[id]), "%s: %d shots in 30 s, %d reloads, ammo %d, %s, %.0f damage a second to something staggered" % [id, shot, loads, g.c.stock.ammo, kinds.keys(), (foe.max - foe.hp) / 30.0])
+		ok(loads > 1 and shot + g.f.mag == d.mag + (100 - g.c.stock.ammo) and g.sim.log.get("shot", 0) == shot and kinds.has(Attacks.gun_shot(id)), "%s: %d shots in 30 s, %d reloads, ammo %d, %s, %.0f damage a second to something staggered" % [id, shot, loads, g.c.stock.ammo, kinds.keys(), (foe.max - foe.hp) / 30.0])
 		ok(g.sim.foes.mags[1].n == g.f.mag, "%s: host and fighter agree on the magazine" % id)
 	# no gun, no ammo, old callers
 	var g := ring()
@@ -1272,7 +1272,7 @@ func newcomers() -> void:
 			b.act = "idle"
 			b.dir = c[0]
 			g.sim.foes.step(DT)
-		ok(absf(b.max - b.hp - 13 * c[1]) < 0.2, "bulwark, bullet: %.1f damage" % (b.max - b.hp))
+		ok(absf(b.max - b.hp - Gear.GUNS.pistol.dmg * c[1]) < 0.2, "bulwark, bullet: %.1f damage" % (b.max - b.hp))
 	# a needler's shot goes back: caught by the parry, thrown by the next attack
 	var g := ring()
 	g.sim.foes.spawn("needler", Vector2(60, 50), 0)
@@ -2186,7 +2186,7 @@ func kits() -> void:
 		told = told and Gear.KIT[id].about != "" and not Gear.KIT[id].stat.is_empty() and not Gear.KIT[id].in.is_empty()
 	for id: String in Gear.FAMILIES:
 		told = told and Gear.FAMILIES[id].two != "" and Gear.FAMILIES[id].four != ""
-	ok(told and Gear.KIT.size() == 9, "nine kit items, each with a text, a cost and something it does alone")
+	ok(told and Gear.KIT.size() == 18, "eighteen kit items, each with a text, a cost and something it does alone")
 	var ks := Gear.kit_stats(["edge", "edge", "guard", "plate", "fuse"])
 	ok(ks.klass == "blade" and ks.sweep and ks.mark and ks.charge and not ks.burst and is_equal_approx(ks.melee, 0.12) and Gear.klass(["edge"]).id == "", "kit_stats: four of a family names you, numbers add up")
 	var plain := Fighter.new(1, {"gun": "pistol"})

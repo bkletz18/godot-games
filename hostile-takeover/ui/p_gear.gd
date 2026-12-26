@@ -15,16 +15,23 @@ var _drop := -1            # the slot you are asked about before its item goes b
 const TABS := [["melee", "Melee"], ["guns", "Guns"], ["items", "Loot"], ["armor", "Armor"], ["spells", "Spells"], ["kit", "Kit"]]
 ## Together your class is the first thing here: it comes from the six items you carry (the tab's id stays "kit")
 const TABS_TOGETHER := [["kit", "Class"], ["melee", "Melee"], ["guns", "Guns"], ["items", "Loot"], ["armor", "Armor"], ["spells", "Spells"]]
-const FAM_COL := {"blade": Color("d9c0a0"), "gun": Color("ffb938"), "blast": Color("ff8a4a")}
+const FAM_COL := {"blade": Color("d9c0a0"), "gun": Color("ffb938"), "blast": Color("ff8a4a"), "engineer": Color("cdf25a"), "medic": Color("6fe8ae"), "mage": Color("b9d8ff")}
 const KINDS := {"melee": "weapon", "guns": "gun", "armor": "armor"}
 const ASK_BTN_W := 196.0   # the buttons of the question an old save gets ("Pick Explosives expert" is the longest)
 const RANK_SAY := ["", "From the first minute", "2 more %s items", "All 6 %s items"]      # under each rank: what it takes
-const KIND_WORD := {"blade": "blade", "gun": "gun", "blast": "blast"}
+const KIND_WORD := {"blade": "blade", "gun": "gun", "blast": "blast", "engineer": "engineer", "medic": "medic", "mage": "mage"}
 const SLOT_H := 32.0       # one of the six slots on the Class page
 
 
 func _table() -> Dictionary:
-	return {"melee": Gear.WEAPONS, "guns": Gear.GUNS, "armor": Gear.ARMOR, "spells": Gear.SPELLS}.get(tab, {})
+	if tab in ["melee", "guns"]:           # 6.1: the weapons of your class, and whatever an old save left in your hand
+		var out := {}
+		var from: Dictionary = Gear.WEAPONS if tab == "melee" else Gear.GUNS
+		for id: String in from:
+			if Gear.can_hold(Gear.klass_of(ui.my()), id) and (ui.together() or Gear.twin(id) == id) or id == _worn():
+				out[id] = from[id]
+		return out
+	return {"armor": Gear.ARMOR, "spells": Gear.SPELLS}.get(tab, {})
 
 
 ## What is in your hands, or on your back. A thing with traits counts as what it was made from.
@@ -206,7 +213,7 @@ func _why(d: Dictionary) -> String:
 ## name, value, best there is, unit text, lower is better
 func _stats(id: String, kind := tab) -> Array:
 	var d: Dictionary = {"melee": Gear.WEAPONS, "guns": Gear.GUNS, "armor": Gear.ARMOR}[kind][id]
-	var up := 1.0 + Gear.HONE_DMG * _hone(id)
+	var up := 1.0 + Gear.HONE_DMG * _hone(id) + Gear.own_part(Gear.klass_of(ui.my()), id)
 	match kind:
 		"melee": return [["Damage", float(d["dmg"]) * up, 60.0, "%d"], ["Speed", float(d["speed"]) * 100.0, 170.0, "%d%%"], ["Reach", d["reach"], 4.2, "%.1f m"], ["Breaks guard", d["posture"], 32.0, "%d"]]
 		"guns": return [["Damage", float(d["dmg"]) * int(d["shots"]) * up, 90.0, "%d"], ["Rate of fire", 1.0 / float(d["wait"]), 3.2, "%.1f"], ["Range", d["range"], 28.0, "%d m"], ["Magazine", d["mag"], 9.0, "%d"], ["Breaks guard", int(d["posture"]) * int(d["shots"]), 52.0, "%d"]]
@@ -427,6 +434,8 @@ func _item(i: Dictionary) -> void:
 	else:
 		var on := ui.facts.in_hand(i)
 		var use := UiW.Btn.new("Put it away" if on else "Use it", func() -> void: ui.cmd("item_equip", {"id": id}), "" if on else "go").big(200)
+		if not on and not Gear.can_hold(Gear.klass_of(ui.my()), base):      # 6.1
+			use.put("Use it", "Only %s can use this" % Gear.a_klass(Gear.made_for(base)))
 		kids.append(UiSkin.row([UiW.Btn.new("Scrap...", func() -> void:
 			_sure = id
 			_redo_soon(), "", "Use something else first" if on else "").big(110, 44, 14), UiSkin.grow(""), use], 8))

@@ -20,7 +20,12 @@ static func reroll_cost(state: Dictionary, cid: int, it: Dictionary) -> Dictiona
 static func roll(sim: Sim, power: float, least := 0) -> Dictionary:
 	var r := sim.rnd()
 	var tier := maxi(least, 3 if r < power * 0.008 else 2 if r < power * 0.035 else 1 if r < 0.25 + power * 0.05 else 0)
-	var it := Gear.roll_item(sim._rng, tier)
+	var classes := []                     # 6.1: what turns up fits somebody who plays
+	for p: Dictionary in sim.state.get("players", {}).values():
+		var f := Gear.klass_of(p) if p.get("on", true) else ""
+		if f != "" and f not in classes:
+			classes.append(f)
+	var it := Gear.roll_item(sim._rng, tier, "", classes)
 	it.id = sim.new_id()
 	return it
 
@@ -61,6 +66,8 @@ static func command(sim: Sim, pid: int, what: String, args: Dictionary) -> Strin
 		"item_equip":                  # what you already hold goes away again
 			if has != 0 and has != pid:
 				return "%s is holding that" % sim.state.players[has].name
+			if not Gear.can_hold(Gear.klass_of(p), it.base):
+				return Sim._not_yours(it.base)
 			p[key] = 0 if p[key] == it.id else it.id
 		"item_scrap":
 			if has != 0 and has != pid:

@@ -9,7 +9,7 @@ extends SceneTree
 ## A fifth word plays the heavy key as well (5.9): "first" = the blow everybody has, at three power marks; "slash", "ricochet" or "sticky" = that
 ## won move, on every weapon it fits, at two marks. Without it the player only makes normal blows.
 ## "weave_rail" (or another gun): normal blows, and that gun fired in between whenever a hit has put a bullet back.
-## The row filter "class" plays the twelve class rows only (the table the balance is tuned on).
+## The row filter "class" plays the 24 class rows only (the table the balance is tuned on).
 ## It checks nothing: the numbers are for whoever tunes the siege. One fight takes 3 to 8 seconds here.
 
 const CT := preload("res://test/combat_test.gd")
@@ -57,6 +57,18 @@ const ROWS := [
 	["Explosives class start, one mortar", 0, "start", false, "blast"],
 	["Explosives class full, no mortar", -1, "full", false, "blast"],
 	["Explosives class full, one mortar", 0, "full", false, "blast"],
+	["Engineer class start, no mortar", -1, "start", false, "engineer"],
+	["Engineer class start, one mortar", 0, "start", false, "engineer"],
+	["Engineer class full, no mortar", -1, "full", false, "engineer"],
+	["Engineer class full, one mortar", 0, "full", false, "engineer"],
+	["Medic class start, no mortar", -1, "start", false, "medic"],
+	["Medic class start, one mortar", 0, "start", false, "medic"],
+	["Medic class full, no mortar", -1, "full", false, "medic"],
+	["Medic class full, one mortar", 0, "full", false, "medic"],
+	["Mage class start, no mortar", -1, "start", false, "mage"],
+	["Mage class start, one mortar", 0, "start", false, "mage"],
+	["Mage class full, no mortar", -1, "full", false, "mage"],
+	["Mage class full, one mortar", 0, "full", false, "mage"],
 	# and true at the end: orders a breaker shell BREAK_AFTER seconds after each hardening ("breaker" plays these three only)
 	["Swordsman breaker start, one mortar", 0, "start", false, "blade", true],
 	["Gunner breaker start, one mortar", 0, "start", false, "gun", true],
@@ -227,6 +239,8 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "",
 					f.special_landed()
 			if e.kind == "move" and e.get("what", "") == "load" and int(e.get("pid", 0)) == pid:
 				f.loaded(String(e.gun))      # 5.10
+			elif e.kind == "move" and e.has("for"):
+				f.helped(e)                  # 6.1
 			match e.kind:
 				"warp":
 					if int(e.get("pid", 0)) == pid:

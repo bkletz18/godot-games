@@ -165,10 +165,16 @@ func _moves() -> Array:
 
 const DRAWN := {"blade": ["me:move:dash", "Hold {draw} and draw a line with the mouse, then let go. You dash along it and cut everything on the way."],
 	"gun": ["me:move:volley", "Hold {draw} and pass the mouse over creatures to mark them, then let go. Every mark is shot. One creature can be marked three times."],
-	"blast": ["me:move:trail", "Hold {draw} and draw a line on the ground, then let go. Bombs land all along it."]}
+	"blast": ["me:move:trail", "Hold {draw} and draw a line on the ground, then let go. Bombs land all along it."],
+	"engineer": ["me:move:wire", "Hold {draw} and draw a line on the ground, then let go. Live wire lies there and bites whatever stands on it."],
+	"medic": ["me:move:rounds", "Hold {draw} and draw a line with the mouse, then let go. You run along it, cut what is in the way, and shield and heal every teammate you pass."],
+	"mage": ["me:move:spines", "Hold {draw} and draw a line on the ground, then let go. Ice comes up all along it and freezes what it hits."]}
 const ULTS := {"blade": ["fx:sheathe", "Thousand Cuts", "{ultimate} and you are gone from sight, cutting one after another. Flick the mouse to choose who is next. At the end click once: the sword goes home and every cut bursts."],
 	"gun": ["act:storm", "Bullet Storm", "{ultimate} and your gun fires without stopping for a few seconds. Just aim. Nothing can hurt you while it lasts."],
-	"blast": ["me:move:carpet", "Carpet Bomb", "{ultimate}, then draw the bomber's path with the mouse and click. Click again when the bombs lie there and they all go off."]}
+	"blast": ["me:move:carpet", "Carpet Bomb", "{ultimate}, then draw the bomber's path with the mouse and click. Click again when the bombs lie there and they all go off."],
+	"engineer": ["me:move:mech", "Mech Drop", "Point where it should land and press {ultimate}. It hits hard as it comes down, then fights beside you for 12 seconds."],
+	"medic": ["me:move:nobody", "Nobody Dies", "{ultimate}, and for 6 seconds nobody on your team can fall. Everybody heals and hits harder, and whoever was down gets up."],
+	"mage": ["me:move:dragon", "Storm Dragon", "{ultimate}, then draw the dragon's path with the mouse and click. It freezes and strikes whatever is under it."]}
 
 
 func _klass() -> Array:
@@ -192,6 +198,27 @@ func _klass() -> Array:
 					"foes": foes, "enter": func() -> void: s.arm("pistol", "gun"), "tick": func() -> void: s.have({"ammo": 60}), "count": func() -> Array: return [s.n("ev:kit:pin"), 1]},
 				{"id": "use", "title": "Hurt what is pinned", "text": "A pinned creature takes 25% more from bullets, heavy blows and blasts. Keep shooting, and spend your power with {heavy} while it is pinned.",
 					"foes": foes, "tick": func() -> void: s.have({"ammo": 60}), "count": func() -> Array: return [s.n("boost"), 6]}])
+		"engineer":
+			var foes := [["crawler", {"hp": 10.0, "still": true}, 2, 5.0]]
+			out.append_array([
+				{"id": "trick", "title": "Your roll sets a turret", "text": "Roll with {roll}. A small turret stays where you started and shoots what comes near for 8 seconds. The next one is ready after a short wait.",
+					"foes": foes, "count": func() -> Array: return [s.n("ev:move:turret"), 2]},
+				{"id": "use", "title": "Hit what it shorts", "text": "What a turret hits takes 25% more from you and your friends for 4 seconds. Stay near your turret and hit with {attack}.",
+					"foes": foes, "count": func() -> Array: return [s.n("boost"), 5], "hint": func() -> String: return "They are shorted. Hit!" if s.marked("short") else ""}])
+		"medic":
+			var foes := [["crawler", {"hp": 10.0, "only": ["late_bite"], "eager": true}, 1, 5.0]]
+			out.append_array([
+				{"id": "trick", "title": "Your parry is a shield", "text": "Parry the bite: {guard} as the gold ring touches you. It shields you, and the teammate nearest to you.",
+					"foes": foes, "count": func() -> Array: return [mini(s.n("ev:move:cover"), 1), 1], "hint": _ring_hint},
+				{"id": "use", "title": "Dose it", "text": "Your bullets and the third blow of a combo dose a creature. For 5 seconds it takes 25% more from everybody. Hit three times, then go on.",
+					"foes": [["crawler", {"hp": 12.0, "still": true}, 1, 4.0]], "count": func() -> Array: return [s.n("boost"), 5], "hint": func() -> String: return "It is dosed. Hit!" if s.marked("dose") else ""}])
+		"mage":
+			var foes := [["crawler", {"hp": 12.0, "still": true}, 2, 4.0]]
+			out.append_array([
+				{"id": "trick", "title": "Two chills freeze", "text": "Spells, bullets and the third blow of a combo chill a creature. Chill it twice and it freezes. Try {spell_2}, then your blade.",
+					"foes": foes, "tick": func() -> void: s.fighter().mana = s.fighter().max_mana, "count": func() -> Array: return [s.n("ev:kit:freeze"), 2]},
+				{"id": "use", "title": "Break the ice", "text": "A heavy blow on something frozen bursts the ice and hurts everything near it. Freeze one, then {heavy}.",
+					"foes": foes, "tick": func() -> void: s.fighter().mana = s.fighter().max_mana, "count": func() -> Array: return [s.n("ev:kit:shatter"), 1]}])
 		_:
 			var foes := [["crawler", {"hp": 10.0, "still": true}, 2, 3.5]]
 			out.append_array([
@@ -233,10 +260,19 @@ func _klass() -> Array:
 			out.append({"id": "rank2", "title": "Rank 2: never empty", "text": "Now every roll and every parry reloads your gun. Shoot it empty, roll with {roll}, and go on shooting.",
 				"foes": [["brute", {"hp": 6.0, "still": true}, 1, 8.0]], "enter": func() -> void: s.arm("pistol", "gun"), "tick": func() -> void: s.have({"ammo": 60}),
 				"count": func() -> Array: return [s.n("roll_load"), 2]})
+		"engineer":
+			out.append({"id": "rank2", "title": "Rank 2: two turrets", "text": "Now two of your turrets can stand at once, and they fire faster. Roll with {roll}, wait for the next one, and roll again.",
+				"foes": [["crawler", {"hp": 8.0, "still": true}, 3, 5.0]], "count": func() -> Array: return [s.n("ev:move:turret"), 2]})
+		"medic":
+			out.append({"id": "rank2", "title": "Rank 2: hits that heal", "text": "Now every parry, and every creature that falls near you, heals you and your friends close by. Beat these three.",
+				"foes": [["crawler", {"hp": 1.0}, 3, 5.0]], "count": func() -> Array: return [mini(s.n("ev:move:mend"), 2), 2]})
+		"mage":
+			out.append({"id": "rank2", "title": "Rank 2: the cold spreads", "text": "Now freezing one creature chills those within 3 metres, and shatters hit harder. Freeze the pack with {spell_2} and your blade.",
+				"foes": [["crawler", {"hp": 8.0, "still": true, "apart": 1.5}, 4, 4.0]], "tick": func() -> void: s.fighter().mana = s.fighter().max_mana, "count": func() -> Array: return [s.n("ev:kit:freeze"), 3]})
 		_:
 			out.append({"id": "rank2", "title": "Rank 2: twice, and in a chain", "text": "Now every charge goes off twice, and what you kill explodes and hurts the rest. Roll in with {roll} and start the chain.",
 				"foes": [["crawler", {"hp": 0.8, "still": true}, 5, 3.5]], "count": func() -> Array: return [s.n("ev:foe_dead"), 5]})
-	out.append({"id": "mix", "title": "Classes work together", "text": "A Swordsman marks, a Gunner pins, an Explosives expert cracks, and each mark helps the others' blows. So a mixed team is the strongest. You can change class at headquarters, free, on the same page. %s is only where you start." % name_})
+	out.append({"id": "mix", "title": "Classes work together", "text": "A Swordsman marks, a Gunner pins, an Explosives expert cracks, an Engineer's turret shorts, a Medic doses and a Mage freezes. Each mark helps the others' blows, so a mixed team is the strongest. You can change class at headquarters, free, on the same page. %s is only where you start." % name_})
 	return out
 
 

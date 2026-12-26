@@ -771,7 +771,18 @@ Chosen by the owner so the land fits the inked black, silver and rust characters
 - **Violet is the Land's.** No violet pool under guards, thugs and enforcers. A sprite's `tone` leaves violet pixels alone, so the seams of the lair's stones stay lit.
 - **Test.** `test/colour_shots.tscn -- <folder> <scenes> [quality]`: frozen pictures of every boss, the hired people, the depot and the first base.
 ## Weapon looks notes
-- All 12 weapons are meshes of their own: `assets/bodies/arm-<weapon>.res`, loaded by `Held.solid` (view/held.gd), painted by `view/body_arm.gdshader` with the strip `outfits.png` that the outfits use (`Body.strip`). Only their look is new: grips, lengths and rules are as they were.
+- The first 12 weapons are meshes of their own: `assets/bodies/arm-<weapon>.res`, loaded by `Held.solid` (view/held.gd), painted by `view/body_arm.gdshader` with the strip `outfits.png` that the outfits use (`Body.strip`). Only their look is new: grips, lengths and rules are as they were.
 - The ribbon on each takes the player's colour: `_mat("solid_<weapon>_<look>")`, one material for each of the `Sim.MOST_PLAYERS`.
 - A weapon without a mesh gets its old picture `held_<id>.png` with thickness. That picture is also needed for the grip's proportions, so keep it.
+- **Class weapons (looks only).** Fourteen more meshes, icons and pictures: wrench, breaker, rivet, arc (Engineer), drip, bonesaw, dart, needle (Medic), cane, scythe, shard, icicle (Mage), returner (Lawyer), launcher (Liquidator). Grips and lengths are in held.json; `drip` and `scythe` are carried upright like the spear. `test/view_check.gd` checks each one as soon as it is in `Gear.WEAPONS` or `Gear.GUNS`.
 - **Making them.** tools/anim/README.md, "Weapons".
+
+## New classes notes
+- **Six classes.** `Gear.FAMILIES` has engineer, medic and mage beside blade, gun and blast. Characters: `CEOS` engineer, intern, consultant (`mage` is only kept for old saves; `Gear.CASTERS` are the ones whose spells hit harder).
+- **Own weapons.** Every entry of `Gear.WEAPONS` and `Gear.GUNS` has `klass`. `Gear.can_hold(klass, id)` is the rule (no class may hold everything, so old saves without one still work), `made_for(id)` whose it is, `twin(id)` which of the first twelve a new weapon behaves like (`like`). `Sim` refuses to make, hold or equip somebody else's; loot is rolled for the classes that play. A weapon already in hand stays until the player changes class; another class's weapon in storage cannot be taken up again.
+- **The Liquidator's pipe** hits 50% harder in their hands (`Gear.own_part`, counted in `Fighter` and in `Arsenal.stat`).
+- **Host side** is `combat/six.gd` (`Moves.Six`): turrets (a zone "turret"), the live wire, the mech (a foe of kind "mech" on the company's side), covers and mends, chill, ice (`foe.ice`) and shatter, ice spines, the dragon. New marks on creatures: `short`, `dose`, `cold`. Numbers in `Gear.KIT_TUNE` and in `Fighter` (`WIRE_`, `MECH_`, `ROUNDS_`, `NOBODY_`, `SPINE_`, `DRAGON_`).
+- **For a player.** A `move` event with `for: [pids]` changes that player's own fighter: main.gd hands it to `Fighter.helped` (cover, mend, nobody). Lessons count what the host says as `ev:move:<what>`, what the own fighter says as `me:move:<what>`.
+- **Drawn** by `view/six.gd`.
+- **Strength.** `test/sim_wins.gd`, class start and one mortar, of 24: Swordsman 14, Gunner 10, Explosives 8, Engineer 16, Medic 16, Mage 12. The scripted player hardly uses the second weapon and is alone, so this says little about help for others. `test/sim_party.gd` with 3 and 6 mixed players won 6 of 6.
+- **Tests.** `test/new_classes.gd` (headless), `test/new_shots.tscn` (pictures), `test/school.tscn -- <folder> klass:medic` and so on.

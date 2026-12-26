@@ -761,6 +761,36 @@ func klass_step(id: String, x: Dictionary) -> void:
 				press("roll")
 			if id == "use" and f.built >= 2.0 and every(25):
 				press("heavy")
+		"engineer":
+			if id == "use" and school.marked("short"):
+				hit(x)
+			elif where(x).distance_to(f.pos) > 4.0:
+				point(where(x))
+				walk(where(x), 3.8)
+			else:
+				stop()
+				if every(70):
+					press("roll")
+		"medic":
+			point(where(x))
+			if id == "use":
+				hit(x)
+			elif defend():
+				stop()
+			elif id == "rank2":
+				hit(x)
+			elif where(x).distance_to(f.pos) > 2.2:
+				walk(where(x), 2.0)
+			else:
+				stop()
+		"mage":
+			var cold := near_frozen()
+			if id == "use" and not cold.is_empty():
+				hit(cold, 1.9, "heavy")
+			else:
+				hit(x)
+				if every(90) and where(x).distance_to(f.pos) < 3.5:
+					press("spell_2")
 		_:
 			if f.hand == "gun" and every(20):
 				press("swap")
@@ -775,6 +805,13 @@ func klass_step(id: String, x: Dictionary) -> void:
 				press("roll")
 			elif id == "rank2" and every(15):
 				press("attack")
+
+
+func near_frozen() -> Dictionary:
+	for x: Dictionary in ui.state.foes.values():
+		if x.act != "dead" and x.get("ice", 0.0) > 0.0:
+			return x
+	return {}
 
 
 func drawn(x: Dictionary) -> void:

@@ -24,7 +24,7 @@ const LIST := [
 		{"id": "flash", "title": "Flash strikes", "icon": "melee", "about": "New moves, one for each class"},
 		{"id": "special", "title": "Special moves", "icon": "wave", "about": "All three are yours, power fills up"},
 		{"id": "leaders", "title": "Pack leaders", "icon": "boss", "about": "Three of them, one after the other"},
-		{"id": "both", "title": "Blade and gun together", "icon": "gun", "about": "The sabre loads the gun"},
+		{"id": "both", "title": "Blade and gun together", "icon": "gun", "about": "The blade loads the gun"},
 		{"id": "people", "title": "Guard, Thug, Enforcer", "icon": "warn", "about": "New looks. Pick who fights you"},
 		{"id": "outfits", "title": "Class outfits", "icon": "people", "about": "Change class and look at yourself"},
 		{"id": "map", "title": "The new map", "icon": "map", "about": "The big map and the Iron Hills"},
@@ -167,7 +167,8 @@ func _storm() -> Dictionary:
 
 
 func _flash() -> Dictionary:
-	var how := {"blade": "The Swordsman lunges right through and cuts.", "gun": "The Gunner hops back and shoots. Keep the gun in your hand.", "blast": "The Explosives expert leaps in and leaves a charge behind."}
+	var how := {"blade": "The Swordsman lunges right through and cuts.", "gun": "The Gunner hops back and shoots. Keep the gun in your hand.", "blast": "The Explosives expert leaps in and leaves a charge behind.",
+		"engineer": "The Engineer leaves a turret where they stood.", "medic": "The Medic strikes and is shielded.", "mage": "The Mage strikes and chills it."}
 	return {"klass": true,
 		"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
 		"foes": [["crawler", {"hp": 0.3, "still": true, "apart": 5.0}, 5, 7.0], ["crawler", {"hp": 8.0, "only": ["late_bite"], "eager": true}, 1, 6.0]],
@@ -193,7 +194,7 @@ func _special() -> Dictionary:
 			s.have({"ammo": 60})
 			_power(),
 		"lines": func() -> Array: return [String(what[s.pick]), "Point at them and press {heavy}. It needs two power marks or more. Here your power comes back by itself.",
-			"The slash and the shot have new animations. {swap} changes between sabre and gun."]}
+			"The slash and the shot have new animations. {swap} changes between blade and gun."]}
 
 
 ## Spent power is back a moment later.
@@ -226,7 +227,7 @@ func _both() -> Dictionary:
 			s.arm("pistol", "blade")
 			s.company().stock["ammo"] = 0
 			s.last_bullet(),
-		"lines": ["Your gun has one bullet, and here there are none in storage. Every sabre hit that lands puts one in.", "Hit a few times, press {swap}, shoot them, swap back.",
+		"lines": ["Your gun has one bullet, and here there are none in storage. Every blade hit that lands puts one in.", "Hit a few times, press {swap}, shoot them, swap back.",
 			"Swap right after a hit and you get 30 stamina back, once every 6 seconds. The green bar lights up."]}
 
 
@@ -240,7 +241,7 @@ func _people() -> Dictionary:
 
 
 func _outfits() -> Dictionary:
-	var who := {"blade": "The Swordsman is the Lawyer.", "gun": "The Gunner is the Banker.", "blast": "The Explosives expert is the Liquidator."}
+	var who := {"blade": "The Swordsman is the Lawyer.", "gun": "The Gunner is the Banker.", "blast": "The Explosives expert is the Liquidator.", "engineer": "This is the Engineer.", "medic": "The Medic is the Intern.", "mage": "The Mage is the Consultant."}
 	return {"klass": true, "start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
 		"tick": func() -> void: s.have({"ammo": 60}),
 		"lines": func() -> Array: return ["Each class has an outfit of its own. " + String(who[s.klass]), "Pick another class here and watch it change.", "Turn the mouse wheel to come closer. Walk, roll with {roll} and strike with {attack} to see it move."]}

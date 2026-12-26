@@ -27,7 +27,7 @@ const PATTERNS := {
 
 
 static func pattern(weapon: String) -> Dictionary:
-	return PATTERNS.get(weapon, PATTERNS.pipe)
+	return PATTERNS.get(Gear.twin(weapon), PATTERNS.pipe)
 
 
 ## The stage a fighter plays. The same weapon and seed always give the same one

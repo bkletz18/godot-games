@@ -6,7 +6,8 @@ extends Node
 
 const SIZES := {"big": [1600, 900], "small": [1280, 720]}
 const DIR := "user://test-klass/"
-const FULL := {"blade": ["edge", "guard", "plate", "edge", "guard", "plate"], "gun": ["sight", "spring", "drum", "sight", "spring", "drum"], "blast": ["fuse", "satchel", "powder", "fuse", "satchel", "powder"]}
+const FULL := {"blade": ["edge", "guard", "plate", "edge", "guard", "plate"], "gun": ["sight", "spring", "drum", "sight", "spring", "drum"], "blast": ["fuse", "satchel", "powder", "fuse", "satchel", "powder"],
+	"engineer": ["coil", "battery", "apron", "coil", "battery", "apron"], "medic": ["gauze", "salts", "scrubs", "gauze", "salts", "scrubs"], "mage": ["prism", "vial", "rime", "prism", "vial", "rime"]}
 
 var out := "user://"
 var main: Node
@@ -140,7 +141,7 @@ func practice_page() -> void:
 	t.page("practice")
 	await frames(5)
 	var picks := with_meta("pklass", t)
-	ok(picks.size() == 4 and picks.map(func(b: Node) -> String: return b.text) == ["Swordsman", "Gunner", "Explosives expert", "No class"], "Fight a boss: pick a class, or none: %s" % [picks.map(func(b: Node) -> String: return b.text)])
+	ok(picks.size() == 7 and picks.map(func(b: Node) -> String: return b.text) == ["Swordsman", "Gunner", "Explosives expert", "Engineer", "Medic", "Mage", "No class"], "Fight a boss: pick a class, or none: %s" % [picks.map(func(b: Node) -> String: return b.text)])
 	ok(t._box.get_global_rect().end.y <= ui.size.y + 1.0, "the page still fits the screen")
 	for b: Node in picks:
 		if b.get_meta("pklass") == "gun":
@@ -182,6 +183,8 @@ func run() -> void:
 	for f: String in FULL:
 		for r in [1, 2, 3]:
 			p["klass"] = f
+			p.weapon = Gear.STARTERS[f].weapon
+			p.gun = Gear.STARTERS[f].gun
 			p.kit = FULL[f].slice(0, Gear.RANK_ITEMS[r - 1])
 			await page()
 			var all := texts(gear)
@@ -189,7 +192,7 @@ func run() -> void:
 			ok(all.contains("You are %s" % Gear.a_klass(f)) and (all.contains("2 more items unlock your next power") if r < 3 else all.contains("All three ranks are yours")), "%s rank %d: who you are and what is missing" % [Gear.FAMILIES[f].title, r])
 			ok(with_meta("rank").size() == 3 and all.contains(Gear.rank_text(f, 1)) and all.contains(Gear.rank_text(f, 2)) and all.contains(Gear.rank_text(f, 3)), "three ranks, each with what it gives")
 			var others := Gear.FAMILIES.keys().filter(func(k: String) -> bool: return k != f)
-			ok(not all.contains(Gear.FAMILIES[others[0]].title) and not all.contains(Gear.FAMILIES[others[1]].title), "only your own class is on the page")
+			ok(not others.any(func(k: String) -> bool: return all.contains(Gear.FAMILIES[k].title)), "only your own class is on the page")
 			var next := with_meta("next")
 			var go := wax()
 			if r < 3:
@@ -204,6 +207,18 @@ func run() -> void:
 			var want := "%s  %s" % [Gear.FAMILIES[f].title, ["", "To rank 2: 0 of 2 items", "To rank 3: 0 of 2 items", "Rank 3"][r]]
 			ok(hud.klass_line() == want, "the plate by your health: %s" % hud.klass_line())
 			await shot("%s_rank%d" % [f, r])
+			if r == 1:                        # 6.1: the Gear page has the weapons of this class and nobody else's
+				for part: Array in [["melee", Gear.WEAPONS], ["guns", Gear.GUNS]]:
+					ui.open("gear", part[0])
+					gear.redo()
+					await frames(5)
+					var text := texts(gear)
+					var own: Array = part[1].keys().filter(func(id: String) -> bool: return Gear.made_for(id) == f)
+					var rest: Array = part[1].keys().filter(func(id: String) -> bool: return Gear.made_for(id) != f)
+					ok(not own.is_empty() and own.all(func(id: String) -> bool: return text.contains(part[1][id].title)) and not rest.any(func(id: String) -> bool: return text.contains(part[1][id].title)), "%s, %s: only their own: %s" % [f, part[0], own])
+					ok(cut_in(gear).is_empty(), "no text is cut there")
+					await shot("%s_%s" % [f, part[0]])
+				await page()
 	# Make this, with nothing in the way: the rules get the order
 	p["klass"] = "gun"
 	p.kit = ["sight", "spring"]

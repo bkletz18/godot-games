@@ -1,5 +1,5 @@
 extends "res://test/sim_wins.gd"
-## The siege of the Iron Hills with 1 to 6 scripted players (Swordsman, Gunner, Explosives, and round again), with what each class starts with.
+## The siege of the Iron Hills with 1 to 6 scripted players (one of each class, the seed says who begins), with what each class starts with.
 ## godot --headless --path . -s test/sim_party.gd -- players mortar(-1 none, 0 one) fights first_seed [all | split]
 ## all: everybody stays on the Warden, whatever happens. split: each takes another anchor, and from three players on somebody (two from five on)
 ## leaves him for a pack at the camp. It checks nothing: the numbers are for whoever tunes the siege.
@@ -36,13 +36,14 @@ func _main() -> void:
 func party(world_seed: int, n: int, mortar: int, scale: float) -> Dictionary:
 	var sim := Sim.new(world_seed)
 	sim.set_mode("together")
+	Sim.Raid.take(sim)                    # 5.12: the ore depot is theirs already, so camps can be set
 	sim.boss_hp = Fighter.EASE[EASE].boss * scale
 	var cid := sim.add_company("Acme", false, "")
-	var kl := ["blade", "gun", "blast"]
+	var kl := ["blade", "gun", "blast", "engineer", "medic", "mage"]
 	var pids := []
 	team = n
 	for i in n:
-		pids.append(sim.add_player(cid, "P%d" % i, "", kl[i % 3]))
+		pids.append(sim.add_player(cid, "P%d" % i, "", kl[(i + world_seed) % kl.size()]))
 	assert(not 0 in pids)
 	var c: Dictionary = sim.state.companies[cid]
 	c.cash = 50000.0
