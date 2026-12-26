@@ -439,6 +439,8 @@ func firm(pid: int) -> int:
 ## Holds a creature still for an ultimate
 func hold(fid: int) -> void:
 	var f: Dictionary = st.foes[fid]
+	if f.get("shut", false):
+		return
 	if f.act == "sleep":
 		_wake(fid, f)
 	if f.act == "stagger":
@@ -1647,6 +1649,9 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 	if f.get("lair", false) and st.get("siege", {}).get("phase", "") == "lost":
 		emit({"kind": "foe_hit", "fid": fid, "n": 0.0, "at": Vector2(f.x, f.y), "how": how, "cid": cid, "crit": false, "blocked": true})
 		return 0.0                    # nothing bites until the siege can be tried again
+	if f.get("shut", false) and f.act == "sleep":
+		emit({"kind": "foe_hit", "fid": fid, "n": 0.0, "at": Vector2(f.x, f.y), "how": how, "cid": cid, "crit": false, "blocked": true})
+		return 0.0                    # sealed until the company files are found (Sim.Files)
 	if f.has("back") and _leashed:
 		emit({"kind": "foe_hit", "fid": fid, "n": 0.0, "at": Vector2(f.x, f.y), "how": how, "cid": cid, "crit": false, "blocked": true})
 		return 0.0                    # it has let go and walks home: no free blows on the way

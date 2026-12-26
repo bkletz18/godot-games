@@ -85,6 +85,10 @@ func _draw_top() -> void:
 		UiMap.depot(c, ui, _spot, size.x / _span().x)
 		if not Rect2(Vector2.ZERO, size).grow(-13.0).has_point(_spot(Sim.Raid.middle(st))):
 			_dot(c, Sim.Raid.middle(st), "defend", UiSkin.RED, ui.venture.step()["id"] == "depot")
+	if ui.together() and Sim.Files.locked(st) and ui.venture.step()["id"] == "files":
+		var file := ui.venture.file_near()
+		if not file.is_empty():
+			_dot(c, file.at, "mail", UiSkin.AMBER, true)
 	var pack: Dictionary = st.get("hunt", {}).get(ui.cid, {})
 	if not pack.is_empty():
 		_dot(c, UiFacts.spot(pack), "boss" if pack.has("lead") else "melee", UiSkin.AMBER, true)

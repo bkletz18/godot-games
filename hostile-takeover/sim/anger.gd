@@ -204,7 +204,7 @@ static func _loot(sim: Sim, struck: Dictionary, at: Vector2) -> void:
 				c.relics += 1
 			c.bosses += 1
 			names.append(c.name)
-			SimItems.give(sim, cid, SimItems.roll(sim, 4.0, SimStory.BOSSES.find(boss)))
+			SimItems.give(sim, cid, SimItems.roll(sim, 4.0, Sim.Files.BEST if boss == "warden" and Sim.Files.whole(sim.state) else SimStory.BOSSES.find(boss)))
 			SimStory.beat(sim, cid, boss)
 			SimMail.on(sim, cid, "boss_dead", {"what": BOSSES[boss].replace("The", "the")})
 	sim.news(BOSSES[boss] + " has fallen. " + ("%s took the spoils" % ", ".join(names) if not names.is_empty() else "Its relic crumbled to dust"))

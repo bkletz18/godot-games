@@ -13,6 +13,7 @@ const Diary := preload("res://sim/diary.gd")    # when each step of a run was re
 const Box := preload("res://sim/box.gd")        # what a beaten boss leaves for everybody
 const Spoils := preload("res://sim/spoils.gd")  # the prize for taking it, and the counterattack
 const Warp := preload("res://sim/warp.gd")      # the warp pad: fast travel between headquarters and the front
+const Files := preload("res://sim/files.gd")    # the company files: three of five open the last siege
 const VERSION := 5                    # of saved games. Older ones had no players apart from their companies
 const MOST_PLAYERS := 6               # at the table of one shared company
 ## What belongs to a player. In "versus" a company and its one player are the same Dictionary, so these sit beside the company's own fields
@@ -121,11 +122,12 @@ func set_mode(mode: String) -> void:
 	state.mode = "together" if mode == "together" else "versus"
 	state.players = {} if state.mode == "together" else state.companies
 	state.regions = SimSiege.regions() if state.mode == "together" else {}
-	for k: String in ["rules", "asks", "guide_done", "guide_gift", "work", "bases"]:
+	for k: String in ["rules", "asks", "guide_done", "guide_gift", "work", "bases", "files"]:
 		state.erase(k)
 	if state.mode == "together":
 		state.merge({"rules": Crew.rules(), "asks": [], "guide_done": false, "guide_gift": false})
 		Raid.begin(self)
+		Files.begin(self)
 
 
 static func together(st: Dictionary) -> bool:
@@ -1631,6 +1633,7 @@ func emit_event(e: Dictionary) -> void:
 	SimTown.saw(self, e)
 	if together(state):
 		SimHunt.saw(self, e)
+		Files.saw(self, e)
 		SimSiege.saw(self, e)
 		Warp.saw(self, e)
 		Box.saw(self, e)
@@ -1725,6 +1728,7 @@ func from_save(d: Dictionary) -> bool:
 		SimSiege.loaded(self)
 		Warp.loaded(self)
 		SimCatchup.loaded(self)
+		Files.loaded(self)
 	return true
 
 

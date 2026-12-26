@@ -103,6 +103,7 @@ func _boss() -> void:
 	var lair := World.lair("hills")
 	for pid: int in [1, 2]:
 		_stand(sim, pid, lair + Vector2(pid * 2.0, 6.0))
+	Sim.Files.open(sim)                   # the lair needs no company files here
 	SimSiege.start(sim, 1)
 	_run(sim, 0.5)
 	var fid := int(sim.state.siege.fid)
