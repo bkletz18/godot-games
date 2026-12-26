@@ -134,12 +134,12 @@ func start(id: String) -> void:
 	else:
 		ui._title.page("fresh")
 	await frames(3)
-	if not Fresh.LIST[0].things.any(func(x: Dictionary) -> bool: return x.id == id):      # a version before: its button first
-		for b in ui._title.find_children("*", "Button", true, false):
-			if b.get_meta("version", "") == Fresh.LIST.filter(func(v: Dictionary) -> bool: return v.things.any(func(x: Dictionary) -> bool: return x.id == id))[0].version:
-				b.pressed.emit()
-				break
-		await frames(3)
+	var of: String = Fresh.LIST.filter(func(v: Dictionary) -> bool: return v.things.any(func(x: Dictionary) -> bool: return x.id == id))[0].version
+	for b in ui._title.find_children("*", "Button", true, false):      # its version first: the page stays on the one you looked at last
+		if b.get_meta("version", "") == of:
+			b.pressed.emit()
+			break
+	await frames(3)
 	for b in ui._title.find_children("*", "Button", true, false):
 		if b.get_meta("fresh", "") == id:
 			b.pressed.emit()
