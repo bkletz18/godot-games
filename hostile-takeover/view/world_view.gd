@@ -1290,7 +1290,7 @@ func _mood(delta: float) -> void:
 		env.fog_light_color = m.fog
 		env.ambient_light_color = m.air
 		_moon.light_color = m.light
-		_moon.light_energy = 0.55 if hall else 1.7
+		_moon.light_energy = 0.8 if hall else 1.7
 	else:
 		_burn += delta
 		_moon.light_energy = MOON_E * lerpf(1.0, WAKE_AIR, wake)

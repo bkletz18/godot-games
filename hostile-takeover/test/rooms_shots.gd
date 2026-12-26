@@ -1,6 +1,6 @@
 extends Node
-## Pictures of the inside of the ore depot (6.2) from the game's own camera, on one way through it: 1 the building from the yard, 2 the entrance hall, 3 the barracks,
-## 4 the hatchery, 5 the library, 6 the stores, 7 the boiler room, 8 the treasury, 9 the music room, 10 to 12 the ballroom, the Foreman and his armour, 13 and 14 the core.
+## Pictures of the inside of the ore depot (6.2) from the game's own camera, on one way through it: 0 it from outside the gate, 1 the building from the yard, 2 the entrance hall, 3 the barracks,
+## 4 the hatchery, 5 the library, 6 the stores, 7 the boiler room, 8 the treasury, 9 the music room, 10 to 12 the ballroom, the Foreman and his armour, 13 and 14 the core, 15 the doors of the hall, 16 a corner of the ballroom, 17 right in front of the door.
 ## xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 --resolution 1600x900 --fixed-fps 60 res://test/rooms_shots.tscn -- <folder> [which, like 1,3] [seed, 7]
 const Raid := preload("res://sim/raid.gd")
 const Halls := Raid.Halls
@@ -33,7 +33,9 @@ func _ready() -> void:
 	st.companies[1].stock["shell"] = 24
 	b.hp[14] = 0.0
 	b.v += 1
-	await _shot("1", Raid.at_of(b, Raid.FRONT) + Raid.out_way(b) * 4.5, 420)
+	await _shot("0", Raid.at_of(b, 14) + Raid.out_way(b) * 9.0, 420)
+	await _shot("1", Raid.at_of(b, Raid.FRONT) + Raid.out_way(b) * 4.5, 60)
+	await _shot("17", Raid.at_of(b, Raid.FRONT) + Raid.out_way(b) * 1.6, 60)
 	_open(b, Raid.FRONT)
 	await _frames(5)
 	main.fighter.pos = Raid.at_of(b, Raid.FRONT)      # and in through the door, as a player goes
@@ -50,6 +52,7 @@ func _ready() -> void:
 	await _shot("6", Halls.spot(Vector2(50.0, 47.2)), 60)
 	await _shot("7", Halls.spot(Vector2(55.5, 32.6)), 60)
 	await _shot("8", Halls.spot(Vector2(56.5, 12.0)), 60)
+	await _shot("15", Halls.spot(Vector2(32.0, 47.5)), 40)
 	_open(b, 11)
 	main.fighter.pos = Halls.spot(Vector2(32.0, 36.0))
 	await _frames(20)
@@ -73,6 +76,7 @@ func _ready() -> void:
 	sim.foes.damage(int(b.bfid), 99999.0, me, 0.0, "melee")
 	await _shot("13", Raid.at_of(b, Raid.CORE) + Vector2(0, 5), 160)
 	print("boss ", b.boss)
+	await _shot("16", Halls.spot(Vector2(47.0, 6.2)), 60)
 	sim.hurt_part(Raid.CORE, 9999.0, me, "melee")
 	await _shot("14", Raid.at_of(b, Raid.CORE) + Vector2(0, 5), 30)
 	main.fighter.pos = Halls.spot(Halls.DOOR.get_center())
@@ -107,5 +111,7 @@ func _shot(name_: String, at: Vector2, n: int) -> void:
 	await _frames(5)
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/rooms_%s.png" % [out, name_])
-	print("rooms_", name_, " at ", main.fighter.pos)
+	var from := Time.get_ticks_usec()      # what a frame costs here, to compare one version with another on the same machine
+	await _frames(24)
+	print("rooms_%s  %.1f ms a frame, %d draw calls" % [name_, (Time.get_ticks_usec() - from) / 24000.0, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 	_draw(false)

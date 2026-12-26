@@ -28,6 +28,8 @@ const PROPS := [
 	["seats", Rect2i(25, 41, 5, 1)], ["seats", Rect2i(34, 41, 5, 1)],
 	["books", Rect2i(4, 11, 5, 1)], ["books", Rect2i(6, 15, 5, 1)], ["books", Rect2i(4, 19, 5, 1)], ["books", Rect2i(6, 23, 5, 1)],
 	["gold", Rect2i(53, 11, 2, 1)], ["gold", Rect2i(58, 15, 2, 1)], ["gold", Rect2i(53, 19, 1, 2)],
+	["statue", Rect2i(25, 45, 1, 1)], ["statue", Rect2i(38, 45, 1, 1)], ["statue", Rect2i(23, 30, 1, 1)], ["statue", Rect2i(40, 30, 1, 1)], ["statue", Rect2i(11, 27, 1, 1)],
+	["statue", Rect2i(15, 4, 1, 1)], ["statue", Rect2i(48, 4, 1, 1)], ["statue", Rect2i(15, 27, 1, 1)], ["statue", Rect2i(48, 27, 1, 1)],
 	["pillar", Rect2i(19, 9, 1, 1)], ["pillar", Rect2i(26, 9, 1, 1)], ["pillar", Rect2i(37, 9, 1, 1)], ["pillar", Rect2i(44, 9, 1, 1)],
 	["pillar", Rect2i(19, 22, 1, 1)], ["pillar", Rect2i(26, 22, 1, 1)], ["pillar", Rect2i(37, 22, 1, 1)], ["pillar", Rect2i(44, 22, 1, 1)]]
 ## The gaps in the walls that a door stands in, the same cells as those parts of Sim.Raid.PARTS

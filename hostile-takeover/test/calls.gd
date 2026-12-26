@@ -240,7 +240,7 @@ func _auto() -> void:
 	# no shells: it waits for them
 	sim.state.companies[a[1]].stock["shell"] = 3
 	_run(sim, 1.0)
-	ok(sim.command(ann, "call", {"at": Raid.at_of(b, 15)}) == "", "a call without shells")
+	ok(sim.command(ann, "call", {"at": Raid.at_of(b, 16)}) == "", "a call without shells")
 	var seen := _run(sim, 20.0)
 	ok(_of(seen, "call")[0].text == "Shot called, but the cannon needs 4 shells" and _of(seen, "fire").is_empty(), "says so and waits")
 	sim.state.companies[a[1]].stock["shell"] = 4
@@ -252,7 +252,7 @@ func _auto() -> void:
 	b.hp[16] = 0.0
 	ok(_of(_run(sim, 20.0), "fire").is_empty() and SimSiege.calls(sim.state).is_empty(), "that falls before its turn is dropped")
 	_run(sim, 5.0)
-	ok(sim.command(ann, "call", {"at": Raid.at_of(b, 1)}) == "", "one more")
+	ok(sim.command(ann, "call", {"at": Raid.at_of(b, 2)}) == "", "one more")
 	sim.state.fighters.erase(ann)
 	_run(sim, SimSiege.CALL_TIME + 1.0)
 	ok(SimSiege.calls(sim.state).is_empty(), "a call nobody can answer runs out")

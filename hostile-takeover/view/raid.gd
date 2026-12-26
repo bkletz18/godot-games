@@ -4,6 +4,7 @@ extends RefCounted
 ## It reads state.bases and the "base" events. The rules are sim/raid.gd.
 
 const Raid := preload("res://sim/raid.gd")
+const Keep := preload("res://view/keep.gd")
 const RED := Color("ff4632")            # everything of theirs
 const VIOLET := Color(0.72, 0.28, 1.0)
 const GUN := 1.0                       # size of a gun next to a defense tower
@@ -130,6 +131,8 @@ func step(state: Dictionary, delta: float) -> void:
 				n.set_instance_shader_parameter("i_edge", Color(1.0, 0.3, 0.45, 0.5 if p.alive else 0.0))
 			elif kind == "bell":
 				n.get_node("bell").rotation.z = _view.halls.swinging(i, delta / p.nodes.size())
+			elif n.has_meta("mat"):
+				n.get_meta("mat").set_shader_parameter("glow", p.flash * 1.4)
 			else:
 				BuildModels.set_state(n, p.alive, hurt, p.flash * 0.7)
 				if p.alive:
@@ -139,7 +142,8 @@ func step(state: Dictionary, delta: float) -> void:
 		if kind == "vault" and not p.alive and p.sink < 1.0:
 			p.sink = minf(1.0, p.sink + delta * 0.7)
 			for n: Node3D in p.nodes:
-				n.position.y = -2.4 * smoothstep(0.0, 1.0, p.sink)
+				n.position.y = -6.2 * smoothstep(0.0, 1.0, p.sink)
+				n.visible = seen and p.sink < 1.0
 		if not seen:
 			continue
 		match kind:
@@ -175,6 +179,11 @@ func step(state: Dictionary, delta: float) -> void:
 					_view._wants.append({"id": "bg%d" % i, "at": at + Vector2(0, 0.9), "h": 2.4, "c": RED, "e": 0.8, "r": 5.0, "w": 1.0})
 	_step_aims(delta)
 	_step_ward(b)
+	if not _view.hall:
+		Keep.step(_view.me_at)
+		var door := Raid.at_of(b, Raid.FRONT)      # its windows colour the yard
+		for x: float in [-13.0, 0.0, 13.0]:
+			_view._wants.append({"id": "bk%d" % int(x), "at": door + Vector2(x, 0) + Raid.out_way(b) * 4.5, "h": 4.0, "c": Keep.TONE, "e": 4.2, "r": 14.0, "w": 2.6})
 	for m: Variant in b.get("marks", []):      # what was pinged: a ring in that player's colour that closes in, for as long as it is asked for
 		if m is Dictionary and m.get("at") is Vector2 and _view.here_too(m.at):
 			var col := _color(int(m.get("pid", 0)))
@@ -241,23 +250,6 @@ func _model(kind: String, at: Vector2, size := 1.0, level := 0) -> Node3D:
 	return n
 
 
-## One model in many places, for what never changes. The renderer has room for some 250 models that each have settings of their own, and this counts as one.
-func _many(kind: String, level: int, places: Array) -> Node3D:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = BuildModels.mesh(kind, level)
-	mm.instance_count = places.size()
-	for k in places.size():
-		mm.set_instance_transform(k, Transform3D(Basis.IDENTITY, Vector3(places[k].x, 0, places[k].y)))
-	var n := MultiMeshInstance3D.new()
-	n.multimesh = mm
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
-	n.extra_cull_margin = 6.0             # the shader lifts it onto the land
-	n.set_instance_shader_parameter("i_color", RED)
-	_view._home.add_child(n)
-	return n
-
-
 func _stand(b: Dictionary, i: int) -> void:
 	var kind := Raid.kind(i)
 	if float(b.hp[i]) < 0.0:
@@ -266,33 +258,31 @@ func _stand(b: Dictionary, i: int) -> void:
 	var alive := float(b.hp[i]) > 0.0
 	var nodes: Array[Node3D] = []
 	match kind:
-		"steel":                           # the building: walls round it, a roof over it
-			var r := Raid.cells(b, i)
-			var g := Rect2i(Vector2i(b.x, b.y), Raid.SIZE)
-			var tiles := {}                # [model, level] -> [Vector2]
-			for y in range(r.position.y, r.end.y):
-				for x in range(r.position.x, r.end.x):
-					if _view.world.blocked(x, y):
-						continue
-					var rim: bool = x == g.position.x or x == g.end.x - 1 or y == (g.end.y - 1 if b.get("flip", false) else g.position.y)
-					var top := 1 if (x + y * 2) % 5 == 1 else 2 if (x * 2 + y) % 7 == 3 else 0
-					tiles.get_or_add(["rampart" if rim else "base_roof" if r.size.y > 1 else "base_steel", 0 if rim or r.size.y == 1 else top], []).append((Vector2(x, y) + Vector2.ONE * 0.5) * Defs.CELL)
-			for k: Array in tiles:
-				nodes.append(_many(k[0], k[1], tiles[k]))
+		"steel":                           # the building is one piece
+			if i == 8:
+				nodes.append(Keep.build(_view._home, b, Raid.SIZE, Raid.rect(b, Raid.FRONT)))
 		"wall":
 			var r := Raid.cells(b, i)
+			var run := PackedVector2Array()
 			for y in range(r.position.y, r.end.y):
 				for x in range(r.position.x, r.end.x):
 					if not _view.world.blocked(x, y):
-						nodes.append(_model("rampart", (Vector2(x, y) + Vector2.ONE * 0.5) * Defs.CELL))
-		"gate": nodes.append(_model("rampart_gate", at))
+						run.append((Vector2(x, y) + Vector2.ONE * 0.5) * Defs.CELL)
+			if not run.is_empty():
+				nodes.append(Keep.wall(run))
+				_view._home.add_child(nodes[0])
+		"gate": 
+			nodes.append(Keep.gate(at, Raid.rect(b, i).size.x, 2.2))
+			_view._home.add_child(nodes[0])
 		"door":
-			nodes.append(_model("base_door", at, 1.0, 1 if Raid.cells(b, i).size.y > 1 else 0))
-			nodes[0].scale.y = 1.7
+			nodes.append(_view.halls.gate(at, Raid.rect(b, i).size, 3.4, _view.halls.tone_of(i)))
+			_view.halls.add_child(nodes[0])
 		"vault":
-			nodes.append(_model("base_vault", at))
-			nodes[0].scale = Vector3(2.0, 1.9, 1.0)
-		"blast": nodes.append(_model("base_vault", at))
+			nodes.append(_view.halls.gate(at, Raid.rect(b, i).size, 6.0, RED))
+			_view.halls.add_child(nodes[0])
+		"blast":
+			nodes.append(Keep.gate(at, Raid.rect(b, i).size.x, 3.4))
+			_view._home.add_child(nodes[0])
 		"bell":
 			nodes.append(_view.halls.bell(at))
 			_view.halls.add_child(nodes[0])
@@ -319,7 +309,8 @@ func _lie(p: Dictionary, kind: String) -> void:
 			n.scale *= SPAWNER
 		else:
 			n.scale.y = LOW * (1.0 if kind != "gun" else 1.6)
-			n.rotation.y = _rng.randf_range(-0.12, 0.12)
+			if not n.has_meta("mat"):
+				n.rotation.y = _rng.randf_range(-0.12, 0.12)
 
 
 func _fall(p: Dictionary, kind: String, i: int, b: Dictionary) -> void:
