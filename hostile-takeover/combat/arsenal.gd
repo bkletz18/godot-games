@@ -16,7 +16,7 @@ const REST := 8.0                     # seconds between the end of one ultimate 
 static func stat(h: Foes, cid: int, what: String) -> float:
 	var c := h.company(cid)
 	var own := Gear.own_part(Gear.klass_of(c), String(h.owned(cid, "weapon", ""))) if what == "melee" else 0.0
-	return Gear.stat(c.get("skills", {}), what) + Gear.carried(c, what) + own      # 5.7: the items' numbers and what the class rank adds
+	return Gear.stat(c.get("skills", {}), what) + Gear.carried(c, what) + Boons.stat(c, what) + own      # 5.7: the items' numbers and what the class rank adds
 
 
 static func hone(h: Foes, cid: int, id: String) -> float:
