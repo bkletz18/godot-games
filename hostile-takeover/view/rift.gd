@@ -9,9 +9,9 @@ const SKY := 0
 const GROUND := 1
 const ROCK := 2
 const PER := 2                         # points a cell in the plan
-## One look per depth, round and round. No reds, oranges or golds on the ground: those belong to warnings.
+## One look per depth, round and round. No reds, oranges or golds on the ground: those belong to warnings. The green of the first one is dull, because bright teal is you.
 const LOOKS := [
-	{"glow": Color("2ff3d6"), "deep": Color("020a12"), "storm": Color("0d4a5e"), "light": Color("a9d8ea"), "air": Color("4f7f92"), "rock": Color("c8e6ea")},
+	{"glow": Color("2fae96"), "deep": Color("020a12"), "storm": Color("0d4a5e"), "light": Color("a9d8ea"), "air": Color("4f7f92"), "rock": Color("c8e6ea")},
 	{"glow": Color("5b9dff"), "deep": Color("03061a"), "storm": Color("1d2f8c"), "light": Color("a8bcff"), "air": Color("5566a4"), "rock": Color("c4d0ff")},
 	{"glow": Color("b06bff"), "deep": Color("0a0318"), "storm": Color("4a1a8a"), "light": Color("cbb0ff"), "air": Color("70559c"), "rock": Color("dcc8ff")},
 	{"glow": Color("9dff6a"), "deep": Color("030d06"), "storm": Color("1c5a24"), "light": Color("c6eab4"), "air": Color("5b8660"), "rock": Color("d4eac8")},
@@ -48,7 +48,9 @@ func build(v: Node3D, noise: ImageTexture) -> void:
 	view = v
 	var r := Rect2(Vector2(Defs.RIFT.position - Vector2i.ONE * MARGIN), Vector2(Defs.RIFT.size + Vector2i.ONE * MARGIN * 2))
 	_floor.shader = preload("rift.gdshader")
-	_floor.set_shader_parameter("ground_tex", Art.tex("rift_ground"))
+	_floor.set_shader_parameter("ground_tex", Art.tex("ground_rock"))      # the same stone as up in the lands
+	for h: Array in [["ground_h", "rock_h"], ["plate_h", "plate_h"]]:
+		_floor.set_shader_parameter(h[0], v.terrain.ground.get_shader_parameter(h[1]))
 	_floor.set_shader_parameter("noise_tex", noise)
 	_floor.set_shader_parameter("area", Vector4(r.position.x, r.position.y, r.size.x, r.size.y) * Defs.CELL)
 	_floor.set_shader_parameter("mid", places().mid)
@@ -63,17 +65,16 @@ func build(v: Node3D, noise: ImageTexture) -> void:
 	f.position = Vector3(r.get_center().x * Defs.CELL, 0, r.get_center().y * Defs.CELL)
 	add_child(f)
 	for id: String in ["rift_stone_0", "rift_stone_1", "rift_stone_2", "rift_crystal", "~rift_rock_0", "~rift_rock_1", "~rift_rock_2", "~rift_crystal"]:      # ~ = these float
-		var m := ShaderMaterial.new()
-		m.shader = preload("sprite.gdshader")
-		m.set_shader_parameter("tex", Art.tex(id.trim_prefix("~")))
-		m.set_shader_parameter("lift", 0.22 if not id.ends_with("crystal") else 0.5)
+		var what := id.trim_prefix("~")
+		var m: ShaderMaterial = WorldView.Relic.material(what, noise)
 		if id.begins_with("~"):
 			m.set_shader_parameter("bob", 0.35)
+			m.set_shader_parameter("tall", false)
 		view._mats["r:" + id] = m
-		m.set_shader_parameter("tall", true)
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = view._card
+		mm.use_colors = true               # the simple renderer paints a mesh with colours black without this
+		mm.mesh = WorldView.Relic.shape(what)
 		mm.instance_count = 260
 		mm.visible_instance_count = 0
 		var n := MultiMeshInstance3D.new()
@@ -81,13 +82,14 @@ func build(v: Node3D, noise: ImageTexture) -> void:
 		n.material_override = m
 		ViewFx.wide(n)
 		add_child(n)
-		_groups[id] = [mm, Art.info(id.trim_prefix("~")), m]
+		if id.begins_with("~"):
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # there is nothing below them
+		_groups[id] = [mm, m]
 	var at := places()
 	for id: String in ["door", "home", "deeper"]:
 		var n: MeshInstance3D = view._stand("gate_" + id, self)
 		_gates[id] = {"node": n, "at": at[id], "up": 1.0 if id == "door" else 0.0}
 		n.position = Vector3(at[id].x, 0, at[id].y)
-		n.set_instance_shader_parameter("i_flip", -1.0 if id == "deeper" else 1.0)
 	visible = false
 
 
@@ -213,10 +215,11 @@ func _dress(o: Vector2i, size: Vector2i) -> void:
 		for i in n:
 			var e: Array = list[i]
 			var s: float = e[1]
-			g[0].set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(g[1].w * s, g[1].h * s, 1)), Vector3(e[0].x, (e[2] if e.size() > 2 else 0.0) - g[1].drop * s, e[0].y)))
-		var tone: Color = look.glow if id.ends_with("crystal") else look.rock
-		g[2].set_shader_parameter("tone", Vector4(tone.r, tone.g, tone.b, 0.85 if id.ends_with("crystal") else 0.35))
-		g[2].set_shader_parameter("rim_col", look.glow)
+			var turn: float = e[0].x * 1.7 + e[0].y * 0.9
+			g[0].set_instance_transform(i, Transform3D(Basis(Vector3.UP, sin(turn) * 0.9).scaled(Vector3.ONE * s), Vector3(e[0].x, e[2] if e.size() > 2 else 0.0, e[0].y)))
+			g[0].set_instance_color(i, Color.WHITE)
+		g[1].set_shader_parameter("violet", Vector4(look.glow.r, look.glow.g, look.glow.b, 1.0))
+		g[1].set_shader_parameter("tint", Vector3.ONE.lerp(Vector3(look.rock.r, look.rock.g, look.rock.b), 0.7) * 0.46)
 
 
 func _light(p: Vector2, id: String) -> void:
@@ -311,7 +314,7 @@ func _step_chests(list: Array, delta: float) -> void:
 		var n: MeshInstance3D = c.node
 		view._dress(n, "chest_1" if c.open else "chest_0")
 		var pop := maxf(0.0, 1.0 - float(c.t2) * 5.0)
-		n.scale *= Vector3(1.0 + 0.14 * pop, 1.0 + 0.10 * pop, 1)
+		n.scale *= Vector3(1.0 + 0.14 * pop, 1.0 + 0.10 * pop, 1.0 + 0.14 * pop)
 		n.position = Vector3(at.x, (1.0 - fall * fall) * 14.0, at.y)
 		n.set_instance_shader_parameter("i_fx", Vector4(pop * 0.7, 0.8 if c.open else 1.3, 0, 0.4))
 		n.set_instance_shader_parameter("i_edge", Color(view.GOLD, 0.25 if c.open else 0.7 + 0.3 * sin(fx.now * 4.0)))

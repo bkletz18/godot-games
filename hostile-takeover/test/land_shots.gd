@@ -36,6 +36,7 @@ func _ready() -> void:
 			await get_tree().process_frame
 		print("%.0f ms a picture on this computer" % ((Time.get_ticks_usec() - t0) / 8000.0))
 		await RenderingServer.frame_post_draw
+		print("%d thousand triangles, %d draws" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 		get_viewport().get_texture().get_image().save_png("%s/%d.png" % [out, i])
 		print("moon shadow " if main.view._moon.shadow_enabled else "no moon shadow ", "shot ", i, " at ", main.fighter.pos)
 	get_tree().quit()
