@@ -1243,7 +1243,6 @@ func _draw_spells(c: Control, n: Dictionary) -> void:
 	else:
 		cx = minf(cx, size.x - 8.0 - maxf(ui.nav_wide(), 300.0) - 10.0 - w * 0.5)
 	var ids: Array = n.get("spells", ui.my().get("spells", Gear.SPELLS.keys().slice(0, 4)))
-	var cheap := 1.0 + Gear.stat(ui.me().get("skills", {}), "spell_cost")
 	for i in 4:
 		var x := cx - w * 0.5 + i * (px + 8.0) + (96.0 if i > 1 else 0.0) - (4.0 if i > 1 else 0.0)
 		var r := Rect2(x, y, px, px)
@@ -1252,7 +1251,7 @@ func _draw_spells(c: Control, n: Dictionary) -> void:
 			UiSkin.draw_art(c, r, "slot", Color(1, 1, 1, 0.85))
 			_t(c, Vector2(x, y + px * 0.5 + 5), UiSkin.cap("spell_%d" % (i + 1)), UiSkin.DEAD, 14, "b", px, HORIZONTAL_ALIGNMENT_CENTER)
 			continue
-		var cost := float(Gear.SPELLS[id]["mana"]) * cheap
+		var cost := Gear.mana_cost(ui.my().get("skills", {}), id)
 		var got := clampf(float(n["mana"]) / maxf(cost, 1.0), 0.0, 1.0)
 		var ok := got >= 1.0
 		if ok and not _ready_was[i]:

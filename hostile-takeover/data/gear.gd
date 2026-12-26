@@ -230,7 +230,14 @@ static func stat(skills: Dictionary, what: String) -> float:
 	for id: String in skills:
 		if SKILLS.has(id):
 			n += float(SKILLS[id].add.get(what, 0.0)) * int(skills[id])
+		else:                             # 6.3: a class's own tree
+			n += float(SkillTree.node(id).get("add", {}).get(what, 0.0))
 	return n
+
+
+## What casting a spell costs, after the skills that make spells cheaper: all of them, or this one
+static func mana_cost(skills: Dictionary, id: String) -> float:
+	return float(SPELLS[id].mana) * maxf(0.2, 1.0 + stat(skills, "spell_cost") - stat(skills, "less_" + id))
 
 
 static func spent(skills: Dictionary, branch: String) -> int:
@@ -721,7 +728,14 @@ static func perks(p: Dictionary) -> Dictionary:
 	var kit: Variant = p.get("kit", [])
 	if not kit is Array:
 		kit = []
-	return kit_stats(kit, klass_of(p)) if p.has(KLASS) else kit_stats(kit)
+	var out := kit_stats(kit, klass_of(p)) if p.has(KLASS) else kit_stats(kit)
+	var skills: Variant = p.get("skills")
+	if skills is Dictionary and not skills.is_empty():      # 6.3: skills that add to what kits give
+		for what: String in SkillTree.BY_KIT:
+			var n := stat(skills, what)
+			if n != 0.0:
+				out[what] = float(out.get(what, 0.0)) + n
+	return out
 
 
 ## One number of what a player carries: the items' own numbers, and what the rank adds
@@ -816,6 +830,8 @@ static func change(p: Dictionary, c: Dictionary, f: String) -> String:
 			keep.append(id)
 	p.kit = keep
 	p[KLASS] = f
+	if p.get("skills") is Dictionary:     # 6.3: the points stay where they were spent, in the new class's tree
+		p.skills = SkillTree.swap(p.skills, f)
 	var s: Dictionary = STARTERS[f]
 	var owned: Array = c.get("owned_gear", [])
 	disarm(p, c, f)

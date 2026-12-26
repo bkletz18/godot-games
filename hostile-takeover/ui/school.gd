@@ -837,7 +837,7 @@ func contract() -> void:
 
 
 func points(least: int) -> void:
-	company().points = maxi(int(company().points), least)
+	me().points = maxi(int(me().get("points", 0)), least)
 
 
 func letter() -> void:

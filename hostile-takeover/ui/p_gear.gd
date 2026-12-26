@@ -273,7 +273,7 @@ func _detail(id: String) -> void:
 		away.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		kids[0].add_child(away)
 	if tab == "spells":
-		kids.append(UiSkin.lab("Costs %d mana" % roundi(float(d["mana"]) * (1.0 + Gear.stat(ui.me().get("skills", {}), "spell_cost"))), Color("9aa3ff"), 14, true))
+		kids.append(UiSkin.lab("Costs %d mana" % roundi(Gear.mana_cost(ui.my().get("skills", {}), id)), Color("9aa3ff"), 14, true))
 		if not _known(id):
 			if not d["needs"].is_empty():
 				kids.append(needs(d["needs"]))
@@ -762,7 +762,7 @@ func _change(now: String) -> void:
 	if _to == "" or _to == now or not Gear.STARTERS.has(_to):
 		_to = String(others[0])
 	var head_ := "Change class?" if now != "" else "Pick your class"
-	var about := "It is free. Your %s items go into storage and stay there for you. You keep your weapons, your level and your skills. Your character changes with it." % String(KIND_WORD.get(now, now)) if now != "" \
+	var about := "It is free. Your %s items go into storage and stay there for you. You keep your weapons, your level and your skill points, spent in the same places of the new class's tree. Your character changes with it." % String(KIND_WORD.get(now, now)) if now != "" \
 		else "Your class is yours for good. Items you make in your factory unlock its stronger powers."
 	pinned.add_child(UiSkin.row([UiW.Glyph.new("people", 24, UiSkin.BONE), words(head_, about, UiSkin.BONE)], 10))
 	for k: String in others:

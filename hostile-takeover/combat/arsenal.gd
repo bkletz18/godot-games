@@ -107,6 +107,8 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 		extra *= 1.0 + Gear.TUNE.debt
 	if perks.has("desperate") and me.get("hp", 100.0) < me.get("max", 100.0) * Gear.TUNE.low:
 		extra *= 1.0 + Gear.TUNE.low_dmg
+	if h.t - h.rolled.get(cid, -9.0) < SkillTree.ROLL_HIT:      # 6.3, a skill
+		extra *= 1.0 + stat(h, cid, "roll_hit")
 	info.extra = extra
 	if perks.has("burnout"):
 		m.pulls = m.get("pulls", 0) + 1
@@ -299,7 +301,7 @@ static func cast(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) 
 	var most: float = 1.5 * (Fighter.MANA + stat(h, cid, "mana"))
 	var pool: Array = h.manas.get(cid, [most, h.t])
 	pool = [minf(most, pool[0] + (h.t - pool[1]) * 14.0), h.t]
-	var cost: float = Gear.SPELLS[id].mana * maxf(0.2, 1.0 + stat(h, cid, "spell_cost"))
+	var cost: float = Gear.mana_cost(c.get("skills", {}), id)
 	h.manas[cid] = pool
 	if h.t - h.parried.get(cid, -9.0) < Gear.TUNE.spell_time + 0.3 and h.perk(cid, "spellbound"):
 		cost *= Gear.TUNE.spell_part
@@ -309,7 +311,7 @@ static func cast(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) 
 	h.casts[cid] = h.t
 	at = h.near_me(at, e, 3.0 if id != "blink" else Fighter.BLINK + 3.0)
 	var dir: float = e.get("dir", me.get("dir", 0.0))
-	var power := spell_power(h, cid)
+	var power := spell_power(h, cid) * (1.0 + stat(h, cid, "sp_" + id))
 	var ahead := Vector2.from_angle(dir)
 	var to: Vector2 = e.get("to", at + ahead * 6.0) if e.get("to") is Vector2 and e.to.is_finite() else at + ahead * 6.0
 	to = at + (to - at).limit_length(METEOR_MAX)
@@ -330,7 +332,7 @@ static func cast(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) 
 		"chain":
 			_chain(h, cid, at, dir, power)
 		"heal":
-			h.st.zones.append({"kind": "heal", "x": at.x, "y": at.y, "r": 3.2, "left": Foes.HEAL_LEFT, "power": 1.0 + stat(h, cid, "heal")})
+			h.st.zones.append({"kind": "heal", "x": at.x, "y": at.y, "r": 3.2, "left": Foes.HEAL_LEFT + stat(h, cid, "long_heal"), "power": 1.0 + stat(h, cid, "heal")})
 		"spikes":
 			h.cast_n += 1
 			for i in 6:
@@ -338,7 +340,7 @@ static func cast(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) 
 				var wait := 0.22 + i * 0.06
 				h.st.zones.append({"kind": "spikes", "x": p.x, "y": p.y, "r": 1.15, "left": wait + 0.7, "wait": wait, "dir": dir, "cid": cid, "power": power, "n": h.cast_n})
 		"void":
-			h.st.zones.append({"kind": "void", "x": to.x, "y": to.y, "r": 4.5, "left": 3.0, "tick": 0.3, "cid": cid, "power": power})
+			h.st.zones.append({"kind": "void", "x": to.x, "y": to.y, "r": 4.5, "left": 3.0 + stat(h, cid, "long_void"), "tick": 0.3, "cid": cid, "power": power})
 		"meteor":
 			h.st.zones.append({"kind": "meteor", "x": to.x, "y": to.y, "r": 3.4, "left": 1.0, "cid": cid, "power": power})
 	h.emit({"kind": "cast", "cid": cid, "spell": id, "at": at, "dir": dir, "to": to})

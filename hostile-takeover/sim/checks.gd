@@ -118,7 +118,15 @@ static func build_cost(state: Dictionary, cid: int, kind: String) -> int:
 
 
 ## What a company's skills add up to for one thing (see Gear.SKILLS). 0 when it has none.
+## Together skills belong to the players (SkillTree): the best one at the table counts for the company.
 static func skill(state: Dictionary, cid: int, what: String) -> float:
+	if Sim.together(state):
+		var best := 0.0
+		for pid: int in Sim.crew(state, cid):
+			var n := Gear.stat(state.players[pid].get("skills", {}), what)
+			if absf(n) > absf(best):
+				best = n
+		return best
 	var c = state.companies.get(cid)
 	return Gear.stat(c.get("skills", {}), what) if c != null else 0.0
 
