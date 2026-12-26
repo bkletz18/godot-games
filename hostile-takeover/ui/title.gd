@@ -194,8 +194,8 @@ func _fill() -> void:
 
 
 func _main() -> void:
-	var t := UiSkin.name_lab(shown_name(), 104, UiSkin.TITLE_RED)      # the one place the title red is used
-	t.add_theme_constant_override("line_spacing", -22)
+	var t := UiSkin.name_lab(shown_name(), 92, UiSkin.TITLE_RED)      # the one place the title red is used
+	t.add_theme_constant_override("line_spacing", -20)
 	_box.add_child(t)
 	_box.add_child(UiSkin.lab("The land is priceless. We made an offer.", UiSkin.BONE, 18, true))
 	_box.add_child(gap(10))
@@ -263,7 +263,7 @@ static func name_lines(name_ := "") -> String:
 
 
 func _choice(icon: String, name_: String, about: String, cb: Callable, kind := "") -> UiW.Btn:
-	var b := UiW.Btn.new(name_, cb, kind).big(400, 62, 19)
+	var b := UiW.Btn.new(name_, cb, kind).big(400, 60, 19)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	for s: String in ["normal", "hover", "pressed"]:       # room for the icon on the left, and the line below the name

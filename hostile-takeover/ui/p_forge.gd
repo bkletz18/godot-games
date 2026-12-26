@@ -16,6 +16,7 @@ var _over := ""            # the trait that would make room
 
 
 func opened() -> void:
+	tab = "own"
 	_pick("", 0)           # the one in your hand comes first again
 
 
@@ -61,7 +62,7 @@ func sig() -> String:
 
 
 func build() -> void:
-	pinned.add_theme_constant_override("separation", 5)      # the list below needs the room
+	pinned.add_theme_constant_override("separation", 4)      # the list below needs the room
 	head("make", "Blacksmith")
 	var all := weapons()
 	if all.is_empty():
@@ -101,7 +102,7 @@ class Thing extends Control:
 	var _hot := false
 
 	func _init(cb: Callable) -> void:
-		custom_minimum_size = Vector2(44, 44)
+		custom_minimum_size = Vector2(38, 38)
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		hit.connect(cb)
 		mouse_entered.connect(func() -> void: _hot = true; queue_redraw())
@@ -171,7 +172,7 @@ func _anvil() -> void:
 	var thing := it()
 	var places := HFlowContainer.new()
 	places.add_theme_constant_override("h_separation", 14)
-	places.add_theme_constant_override("v_separation", 4)
+	places.add_theme_constant_override("v_separation", 0)
 	places.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var full := _full()
 	for id: String in Forge.traits(thing):
