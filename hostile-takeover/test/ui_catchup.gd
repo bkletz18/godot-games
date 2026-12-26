@@ -25,10 +25,6 @@ func texts(from: Node) -> String:
 	return "\n".join(all)
 
 
-func picks(p: Node) -> Array:
-	return p.find_children("*", "Button", true, false).filter(func(b: Node) -> bool: return b.has_meta("pick") and b.is_visible_in_tree())
-
-
 func _ready() -> void:
 	var out: String = OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args().size() > 0 else "user://"
 	DirAccess.make_dir_recursive_absolute(out)
@@ -48,14 +44,16 @@ func _ready() -> void:
 	var pid: int = main.session.my_pid
 	var page: UiPanel = ui._panels["catchup"]
 	st.guide_done = true
-	ok(not page.visible and not ui._hud._missed_x.visible, "a new game shows no page and no button")
+	ok(not page.visible, "a new game shows no page")
 	# the others play on without Dana. Ann carries five class items and knows a special move
 	var ann := sim.add_player(1, "Ann", "", "blade")
 	st.players[ann].kit = ["edge", "guard", "plate", "edge", "guard"]
 	SimHunt.teach(sim, ann, "slash", Vector2.ZERO)
 	sim.drop_player(pid)
-	SimCatchup.box(sim, 1, "warden", 3)
-	SimCatchup.box(sim, 1, "warden", 4)
+	st.players[pid].packs = []
+	SimCatchup.box(sim, 1, "warden")
+	SimPacks.all(sim, 1, "basic", sim.hq_pos(1), "nest")
+	SimPacks.all(sim, 1, "rare", sim.hq_pos(1), "depot")
 	SimCatchup.quest(sim, ann, "bills")
 	while st.companies[1].level < 5:
 		SimGrowth.add_xp(sim, 1, 50.0, "test")
@@ -79,21 +77,21 @@ func _ready() -> void:
 	print(t)
 	ok("While you were away" in t and "45 minutes" in t and "level 1 to 5" in t and "beat 2 bosses" in t, "it tells what the team did")
 	ok("4 skill points" in t and "on loan" in t and "town quest" in t and SimHunt.Specials.title("slash") in t, "and what you got")
-	ok(picks(page).size() == 2 and ui._hud._missed_x.visible and ui._hud._missed_x.badge == 2, "two things to pick from, and the button counts two boxes")
-	var id: String = picks(page)[0].get_meta("pick")
-	picks(page)[0].pressed.emit()
+	ok("3 packs kept for you" in t and "1 Rare" in t and "2 Basic" in t, "and the packs that were kept")
+	ok(not ui._notes._queue.any(func(n: Dictionary) -> bool: return n.has("pack") and n.from == "missed"), "without a note for each of them")
+	var rip: Button = page.find_children("*", "Button", true, false).filter(func(b: Node) -> bool: return b.has_meta("rip"))[0]
+	ok(not rip.disabled, "the button works at headquarters")
+	rip.pressed.emit()
 	await frames(30)
-	ok(Boons.has(st.players[pid], id) and picks(page).size() == 2 and ui._hud._missed_x.badge == 1, "a click takes it, and the next box comes")
+	ok(int(ui._rip.pack.get("id", 0)) == int(rip.get_meta("rip")) and ui._rip.pack.kind == "rare" if is_instance_valid(rip) else ui._rip.pack.kind == "rare", "it puts the best one in your hands")
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/catchup_rip.png" % out)
+	ui._rip._tear()
+	await frames(60)
+	ok(st.players[pid].packs.size() == 2 and "2 packs kept for you" in texts(page), "ripped, two are left")
+	ui._rip.close()
 	ui.close_panel(page)
 	await frames(60)
 	ok(not page.visible, "closed, it stays closed")
-	ui._hud._missed_x.pressed.emit()
-	await frames(20)
-	ok(page.visible and "Missed packages" in texts(page), "the button brings the last box back")
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("%s/catchup_last.png" % out)
-	picks(page)[0].pressed.emit()
-	await frames(30)
-	ok(picks(page).is_empty() and not ui._hud._missed_x.visible, "then the button is gone")
 	print("ui_catchup: ", "all fine" if bad == 0 else "%d FAILED" % bad)
 	get_tree().quit(1 if bad else 0)

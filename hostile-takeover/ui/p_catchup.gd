@@ -1,7 +1,7 @@
 class_name UiCatchup
 extends UiPanel
-## "While you were away": what the team did without you, what you got for it, and a pick for each mystery box you missed (sim/catchup.gd).
-## Opens by itself once when you sit down. While picks are left, the box button beside the mail brings it back.
+## "While you were away": what the team did without you, what you got for it, with the packs you missed (sim/catchup.gd).
+## Opens by itself once when you sit down. Packs left sealed wait under Character, Cards, like any other.
 
 var _shown := {}      # the page as it was when it opened: the host clears it as soon as it has been seen
 
@@ -21,22 +21,26 @@ func _points() -> int:
 	return int(ui.my().get("points", ui.me().get("points", 0)))      # a player's own with the skill tree, the company's without
 
 
+## The missed packs that are still sealed, best first
+func _left() -> Array:
+	var ids: Array = _shown.get("packs", [])
+	return Packs.of(ui.my()).filter(func(x: Dictionary) -> bool: return int(x.id) in ids)
+
+
 func sig() -> String:
-	return "%s|%d|%s" % [SimCatchup.owed(ui.my()), _points(), _shown.hash()]
+	return "%s|%d|%s" % [_left(), _points(), _shown.hash()]
 
 
 func build() -> void:
 	var fresh: bool = _shown.get("fresh", false)
-	head("bag", "Missed packages" if _shown.is_empty() else ("Caught up" if fresh else "While you were away"))
-	if not _shown.is_empty():
-		body.add_child(UiSkin.para(_team(), UiSkin.TEXT, 15))
-	var owed := SimCatchup.owed(ui.my())
-	if not owed.is_empty():
-		_box(owed)
-	elif _shown.is_empty():
-		empty("ok", "You have picked something from every package you missed.")
+	head("bag", "Caught up" if fresh else "While you were away")
 	if _shown.is_empty():
+		empty("ok", "You are up to date.")
 		return
+	body.add_child(UiSkin.para(_team(), UiSkin.TEXT, 15))
+	var list := _left()
+	if not list.is_empty():
+		_packs(list)
 	var got: Array = []
 	if _points() > 0:
 		var go := UiW.Btn.new("Spend them", func() -> void: ui.open("skills")).big(120, 32, 14)
@@ -86,15 +90,19 @@ static func _span(sec: float) -> String:
 	return "%d h %d min" % [m / 60, m % 60]
 
 
-func _box(owed: Array) -> void:
-	var n := owed.size()
-	body.add_child(UiSkin.head("You missed %s. Pick one" % ("a severance package" if n == 1 else "%d severance packages" % n)))
-	for id: String in owed[0].ids:
-		var r: Dictionary = Boons.BOX[id]
-		var col: Color = Boons.COLORS[int(r.tier)]
-		var take := UiW.Btn.new("Take", func() -> void: ui.cmd("catchup", {"do": "pick", "id": id}), "go").big(96, 36, 15)
-		take.set_meta("pick", id)
-		var text := UiSkin.col([UiSkin.row([UiSkin.grow(String(r.title), UiSkin.TEXT, 16, true), UiSkin.lab(Boons.TIERS[int(r.tier)], col, 13, true)], 8), UiSkin.para(String(r.about) + ".", UiSkin.TEXT, 14)], 2)
-		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		body.add_child(UiSkin.card([UiSkin.row([UiSkin.icon(String(r.icon), 36), text, take], 12)], 4, col.darkened(0.4)))
-	body.add_child(UiSkin.para("It stays with you for the rest of the game." + (" The next one comes after this." if n > 1 else ""), UiSkin.DIM, 13))
+func _packs(list: Array) -> void:
+	var n := list.size()
+	body.add_child(UiSkin.head("%d pack%s kept for you" % [n, "" if n == 1 else "s"]))
+	var row := UiSkin.row([], 14)
+	for k: String in ["legend", "rare", "basic"]:
+		var of_kind := list.filter(func(x: Dictionary) -> bool: return x.kind == k).size()
+		if of_kind > 0:
+			row.add_child(UiSkin.row([UiSkin.icon(Packs.icon(k), 44), UiSkin.lab("%d %s" % [of_kind, String(k).capitalize()], (Packs.KINDS[k].color as Color).lightened(0.35), 16, true)], 6))
+	row.add_child(UiSkin.grow(""))
+	var next: int = list[0].id
+	var rip := UiW.Btn.new("Rip one", func() -> void: ui.open_pack(next), "go").big(120, 40, 16)
+	rip.set_meta("rip", next)
+	live(func() -> void: rip.put("Rip one", SimPacks.can_open(ui.state, ui.pid)))
+	row.add_child(rip)
+	body.add_child(UiSkin.card([row], 4))
+	body.add_child(UiSkin.para("Their cards are yours to play, but can't be traded. The rest wait under Character, Cards.", UiSkin.DIM, 13))

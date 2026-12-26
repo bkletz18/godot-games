@@ -3,29 +3,25 @@ extends RefCounted
 ## A friend who missed time, or who joins late, is brought level with the others as they sit down. Nobody grinds alone for what the team did without them.
 ## Shared games only. It closes the gap and never pays for staying away: everything here stops at what the others at the table have, or below it.
 ##   Skill points: one for every company level, on every seat, whether somebody sits in it or not (SimGrowth.add_xp, Sim.add_player). Nothing to do here but say so.
-##   Mystery boxes (sim/box.gd): one pick for each boss's box missed, out of CHOICES things, a tier below what a draw from it would give.
-##   The Rift's own boxes don't count: whoever was away can still go down and earn them.
+##   Card packs: a sealed pack for each one everybody at the table was handed: nests, the ore depot, the siege camp (SimPacks.all).
+##   For a boss's box, which holds a Legendary pack, a Basic one of that boss's world. Packs handed out by turn even out by themselves.
+##   Their cards are bound: nobody can stay away, or come again under another name, to give cards to the others.
 ##   Class items: lent, up to what the player with the fewest carries. A lent item goes back to nobody, and a real one takes its place.
 ##   Special moves: those that everybody else at the table owns.
 ##   Town quests: one that a friend finished meanwhile can be handed in without doing it again (waived).
 ##
-## companies[cid].boxes = [{"boss","tier"}]: every box this company opened, for friends who come later.
+## companies[cid].finds = [{"kind","world"}]: every pack that was for the whole table, for friends who come later.
 ## players[pid].catch = {"away": state.t when they left, "was": {level, bosses, builds, plots} at that time,
-##   "owed": [{"boss","tier","ids": [what to pick from, once rolled]}], "quests": [waived], "page": {} or what the page shows (ui/p_catchup.gd)}
+##   "packs": [numbers of the packs kept for them], "quests": [waived], "page": {} or what the page shows (ui/p_catchup.gd)}
 ## players[pid].lent = [kit ids]: which of the items in .kit are lent
 
 const LONG := 300.0                    # seconds of play missed before items are lent: dropping out for a moment gives nothing
-const CHOICES := 2
-const TOP := 3                         # no pick is above Epic, whatever the box would have given
+const BOSS_WORLD := {"warden": "hills"}      # the other bosses belong to the Lowlands
 
 
 static func of(p: Dictionary) -> Dictionary:
 	var c: Variant = p.get("catch")
 	return c if c is Dictionary else {}
-
-
-static func owed(p: Dictionary) -> Array:
-	return of(p).get("owed", [])
 
 
 static func waived(p: Dictionary, quest_: String) -> bool:
@@ -35,7 +31,7 @@ static func waived(p: Dictionary, quest_: String) -> bool:
 static func _book(p: Dictionary) -> Dictionary:
 	if not p.get("catch") is Dictionary:
 		p["catch"] = {}
-	p.catch.merge({"owed": [], "quests": [], "page": {}})
+	p.catch.merge({"packs": [], "quests": [], "page": {}})
 	return p.catch
 
 
@@ -73,31 +69,27 @@ static func loaded(sim: Sim) -> void:
 			left(sim, pid)
 
 
-## A boss left a box for the company (Box.saw). tier: 0..5, or -1 to draw it by that boss's odds, for each player their own
-static func box(sim: Sim, cid: int, boss: String, tier := -1) -> void:
-	if _off(sim):
+## Everybody at the table was handed a pack (SimPacks.all): one like it is kept for whoever is away
+static func missed(sim: Sim, cid: int, kind: String, world: String) -> void:
+	if _off(sim) or not sim.state.companies.has(cid):
 		return
 	var c: Dictionary = sim.state.companies[cid]
-	if not c.has("boxes"):
-		c["boxes"] = []
-	c.boxes.append({"boss": boss, "tier": tier})
+	if not c.has("finds"):
+		c["finds"] = []
+	c.finds.append({"kind": kind, "world": world})
 	for pid: int in _empty(sim, cid):
-		owe(sim, pid, boss, tier)
+		_keep(sim, pid, kind, world)
 
 
-static func owe(sim: Sim, pid: int, boss: String, tier := -1) -> void:
-	if not _off(sim):
-		if tier < 0:
-			tier = _drawn(Sim.Box.ODDS.get(boss, Sim.Box.ODDS.warden), sim.rnd(0.0, 100.0))
-		_book(sim.state.players[pid]).owed.append({"boss": boss, "tier": tier, "ids": []})
+## A boss left a box (Box.saw)
+static func box(sim: Sim, cid: int, boss: String) -> void:
+	missed(sim, cid, "basic", BOSS_WORLD.get(boss, "farm"))
 
 
-static func _drawn(odds: Array, r: float) -> int:
-	for t in odds.size():
-		r -= float(odds[t])
-		if r < 0.0:
-			return t
-	return 0
+static func _keep(sim: Sim, pid: int, kind: String, world: String) -> void:
+	var id := SimPacks.give(sim, pid, kind, world, true, "missed")
+	if id > 0:
+		_book(sim.state.players[pid]).packs.append(id)
 
 
 ## This player finished a town quest. It is off their own list, and on that of whoever is away
@@ -132,8 +124,8 @@ static func seat(sim: Sim, pid: int, fresh: bool) -> void:
 		return
 	var b := _book(p)
 	if fresh:
-		for x: Dictionary in c.get("boxes", []):
-			owe(sim, pid, x.boss, x.tier)
+		for x: Dictionary in c.get("finds", []):
+			_keep(sim, pid, x.kind, x.world)
 		for o: int in s.players:
 			if int(s.players[o].cid) == cid and o != pid:
 				for id: String in s.players[o].get("town", {}).get("done", []):
@@ -147,10 +139,11 @@ static func seat(sim: Sim, pid: int, fresh: bool) -> void:
 	if gone >= LONG:
 		lent = _lend(p, _least(s, others))
 		moves = _teach(p, others.map(func(o: int) -> Dictionary: return s.players[o]))
-	_roll(sim, p)
+	var packs: Array = b.packs
+	b.packs = []
 	var now := _now(sim, cid)
-	if gone >= LONG or not b.owed.is_empty():      # back within a moment and nothing missed: no page
-		b.page = {"fresh": fresh, "gone": gone, "was": was, "now": now, "lent": lent, "moves": moves}
+	if gone >= LONG or not packs.is_empty():      # back within a moment and nothing missed: no page
+		b.page = {"fresh": fresh, "gone": gone, "was": was, "now": now, "packs": packs, "lent": lent, "moves": moves}
 
 
 ## The fewest items of their own class that anybody else at the table carries. 0 with nobody there
@@ -221,48 +214,14 @@ static func unlend(p: Dictionary) -> int:
 	return had
 
 
-# ---------------------------------------------------------------- the missed boxes
-
-## Fills in the choices of the first missed box. One at a time, so the next one knows what was taken.
-## Rolled by the host and saved: loading again changes nothing.
-static func _roll(sim: Sim, p: Dictionary) -> void:
-	var list: Array = _book(p).owed
-	while not list.is_empty() and list[0].ids.is_empty():
-		list[0].ids = _choices(sim, p, clampi(int(list[0].tier) - 1, 0, TOP))
-		if list[0].ids.is_empty():        # they have all there is
-			list.pop_front()
-
-
-static func _choices(sim: Sim, p: Dictionary, tier: int) -> Array:
-	var look := {"cid": int(p.cid), "items": sim.state.companies[int(p.cid)].get("items", [])}
-	look.merge(p)
-	var out := []
-	for t: int in range(tier, -1, -1):    # that tier, and the ones below when it runs out
-		var from: Array = Sim.Box.left_in(look, t)
-		while not from.is_empty() and out.size() < CHOICES:
-			out.append(from.pop_at(int(sim.rnd(0, from.size())) % from.size()))
-	return out
-
-
-# ---------------------------------------------------------------- commands: catchup {do: "pick", id} and {do: "seen"}
+# ---------------------------------------------------------------- command: catchup {do: "seen"}
 
 static func command(sim: Sim, pid: int, args: Dictionary) -> String:
 	if _off(sim):
 		return "Not in this mode"
+	if Sim.word(args, "do") != "seen":
+		return "Unknown command"
 	var p: Dictionary = sim.state.players[pid]
-	match Sim.word(args, "do"):
-		"seen":
-			if not of(p).is_empty():
-				p.catch.page = {}
-			return ""
-		"pick":
-			var id := Sim.word(args, "id")
-			var list := owed(p)
-			if list.is_empty() or not id in list[0].ids:
-				return "That is not one of your choices"
-			list.pop_front()
-			Boons.give(p, "box", id, int(Boons.BOX[id].tier))
-			_roll(sim, p)
-			sim.emit_event({"kind": "catchup", "what": "pick", "pid": pid, "cid": int(p.cid), "id": id, "text": "%s is yours" % Boons.BOX[id].title})
-			return ""
-	return "Unknown command"
+	if not of(p).is_empty():
+		p.catch.page = {}
+	return ""

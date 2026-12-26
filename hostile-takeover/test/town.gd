@@ -151,7 +151,7 @@ func _shops() -> void:
 	var ann: int = a[2]
 	var c: Dictionary = sim.state.companies[a[1]]
 	sim.command(ann, "town", {"do": "enter"})
-	var goods: Array = sim.state.town.goods
+	var goods: Array = sim.state.town.goods.filter(func(o: Dictionary) -> bool: return o.kind != "pack")      # a pack of cards is there now and then: test/packs.gd
 	ok(goods.size() == 5 and goods.all(func(o: Dictionary) -> bool: return o.price > 0), "five things on the table")
 	_in(sim, ann, "merchant")
 	var o: Dictionary = goods[0]
@@ -169,7 +169,7 @@ func _shops() -> void:
 	_in(sim, ann, "merchant")
 	sim.state.town.next = sim.state.t
 	_run(sim, 1.0)
-	ok(sim.state.town.goods.size() == 5 and sim.state.town.next > sim.state.t, "the table fills again")
+	ok(sim.state.town.goods.size() >= 5 and sim.state.town.next > sim.state.t, "the table fills again")
 	_in(sim, ann, "doctor")
 	c.stock.essence = 3
 	var before := Fighter.new(ann, Sim.look(sim.state, ann)).max_hp
@@ -318,7 +318,7 @@ func _saves() -> void:
 	sim.command(a[2], "town", {"do": "accept", "id": "steel"})
 	var two := Sim.new(1)
 	var kept: Dictionary = JSON.parse_string(JSON.stringify(sim.to_save()))
-	ok(two.from_save(kept) and two.state.town.open and two.state.town.goods.size() == 5 and two.state.players[a[2]].town.on.has("steel"), "saved and loaded")
+	ok(two.from_save(kept) and two.state.town.open and two.state.town.goods.size() == sim.state.town.goods.size() and two.state.players[a[2]].town.on.has("steel"), "saved and loaded")
 	sim.state.erase("town")
 	sim.state.players[a[2]].erase("town")
 	kept = JSON.parse_string(JSON.stringify(sim.to_save()))
@@ -384,11 +384,12 @@ func _net() -> void:
 	ok(SimTown.inside(sim.state, 2), "guest: goes there alone")
 	_walk(guest, Town.spot("merchant"))
 	await _wait(0.8)
-	ok(SimTown.near(guest.state, 2) == "merchant" and guest.state.town.goods.size() == 5, "guest: stands before Miss Margin and sees her table")
+	var table := func() -> int: return guest.state.town.goods.filter(func(o: Dictionary) -> bool: return o.kind != "pack").size()      # a pack of cards is there now and then
+	ok(SimTown.near(guest.state, 2) == "merchant" and table.call() == 5, "guest: stands before Miss Margin and sees her table")
 	guest.command("town", {"do": "accept", "id": "bills"})
 	guest.command("town", {"do": "buy", "id": int(guest.state.town.goods[2].id)})
 	await _wait(0.8)
-	ok(guest.state.players[2].town.on.has("bills") and guest.state.town.goods.size() == 4 and float(guest.state.companies[1].cash) < 50000.0, "guest: takes a quest and buys something")
+	ok(guest.state.players[2].town.on.has("bills") and table.call() == 4 and float(guest.state.companies[1].cash) < 50000.0, "guest: takes a quest and buys something")
 	_walk(guest, Town.spot("chef"))
 	await _wait(0.4)
 	c.stock.pizza = 8

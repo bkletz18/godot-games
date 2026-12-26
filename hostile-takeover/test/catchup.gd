@@ -40,8 +40,9 @@ func _page(sim: Sim, pid: int) -> Dictionary:
 	return SimCatchup.of(sim.state.players[pid]).get("page", {})
 
 
-func _pick(sim: Sim, pid: int) -> String:
-	return sim.command(pid, "catchup", {"do": "pick", "id": SimCatchup.owed(sim.state.players[pid])[0].ids[0]})
+## The sealed packs somebody holds, as "kind world"
+func _packs(sim: Sim, pid: int) -> Array:
+	return sim.state.players[pid].get("packs", []).map(func(x: Dictionary) -> String: return "%s %s" % [x.kind, x.world])
 
 
 func _again(sim: Sim) -> Sim:
@@ -63,54 +64,53 @@ func _away() -> void:
 	var c: Dictionary = s.companies[1]
 	var bob: Dictionary = s.players[2]
 	ok(_page(sim, 1).is_empty() and _page(sim, 2).is_empty(), "a new game: nobody has missed anything")
-	SimCatchup.box(sim, 1, "warden", 3)
-	ok(SimCatchup.owed(bob).is_empty() and SimCatchup.owed(s.players[1]).is_empty(), "a box with everybody there: nobody is owed one")
+	SimPacks.all(sim, 1, "basic", sim.hq_pos(1), "nest")
+	ok(_packs(sim, 2) == ["basic farm"] and _packs(sim, 1) == ["basic farm"] and SimCatchup.of(bob).get("packs", []).is_empty(), "a nest with everybody there: a pack each, nothing kept")
 	sim.drop_player(2)
 	sim.add_player(1, "Bob", "", "gun")
-	ok(_page(sim, 2).is_empty() and SimCatchup.owed(bob).is_empty() and bob.kit.size() == 2, "out for a moment: nothing, not even a page")
+	ok(_page(sim, 2).is_empty() and _packs(sim, 2).size() == 1 and bob.kit.size() == 2, "out for a moment: nothing, not even a page")
 	sim.drop_player(2)
-	SimCatchup.box(sim, 1, "warden", 3)
-	SimCatchup.box(sim, 1, "foreman", 0)
+	bob.packs = []
+	SimPacks.all(sim, 1, "basic", sim.hq_pos(1), "nest")
+	SimPacks.all(sim, 1, "rare", sim.hq_pos(1), "depot")
+	SimCatchup.box(sim, 1, "warden")
+	SimCatchup.box(sim, 1, "foreman")
+	SimPacks.find(sim, 1, "basic", sim.hq_pos(1), "crate")
 	c.level += 3
 	c.bosses += 2
 	s.t += 1200.0
-	ok(sim.add_player(1, "Bob", "", "gun") == 2 and SimCatchup.owed(bob).size() == 2, "two boxes missed, two picks")
-	var ids: Array = SimCatchup.owed(bob)[0].ids
-	ok(ids.size() == 2 and ids[0] != ids[1] and ids.all(func(id: String) -> bool: return Boons.BOX[id].tier == 2), "a choice of two, one tier below what the team drew: %s" % [ids])
+	ok(_packs(sim, 2) == ["basic farm", "rare farm", "basic hills", "basic farm"], "kept while away: the nest's, the depot's and a Basic one for each boss, not what comes by turn: %s" % [_packs(sim, 2)])
+	ok(bob.packs.all(func(x: Dictionary) -> bool: return x.get("bound", false)) and not s.players[1].packs.any(func(x: Dictionary) -> bool: return x.get("bound", false)), "what is kept is bound, what was found is not")
+	sim.add_player(1, "Bob", "", "gun")
 	var page := _page(sim, 2)
-	ok(not page.fresh and int(page.now.level) - int(page.was.level) == 3 and page.now.bosses - page.was.bosses == 2 and is_equal_approx(page.gone, 1200.0), "the page knows what happened: %s" % page)
-	ok(sim.command(2, "catchup", {"do": "pick", "id": "signet"}) != "" and sim.command(1, "catchup", {"do": "pick", "id": ids[0]}) != "" and Boons.of(bob).is_empty(), "nothing that was not offered, and not for somebody else")
-	ok(_pick(sim, 2) == "" and Boons.has(bob, ids[0]) and SimCatchup.owed(bob).size() == 1, "the pick is theirs")
-	ids = SimCatchup.owed(bob)[0].ids
-	ok(ids.size() == 2 and ids.all(func(id: String) -> bool: return Boons.BOX[id].tier == 0), "the next box is rolled then. A Basic one gives Basic: %s" % [ids])
-	ok(_pick(sim, 2) == "" and SimCatchup.owed(bob).is_empty() and Boons.of(bob).size() == 2, "and then there are none left")
+	ok(not page.fresh and int(page.now.level) - int(page.was.level) == 3 and page.now.bosses - page.was.bosses == 2 and is_equal_approx(page.gone, 1200.0) and page.packs == bob.packs.map(func(x: Dictionary) -> int: return x.id), "the page knows what happened: %s" % page)
 	sim.command(2, "catchup", {"do": "seen"})
 	ok(_page(sim, 2).is_empty(), "seen once")
+	_home(sim, 2)
+	var id := int(bob.packs[0].id)
+	ok(sim.command(2, "pack", {"id": id}) == "" and bob.packs.size() == 3, "one is ripped like any other pack")
+	ok(_cards(bob).size() > 0 and _cards(bob).all(func(x: Dictionary) -> bool: return x.get("bound", false)), "and its cards are bound: they can't be traded")
 	sim.drop_player(2)
 	s.t += 1200.0
 	sim.add_player(1, "Bob", "", "gun")
-	ok(SimCatchup.owed(bob).is_empty() and Boons.of(bob).size() == 2, "leaving and coming back pays nothing twice")
+	ok(bob.packs.size() == 3 and _page(sim, 2).packs.is_empty(), "leaving and coming back pays nothing twice")
+
+
+func _cards(p: Dictionary) -> Array:
+	return Deck.of(p).get("bag", [])
 
 
 func _late() -> void:
 	var sim := _table()
 	var s := sim.state
-	SimCatchup.box(sim, 1, "warden", 5)
-	SimCatchup.box(sim, 1, "warden", 2)
+	SimPacks.all(sim, 1, "rare", sim.hq_pos(1), "camp")
+	SimCatchup.box(sim, 1, "warden")
 	s.t += 2000.0
 	s.players[1]["town"] = {"on": {}, "done": ["bills"], "has": [], "first": false}
 	var cy := sim.add_player(1, "Cy", "", "blade")
 	var p: Dictionary = s.players[cy]
-	ok(SimCatchup.owed(p).size() == 2 and _page(sim, cy).fresh, "a new friend gets a pick for every box the company ever opened")
-	ok(SimCatchup.owed(p)[0].ids.all(func(id: String) -> bool: return Boons.BOX[id].tier == SimCatchup.TOP), "never above Epic: %s" % [SimCatchup.owed(p)[0].ids])
-	ok(p.gun != "" or SimCatchup.owed(p)[0].ids.all(func(id: String) -> bool: return Boons.BOX[id].get("for", "") != "gun"), "no gun things without a gun")
+	ok(_packs(sim, cy) == ["rare farm", "basic hills"] and _page(sim, cy).fresh and _page(sim, cy).packs.size() == 2, "a new friend gets a pack for each one the table was ever handed: %s" % [_packs(sim, cy)])
 	ok(SimCatchup.waived(p, "bills") and not SimCatchup.waived(p, "steel"), "and need not redo the quest a friend finished")
-	for id: String in Boons.BOX:
-		Boons.give(p, "box", id, 0)
-	SimCatchup._choices(sim, p, 3)
-	p.catch.owed[0].ids = []
-	SimCatchup._roll(sim, p)
-	ok(SimCatchup.owed(p).is_empty(), "who has everything is owed nothing")
 	# quests while away
 	sim.drop_player(2)
 	SimCatchup.quest(sim, 1, "steel")
@@ -212,46 +212,36 @@ func _boss() -> void:
 	var s := sim.state
 	sim.drop_player(2)
 	sim.emit_event({"kind": "boss", "what": "dead", "boss": "warden", "at": sim.hq_pos(1) + Vector2(30, 0)})
-	ok(s.boxes.size() == 1 and s.boxes.values()[0]["for"].keys() == [1] and SimCatchup.owed(s.players[2]).size() == 1, "a boss falls: the box is for who is there, a pick is kept for who is not")
-	sim.add_player(1, "Bob", "", "gun")
-	var cy := sim.add_player(1, "Cy", "", "mage")
-	ok(SimCatchup.owed(s.players[2])[0].ids.size() == 2 and SimCatchup.owed(s.players[cy]).size() == 1 and _pick(sim, cy) == "", "both the one who comes back and the new one pick")
-	var n := [0, 0, 0, 0, 0, 0]
-	for i in 2000:
-		n[SimCatchup._drawn(Sim.Box.ODDS.warden, sim.rnd(0.0, 100.0))] += 1
-	ok(absf(n[0] / 20.0 - 14.0) < 4.0 and absf(n[2] / 20.0 - 28.0) < 4.0 and n[5] > 0, "the odds are the box's own: %s" % [n])
-	for i in 6000:
-		sim.step(1.0 / 30.0)
-		if s.boxes.is_empty():
-			break
-	ok(SimCatchup.owed(s.players[2]).size() == 1, "and it waits as long as it takes")
+	ok(s.boxes.size() == 1 and s.boxes.values()[0]["for"].keys() == [1] and _packs(sim, 2) == ["basic hills"], "a boss falls: the box is for who is there, a pack is kept for who is not")
+	sim.emit_event({"kind": "nest", "what": "dead", "cid": 1, "at": sim.hq_pos(1)})
+	sim.emit_event({"kind": "base", "what": "won", "cid": 1, "at": sim.hq_pos(1)})
+	ok(_packs(sim, 2) == ["basic hills", "basic farm", "rare farm"] and _packs(sim, 1) == ["basic farm", "rare farm"], "a nest and the depot: one each, there or not")
 
 
 func _saves() -> void:
 	var sim := _table()
-	SimCatchup.box(sim, 1, "warden", 2)
+	SimCatchup.box(sim, 1, "warden")
 	sim.state.players[1].kit = ["edge", "guard", "plate", "edge"]
 	# Bob sits there when the host saves. The next evening he is missing
 	var two := _again(sim)
 	ok(SimCatchup.of(two.state.players[2]).has("away"), "an empty chair after loading counts as away")
 	two.state.t += 900.0
-	SimCatchup.box(two, 1, "warden", 2)
+	SimCatchup.box(two, 1, "warden")
 	var three := _again(two)
 	three.state.t += 60.0
 	three.add_player(1, "Bob", "", "gun")
 	var bob: Dictionary = three.state.players[2]
-	ok(SimCatchup.owed(bob).size() == 1 and is_equal_approx(_page(three, 2).gone, 960.0) and SimCatchup.lent(bob).size() == 2, "a whole evening missed, across two saves: one box, two items lent")
-	var ids: Array = SimCatchup.owed(bob)[0].ids.duplicate()
+	ok(_packs(three, 2) == ["basic hills"] and is_equal_approx(_page(three, 2).gone, 960.0) and SimCatchup.lent(bob).size() == 2, "a whole evening missed, across two saves: one pack, two items lent")
 	var four := _again(three)
 	four.add_player(1, "Bob", "", "gun")
-	ok(SimCatchup.owed(four.state.players[2])[0].ids == ids and SimCatchup.lent(four.state.players[2]).size() == 2, "loading again rolls nothing new")
+	ok(_packs(four, 2).size() == 1 and SimCatchup.lent(four.state.players[2]).size() == 2, "loading again gives nothing new")
 	# a game saved before any of this
 	var old := _table()
 	for pid: int in old.state.players:
 		old.state.players[pid].erase("catch")
 	var was := _again(old)
 	was.state.t += 900.0
-	ok(was.add_player(1, "Bob", "", "gun") == 2 and SimCatchup.owed(was.state.players[2]).is_empty(), "an old save: the friend sits down as before")
+	ok(was.add_player(1, "Bob", "", "gun") == 2 and _packs(was, 2).is_empty(), "an old save: the friend sits down as before")
 
 
 func _floor() -> void:
@@ -263,5 +253,5 @@ func _floor() -> void:
 	ok(Gear.standing(s.players[cy]).n == 2 and SimCatchup.lent(s.players[cy]).is_empty(), "never above the one who has least")
 	var vs := Sim.new(3)
 	var a := vs.add_company("A", false, "mage")
-	SimCatchup.box(vs, a, "warden", 3)
-	ok(not vs.state.companies[a].has("boxes") and vs.command(a, "catchup", {"do": "seen"}) == "Not in this mode", "versus: nothing of this")
+	SimCatchup.box(vs, a, "warden")
+	ok(not vs.state.companies[a].has("finds") and vs.command(a, "catchup", {"do": "seen"}) == "Not in this mode", "versus: nothing of this")

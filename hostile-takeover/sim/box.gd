@@ -67,7 +67,7 @@ static func saw(sim: Sim, e: Dictionary) -> void:
 	var of := String(e.get("boss", "warden"))
 	of = of if ODDS.has(of) else "warden"
 	drop(sim, e.at + Vector2(0, 3.0), of, Sim.crew(sim.state, SimSiege._cid(sim)))
-	SimCatchup.box(sim, SimSiege._cid(sim), of)      # friends who are away get a smaller pick when they come back
+	SimCatchup.box(sim, SimSiege._cid(sim), of)      # a pack is kept for friends who are away
 
 
 ## The Rift: the elite of this depth is dead. Only for those who were never this deep.

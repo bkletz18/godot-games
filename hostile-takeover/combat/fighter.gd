@@ -346,6 +346,12 @@ var _dealt := {}                      # fid -> damage the host says is mine
 var _reeling := {}
 var _jammed := false
 var _chill := 0.0
+var plates := 0                       # a card's Living armour: this many hits do nothing
+var _plates_left := 0.0
+var _less := 0.0                      # a card's: this share of the damage stays out
+var _less_left := 0.0
+var _tow := Vector2.INF               # a card's Grapple hook pulls us here
+var _tow_left := 0.0
 var _yank := Vector2.INF              # where a chain is dragging us
 var _state := {}                      # what the lead passes as input.state: buildings, feuds and the siege
 var _last_input := {}
@@ -596,6 +602,8 @@ func helped(e: Dictionary) -> void:
 	if not (pid in whom if whom is Array else whom == pid):
 		return
 	match String(e.get("what", "")):
+		"give":                           # a card's: any of these
+			_card(e)
 		"cover":
 			cover(float(e.get("n", 0.0)), float(e.get("t", 0.0)))
 		"mend":
@@ -605,6 +613,32 @@ func helped(e: Dictionary) -> void:
 			mana = minf(max_mana, mana + float(e.get("mana", 0.0)))
 		"nobody":
 			save_me(float(e.get("t", 0.0)))
+
+
+## What a card on somebody's move does for us (combat/deck_fx.gd)
+func _card(e: Dictionary) -> void:
+	if down:
+		return
+	var hp_now := float(e.get("hp", 0.0))
+	if hp_now >= 0.0:
+		heal(hp_now)
+	else:
+		hp = maxf(1.0, hp + hp_now)       # a price never kills
+	mana = minf(max_mana, mana + float(e.get("mana", 0.0)))
+	_fill(float(e.get("ult", 0.0)))
+	if e.has("shield"):
+		cover(float(e.shield), float(e.get("t", 0.0)))
+	if e.has("safe"):
+		iframes = maxf(iframes, float(e.safe))
+	if e.has("less"):
+		_less = float(e.less)
+		_less_left = float(e.get("t", 0.0))
+	if e.has("guard"):
+		plates = int(e.guard)
+		_plates_left = float(e.get("t", 0.0))
+	if e.get("tow") is Vector2:
+		_tow = e.tow
+		_tow_left = 0.35
 
 
 ## A Medic's shield: it soaks up n, for so many seconds. It never makes a bigger one smaller
@@ -644,7 +678,7 @@ func to_net() -> Dictionary:
 		"down": down, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
 		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0),
 		"klass": klass, "caught": caught, "pts": path, "marks": marks, "cuts": _cut_n, "armed": _carpet_left > 0.0,
-		"saved": saved, "flash": flash_left, "flash_fid": flash_fid, "special": special(), "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW, "bull": bull}
+		"saved": saved, "flash": flash_left, "flash_fid": flash_fid, "special": special(), "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW, "bull": bull, "plates": plates}
 
 
 ## Resting at headquarters: call it every tick while there. Flasks come back after a second of it
@@ -807,6 +841,13 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_shield_left -= dt
 	if _shield_left <= 0.0:
 		shield = 0.0
+	_less_left -= dt
+	_plates_left -= dt
+	if _plates_left <= 0.0:
+		plates = 0
+	_tow_left -= dt
+	if _tow_left <= 0.0:
+		_tow = Vector2.INF
 	iframes = maxf(0.0, iframes - dt)
 	_buf_left -= dt
 	_combo_left -= dt
@@ -1336,6 +1377,11 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 				var to := Vector2(f.x, f.y) - pos
 				if to.length() > Attacks.radius_of(f) + 1.4:
 					v = to.normalized() * 20.0
+	if _tow != Vector2.INF:
+		if pos.distance_to(_tow) > 0.4:
+			v = (_tow - pos).limit_length(1.0) * 28.0
+		else:
+			_tow = Vector2.INF
 	_run = move_toward(_run, 1.0 if act == "walk" and move.length() > 0.5 and _calm(foes) else 0.0, dt * (3.0 if act == "walk" else 8.0))
 	_shove = Vector2.ZERO
 	if act != "roll" and act != "dash" and act != "cuts" and act != "sheathe" and not (act == "flash" and act_t < FLASH_TIME):
@@ -2558,6 +2604,12 @@ func _harm(n: float, by: int, extra: Dictionary, ev: Array) -> float:
 	n *= easing.hurt * maxf(0.2, 1.0 + _stats.get("hurt", 0.0))
 	if (act == "draw" or act == "call") and not _last_input.get("solo", false):
 		n *= DRAW_GUARD                   # with friends nothing slows for you, so you draw behind a shield
+	if _less_left > 0.0:
+		n *= 1.0 - _less
+	if plates > 0 and n > 0.0:
+		plates -= 1
+		ev.append({"kind": "fx", "what": "ward", "at": pos, "n": n})
+		n = 0.0
 	if shield > 0.0 and n > 0.0:
 		var soak := minf(shield, n)
 		shield -= soak
@@ -2619,6 +2671,9 @@ func _zones(dt: float, zones: Array, ev: Array) -> void:
 			fire = true
 		elif z.kind == "frost" and z.get("foe", false):
 			_chill = 0.25
+		elif z.kind == "card" and z.id == "grab" and (_less_left <= 0.05 or _less <= DeckFx.GRAB_PART):
+			_less = DeckFx.GRAB_PART
+			_less_left = 0.1
 	if not fire or iframes > 0.0:
 		return
 	_burn += dt

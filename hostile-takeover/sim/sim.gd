@@ -989,6 +989,7 @@ func step(dt: float) -> void:
 		if _tick % 15 == 9:
 			Crew.step(self)
 			Diary.step(self)
+			SimPacks.step(self)
 	for pid in state.fighters.keys():
 		if not _sane(state.fighters[pid]) or not state.players.has(pid) or not state.players[pid].get("on", true):
 			state.fighters.erase(pid)
@@ -1416,7 +1417,7 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return Gear.pick_command(p, c, word(args, "id"), together(state))
 		"klass_change":                      # 5.7: another class, only at headquarters (or anywhere in a practice fight)
 			return SimSiege.klass_change(self, pid, word(args, "id"))
-		"catchup":                           # what a friend who missed time picks from the boxes they missed
+		"catchup":                           # the page "While you were away" has been seen
 			return SimCatchup.command(self, pid, args)
 		"special_set":                       # 5.9: which special move is on a weapon or gun
 			return SimHunt.slot(self, pid, word(args, "on"), word(args, "id"))
@@ -1536,6 +1537,10 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return SimTrucks.command(self, cid, args)
 		"box":
 			return Box.command(self, pid, args)
+		"pack":
+			return SimPacks.command(self, pid, args)
+		"deck":
+			return SimDeck.command(self, pid, args)
 		"orders":
 			var key := word(args, "key")
 			if key == "rush":                 # the emergency delivery is given like an order (the wheel), and is the "rush" command
@@ -1627,6 +1632,7 @@ func emit_event(e: Dictionary) -> void:
 		Warp.saw(self, e)
 		Box.saw(self, e)
 		Diary.saw(self, e)
+		SimPacks.saw(self, e)
 
 
 func news(text: String) -> void:

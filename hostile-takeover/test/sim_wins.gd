@@ -130,6 +130,11 @@ func _main() -> void:
 	quit(0)
 
 
+## test/deck_siege.gd puts cards on the player here
+func _ready_player(_sim: Sim, _pid: int) -> void:
+	pass
+
+
 func _spot(sim: Sim, cid: int, kind: String) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	var top := -1.0
@@ -184,6 +189,7 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "",
 		for i in int(boons):
 			var d: Dictionary = Sim.Box.draw(Sim.look(sim.state, pid), "warden", luck.randf(), luck.randf())
 			Boons.give(p, "box", d.id, d.tier)
+	_ready_player(sim, pid)
 	_build(sim, pid, "generator")
 	var factory := _build(sim, pid, "factory")
 	if factory != 0:
@@ -251,8 +257,8 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "",
 					f.special_landed()
 			if e.kind == "move" and e.get("what", "") == "load" and int(e.get("pid", 0)) == pid:
 				f.loaded(String(e.gun))      # 5.10
-			elif e.kind == "move" and e.has("for"):
-				f.helped(e)                  # 6.1
+			elif e.kind in ["move", "card"] and e.has("for"):
+				f.helped(e)                  # 6.1, and what a card gives
 			match e.kind:
 				"warp":
 					if int(e.get("pid", 0)) == pid:

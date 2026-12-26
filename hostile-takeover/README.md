@@ -29,7 +29,7 @@ Everybody shares one company: one purse, one storage, one base. It takes three s
 
 The host can switch on **Ask before big spending** in the Esc menu. Friends then need a yes before they spend a lot of the shared money.
 
-A friend who misses an evening, or who joins late, catches up by sitting down. They get a pick for each boss's severance package they missed,
+A friend who misses an evening, or who joins late, catches up by sitting down. They get a card pack for each one the others were handed meanwhile,
 class items on loan up to what the others carry, the special moves everyone else has, all their skill points, and town quests a friend finished
 can be handed in as they are. A page tells them what happened meanwhile.
 
