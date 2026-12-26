@@ -17,13 +17,13 @@ const BLOOD := Color(1.0, 0.10, 0.16)
 const ICE := Color(0.46, 0.78, 1.0)
 const SMOKE := Color(0.46, 0.45, 0.47)
 const OF_CLASS := {"blade": BONE, "gun": GOLD, "blast": FIRE, "engineer": LIME, "medic": GREEN, "mage": ICE}
-const INKS := 340                      # cards in the air at once, over all spells
-const FLATS := 72
-const SOLIDS := {"sword": 24, "shard": 220, "splinter": 110, "coin": 48, "rock": 90, "mine": 24, "coil": 14, "magnet": 6, "bullet": 72, "horns": 6, "canopy": 6, "stamp": 12, "plate": 32, "ball": 24,
-	"gun": 24, "bomb": 48, "plane": 4, "pod": 4, "cross": 24, "crescent": 16, "head": 3, "rib": 40, "wing": 6}
-const MOST := 520                      # things that play by themselves
+const INKS := 620                      # cards in the air at once, over all spells
+const FLATS := 96
+const SOLIDS := {"sword": 24, "shard": 220, "splinter": 110, "coin": 48, "rock": 130, "mine": 24, "coil": 14, "magnet": 6, "bullet": 110, "horns": 6, "canopy": 6, "stamp": 12, "plate": 32, "ball": 24,
+	"gun": 24, "bomb": 48, "plane": 4, "pod": 4, "cross": 24, "crescent": 16, "head": 3, "jaw": 3, "rib": 90, "wing": 6, "wingtip": 6, "leg": 12, "fluke": 3}
+const MOST := 1000                      # things that play by themselves
 const ROW := 20                        # floats: 12 transform, 4 colour, 4 custom
-enum {SMOKE_K, BLAST_K, FLAME_K, STAR_K, SHELL_K, GLOW_K, CANDLE_K, CROSS_K, BOLT_K = 20, HELIX_K, BRUSH_K, TAIL_K, STREAK_K, WALL_K = 30, CURTAIN_K}
+enum {SMOKE_K, BLAST_K, FLAME_K, STAR_K, SHELL_K, GLOW_K, CANDLE_K, CROSS_K, ROLL_K, JET_K, CAP_K, SPRAY_K, MUZZLE_K, WINGS_K, CUT_K, BOLT_K = 20, HELIX_K, BRUSH_K, TAIL_K, STREAK_K, WALL_K = 30, CURTAIN_K}
 enum {SCORCH, FROST, PULSE, FILINGS, SEAL, CHART, TEAR, GAS, SNOW, TARGET, FIELD, SPLASH}
 enum {CHROME, ICY, GILT, EMBER, GHOST}
 
@@ -110,7 +110,7 @@ static func _row(b: Basis, at: Vector3, c: Color, k: float, p: float, s: float, 
 ## An upright card, at = its middle
 func card(kind: int, at: Vector3, w: float, h: float, c: Color, p := 0.0, s := 0.0, x := 0.0) -> void:
 	var row := _row(Basis(Vector3(w, 0, 0), Vector3(0, h, 0), Vector3(0, 0, 1)), at, c, kind, p, s, x)
-	if kind == SMOKE_K:
+	if kind == SMOKE_K or (kind == ROLL_K and p > 0.62):      # what has burnt out lies behind what still burns
 		_low.append_array(row)
 	else:
 		_top.append_array(row)
@@ -214,9 +214,27 @@ func _one(e: Dictionary, age: float) -> void:
 				p.y = maxf(0.08, 0.08 + up * air - 0.5 * e.pull * air * air)
 				turn = (hit + air) * (9.0 + e.s)
 			solid(e.id, Basis(e.axis, turn) * Basis.from_scale(Vector3.ONE * e.size), p, e.c, e.f, e.g * (1.0 - k), smoothstep(0.7, 1.0, k), e.s)
+		"comet":                               # a burning piece that flies in a bow and draws fire and smoke behind it
+			var way: Vector3 = e.way - Vector3(0, 13.0 * age, 0)
+			var p5: Vector3 = e.at + e.way * age - Vector3(0, 6.5 * age * age, 0)
+			if p5.y > 0.05:
+				var g: Vector3 = way.normalized()
+				line(TAIL_K, p5 - g * minf(2.6 * e.size / 0.3, way.length() * minf(age, 0.22)), p5 + g * 0.15, 0.55 * e.size / 0.3 * (1.0 - 0.5 * k), e.c, 0.15 + 0.5 * k, e.s)
+				solid("rock", Basis(e.axis, age * 11.0) * Basis.from_scale(Vector3.ONE * e.size), p5, e.c, EMBER, 1.5 * (1.0 - k), 0.0, e.s)
+			elif not e.has("down"):
+				e.down = true
+				puff(ROLL_K, Vector3(p5.x, 0.25, p5.z), Vector3(0, 0.6, 0), e.size * 1.6, e.size * 3.4, 0.45, e.c)
+				leave(SCORCH, Vector2(p5.x, p5.z), e.size * 2.2, 1.8, e.c)
+		"burn":                                # fire that stays on the ground for a while
+			var hot: float = minf(1.0, age * 7.0) * minf(1.0, (1.0 - k) * 2.2)
+			var tall: float = e.size * (0.8 + 0.2 * sin(now * 9.0 + e.s * 40.0))
+			card(FLAME_K, _v3(e.at, tall * 0.42), e.size * 0.95, tall * 1.15, e.c, hot, e.s)
 		"grow":
 			var up := minf(1.0, age * 14.0) * (1.0 + 0.18 * exp(-age * 9.0) * sin(age * 40.0))
 			var b := _along(e.way, 1.0, e.s) * Basis.from_scale(Vector3(e.thick, e.high * up, e.thick))
+			if age < 0.12 and e.s < 3.0 and not e.has("out"):      # it throws up what lay there
+				e.out = true
+				puff(SPRAY_K, _v3(e.at, 0.4), Vector3.ZERO, e.high * 0.9, e.high * 1.5, 0.35, e.c)
 			solid("shard", b, _v3(e.at, -0.05), e.c, ICY, 0.5 * exp(-age * 5.0), smoothstep(0.72, 1.0, k), e.s)
 		"blade":                               # the great sword once it stands in the ground
 			solid("sword", _along(e.way, e.size, 0.35), _v3(e.at, -0.45) + Vector3(sin(age * 60.0) * 0.07 * exp(-age * 9.0), 0, 0), BONE, CHROME, 0.9 * exp(-age * 4.0), smoothstep(0.55, 1.0, k), 0.0)
@@ -235,6 +253,9 @@ func _one(e: Dictionary, age: float) -> void:
 		"cross":                               # rises over the medic, turning, and dissolves
 			var rise := 1.0 - pow(1.0 - minf(1.0, k * 2.0), 3.0)
 			solid("cross", Basis(Vector3.UP, (1.0 - rise) * 4.0 + 0.45 * sin(age * 2.2)) * Basis.from_scale(Vector3.ONE * e.size * (0.3 + 0.7 * rise)), _v3(e.at, 0.8 + 2.2 * rise), e.c, CHROME, 0.35 + 0.6 * (1.0 - k), smoothstep(0.6, 1.0, k), 1.0)
+		"wings":                               # spread behind the cross and fade
+			var open2 := 1.0 - pow(1.0 - minf(1.0, k * 2.4), 3.0)
+			card(WINGS_K, _v3(e.at, 1.0 + 1.9 * open2) - Vector3(0, 0, 0.3), e.size, e.size, e.c, open2, 0.0, 1.1 * minf(1.0, (1.0 - k) * 2.2))
 		"ring":                                # a curtain of light that runs outwards
 			var far: float = e.r * (1.0 - pow(1.0 - k, 2.0))
 			for i in 12:
@@ -249,26 +270,94 @@ func _one(e: Dictionary, age: float) -> void:
 
 # ---- shared scenes ----
 
-## A blast worth the name: a white star, balls of fire that eat themselves up, black smoke after them, stones, torn and burnt ground
-func blast(at: Vector2, r: float, c := FIRE, stones := true) -> void:
+## A blast worth the name. how: what kind of blast it is. "" lets the place choose, so no two beside each other are the same:
+## "ball" rolls outwards, "tower" throws the earth straight up, "burn" splashes low and wide and goes on burning, "air" bursts over the ground and rains
+## fire, "crackle" is many small ones, "cap" is the big one with a mushroom over it
+const BLASTS := ["ball", "tower", "air", "burn", "crackle"]
+
+func blast(at: Vector2, r: float, c := FIRE, stones := true, how := "", wait := 0.0) -> void:
+	if how == "":
+		how = BLASTS[int(absf(at.x * 1.7 + at.y * 2.3)) % 4]
 	var fx: Node3D = _view.fx
 	var mid := _v3(at, 0.5 + r * 0.16)
-	puff(STAR_K, mid + Vector3(0, 0.2, 0.4), Vector3.ZERO, r * 2.6, r * 3.4, 0.22, Color(1.0, 0.9, 0.7))
-	leave(TEAR, at, r * 1.25, 0.45, c)
-	leave(SCORCH, at, r * 0.95, 3.2 + r * 0.3, c)
-	var n := 3 + int(r * 1.8)
-	for i in n:
-		var a := i * TAU / n + _rng.randf()
-		var out := Vector3(cos(a), 0.35 + _rng.randf() * 0.5, sin(a) * 0.8)
-		puff(BLAST_K, mid + out * r * 0.18, out * r * 1.7, r * 0.55, r * _rng.randf_range(0.8, 1.15), _rng.randf_range(0.34, 0.55), c, i * 0.012)
-		puff(SMOKE_K, mid + out * r * 0.3, Vector3(out.x * r * 0.9, 1.0 + r * 0.45, out.z * r * 0.6), r * 0.45, r * _rng.randf_range(0.85, 1.2), _rng.randf_range(0.8, 1.25), Color(SMOKE.darkened(0.35), 0.8), 0.08 + i * 0.015)
-	puff(BLAST_K, mid, Vector3(0, r * 1.0, 0), r * 0.9, r * 1.7, 0.42, c)
+	var pale := c.lerp(Color(1.0, 0.92, 0.75), 0.75)
+	var soot := Color(SMOKE.lerp(c, 0.06), 0.85)
+	puff(STAR_K, mid + Vector3(0, 0.2, 0.5), Vector3.ZERO, r * 2.2, r * 3.0, 0.20, pale, wait)
+	puff(SPRAY_K, mid + Vector3(0, 0.1, 0.4), Vector3.ZERO, r * 2.6, r * 3.4, _rng.randf_range(0.5, 0.7), c, wait)
+	leave(TEAR, at, r * 1.25, 0.45, c, wait)
+	leave(SCORCH, at, r * 0.95, 3.2 + r * 0.3, c, wait)
+	var turn := _rng.randf() * TAU
+	match how:
+		"tower":
+			puff(JET_K, _v3(at, r * 0.95), Vector3.ZERO, r * 2.2, r * 2.6, 0.85, c, wait)
+			puff(JET_K, _v3(at + Vector2(r * 0.12, 0.05), r * 0.62), Vector3.ZERO, r * 1.5, r * 1.8, 0.65, pale.lerp(c, 0.5), wait + 0.04)
+			for i in 4:                            # fire that climbs in it, each a little later and higher
+				puff(ROLL_K, _v3(at + Vector2(_rng.randf_range(-0.12, 0.12) * r, 0.05), 0.3 + i * r * 0.30), Vector3(0, r * 0.9, 0), r * (0.75 - i * 0.10), r * (1.15 - i * 0.12), 0.62 + i * 0.08, c, wait + i * 0.05)
+			for i in 6:                            # dust runs out over the ground
+				var g := Vector3(cos(turn + i * TAU / 6.0), 0.08, sin(turn + i * TAU / 6.0) * 0.8)
+				puff(SMOKE_K, _v3(at, 0.3) + g * r * 0.3, g * r * 2.2, r * 0.35, r * 0.85, 0.9, Color(0.40, 0.35, 0.32, 0.75), wait + 0.05)
+			puff(SMOKE_K, _v3(at, r * 1.3), Vector3(0.3, r * 0.6, 0), r * 0.7, r * 1.5, 1.3, soot, wait + 0.25)
+		"burn":
+			for i in 7:
+				var a := turn + i * TAU / 7.0
+				var g := Vector3(cos(a), 0.10, sin(a) * 0.85)
+				puff(ROLL_K, _v3(at, 0.35) + g * r * 0.15, g * r * 2.0, r * 0.45, r * _rng.randf_range(0.75, 1.0), _rng.randf_range(0.45, 0.65), c, wait + i * 0.012, 0.45)
+				_play({"what": "burn", "at": at + Vector2(g.x, g.z) * r * _rng.randf_range(0.35, 0.95), "size": r * _rng.randf_range(0.26, 0.50), "life": _rng.randf_range(0.9, 2.0), "c": c, "s": _rng.randf()}, wait + 0.10 + i * 0.02)
+			_play({"what": "burn", "at": at, "size": r * 0.75, "life": 1.7, "c": c, "s": _rng.randf()}, wait + 0.08)
+			for i in 4:
+				puff(SMOKE_K, _v3(at + Vector2(_rng.randf_range(-0.6, 0.6), _rng.randf_range(-0.4, 0.2)) * r, 0.8), Vector3(0.4, 2.6, 0), r * 0.4, r * 1.0, 1.2, soot, wait + 0.25 + i * 0.18)
+		"air":
+			var up := _v3(at, 1.2 + r * 0.45)
+			puff(ROLL_K, up, Vector3(0, 0.6, 0), r * 0.9, r * 1.55, 0.6, c, wait)
+			for i in 5:
+				var a := turn + i * TAU / 5.0
+				var g := Vector3(cos(a), sin(a) * 0.8, 0.05)
+				puff(ROLL_K, up + g * r * 0.30, g * r * 1.1, r * 0.4, r * 0.75, _rng.randf_range(0.4, 0.6), c, wait + 0.02 * i)
+			for i in 8:                            # and it rains fire
+				var a := turn + i * TAU / 8.0
+				_play({"what": "comet", "at": up, "way": Vector3(cos(a) * r * _rng.randf_range(0.9, 1.7), _rng.randf_range(2.0, 5.5), sin(a) * r * _rng.randf_range(0.7, 1.3)), "size": _rng.randf_range(0.16, 0.28), "life": 1.3, "c": c, "s": _rng.randf() * 9.0, "axis": Vector3(0.3, 0.8, 0.5).normalized()}, wait)
+			puff(SMOKE_K, up, Vector3(0.4, 1.4, 0), r * 0.8, r * 1.7, 1.2, soot, wait + 0.15)
+		"crackle":
+			puff(ROLL_K, mid, Vector3(0, r * 0.4, 0), r * 0.55, r * 1.05, 0.5, c, wait)
+			for i in 8:
+				var a := turn + i * 2.4
+				var p := at + Vector2(cos(a), sin(a) * 0.85) * r * sqrt((i + 0.6) / 8.0) * 0.95
+				var when := wait + 0.04 + i * 0.05
+				var high := _rng.randf_range(0.3, 0.3 + r * 0.45)
+				puff(ROLL_K, _v3(p, high), Vector3(0, 0.9, 0), r * 0.16, r * _rng.randf_range(0.38, 0.55), 0.38, c if i % 3 else pale.lerp(c, 0.4), when)
+				puff(SPRAY_K, _v3(p, high) + Vector3(0, 0, 0.3), Vector3.ZERO, r * 0.7, r * 1.1, 0.4, pale, when)
+				puff(STAR_K, _v3(p, high) + Vector3(0, 0, 0.3), Vector3.ZERO, r * 0.5, r * 0.8, 0.14, pale, when)
+				if i % 2:
+					puff(SMOKE_K, _v3(p, high + 0.2), Vector3(0, 1.8, 0), r * 0.2, r * 0.55, 0.8, soot, when + 0.12)
+		"cap":
+			puff(CAP_K, _v3(at, r * 0.85), Vector3(0, r * 0.25, 0), r * 1.8, r * 2.5, 1.5, c, wait)
+			for i in 9:
+				var a := turn + i * TAU / 9.0
+				var g := Vector3(cos(a), 0.06, sin(a) * 0.85)
+				puff(ROLL_K, _v3(at, 0.35) + g * r * 0.3, g * r * 2.6, r * 0.4, r * 0.8, _rng.randf_range(0.45, 0.65), c, wait + 0.02, 0.35)
+				puff(SMOKE_K, _v3(at, 0.3) + g * r * 0.5, g * r * 3.2, r * 0.4, r * 0.95, 1.1, Color(0.38, 0.34, 0.32, 0.7), wait + 0.08)
+			for i in 6:
+				var a := turn + i * TAU / 6.0
+				_play({"what": "comet", "at": mid, "way": Vector3(cos(a) * r * 1.6, _rng.randf_range(7.0, 11.0), sin(a) * r * 1.2), "size": _rng.randf_range(0.22, 0.36), "life": 1.9, "c": c, "s": _rng.randf() * 9.0, "axis": Vector3(0.6, 0.6, 0.5).normalized()}, wait)
+			leave(TEAR, at, r * 2.4, 0.7, BONE, wait + 0.05)
+		_:                                         # ball
+			var n := 4 + int(r * 1.2)
+			for i in n:
+				var a := turn + i * TAU / n
+				var out := Vector3(cos(a), 0.30 + _rng.randf() * 0.45, sin(a) * 0.8)
+				puff(ROLL_K, mid + out * r * 0.18, out * r * 1.6, r * 0.5, r * _rng.randf_range(0.85, 1.15), _rng.randf_range(0.55, 0.85), c, wait + i * 0.012)
+			puff(ROLL_K, mid + Vector3(0, 0.1, 0.1), Vector3(0, r * 0.9, 0), r * 0.9, r * 1.7, 0.8, c, wait)
+			for i in 3:
+				puff(SMOKE_K, mid + Vector3((i - 1) * r * 0.4, 0.3, 0), Vector3((i - 1) * 0.6, 1.2 + r * 0.45, 0), r * 0.45, r * 1.1, _rng.randf_range(0.9, 1.3), soot, wait + 0.22 + i * 0.05)
+			for i in 3:
+				var a := turn + i * TAU / 3.0
+				_play({"what": "comet", "at": mid, "way": Vector3(cos(a) * r * 1.3, _rng.randf_range(5.0, 7.5), sin(a) * r), "size": _rng.randf_range(0.14, 0.24), "life": 1.2, "c": c, "s": _rng.randf() * 9.0, "axis": Vector3(0.3, 0.8, 0.5).normalized()}, wait)
 	if stones:
-		for i in 4 + int(r * 3.0):
+		for i in 3 + int(r * (3.4 if how == "tower" else 2.0)):
 			var a := _rng.randf() * TAU
 			var v := _rng.randf_range(1.2, 2.6) * (1.0 + r * 0.5)
-			chunk("rock", _v3(at, 0.4), Vector3(cos(a) * v, _rng.randf_range(4.0, 7.5) + r * 0.6, sin(a) * v), _rng.randf_range(0.12, 0.30) * (0.7 + r * 0.2), _rng.randf_range(0.9, 1.5), c, EMBER, 1.0)
-	fx.burst(at, 0.6, int(10 + r * 5.0), 6.0 + r * 1.8, 0.5, 0.13, Color(1.0, 0.85, 0.5), 2, 9.0)
+			chunk("rock", _v3(at, 0.4), Vector3(cos(a) * v, _rng.randf_range(4.0, 7.5) + r * (1.5 if how == "tower" else 0.6), sin(a) * v), _rng.randf_range(0.10, 0.28) * (0.7 + r * 0.2), _rng.randf_range(0.9, 1.5), c, EMBER, 1.0, wait)
+	fx.burst(at, 0.6, int(6 + r * 3.0), 6.0 + r * 1.8, 0.5, 0.10, pale, 2, 9.0)
 	_view.flash(at, 1.6, c, 7.0 + r, r * 2.4 + 5.0, 0.45)
 
 
@@ -301,17 +390,24 @@ func cast(id: String, pid: int, at: Vector2, dir: float, to: Vector2, own: bool,
 			_papers(at + g * 0.6, 5, 2.0)
 			leave(SEAL, at, 1.3, 0.5, WAX)
 			streak(BRUSH_K, hand - _v3(g) * 0.6, hand + _v3(g) * 2.2, 0.9, 0.3, BONE)
+			puff(CUT_K, hand + _v3(g) * 0.7, _v3(g) * 3.0, 1.6, 2.3, 0.32, WAX)
 		"blades":
 			leave(SEAL, at, 2.5, 0.8, BONE)
 			fx.burst(at, 0.8, 16, 6.0, 0.4, 0.11, BONE, 2)
+			for i in 4:                        # they are drawn, one after the other
+				var a := i * TAU / 4.0 + 0.4
+				puff(CUT_K, _v3(at + Vector2(cos(a), sin(a) * 0.7) * 1.7, 1.0), Vector3(cos(a), 0.3, sin(a)) * 2.0, 1.4, 2.2, 0.36, BONE if i % 2 else WAX, i * 0.05)
 			_view.flash(at, 1.4, BONE, 4.0, 9.0, 0.35)
 			kick = 0.2
 		"verdict":
 			streak(BRUSH_K, _v3(at, 1.4), _v3(at, 5.5), 0.8, 0.35, BONE)
 			_papers(at, 6, 1.4)
+			puff(SPRAY_K, _v3(at, 1.6), Vector3(0, 2.0, 0), 1.4, 2.6, 0.5, BONE)
 		"coins":
 			for i in 3:
 				streak(STREAK_K, hand, hand + _v3(g.rotated((i - 1) * 0.25)) * 2.6, 0.4, 0.16, GOLD)
+			puff(MUZZLE_K, hand + _v3(g) * 0.5, Vector3.ZERO, 1.6, 2.3, 0.15, GOLD)
+			puff(SPRAY_K, hand + _v3(g) * 0.8, _v3(g) * 5.0, 1.2, 2.2, 0.4, GOLD)
 			fx.burst(at + g * 0.8, 1.1, 7, 6.0, 0.6, 0.18, GOLD, 5, 12.0, g)
 			_view.flash(at + g, 1.3, GOLD, 4.0, 7.0, 0.2)
 			kick = 0.2
@@ -332,7 +428,9 @@ func cast(id: String, pid: int, at: Vector2, dir: float, to: Vector2, own: bool,
 			leave(TARGET, to, T.crash_r, 0.35, GOLD)
 		"bolt":
 			for i in 3:
-				puff(BLAST_K, hand, _v3(g.rotated((i - 1) * 0.5)) * 3.0, 0.5, 1.1, 0.25, FIRE)
+				puff(ROLL_K, hand, _v3(g.rotated((i - 1) * 0.5)) * 3.0, 0.5, 1.1, 0.25, FIRE)
+			puff(MUZZLE_K, hand + _v3(g) * 0.4, Vector3.ZERO, 1.7, 2.5, 0.16, FIRE)
+			puff(SPRAY_K, hand + _v3(g) * 0.6, _v3(g) * 4.0, 1.2, 2.2, 0.4, FIRE)
 			_view.flash(at + g, 1.3, FIRE, 4.0, 7.0, 0.2)
 		"mines":
 			for i in int(T.mines):
@@ -343,12 +441,15 @@ func cast(id: String, pid: int, at: Vector2, dir: float, to: Vector2, own: bool,
 			leave(TEAR, at, T.shock_r * 1.15, 0.5, GOLD)
 			leave(TEAR, at, T.shock_r * 0.8, 0.4, FIRE, 0.07)
 			leave(SCORCH, at, 2.2, 1.6, FIRE)
+			for i in 6:                        # earth jumps up all round
+				var q := at + Vector2(cos(i * TAU / 6.0), sin(i * TAU / 6.0) * 0.85) * T.shock_r * 0.62
+				puff(JET_K, _v3(q, 0.75), Vector3.ZERO, 1.3, 1.9, 0.6, FIRE, 0.06)
 			for i in 12:
 				var a := i * TAU / 12.0
 				var out := Vector3(cos(a), 0.12, sin(a) * 0.85)
 				puff(SMOKE_K, _v3(at, 0.4) + out * 0.9, out * T.shock_r * 2.6, 0.7, 2.0, 0.65, Color(SMOKE.lightened(0.15), 0.75), 0.03, 0.0)
 				if i % 2 == 0:
-					puff(BLAST_K, _v3(at, 0.5) + out * 0.6, out * T.shock_r * 2.2, 0.6, 1.3, 0.36, FIRE)
+					puff(ROLL_K, _v3(at, 0.5) + out * 0.6, out * T.shock_r * 2.2, 0.6, 1.3, 0.36, FIRE)
 				chunk("rock", _v3(at, 0.2) + out, out * 8.0 + Vector3(0, 3.5, 0), 0.18, 0.9, FIRE, EMBER, 1.0)
 			fx.burst(at, 0.8, 14, 9.0, 0.9, 0.18, GOLD, 5, 12.0)
 			_view.flash(at, 1.6, FIRE, 9.0, 13.0, 0.4)
@@ -370,6 +471,7 @@ func cast(id: String, pid: int, at: Vector2, dir: float, to: Vector2, own: bool,
 			fx.dust(to, 8, 1.2)
 			_view.flash(to, 1.8, LIME, 5.0, 10.0, 0.35)
 		"heal":
+			_play({"what": "wings", "at": at, "size": 3.6, "life": 1.0, "c": GREEN})
 			for i in 10:
 				var a := i * TAU / 10.0
 				puff(CROSS_K, _v3(at + Vector2(cos(a), sin(a) * 0.8) * _rng.randf_range(0.8, 2.6), 0.3), Vector3(0, _rng.randf_range(4.0, 8.0), 0), 0.2, 0.55, _rng.randf_range(0.7, 1.1), GREEN, i * 0.03)
@@ -378,6 +480,9 @@ func cast(id: String, pid: int, at: Vector2, dir: float, to: Vector2, own: bool,
 			var end := _v3(at + g * T.transfuse_len, 1.1)
 			streak(HELIX_K, hand, end, 1.25, 0.55, BLOOD)
 			puff(STAR_K, hand, Vector3.ZERO, 2.4, 3.0, 0.25, BLOOD)
+			for i in 3:
+				puff(SPRAY_K, _v3(at + g * (2.5 + i * 2.5), 1.0), Vector3.ZERO, 1.4, 2.4, 0.45, BLOOD, 0.05 * i)
+				leave(SPLASH, at + g * (2.5 + i * 2.5) + g.orthogonal() * 0.4, 0.8, 1.4, BLOOD, 0.05 * i)
 			for i in 9:                        # drops that run back to the hand
 				var p := at + g * _rng.randf_range(2.5, 8.0) + g.orthogonal() * _rng.randf_range(-0.7, 0.7)
 				_play({"what": "fly", "id": "ball", "a": _v3(p, _rng.randf_range(0.6, 1.8)), "b": _v3(at, 1.2), "size": 0.13, "c": BLOOD, "f": ICY, "g": 0.8, "life": 0.3 + 0.03 * i}, 0.1 + i * 0.03)
@@ -394,6 +499,7 @@ func cast(id: String, pid: int, at: Vector2, dir: float, to: Vector2, own: bool,
 				var side := g.orthogonal() * (0.45 if i % 2 else -0.45)
 				grow(p + side, side * 0.8 + g * 0.5, _rng.randf_range(0.7, 1.3), 0.9, 0.9 + i * 0.05, ICE, 0.07 + i * 0.085)
 				leave(FROST, p, 1.1, 1.5, ICE, 0.05 + i * 0.085)
+			puff(MUZZLE_K, hand + _v3(g) * 0.4, Vector3.ZERO, 1.8, 2.6, 0.16, ICE)
 			_view.flash(at + g, 1.3, ICE, 5.0, 9.0, 0.25)
 			kick = 0.25
 		"frost":
@@ -434,6 +540,8 @@ func blink(from: Vector2, at: Vector2) -> void:
 	leave(SPLASH, from, 1.5, 0.9, BONE)
 	leave(SPLASH, at, 1.1, 0.6, WAX, 0.03)
 	_papers(from, 9, 2.6)
+	puff(CUT_K, _v3(from, 1.1), Vector3.ZERO, 2.0, 2.8, 0.40, WAX)
+	puff(CUT_K, _v3(at, 1.2) + Vector3(0, 0, 0.4), Vector3.ZERO, 2.2, 3.0, 0.34, BONE, 0.03)
 	puff(SMOKE_K, _v3(from, 1.0), Vector3(0, 1.5, 0), 1.3, 2.2, 0.55, Color(0.16, 0.15, 0.17, 0.9))
 	puff(STAR_K, _v3(at, 1.3) + Vector3(0, 0, 0.5), Vector3.ZERO, 2.6, 3.4, 0.24, BONE)
 	fx.burst(at, 1.0, 12, 7.0, 0.35, 0.12, BONE, 2, 6.0, way)
@@ -490,6 +598,7 @@ func chain(pts: Array) -> void:
 		streak(BOLT_K, a, b, 1.1, 0.22, Color(0.95, 1.0, 0.8), wait)
 		leave(FIELD, pts[i + 1], 1.5, 0.5, LIME, wait)
 		puff(STAR_K, b + Vector3(0, 0.1, 0.6), Vector3.ZERO, 1.8, 2.6, 0.2, LIME, wait)
+		puff(SPRAY_K, b + Vector3(0, 0.1, 0.5), Vector3.ZERO, 1.6, 2.6, 0.45, LIME, wait)
 		for k in 3:
 			var q := _rng.randf() * TAU
 			streak(BOLT_K, b + Vector3(0, 0.5, 0.3), b + Vector3(cos(q) * 1.2, _rng.randf_range(-0.8, 0.9), sin(q) * 0.8 + 0.3), 0.55, 0.3, LIME, wait + k * 0.05)
@@ -535,11 +644,10 @@ func boom(at: Vector2, r: float, near: float) -> bool:
 				return true
 			"meteor":
 				e.done = true
-				blast(at, r)
-				leave(TEAR, at, r * 2.0, 0.7, BONE, 0.06)
-				for i in 6:
-					var a := i * TAU / 6.0
-					puff(BLAST_K, _v3(at, 0.6), Vector3(cos(a) * 2.0, 10.0 + 2.0 * (i % 3), sin(a)), 1.6, 2.6, 0.6, FIRE, 0.03 * i)
+				blast(at, r, FIRE, true, "cap")
+				for i in 5:                            # molten pools round the hole
+					var a := i * TAU / 5.0 + 0.4
+					_play({"what": "burn", "at": at + Vector2(cos(a), sin(a)) * r * 0.6, "size": 1.2, "life": 2.2, "c": FIRE, "s": _rng.randf()}, 0.3)
 				chunk("rock", _v3(at, 0.6), Vector3(-2.2, 5.0, 1.4), 1.0, 2.2, FIRE, EMBER, 1.4)
 				chunk("rock", _v3(at, 0.6), Vector3(2.8, 4.2, 0.7), 0.7, 2.0, FIRE, EMBER, 1.4)
 				_view.shake(1.1 * near)
@@ -547,7 +655,7 @@ func boom(at: Vector2, r: float, near: float) -> bool:
 				return true
 			"mines":
 				e.done = true
-				blast(at, r)
+				blast(at, r, WAX.lerp(FIRE, 0.45), true, "tower")
 				for i in 5:
 					var a := _rng.randf() * TAU
 					chunk("splinter", _v3(at, 0.5), Vector3(cos(a) * 6.0, _rng.randf_range(3.0, 7.0), sin(a) * 6.0), 0.35, 0.8, BONE)
@@ -559,7 +667,7 @@ func boom(at: Vector2, r: float, near: float) -> bool:
 			_bolts.remove_at(i)
 		elif is_equal_approx(r, T.bolt_r) and _bolts[i][0].distance_to(at) < 2.0:
 			_bolts.remove_at(i)
-			blast(at, r)
+			blast(at, r, FIRE, true, "ball" if now * 3.0 - floorf(now * 3.0) < 0.5 else "burn")
 			_view.shake(0.3 * near)
 			return true
 	return false
@@ -573,6 +681,8 @@ func _verdict(at: Vector2, r: float, near: float) -> void:
 	leave(SPLASH, at, r * 0.9, 1.8, WAX)
 	leave(SCORCH, at, r * 0.8, 1.6, BONE)
 	puff(STAR_K, _v3(at, 0.9) + Vector3(0, 0, 0.8), Vector3.ZERO, 7.0, 9.0, 0.26, BONE)
+	puff(JET_K, _v3(at, r * 0.7), Vector3.ZERO, r * 1.7, r * 2.1, 0.8, WAX)
+	puff(SPRAY_K, _v3(at, 0.9) + Vector3(0, 0, 0.7), Vector3.ZERO, r * 2.4, r * 3.2, 0.6, BONE)
 	for i in 10:
 		var a := i * TAU / 10.0
 		var out := Vector3(cos(a), 0.15, sin(a) * 0.85)
@@ -797,6 +907,7 @@ func zone(z: Dictionary, delta: float) -> bool:
 				_play({"what": "fly", "id": "bullet", "a": top, "b": _v3(p, 0.1), "size": -1.2, "c": GOLD, "f": CHROME, "g": 0.3, "life": 0.17})
 				streak(STREAK_K, top, _v3(p, 0.1), 0.34, 0.22, GOLD, 0.04)
 				puff(STAR_K, _v3(p, 0.3) + Vector3(0, 0, 0.2), Vector3.ZERO, 0.8, 1.5, 0.16, GOLD, 0.17)
+				puff(SPRAY_K, _v3(p, 0.35), Vector3.ZERO, 0.9, 1.5, 0.32, GOLD, 0.17)
 				_play({"what": "flat", "k": SPLASH, "at": p, "r": 0.55, "life": 0.7, "c": GOLD, "s": _rng.randf(), "dir": 0.0}, 0.17)
 				if _rng.randf() < 0.45:
 					puff(SMOKE_K, _v3(p, 0.2), Vector3(0, 1.6, 0), 0.4, 1.1, 0.5, Color(SMOKE, 0.6), 0.17)
@@ -854,6 +965,9 @@ func zone(z: Dictionary, delta: float) -> bool:
 			fx.decal(at, Vector2(2.4, 1.6), Color(0, 0, 0, 0.75), 0)
 			for q: float in [-0.6, 0.6]:
 				line(BOLT_K, _v3(at + Vector2(q, 0.1), y - 0.8), _v3(at + Vector2(q * 0.4, 0.1), 0.05), 0.6, LIME, 0.1, q + s)
+			if due:
+				e.due = 0.14
+				puff(SPRAY_K, _v3(at + Vector2(-0.6 if _rng.randf() < 0.5 else 0.6, 0.2), y - 0.7), Vector3.ZERO, 0.8, 1.5, 0.35, LIME)
 			for i in 22:                       # scrap that is dragged in, round and up
 				var f := fposmod(now * (0.55 + 0.3 * _r(i, 2.0)) + _r(i, s), 1.0)
 				var a := _r(i, 4.0) * TAU + f * f * 5.0
