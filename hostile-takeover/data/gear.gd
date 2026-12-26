@@ -458,7 +458,7 @@ const FAMILIES := {
 	"gun": {"title": "Gunner", "two": "Bullets pin an enemy for 2 s. Pinned enemies are slower and take 25% more", "four": "Every parry or roll reloads your gun",
 		"six": "Your ultimate fills 25% faster and hits 25% harder"},
 	"blast": {"title": "Explosives expert", "one": "A roll leaves a charge that goes off after a second",
-		"two": "A roll leaves a charge. Heavy blows burst, and your blasts make enemies take 25% more from blades", "four": "Your charges burst twice, and what you kill explodes",
+		"two": "A roll leaves a charge. Heavy blows burst, and your blasts make enemies take 25% more from blasts and blades", "four": "Your charges burst twice, and what you kill explodes",
 		"six": "Your ultimate fills 25% faster and hits 25% harder"},
 	"engineer": {"title": "Engineer", "two": "A roll sets down a small turret. What it hits takes 25% more. The big cannon reloads faster for you", "four": "You can have two turrets, and they fire a third faster",
 		"six": "Your ultimate fills 25% faster and hits 25% harder"},
@@ -485,8 +485,8 @@ const KIT_TUNE := {
 	"cold_time": 5.0, "chill_hold": 5.0, "freeze": 1.5, "freeze_elite": 0.6, "thaw": 3.0, "chill_r": 3.0, "chill_wait": 0.4,
 	"shatter": 35.0, "shatter_r": 3.0, "shatter_posture": 20.0, "shatter_more": 1.5}
 ## Which marks help which kinds of damage ("how"), for anybody who deals it
-## 5.7: each class's own first trick must help its own blows, so mark also helps blades and pin also helps bullets
-const HELPS := {"mark": ["gun", "blast", "melee", "heavy", "ult"], "pin": ["blast", "heavy", "gun"], "crack": ["melee", "heavy", "ult"],
+## 5.7: each class's own first trick must help its own blows, so mark also helps blades, pin also helps bullets and (6.2) crack also helps blasts
+const HELPS := {"mark": ["gun", "blast", "melee", "heavy", "ult"], "pin": ["blast", "heavy", "gun"], "crack": ["melee", "heavy", "blast", "ult"],
 	"short": ["melee", "heavy", "gun", "ult", "turret"], "dose": ["melee", "heavy", "gun", "ult"], "cold": ["melee", "heavy", "gun", "spell", "blast", "ult"]}
 ## The family a kind of damage belongs to, for the Warden's hardening. Anything else ("bleed", "burn", "tower", "fence") belongs to none
 const FAMILY_OF := {"melee": "blade", "heavy": "blade", "ult": "blade", "gun": "gun", "blast": "blast", "spell": "spell"}

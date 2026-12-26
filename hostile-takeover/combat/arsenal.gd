@@ -563,6 +563,8 @@ static func _touch(h: Foes, s: Dictionary, info: Dictionary, from: Vector2, to: 
 		h.damage(fid, n, s.cid if s.fid == 0 else 0, posture, how if s.cid != 0 and s.fid == 0 else "melee", {"blocked": true} if blocked else ({"lvl": int(info.heavy)} if info.has("heavy") else {}))
 		if how == "gun" and s.fid == 0 and s.cid > 0 and not blocked and not info.has("heavy"):
 			h.add_power(s.cid, Fighter.POWER_GUN * 2.0 / maxf(1.0, float(info.get("of", 1))))
+		if how == "gun" and info.has("heavy") and s.fid == 0 and s.cid > 0 and h.kit(s.cid).burst and h._now_and_then("burst%d" % s.cid, Gear.KIT_TUNE.burst_wait):      # 6.2: heavy shots burst like heavy blows
+			boom(h, p, Gear.KIT_TUNE.burst_r, n * Gear.KIT_TUNE.burst, Gear.KIT_TUNE.burst_posture, s.cid, "blast")
 		if k.has("slow") and h.st.foes.has(fid):
 			f.slow = maxf(f.slow, k.slow)
 		if info.has("hold") and h.st.foes.has(fid):

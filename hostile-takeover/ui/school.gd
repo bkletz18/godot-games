@@ -243,7 +243,7 @@ func begin(main_: Node, id_: String, klass_ := SKILL, pick_ := "") -> void:
 	_clock = 0.0
 	_act = ""
 	Rules.begin(sim(), id)
-	fighter().hand = "blade"
+	fighter().hand = "blade" if id != "klass" else Gear.main_hand(klass)
 	if free:
 		_begin_free()
 		return
@@ -900,7 +900,7 @@ func hard_line() -> String:
 	var fam := ui.venture.hard()
 	if fam == "":
 		fam = String(ui.venture.warn().get("family", "blade"))
-	return "He shrugs off %s now. %s" % [SimSiege.SHRUGS.get(fam, "blades"), {"blade": "Swap to the gun with {swap}, or cast {spell_1} and {spell_3}.", "gun": "Swap to your blade with {swap}, or cast {spell_1} and {spell_3}.",
+	return "He shrugs off %s now. %s" % [SimSiege.SHRUGS.get(fam, "blades"), {"blade": "Swap to the gun with {swap}, or cast your spells.", "gun": "Swap to your blade with {swap}, or cast your spells.",
 		"blast": "The mortar does little, so go in with your blade, or shoot: {swap} swaps.", "spell": "Leave the spells and use your blade or gun: {swap} swaps."}[fam]]
 
 
@@ -1080,7 +1080,7 @@ func how_line() -> String:
 	if now != want:
 		return "Choose %s at the top" % ui._page(group, want)[1]
 	if g.has("tab") and want == "gear" and ui._panels["gear"].tab != g.tab:
-		for x: Array in UiGear.TABS_TOGETHER:
+		for x: Array in UiGear.weapon_tabs(UiGear.TABS_TOGETHER, Gear.klass_of(ui.my())):
 			if x[0] == g.tab:
 				return "Choose the %s tab" % x[1]
 	return String(g.get("in", ""))
