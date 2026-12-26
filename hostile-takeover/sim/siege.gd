@@ -210,6 +210,10 @@ static func _sleeper(sim: Sim) -> void:
 		if not _theirs(sim):
 			f.max *= sim.boss_hp * LONG
 		r.fid = fid
+	if Sim.Files.locked(s):               # nothing wakes or hurts him before the company files are found (Foes.damage, Foes.hold)
+		f["shut"] = true
+	else:
+		f.erase("shut")
 	if _theirs(sim):
 		return
 	f.act = "sleep"
@@ -237,6 +241,9 @@ static func can_start(state: Dictionary, pid: int) -> String:
 		return "Regroup first: %d seconds" % ceili(g.until - state.t)
 	if not state.foes.has(int(state.regions[REGION].get("fid", 0))):
 		return "The lair is empty"
+	var no := Sim.Files.why(state, pid)
+	if no != "":
+		return no
 	var f = state.fighters.get(pid)
 	if not f is Dictionary or f.get("down", false) or Vector2(f.x, f.y).distance_to(World.lair(REGION)) > START_REACH:
 		return "Go to the lair first: within %d m of it" % int(START_REACH)
@@ -287,7 +294,7 @@ static func waiting(state: Dictionary) -> Dictionary:
 	return r if r is Dictionary else {}
 
 
-## The same as next_step, as a word: "factory" | "depot" | "camp" | "mortar" | "start" | "fight" | "regroup" | "won" | "". Works on a guest's state.
+## The same as next_step, as a word: "factory" | "depot" | "camp" | "mortar" | "files" | "start" | "fight" | "regroup" | "won" | "". Works on a guest's state.
 static func step_id(state: Dictionary, cid: int) -> String:
 	if not Sim.together(state) or not state.get("regions", {}).has(REGION) or not state.companies.has(cid):
 		return ""
@@ -307,7 +314,7 @@ static func step_id(state: Dictionary, cid: int) -> String:
 			return "depot"
 		if not has.has(kind):
 			return kind
-	return "start"
+	return "files" if Sim.Files.locked(state) else "start"
 
 
 ## The next sensible thing to do about the hills, in one line, for the venture panel. Works on a guest's state.
@@ -334,6 +341,7 @@ static func next_step(state: Dictionary, cid: int) -> String:
 		"camp":
 			return "Set a siege camp in the hills, %d to %d m from the lair" % [int(Checks.CAMP_NEAR), int(Checks.CAMP_FAR)]
 		"mortar": return "Put a mortar by the camp"
+		"files": return Sim.Files.why(state)
 	if not waiting(state).is_empty():
 		return "Go to the lair and carry on the siege"
 	return "Go to the lair and start the siege"
@@ -357,7 +365,7 @@ static func command(sim: Sim, pid: int, args: Dictionary) -> String:
 static func start(sim: Sim, pid: int) -> void:
 	var s := sim.state
 	var f = _warden(sim)
-	if f == null or not s.siege.is_empty() or s.regions[REGION].held != "boss":
+	if f == null or not s.siege.is_empty() or s.regions[REGION].held != "boss" or Sim.Files.locked(s):
 		return
 	var cid := Sim.firm(s, pid) if pid > 0 else _cid(sim)
 	var lair := World.lair(REGION)

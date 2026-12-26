@@ -102,7 +102,7 @@ func _ready() -> void:
 	add_child(_notes)
 	for p: Array in [["build", UiBuild.new(self, 480)], ["market", UiMarket.new(self, 480)], ["bank", UiBank.new(self, 480)],
 			["stocks", UiStocks.new(self, 480)], ["assets", UiAssets.new(self, 480)], ["company", UiCompany.new(self, 480)], ["gear", UiGear.new(self, 480)], ["skills", UiSkills.new(self, 480)], ["target", UiTarget.new(self, 340)],
-			["chapter", UiChapter.new(self, 480)], ["venture", UiVenturePanel.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)]]:
+			["chapter", UiChapter.new(self, 480)], ["venture", UiVenturePanel.new(self, 480)], ["mail", UiMail.new(self, 480)], ["files", preload("res://ui/p_files.gd").new(self, 480)], ["portal", UiPortal.new(self, 480)]]:
 		var n: UiPanel = p[1]
 		_panels[p[0]] = n
 		add_child(n)
@@ -382,6 +382,13 @@ func show_event(e: Dictionary) -> void:
 			_siege(e)
 		"base":
 			_base(e)
+		"file":                          # the company files: the whole team finds them together
+			if ours and e.get("what", "") == "found":
+				_hud.banner("THE LAIR IS OPEN" if e.get("opens", false) else String(e.get("count", "")).to_upper(), UiSkin.BONE, "The last file you needed. Go and wake the Warden" if e.get("opens", false) \
+					else "Three of these open the Warden's siege" if int(e.get("n", 0)) == 1 and e.get("locked", false) else String(e.get("text", "")))
+				show_reply("Read it with %s, under Venture" % UiSkin.key("chapter"), true)
+			elif e.get("what", "") == "sealed" and int(e.get("pid", 0)) == pid:
+				show_reply(String(e.get("text", "")))
 		"cannon":                        # 5.14: a shot was called, or a shell did nothing
 			if ours and e.get("what", "") == "call":
 				if int(e.get("pid", 0)) == pid:

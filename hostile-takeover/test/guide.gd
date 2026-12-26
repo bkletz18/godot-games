@@ -32,7 +32,8 @@ func hill_step(sim: Sim, cid: int, old: bool) -> String:
 		if kits == 0 and not has.has("camp"): return "kit"
 	if not has.has("camp"): return "depot" if sim.state.bases.get("depot", {}).get("held", "") == "them" else "camp"      # 5.12: the camp waits for the ore depot
 	if not has.has("mortar"): return "mortar"
-	return "start"
+	var files: Dictionary = sim.state.get("files", {})      # three company files open the lair
+	return "files" if not files.is_empty() and not files.free and files.found.size() < 3 else "start"
 
 
 func _init() -> void:
@@ -120,6 +121,7 @@ func _init() -> void:
 						if at.distance_to(gate) > 4.0:
 							pause = at.distance_to(gate) / WALK; at = gate; continue
 						Sim.Raid.take(sim); depots += 1
+						sim.state.files.free = false; Sim.Files.find(sim, "vault", me, at); Sim.Files.find(sim, "box", me, at)      # what a raid by hand brings home
 						if best(Checks.help_cells(sim.state, sim.world, a, "camp")).is_empty(): bad.append("no room for a camp at the depot, %s" % mid)
 					"camp", "mortar":
 						if Defs.BUILDS[what].cost > c.cash: continue
@@ -128,6 +130,14 @@ func _init() -> void:
 							var to := Vector2(p.x + 1, p.y + 1) * Defs.CELL       # the walk from headquarters into the hills
 							pause = at.distance_to(to) / WALK; at = to; continue
 						r = "no spot" if p.is_empty() else sim.command(me, "build", {"kind": what, "x": p.x, "y": p.y})
+					"files":                      # the third file: the walk to the nearest nest, and 45 s for the fight (test/files_time.gd)
+						if not SimSiege.next_step(sim.state, a).contains("company file"): bad.append("the hills line does not name the files: " + SimSiege.next_step(sim.state, a))
+						var spot := Sim.Files.nearest(sim.state, a, at)
+						if spot.is_empty(): bad.append("no place to look for a file"); continue
+						if at.distance_to(spot.at) > 3.0:
+							pause = at.distance_to(spot.at) / WALK + 45.0; at = spot.at; continue
+						for id: int in sim.state.nests:
+							if at.distance_to(Vector2(sim.state.nests[id].x, sim.state.nests[id].y)) < 3.0: SimNests.hurt(sim, id, 9999.0, me, "melee")
 					"start":
 						at = World.lair("hills") + Vector2(8, 0)
 						sim.state.fighters[me].x = at.x; sim.state.fighters[me].y = at.y

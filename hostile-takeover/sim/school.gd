@@ -15,6 +15,7 @@ const FULL := 400                      # of a good, when a lesson hands goods ou
 static func begin(sim: Sim, id: String) -> void:
 	var s := sim.state
 	s["school"] = id
+	s.erase("files")                      # a lesson's siege is open from the start
 	s["guide_gift"] = true                # the free factory belongs to a real game
 	if id != "siege" and not id.begins_with("new_"):
 		s["bases"] = {}                   # the ore depot stays out of the other lessons: it would shoot at somebody on the way to a nest

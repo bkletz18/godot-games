@@ -475,6 +475,7 @@ func leave() -> void:
 	await wait(1.5)
 	var menu: UiRoot.UiPause = main.ui.pause_menu()
 	var pid: int = S.my_pid
+	Sim.Files.open(S.sim)                 # no company files needed here
 	SimSiege.start(S.sim, pid)
 	await wait(0.5)
 	check(S.state.get("siege", {}).get("phase", "") == "fight", "a siege is on")
