@@ -798,3 +798,10 @@ A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", nex
   - Shots of kind "own" carry `id_of` = item, `what`, `rad`, and `size` 0..1 for the big icicle: glaive "saw", contract "light", pistol "hip", ticker "stream", magnum "gold", ledger "light" (three pages), bayonet "round", flamer "ball", skull "light" (a ghost), wrecker "loose", magnet "light" (scrap), grinder "disc", wand "spark", fan "wind", icicle "huge", writ "light". Ordinary bullets of a gun carry `id_of` and `what` "light" too.
   - Zones of kind "own": {"id","what","x","y","r","left","life","dir","cid"}. Round: spear "flag", returner "circle", bar "drop" (it lands when `left` is 0), launcher "parcel", flamer "patch", cannon "gate" and "foot", magnet "poles" (on you), tube "post", sprayer "cloud", heart "link" (on you, `to` = the friend's pid), drip "stand", wand "rune", globe "storm" (on you), stormorb "orb", mace "crystal", edge "rift" (`dir` = the cut), contract "tie" (`fids` = the two). Lines, `r` = half their length along `dir`: edge "tear", arc "fence", spiker "row", scythe "trail". icicle "wall" stands across `dir`, `r` to each side.
   - What sticks to a creature: `foe.own` = {item: number}: scales 1, cards n, writ 1, ball 1, ledger n, wrench 1, watch (stopped, the damage kept so far), rivet n, dart n, flushot 1, vials 1 (acid), bonesaw 1..8 cuts or 99 (a limb gone), shard n.
+
+### 6.3 The forge, as you see it (view/forged.gd, forge model)
+
+- **The building.** Model kind `forge` (levels 0 and 1, 2 x 2 cells), `BuildModels.make("forge", level)`. The armory keeps its own look. It is no building kind of the rules: only a model for the town.
+- **On the item in the hand.** `Forged.on(company, weapon id)` reads `company.forged = {weapon id: {ability id: level}}`; `Forged.draw` shows each ability on it. Only a look.
+- **Events.** `forged` {ability, level, at}: the hammer falls once for every level. `forge` / `stun` {fid, at, t}: stars go round the creature.
+- `FORGED=bleed,burn` before test/bodies_film.gd films abilities on a weapon.
