@@ -19,7 +19,18 @@ const WEAPONS := {
 	"drip": {"title": "Drip stand", "klass": "medic", "like": "spear", "dmg": 22, "posture": 11, "speed": 1.05, "reach": 3.6, "half": 0.45, "heavy": "thrust", "bleed": 0, "cost": 900, "needs": {"steel": 10}, "relic": 0, "about": "Long and narrow. Keeps trouble at arm's length"},
 	"bonesaw": {"title": "Bone saw", "klass": "medic", "like": "daggers", "dmg": 20, "posture": 7, "speed": 1.55, "reach": 2.0, "half": 0.9, "heavy": "flurry", "bleed": 6, "cost": 2400, "needs": {"steel": 16, "crystal": 6}, "relic": 0, "about": "Very fast. Cuts bleed. It says sterile on the box"},
 	"cane": {"title": "Crystal cane", "klass": "mage", "like": "sabre", "dmg": 24, "posture": 11, "speed": 1.1, "reach": 2.7, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 900, "needs": {"steel": 10}, "relic": 0, "about": "Quick and even, and cold to the touch"},
-	"scythe": {"title": "Ice scythe", "klass": "mage", "like": "glaive", "dmg": 35, "posture": 15, "speed": 0.98, "reach": 3.5, "half": 1.35, "heavy": "spin", "bleed": 0, "cost": 6000, "needs": {"parts": 8, "crystal": 20}, "relic": 1, "about": "Sweeps whole packs, which suits what you do to them"}}
+	"scythe": {"title": "Ice scythe", "klass": "mage", "like": "glaive", "dmg": 35, "posture": 15, "speed": 0.98, "reach": 3.5, "half": 1.35, "heavy": "spin", "bleed": 0, "cost": 6000, "needs": {"parts": 8, "crystal": 20}, "relic": 1, "about": "Sweeps whole packs, which suits what you do to them"},
+	# 6.2: four to choose from for either hand of every class
+	"bayonet": {"title": "Bayonet", "klass": "gun", "like": "spear", "dmg": 28, "posture": 12, "speed": 1.0, "reach": 3.4, "half": 0.4, "heavy": "thrust", "bleed": 0, "cost": 1600, "needs": {"steel": 16}, "relic": 0, "about": "For whoever got past the gun. Long and narrow"},
+	"knuckles": {"title": "Brass bonus", "klass": "gun", "like": "daggers", "dmg": 22, "posture": 10, "speed": 1.45, "reach": 1.7, "half": 0.9, "heavy": "flurry", "bleed": 0, "cost": 2400, "needs": {"steel": 18, "crystal": 4}, "relic": 0, "about": "Quick fists that break balance. Paid out personally"},
+	"bar": {"title": "Gold bar", "klass": "gun", "like": "hammer", "dmg": 42, "posture": 30, "speed": 0.74, "reach": 2.6, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 5000, "needs": {"parts": 8, "crystal": 10}, "relic": 1, "about": "Heavy metal on a grip. Slow, and nobody argues with it"},
+	"wrecker": {"title": "Wrecking ball", "klass": "blast", "like": "glaive", "dmg": 40, "posture": 24, "speed": 0.82, "reach": 3.6, "half": 1.4, "heavy": "spin", "bleed": 0, "cost": 9000, "needs": {"arms": 8, "parts": 10}, "relic": 1, "about": "A ball on a chain. Clears everything around you"},
+	"grinder": {"title": "Angle grinder", "klass": "engineer", "like": "ripper", "dmg": 37, "posture": 9, "speed": 0.95, "reach": 2.4, "half": 0.8, "heavy": "saw", "bleed": 5, "cost": 4200, "needs": {"parts": 8, "fuel": 15}, "relic": 0, "about": "Hold the heavy attack and it keeps grinding"},
+	"cable": {"title": "Live cable", "klass": "engineer", "like": "glaive", "dmg": 35, "posture": 14, "speed": 1.0, "reach": 3.9, "half": 1.35, "heavy": "spin", "bleed": 0, "cost": 6500, "needs": {"parts": 10, "crystal": 15}, "relic": 1, "about": "A long whip with the power left on"},
+	"crutch": {"title": "Crutch", "klass": "medic", "like": "sabre", "dmg": 25, "posture": 13, "speed": 1.08, "reach": 2.7, "half": 1.0, "heavy": "swing", "bleed": 0, "cost": 1600, "needs": {"steel": 14}, "relic": 0, "about": "Quick and even. The patient won't need it back"},
+	"paddles": {"title": "Defibrillator", "klass": "medic", "like": "hammer", "dmg": 40, "posture": 32, "speed": 0.78, "reach": 2.4, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 5200, "needs": {"parts": 8, "crystal": 12}, "relic": 1, "about": "Clear! Slow, and stops almost anything"},
+	"fan": {"title": "Frost fan", "klass": "mage", "like": "daggers", "dmg": 19, "posture": 6, "speed": 1.55, "reach": 2.0, "half": 0.9, "heavy": "flurry", "bleed": 0, "cost": 1600, "needs": {"steel": 8, "crystal": 6}, "relic": 0, "about": "Very fast, so the third blow is never far away"},
+	"mace": {"title": "Crystal mace", "klass": "mage", "like": "hammer", "dmg": 41, "posture": 30, "speed": 0.75, "reach": 2.7, "half": 1.0, "heavy": "slam", "bleed": 0, "cost": 4200, "needs": {"steel": 15, "crystal": 15}, "relic": 0, "about": "Slow. Made for breaking ice"}}
 ## Fired with the shoot key while any melee weapon is in hand. Every shot uses "ammo" from the magazine; a reload takes "ammo" goods from your own stock.
 ## Guns are support: they finish, interrupt and pull, but a player who never parries should still lose to a boss.
 const GUNS := {
@@ -34,7 +45,21 @@ const GUNS := {
 	"shard": {"title": "Shard caster", "klass": "mage", "like": "pistol", "dmg": 13, "posture": 4, "shots": 1, "spread": 0.03, "wait": 0.34, "mag": 8, "reload": 1.5, "range": 15.0, "speed": 30.0, "pierce": 0, "cost": 700, "needs": {"steel": 8}, "relic": 0, "about": "Throws splinters of ice. Quick to reload"},
 	"icicle": {"title": "Icicle launcher", "klass": "mage", "like": "cannon", "dmg": 58, "posture": 28, "shots": 1, "spread": 0.0, "wait": 1.2, "mag": 2, "reload": 2.8, "range": 14.0, "speed": 15.0, "pierce": 0, "blast": 2.8, "cost": 9500, "needs": {"arms": 10, "golem": 2}, "relic": 1, "about": "Slow shot, big blast"},
 	"returner": {"title": "Returning Customer", "klass": "blade", "like": "pistol", "dmg": 13, "posture": 4, "shots": 1, "spread": 0.03, "wait": 0.34, "mag": 8, "reload": 1.5, "range": 15.0, "speed": 30.0, "pierce": 0, "cost": 700, "needs": {"steel": 8}, "relic": 0, "about": "A throwing blade. They always come back"},
-	"launcher": {"title": "Severance Package", "klass": "blast", "like": "pistol", "dmg": 12, "posture": 6, "shots": 1, "spread": 0.03, "wait": 0.45, "mag": 6, "reload": 1.7, "range": 11.0, "speed": 20.0, "pierce": 0, "blast": 1.4, "cost": 700, "needs": {"steel": 8}, "relic": 0, "about": "Small grenades, one at a time"}}
+	"launcher": {"title": "Severance Package", "klass": "blast", "like": "pistol", "dmg": 12, "posture": 6, "shots": 1, "spread": 0.03, "wait": 0.45, "mag": 6, "reload": 1.7, "range": 11.0, "speed": 20.0, "pierce": 0, "blast": 1.4, "cost": 700, "needs": {"steel": 8}, "relic": 0, "about": "Small grenades, one at a time"},
+	# 6.2
+	"cards": {"title": "Paper cuts", "klass": "blade", "like": "shotgun", "dmg": 7, "posture": 5, "shots": 6, "spread": 0.38, "wait": 0.7, "mag": 3, "reload": 1.7, "range": 8.0, "speed": 24.0, "pierce": 0, "cost": 2400, "needs": {"steel": 12, "crystal": 4}, "relic": 0, "about": "A fan of business cards. Very sharp ones"},
+	"writ": {"title": "Subpoena", "klass": "blade", "like": "rail", "dmg": 66, "posture": 20, "shots": 1, "spread": 0.0, "wait": 1.5, "mag": 1, "reload": 1.9, "range": 24.0, "speed": 55.0, "pierce": 4, "cost": 5000, "needs": {"arms": 4, "crystal": 12}, "relic": 0, "about": "A javelin that is served to everybody in line"},
+	"gavel": {"title": "Thrown gavel", "klass": "blade", "like": "cannon", "dmg": 46, "posture": 34, "shots": 1, "spread": 0.0, "wait": 1.0, "mag": 2, "reload": 2.4, "range": 12.0, "speed": 18.0, "pierce": 0, "blast": 1.8, "cost": 8000, "needs": {"arms": 8, "crystal": 15}, "relic": 1, "about": "Order! Lands hard on everything near it"},
+	"ticker": {"title": "Money counter", "klass": "gun", "like": "pistol", "dmg": 7, "posture": 1.5, "shots": 1, "spread": 0.1, "wait": 0.11, "mag": 30, "reload": 2.2, "range": 13.0, "speed": 30.0, "pierce": 0, "cost": 2600, "needs": {"steel": 20, "parts": 4}, "relic": 0, "about": "Hold it down and it counts. Very fast, small bullets"},
+	"magnum": {"title": "Gold standard", "klass": "gun", "like": "pistol", "dmg": 36, "posture": 14, "shots": 1, "spread": 0.01, "wait": 0.62, "mag": 6, "reload": 2.0, "range": 18.0, "speed": 38.0, "pierce": 1, "cost": 6000, "needs": {"arms": 6, "crystal": 15}, "relic": 1, "about": "Six slow, heavy shots that go through one body"},
+	"flamer": {"title": "Fire sale", "klass": "blast", "like": "shotgun", "dmg": 2.5, "posture": 1, "shots": 4, "spread": 0.35, "wait": 0.13, "mag": 24, "reload": 2.4, "range": 5.5, "speed": 16.0, "pierce": 2, "burn": 1.2, "cost": 3000, "needs": {"steel": 15, "fuel": 20}, "relic": 0, "about": "Everything must go. Sets what it touches on fire"},
+	"cluster": {"title": "Mass layoff", "klass": "blast", "like": "shotgun", "dmg": 12, "posture": 8, "shots": 3, "spread": 0.4, "wait": 0.9, "mag": 3, "reload": 2.4, "range": 10.0, "speed": 17.0, "pierce": 0, "blast": 1.5, "shell": true, "cost": 4200, "needs": {"parts": 8, "fuel": 15}, "relic": 0, "about": "Three grenades side by side"},
+	"spiker": {"title": "Rail spiker", "klass": "engineer", "like": "rail", "dmg": 62, "posture": 24, "shots": 1, "spread": 0.0, "wait": 1.5, "mag": 1, "reload": 2.0, "range": 24.0, "speed": 60.0, "pierce": 3, "cost": 5000, "needs": {"arms": 4, "steel": 30}, "relic": 0, "about": "Nails a whole queue together"},
+	"tube": {"title": "Pocket mortar", "klass": "engineer", "like": "cannon", "dmg": 50, "posture": 26, "shots": 1, "spread": 0.0, "wait": 1.2, "mag": 2, "reload": 2.7, "range": 16.0, "speed": 15.0, "pierce": 0, "blast": 2.6, "cost": 8000, "needs": {"arms": 8, "parts": 10}, "relic": 1, "about": "Slow shot, big blast, fits in a toolbox"},
+	"flushot": {"title": "Flu shot", "klass": "medic", "like": "shotgun", "dmg": 10, "posture": 6, "shots": 6, "spread": 0.3, "wait": 0.85, "mag": 3, "reload": 1.9, "range": 8.5, "speed": 26.0, "pierce": 0, "cost": 2400, "needs": {"steel": 18, "parts": 3}, "relic": 0, "about": "Six needles at once. Best up close"},
+	"sprayer": {"title": "Ether sprayer", "klass": "medic", "like": "pistol", "dmg": 5, "posture": 1.5, "shots": 1, "spread": 0.16, "wait": 0.1, "mag": 28, "reload": 2.1, "range": 8.0, "speed": 18.0, "pierce": 1, "slow": 1.0, "cost": 3200, "needs": {"steel": 15, "fuel": 15}, "relic": 0, "about": "A cloud of sleep. Slows whoever breathes it"},
+	"wand": {"title": "Magic wand", "klass": "mage", "like": "pistol", "dmg": 15, "posture": 5, "shots": 1, "spread": 0.02, "wait": 0.36, "mag": 10, "reload": 1.1, "range": 14.0, "speed": 22.0, "pierce": 0, "seeks": true, "cost": 700, "needs": {"crystal": 4}, "relic": 0, "about": "Its sparks turn towards the enemy"},
+	"storm": {"title": "Storm staff", "klass": "mage", "like": "rail", "dmg": 40, "posture": 10, "shots": 1, "spread": 0.0, "wait": 0.9, "mag": 4, "reload": 2.0, "range": 16.0, "speed": 40.0, "pierce": 0, "jumps": 2, "cost": 5500, "needs": {"arms": 4, "crystal": 20}, "relic": 0, "about": "A bolt that jumps on to two more enemies"}}
 
 
 ## 6.1: the older weapon this one is held, swung, heard and (until it has a picture of its own) seen as. Itself for the first twelve
@@ -53,6 +78,25 @@ static func can_hold(f: String, id: String) -> bool:
 
 
 ## A Liquidator hits this much harder with the lead pipe than somebody without a class, or it would be the weakest start of all
+## 6.2: the classes whose main weapon shoots. They start with it in the hand, and it reloads out of nothing. The blade is their second hand
+const SHOOTERS := ["gun", "blast", "medic", "mage"]
+
+
+## Which hand a class fights with: "gun" or "blade"
+static func main_hand(f: String) -> String:
+	return "gun" if f in SHOOTERS else "blade"
+
+
+## Does the gun of this player (Sim.look or a players entry) reload without ammo?
+static func free_ammo(p: Dictionary) -> bool:
+	return main_hand(klass_of(p)) == "gun"
+
+
+## What the two weapon pages are called for a class: [melee, guns]
+static func hands(f: String) -> Array:
+	return ["Melee", "Guns"] if f == "" else (["Second", "Main"] if main_hand(f) == "gun" else ["Main", "Second"])
+
+
 const OWN_PIPE := 0.5
 static func own_part(f: String, id: String) -> float:
 	return OWN_PIPE if f == "blast" and id == "pipe" else 0.0
@@ -62,18 +106,70 @@ const ARMOR := {
 	"suit": {"title": "Business suit", "guard": 0.0, "hp": 0, "cost": 0, "needs": {}, "relic": 0, "about": "No protection. Looks sharp"},
 	"vest": {"title": "Kevlar waistcoat", "guard": 0.15, "hp": 20, "cost": 1000, "needs": {"steel": 8}, "relic": 0, "about": "Light cover under the jacket"},
 	"plate": {"title": "Executive plate", "guard": 0.3, "hp": 45, "cost": 5000, "needs": {"parts": 8, "crystal": 12}, "relic": 1, "about": "Full plate, tailored"}}
-## Four can be ready at once (company.spells). cost 0 = known from the start
+## 6.2: every class has four of its own ("klass"): three from the start (cost 0) and one to learn. "-": nobody's any more, only for a seat without a class
 const SPELLS := {
-	"bolt": {"title": "Fire bolt", "mana": 18, "cost": 0, "needs": {}, "about": "A fast bolt towards your aim"},
-	"frost": {"title": "Frost burst", "mana": 30, "cost": 0, "needs": {}, "about": "Slows everything around you"},
-	"chain": {"title": "Chain lightning", "mana": 38, "cost": 0, "needs": {}, "about": "Jumps between up to 5 enemies"},
-	"heal": {"title": "Healing circle", "mana": 45, "cost": 0, "needs": {}, "about": "Slowly heals everyone inside"},
-	"lance": {"title": "Ice lance", "mana": 26, "cost": 1200, "needs": {"crystal": 12}, "about": "Pierces a line and slows what it hits"},
-	"blink": {"title": "Blink", "mana": 22, "cost": 1500, "needs": {"crystal": 15}, "about": "Step 5 m through anything, untouchable for a moment"},
-	"ward": {"title": "Ward", "mana": 35, "cost": 2200, "needs": {"crystal": 25}, "about": "Soaks up the next 40 damage within 8 seconds"},
-	"spikes": {"title": "Stone spikes", "mana": 34, "cost": 2600, "needs": {"crystal": 25, "steel": 20}, "about": "A line of spikes that breaks posture"},
-	"void": {"title": "Void well", "mana": 48, "cost": 4000, "needs": {"crystal": 45}, "about": "Pulls enemies together for 3 seconds"},
-	"meteor": {"title": "Meteor", "mana": 60, "cost": 6500, "needs": {"crystal": 60, "fuel": 20}, "about": "Lands on your aim a second later. Enormous"}}
+	"bolt": {"title": "Fire bolt", "klass": "blast", "mana": 18, "cost": 0, "needs": {}, "about": "A fast bolt that bursts where it hits"},
+	"frost": {"title": "Frost burst", "klass": "mage", "mana": 30, "cost": 0, "needs": {}, "about": "Slows everything around you"},
+	"chain": {"title": "Chain lightning", "klass": "engineer", "mana": 38, "cost": 0, "needs": {}, "about": "Jumps between up to 5 enemies"},
+	"heal": {"title": "Healing circle", "klass": "medic", "mana": 45, "cost": 0, "needs": {}, "about": "Slowly heals everyone inside"},
+	"lance": {"title": "Ice lance", "klass": "mage", "mana": 26, "cost": 0, "needs": {}, "about": "Pierces a line and slows what it hits"},
+	"blink": {"title": "Objection", "klass": "blade", "mana": 22, "cost": 0, "needs": {}, "about": "Step 5 m through anything, untouchable for a moment"},
+	"ward": {"title": "Ward", "klass": "medic", "mana": 35, "cost": 0, "needs": {}, "about": "Soaks up the next 40 damage within 8 seconds. Friends close by get a shield too"},
+	"spikes": {"title": "Stone spikes", "klass": "-", "mana": 34, "cost": 0, "needs": {}, "about": "A line of spikes that breaks posture"},
+	"void": {"title": "Magnet well", "klass": "engineer", "mana": 48, "cost": 4000, "needs": {"crystal": 45}, "about": "Pulls enemies together for 3 seconds"},
+	"meteor": {"title": "Meteor", "klass": "blast", "mana": 60, "cost": 6500, "needs": {"crystal": 60, "fuel": 20}, "about": "Lands on your aim a second later. Enormous"},
+	"injunction": {"title": "Injunction", "klass": "blade", "mana": 24, "cost": 0, "needs": {}, "about": "Stamps one enemy, and it can't move or strike for 2 seconds"},
+	"blades": {"title": "Fine print", "klass": "blade", "mana": 38, "cost": 0, "needs": {}, "about": "Six ghost blades circle you for 5 seconds and cut what comes near"},
+	"verdict": {"title": "Final verdict", "klass": "blade", "mana": 58, "cost": 6000, "needs": {"crystal": 55, "steel": 20}, "about": "A giant sword falls on your aim"},
+	"coins": {"title": "Coin toss", "klass": "gun", "mana": 20, "cost": 0, "needs": {}, "about": "Five gold coins in a fan. They pin what they hit"},
+	"smoke": {"title": "Shell company", "klass": "gun", "mana": 30, "cost": 0, "needs": {}, "about": "Smoke on your aim for 4 seconds. Nothing in it can shoot or charge from afar"},
+	"bull": {"title": "Bull market", "klass": "gun", "mana": 36, "cost": 0, "needs": {}, "about": "You shoot half again as fast for 6 seconds"},
+	"crash": {"title": "Market crash", "klass": "gun", "mana": 56, "cost": 6000, "needs": {"crystal": 50, "arms": 4}, "about": "Bullets rain on your aim for 3 seconds"},
+	"mines": {"title": "Notice period", "klass": "blast", "mana": 34, "cost": 0, "needs": {}, "about": "Three mines on your aim. They go off when something comes near, or after 10 seconds"},
+	"shock": {"title": "Golden parachute", "klass": "blast", "mana": 28, "cost": 0, "needs": {}, "about": "A blast around you that throws everything back"},
+	"coil": {"title": "Tesla coil", "klass": "engineer", "mana": 40, "cost": 0, "needs": {}, "about": "A coil on your aim zaps up to 3 enemies every second, for 8 seconds"},
+	"barrier": {"title": "Firewall", "klass": "engineer", "mana": 30, "cost": 0, "needs": {}, "about": "A wall in front of you stops shots and slows creatures for 6 seconds"},
+	"transfuse": {"title": "Transfusion", "klass": "medic", "mana": 32, "cost": 0, "needs": {}, "about": "A red beam. Part of the damage heals you and friends close by"},
+	"quarantine": {"title": "Quarantine", "klass": "medic", "mana": 54, "cost": 5500, "needs": {"crystal": 50, "fuel": 15}, "about": "Gas on your aim for 5 seconds. It hurts, and what breathes it takes 25% more"},
+	"orb": {"title": "Frozen orb", "klass": "mage", "mana": 36, "cost": 0, "needs": {}, "about": "A slow orb rolls ahead and freezes what it passes"},
+	"blizzard": {"title": "Blizzard", "klass": "mage", "mana": 58, "cost": 6500, "needs": {"crystal": 70}, "about": "A storm on your aim for 4 seconds. It slows, chills and hurts"}}
+
+
+static func can_cast(f: String, id: String) -> bool:
+	return SPELLS.has(id) and (f == "" or String(SPELLS[id].klass) == f)
+
+
+## The spells of a class, the one to learn last. Without a class: all the older ones
+static func spells_of(f: String) -> Array:
+	if f == "":
+		return OLD_SPELLS.duplicate()
+	var own := SPELLS.keys().filter(func(id: String) -> bool: return String(SPELLS[id].klass) == f)
+	return own.filter(func(id: String) -> bool: return int(SPELLS[id].cost) == 0) + own.filter(func(id: String) -> bool: return int(SPELLS[id].cost) > 0)
+
+
+const OLD_SPELLS := ["bolt", "frost", "chain", "heal", "lance", "blink", "ward", "spikes", "void", "meteor"]
+
+
+static func knows(c: Dictionary, id: String) -> bool:
+	return SPELLS.has(id) and (int(SPELLS[id].cost) == 0 or id in c.get("known_spells", []))
+
+
+## What a class has on its four keys: what it knows of its own, in the order of SPELLS. An empty key is ""
+static func spell_keys(f: String, c: Dictionary) -> Array:
+	var out := spells_of(f).filter(func(id: String) -> bool: return knows(c, id)).slice(0, 4)
+	while out.size() < 4:
+		out.append("")
+	return out
+
+
+## Spells of another class leave the keys, and the class's own take their place
+static func own_spells(p: Dictionary, c: Dictionary, f: String) -> void:
+	if f == "" or not p.get("spells") is Array:
+		return
+	if p.spells.size() != 4 or p.spells.any(func(id: Variant) -> bool: return String(id) != "" and not can_cast(f, String(id))):
+		p.spells = spell_keys(f, c)
+
+
 ## Honing the weapon or gun in hand: +10% damage a step
 const HONE_MOST := 5
 const HONE_DMG := 0.10
@@ -500,7 +596,7 @@ const STARTERS := {
 		"play": "Build your backup. Roll, and a turret fights beside you", "start": "Rolls set a turret. What it hits takes 25% more", "four": "Two turrets, and they fire faster"},
 	"medic": {"ceo": "intern", "weapon": "drip", "gun": "dart", "kit": ["gauze", "salts"], "goods": {"ammo": START_AMMO}, "art": ["f_cast", 12],
 		"play": "Keep everyone standing. Parry, and shield your team", "start": "Parries shield you and a teammate. You revive in 1 s", "four": "Parries and kills heal everyone near you"},
-	"mage": {"ceo": "consultant", "weapon": "cane", "gun": "shard", "kit": ["prism", "rime"], "goods": {"ammo": START_AMMO}, "art": ["f_sh", 4],
+	"mage": {"ceo": "consultant", "weapon": "cane", "gun": "wand", "kit": ["prism", "rime"], "goods": {"ammo": START_AMMO}, "art": ["f_sh", 4],
 		"play": "Freeze the room, then break it. Spells hit harder", "start": "Two chills freeze an enemy. Heavy blows shatter it", "four": "Freezing one enemy chills those around it"}}
 
 
@@ -622,6 +718,7 @@ static func disarm(p: Dictionary, c: Dictionary, f: String) -> void:
 		p.weapon = String(STARTERS.get(f, {}).get("weapon", "pipe"))
 	if not can_hold(f, String(p.get("gun", ""))):
 		p.gun = ""
+	own_spells(p, c, f)
 
 
 ## The command klass_change {id}, after the rules have checked the place: the old class's items go into storage (to),
@@ -673,15 +770,16 @@ static func change(p: Dictionary, c: Dictionary, f: String) -> String:
 	return ""
 
 
-## "Steel sabre, Whetted edge, Parrying guard"
+## "Steel sabre, Returning Customer and ammo, Whetted edge, Parrying guard": the main weapon first
 static func starter_line(f: String) -> String:
 	var s: Dictionary = STARTERS.get(f, {})
-	var out: PackedStringArray = []
-	if WEAPONS.has(s.get("weapon", "")):
-		out.append(WEAPONS[s.weapon].title)
-	if GUNS.has(s.get("gun", "")):
-		out.append(GUNS[s.gun].title + (" and ammo" if int(s.goods.get("ammo", 0)) > 0 else ""))
-	for id: String in s.get("kit", []):
+	if s.is_empty():
+		return ""
+	var shoots := main_hand(f) == "gun"
+	var out: PackedStringArray = [WEAPONS[s.weapon].title, GUNS[s.gun].title + ("" if shoots else " and ammo")]
+	if shoots:
+		out.reverse()
+	for id: String in s.kit:
 		out.append(KIT[id].title)
 	return ", ".join(out)
 
@@ -715,6 +813,7 @@ static func start_with(p: Dictionary, c: Dictionary, f: String) -> bool:
 		stock[g] = int(stock.get(g, 0)) + int(s.goods[g])
 	p["pick"] = f
 	p[KLASS] = f                          # 5.7: the pick IS the class, for good
+	own_spells(p, c, f)
 	if not p.get("had") is Array:
 		p["had"] = []
 	if f not in p.had:
@@ -726,11 +825,13 @@ static func start_with(p: Dictionary, c: Dictionary, f: String) -> bool:
 static func seat(p: Dictionary, c: Dictionary, f: String, fresh: bool) -> void:
 	if p.has("pick") and String(p.pick) != "":
 		settle(p)
+		own_spells(p, c, String(p[KLASS]))
 		return
 	if not start_with(p, c, f) and fresh:
 		p["pick"] = PICK_NONE
 	if not p.has(KLASS):
 		p[KLASS] = ""
+	own_spells(p, c, String(p[KLASS]))
 
 
 ## Does this player still have the question to answer? Only seats from saves made before the class pick.

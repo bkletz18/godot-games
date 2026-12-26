@@ -153,17 +153,24 @@ static func command(sim: Sim, pid: int, what: String, args: Dictionary) -> Strin
 		"spell_learn":
 			if not Gear.SPELLS.has(id):
 				return "No such spell"
-			if id in c.known_spells:
+			if Gear.knows(c, id):
 				return "You already know it"
+			var k := Gear.klass_of(p)
+			if not Gear.can_cast(k, id):
+				return "That spell belongs to another class"
 			var no := _buy(sim, cid, Gear.SPELLS[id].title, Gear.SPELLS[id].cost, Gear.SPELLS[id].needs)
 			if no == "":
 				c.known_spells.append(id)
+				if p.spells.has(""):          # a free key takes it at once
+					p.spells[p.spells.find("")] = id
 			return no
 		"spell_set":
 			var slot := Sim.num(args, "slot")
 			if slot < 0 or slot > 3:
 				return "Pick one of the four slots"
-			if id not in c.known_spells:
+			if not Gear.can_cast(Gear.klass_of(p), id):
+				return "That spell belongs to another class"
+			if not Gear.knows(c, id):
 				return "You don't know that spell"
 			var old: int = p.spells.find(id)
 			if old >= 0:

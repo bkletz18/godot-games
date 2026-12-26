@@ -351,6 +351,7 @@ var _state := {}                      # what the lead passes as input.state: bui
 var _last_input := {}
 var _stats := {}
 var _mags := {}                       # gun -> shots left in it
+var bull := 0.0                       # 6.2: seconds left of the Bull market, in which shots follow each other faster
 var _gun_wait := 0.0
 var _shield_left := 0.0
 var _hit_i := -1                      # which cut of a flurry we're on
@@ -442,7 +443,7 @@ func _init(id: int, gear: Dictionary = {}) -> void:
 	set_gear(gear)
 	hp = max_hp
 	var held := String(gear.get("hand", ""))      # a saved game remembers the hand; a new Gunner starts with the gun up
-	if gun != "" and (held == "gun" or (held == "" and klass == "gun")):
+	if gun != "" and (held == "gun" or (held == "" and Gear.main_hand(klass) == "gun")):
 		hand = "gun"
 
 
@@ -623,7 +624,7 @@ func to_net() -> Dictionary:
 		"down": down, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
 		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0),
 		"klass": klass, "caught": caught, "pts": path, "marks": marks, "cuts": _cut_n, "armed": _carpet_left > 0.0,
-		"saved": saved, "flash": flash_left, "flash_fid": flash_fid, "special": special(), "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW}
+		"saved": saved, "flash": flash_left, "flash_fid": flash_fid, "special": special(), "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW, "bull": bull}
 
 
 ## Resting at headquarters: call it every tick while there. Flasks come back after a second of it
@@ -751,6 +752,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_since_press += dt
 	_since_hit += dt
 	_gun_wait -= dt
+	bull = maxf(0.0, bull - dt)
 	_next_blow -= dt
 	_riposte -= dt
 	_hit_ago += dt
@@ -804,7 +806,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_reload(dt, input, ev)
 	if _free() or (act == "shoot" and act_t > 0.06 and _buf != "shoot" and _buf_left > 0.0):
 		_choose(input, move, ev)
-	flash_fid = int(_flash_plan(aim, hand == "gun" and gun != "")[0]) if flash_left > 0.0 and act != "flash" else 0
+	flash_fid = int(_flash_plan(aim, _hops(hand == "gun" and gun != ""))[0]) if flash_left > 0.0 and act != "flash" else 0
 	_turn(aim, dt)
 	_walk(dt, move, foes, blocked)
 	_strike(foes, ev)
@@ -1459,7 +1461,7 @@ func _shoot(input: Dictionary, ev: Array) -> bool:
 	if not free:
 		mag -= 1
 	hot = maxi(0, hot - 1)
-	_gun_wait = Gear.GUNS[gun].wait
+	_gun_wait = Gear.GUNS[gun].wait * (Arsenal.Spells.T.bull_wait if bull > 0.0 else 1.0)
 	if aim_at.distance_to(pos) > 0.05:
 		dir = (aim_at - pos).angle()
 	_go("shoot")
@@ -1754,6 +1756,8 @@ func _cast(id: String, input: Dictionary, ev: Array) -> void:
 			iframes = maxf(iframes, 0.3)
 			ev.append({"kind": "fx", "what": "blink", "from": from, "at": pos})
 			to = pos
+		"bull":
+			bull = Arsenal.Spells.T.bull_time
 		"ward":
 			shield = WARD
 			_shield_left = WARD_TIME
@@ -2101,15 +2105,21 @@ func _flash_spot(f: Dictionary, gunner: bool) -> Vector2:
 	return Vector2.INF
 
 
+## A flash with a shot is the Gunner's: a hop back. 6.2: the others whose main weapon shoots go in and strike, whatever is in the hand
+func _hops(shot: bool) -> bool:
+	return shot and (klass == "gun" or Gear.main_hand(klass) != "gun")
+
+
 ## A click or a shot is remembered, the flash is open and somebody is in reach: a swing or a roll may end early for it
 func _flash_waits(input: Dictionary) -> bool:
 	if flash_left <= 0.0 or _buf_left <= 0.0 or _buf_hold or not (_buf == "attack" or _buf == "shoot"):
 		return false
-	return int(_flash_plan(input.get("aim", pos + Vector2.from_angle(dir)), _buf == "shoot")[0]) != 0
+	return int(_flash_plan(input.get("aim", pos + Vector2.from_angle(dir)), _hops(_buf == "shoot"))[0]) != 0
 
 
 ## The click in the window. False when nobody is in reach: then it is a normal swing, counter or shot
 func _begin_flash(input: Dictionary, shot: bool, ev: Array) -> bool:
+	shot = _hops(shot)
 	var plan := _flash_plan(input.get("aim", pos + Vector2.from_angle(dir)), shot)
 	var fid := int(plan[0])
 	if fid == 0:

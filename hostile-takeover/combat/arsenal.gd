@@ -8,6 +8,7 @@ const FAR := 12.0                     # bosses shrug off bullets from further th
 const FAR_LEAST := 0.12
 const BLAST_SKILL := 38.0
 const METEOR_MAX := 14.0
+const Spells := preload("res://combat/spells.gd")      # 6.2: the classes' own
 const FEED_MOST := 2.0                # blade hits that may load a bullet at once: a guest's messages can bunch up
 const REST := 8.0                     # seconds between the end of one ultimate and the start of the next that the host accepts
 
@@ -45,13 +46,14 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 		m = {"gun": id, "n": kept.get(id, Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))), "t": -9.0, "kept": kept, "since": m.get("since", {})}
 		h.mags[cid] = m
 	# a guest's messages can bunch up, so shots are counted against time rather than spaced exactly
-	m.t = maxf(m.t, h.t - g.wait * 1.5)
+	var wait: float = g.wait * (Spells.T.bull_wait if h.t < float(h.mv.bull.get(cid, -9.0)) + 0.3 else 1.0)
+	m.t = maxf(m.t, h.t - wait * 1.5)
 	var perks: Dictionary = Gear.held(c).traits
 	var dir: float = e.get("dir", me.get("dir", 0.0))
 	var free: bool = e.get("free", false) and perks.has("predatory") and _reeling_ahead(h, cid, at, dir, g.range + 3.0)
-	if (m.n <= 0 and not perks.has("overdrawn")) or m.t + g.wait * 0.9 > h.t + 0.05:
+	if (m.n <= 0 and not perks.has("overdrawn")) or m.t + wait * 0.9 > h.t + 0.05:
 		return
-	m.t += g.wait * 0.9
+	m.t += wait * 0.9
 	var kit := h.kit(cid)
 	# the heavy shot: as hard as the power the host has seen built allows. Level 3 is the beam, which bites by itself (see beam)
 	var heavy := -1
@@ -116,6 +118,15 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 			mine.last = g.dmg * g.shots * power * (Gear.TUNE.last if perks.has("final") else Gear.KIT_TUNE.last)
 			mine.last_r = Gear.TUNE.last_r if perks.has("final") else Gear.KIT_TUNE.last_r
 			mine.last_earned = not perks.has("final")      # the kit's burst is no trait: a boss feels it without a parry first
+		if g.has("burn"):                 # 6.2: what some of the newer guns do by themselves
+			mine.fire = g.burn
+		if g.has("slow"):
+			mine.cold = g.slow
+		if g.has("seeks") and not mine.has("after"):
+			mine.after = int(e.get("lock", 0))
+		if g.has("jumps") and heavy < 0:
+			mine.jumps = int(g.jumps)
+			mine.jump = Fighter.RICO_JUMP[0]
 		mine.merge({"spd": g.speed, "left": g.range / g.speed, "dmg": g.dmg * power, "posture": g.posture,
 			"pierce": 0 if g.has("blast") else pierce, "blast": g.get("blast", 0.0), "how": "gun"})
 		add_shot(h, Attacks.gun_shot(id), at + Vector2.from_angle(dir) * 0.5, way, cid, 0, mine)
@@ -209,7 +220,7 @@ static func take_ammo(h: Foes, cid: int, me: Dictionary, e: Dictionary) -> void:
 	if m.get("gun", "") != id:
 		return                        # it hasn't fired yet, so it's still full
 	var n := clampi(int(e.get("n", 0)), 0, most - m.n)
-	if c.has("stock"):
+	if c.has("stock") and not Gear.free_ammo(c):      # 6.2: a main weapon reloads out of nothing
 		n = SimSiege.ammo_take(h.st, cid, n)      # storage first, then the camp's crate in the hills
 	m.n += n
 	if n > 0:
@@ -263,7 +274,7 @@ static func cast(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) 
 	if h.t - h.casts.get(cid, -9.0) < 0.15 or me.get("down", false) or not Gear.SPELLS.has(id):
 		return
 	var c := h.company(cid)
-	if c.has("spells") and not id in c.spells and not id in c.get("known_spells", []):
+	if c.has("spells") and not id in c.spells and not Gear.knows(c, id) or not Gear.can_cast(Gear.klass_of(c), id):
 		return
 	# mana lives with the player. This keeps a rough count that an honest one never runs into
 	var most: float = 1.5 * (Fighter.MANA + stat(h, cid, "mana"))
@@ -283,9 +294,13 @@ static func cast(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) 
 	var ahead := Vector2.from_angle(dir)
 	var to: Vector2 = e.get("to", at + ahead * 6.0) if e.get("to") is Vector2 and e.to.is_finite() else at + ahead * 6.0
 	to = at + (to - at).limit_length(METEOR_MAX)
+	Spells.cast(h, id, cid, at, dir, to, power)
 	match id:
 		"bolt":
-			add_shot(h, "bolt", at + ahead * 0.6, dir, cid, 0, {"power": power, "how": "spell"})
+			var fire := {"power": power, "how": "spell"}
+			if Gear.klass_of(c) == "blast":      # 6.2: the Liquidator's bursts
+				fire.splash = Spells.T.bolt * power
+			add_shot(h, "bolt", at + ahead * 0.6, dir, cid, 0, fire)
 		"lance":
 			add_shot(h, "lance", at + ahead * 0.6, dir, cid, 0, {"power": power, "how": "spell"})
 		"frost":
@@ -437,6 +452,8 @@ static func step_shots(h: Foes, dt: float) -> void:
 			Foes.Moves.lead_shot_ends(h, s, Vector2(s.x, s.y))
 			if info.get("blast", 0.0) > 0.0:
 				boom(h, Vector2(s.x, s.y), info.blast, info.dmg, info.posture, s.cid, "gun", info.flown, info.get("extra", 1.0))
+			if info.has("splash"):
+				boom(h, Vector2(s.x, s.y), Spells.T.bolt_r, info.splash, 8.0, s.cid, "blast")
 			if info.has("last"):
 				boom(h, Vector2(s.x, s.y), info.get("last_r", Gear.TUNE.last_r), info.last, 10.0, s.cid, "gun", info.flown, 1.0 if info.get("last_earned", false) else 1e6)
 			h.shot_info.erase(s.id)
@@ -548,7 +565,15 @@ static func _touch(h: Foes, s: Dictionary, info: Dictionary, from: Vector2, to: 
 			h.add_power(s.cid, Fighter.POWER_GUN * 2.0 / maxf(1.0, float(info.get("of", 1))))
 		if k.has("slow") and h.st.foes.has(fid):
 			f.slow = maxf(f.slow, k.slow)
+		if info.has("hold") and h.st.foes.has(fid):
+			Spells.hold(h, fid, info.hold)
+		if info.has("mark") and h.st.foes.has(fid):
+			h.brand(fid, info.mark, s.cid)
 		if how == "gun" and not blocked:
+			if info.has("fire"):
+				h.ignite(fid, float(info.fire), s.cid)
+			if info.has("cold") and h.st.foes.has(fid):
+				f.slow = maxf(f.slow, float(info.cold))
 			if info.get("pin", false):
 				h.brand(fid, "pin", s.cid)
 			_gun_traits(h, s, info, fid, f, n)
@@ -624,6 +649,8 @@ static func step_zones(h: Foes, dt: float) -> void:
 					h.pull(fid, at, dt)
 					if bite:
 						h.damage(fid, 7.0 * z.power, z.cid, 3.0, "spell")
+			"blades", "verdict", "crash", "mines", "coil", "barrier", "quarantine", "orb", "blizzard":
+				Spells.step(h, z, dt)
 			"turret":                     # 6.1: the Engineer's
 				h.Moves.Six.step_turret(h, z, dt)
 			"meteor":

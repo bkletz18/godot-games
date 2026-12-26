@@ -278,7 +278,7 @@ func _begin_free() -> void:
 	have({"ammo": 200})
 	company().orders["sell"] = false      # what is handed out stays in storage
 	Rules.cash(sim(), ui.cid)
-	if klass == "gun":
+	if Gear.main_hand(klass) == "gun":
 		fighter().hand = "gun"
 	_news = Fresh.new()
 	_news.s = self
@@ -333,7 +333,7 @@ func set_klass(to: String) -> void:
 	klass = to
 	sim().change_character(ui.pid, to)
 	fighter().set_gear(Sim.look(sim().state, ui.pid))
-	fighter().hand = "gun" if to == "gun" else "blade"
+	fighter().hand = Gear.main_hand(to)
 	_fill_switches.call_deferred()
 
 

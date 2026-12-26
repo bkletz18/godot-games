@@ -1697,6 +1697,19 @@ func from_save(d: Dictionary) -> bool:
 	return true
 
 
+## 6.2: spells belong to a class. What an older save paid for a spell that every class now has or nobody has comes back as cash, once
+func _own_spells() -> void:
+	const PAID := {"lance": 1200, "blink": 1500, "ward": 2200, "spikes": 2600}
+	for c: Dictionary in state.companies.values():
+		for id: String in PAID:
+			if id in c.get("known_spells", []):
+				c.known_spells.erase(id)
+				c.cash += PAID[id]
+	for p: Variant in state.players.values():
+		if p is Dictionary and p.has(Gear.KLASS) and state.companies.has(p.get("cid")):
+			Gear.own_spells(p, state.companies[p.cid], String(p[Gear.KLASS]))
+
+
 ## Fills in whatever a save from an older version doesn't have.
 func _catch_up() -> void:
 	var fresh := {"boss_kind": "warden", "wake_at": float(hid.get("wake_at", 0.0)), "graves": {}, "policy": {}, "wave": {}, "goal": 100000, "rift": {}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "worth", "regions": {}, "siege": {}}
@@ -1709,6 +1722,7 @@ func _catch_up() -> void:
 				Gear.settle(state.players[pid])
 			if state.players[pid] is Dictionary:      # 5.9: old saves have the first moves only
 				SimHunt.Specials.settle(state.players[pid])
+		_own_spells()
 	if together(state):
 		if not state.has("guide_done"):       # a save from before the tutorial had an end: a company with a factory or a camp is past it
 			var past: bool = not state.siege.is_empty() or state.regions.get(SimSiege.REGION, {}).get("held", "boss") != "boss"

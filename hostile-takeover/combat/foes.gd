@@ -766,6 +766,10 @@ func _step_foe(fid: int, f: Dictionary, dt: float) -> void:
 	if f.has("fly"):
 		_fly(fid, f, d, dt)
 		return
+	if f.get("halt", 0.0) > 0.0 and f.act != "stagger":      # 6.2: the Lawyer's Injunction
+		f.halt = maxf(0.0, f.halt - dt)
+		f.act_t -= sd
+		return
 	if f.get("ice", 0.0) > 0.0 and f.act != "stagger":      # 6.1: frozen by a Mage. It stands there until the ice is gone
 		f.ice = maxf(0.0, f.ice - dt)
 		f.act_t -= sd

@@ -1021,7 +1021,10 @@ static func ammo_camp(state: Dictionary, pid: int) -> Variant:
 
 
 ## The rounds a player can reload from: the company's storage, and in the hills what the trucks brought to the camp. Works on a guest's state.
+const FREE_AMMO := 999                # 6.2: what a class whose main weapon shoots always has
 static func ammo_for(state: Dictionary, pid: int) -> int:
+	if Gear.free_ammo(Sim.look(state, pid)):
+		return FREE_AMMO
 	var n := int(Sim.look(state, pid).get("stock", {}).get("ammo", 0))
 	var camp = ammo_camp(state, pid)
 	return n + (int(camp.get("store", {}).get("ammo", 0)) if camp != null else 0)
