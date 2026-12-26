@@ -295,6 +295,8 @@ func _initialize() -> void:
 		await create_timer(0.05).timeout
 		missing = Audio.NAMES.filter(func(id: String) -> bool: return not audio._wav.has(id))
 	_ok("every sound made, missing: %s" % [missing], missing.is_empty())
+	view.clear()                                 # another run or another region: the blades went with the old land
+	_ok("no thrown blade is kept from the old land", view._blades.is_empty() and view._coming.is_empty())
 	print("FAILED %d" % bad if bad else "all good")
 	audio.queue_free()
 	await process_frame

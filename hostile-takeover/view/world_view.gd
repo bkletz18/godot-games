@@ -612,6 +612,9 @@ func clear() -> void:
 	near_builds.clear()
 	_around.clear()
 	_flashes.clear()
+	_blades.clear()                        # they went with the root
+	_blades_n = 0
+	_coming.clear()
 	_ghost_model = null
 	_cued.clear()
 	_post_sets.clear()
