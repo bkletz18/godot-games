@@ -805,6 +805,13 @@ Together, every class has its own tree: `data/skill_tree.gd` (class SkillTree), 
 - **Two renderers.** Forward+ mixes light and Compatibility mixes screen colours; the last lines of the shaders even that out. Look at both when you change a colour.
 - **Looking.** `test/spells_film.tscn -- <folder> <ids or all>` casts them by the real rules and saves pictures. Icons: `tools/spell_icons.py`.
 
+## Ultimate looks notes (6.5)
+- **Files.** `view/ults.gd` (`view.moves.ults`) draws the six ultimates, the six drawn attacks and what goes with them (flash, Flying slash, charges, the live wire, shields, ice on creatures) out of the parts of `view/spells.gd`. `view/moves.gd` and `view/six.gd` still read the state and the host's "move" events and call it. No rule, event or key changed.
+- **What each is.** Lawyer: ink strokes, court seals, chrome swords. Banker: a fan of gilt guns, coins over whoever is marked. Liquidator: a chrome bomber, bombs that lie nose down, real blasts. Engineer: a drop pod, coils and lightning. Medic: a great cross, a ring of light, helixes. Mage: an ice dragon, crystals out of the ground.
+- **Blasts.** `Ults.boom` takes the host's "boom" where a player's bomb lay, a mech landed or Nobody Dies began, so `world_view.gd` does not draw it a second time.
+- **New shapes** in `spell_shapes.gd`: gun, bomb, plane, pod, cross, crescent, head, rib, wing. Those with a nose look along y with their back to z: use `Ults._nose(way, size, roll)`. The dragon is drawn from the pools now, `Six._body_of_ice` is gone.
+- **Looking and cost.** `test/ults_film.tscn -- <folder> <ids or all>` presses the real keys and saves pictures; `test/ults_cost.gd` measures script time.
+
 ## Items of one class notes (6.2, 6.3)
 - **Main and second hand.** `Gear.main_hand(klass)` is "gun" for gun, blast, medic, mage and "blade" for blade, engineer. `Gear.STARTERS[klass]` holds what a new player gets: the main weapon and a magic item. `Gear.free_ammo(p)`: the held gun fills up again out of nothing (main guns, and every magic item in the gun slot). `Gear.spells_of(klass)`: the four spells of a class, `data/spells`/`combat/spells.gd` does the newer ones.
 - **Magic items** are ordinary rows of `WEAPONS` / `GUNS` with `"magic": true`. They never swing and send no bullet of their own: `combat/own.gd` holds what they do. Hits of a magic item are `how` "spell", of a gun "gun", of a blade "melee" / "heavy". `Foes.damage(..., more)` has `more.item` = the item's id for every blow, bullet and own attack, and `more.plain` = true for damage that must not set off more (a tie, a poison, a trail).
