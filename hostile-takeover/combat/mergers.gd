@@ -10,8 +10,15 @@ const FAR := 15.0                      # metres between the two
 const SAFE := 1.2                      # seconds nothing can hurt the partner
 const STANCE := 0.7                    # seconds the partner stands and gives. After that they fight on
 const PULSES := 8
-## The partner's part, times worth(). Set so that a merger does a little more than the same two ultimates fired at once and not merged (test/mergers.gd)
-const WORTH := {"blade": 1.57, "gun": 1.12, "blast": 1.95, "engineer": 1.15, "medic": 1.4, "mage": 2.1}
+## The partner's part, times worth(): first the class that gives the shape, then the partner's. Set so that on a boss every merger does 1.1 to 1.25
+## times what the same two do when they fire at once and do not merge (test/mergers.gd measures it)
+const WORTH := {
+	"blade": {"blade": 2.01, "gun": 1.39, "blast": 2.61, "engineer": 1.60, "medic": 2.97, "mage": 2.69},
+	"gun": {"blade": 2.10, "gun": 1.37, "blast": 1.95, "engineer": 1.31, "medic": 2.41, "mage": 2.56},
+	"blast": {"blade": 2.45, "gun": 1.39, "blast": 2.11, "engineer": 1.71, "medic": 2.10, "mage": 2.73},
+	"engineer": {"blade": 1.85, "gun": 1.26, "blast": 1.95, "engineer": 1.38, "medic": 1.51, "mage": 2.44},
+	"medic": {"blade": 1.42, "gun": 1.22, "blast": 1.75, "engineer": 1.20, "medic": 1.32, "mage": 2.28},
+	"mage": {"blade": 2.10, "gun": 1.48, "blast": 1.95, "engineer": 1.83, "medic": 1.85, "mage": 2.56}}
 const CROWD := 3.0                     # so many creatures get all of a pulse. More of them share it
 const CROWD_CUTS := 1.5                # Thousand Cuts is made for one or two, alone and here
 const SWEEP := 1.8                     # seconds the pulses take along a line (Carpet Bomb, Storm Dragon)
@@ -81,7 +88,7 @@ static func join(h: Foes, pid: int, at: Vector2) -> bool:
 	h.mv.offers.erase(best)
 	h.ult_end[pid] = h.t
 	var time := maxf(LEAST, _left(a, h.t - float(a.t)))
-	var m := {"a": best, "b": pid, "ka": a.klass, "kb": k, "at": a.at, "gap": time / PULSES, "next": h.t + 0.25, "n": 0, "got": {}, "pool": worth(h, pid, k) * WORTH[k]}
+	var m := {"a": best, "b": pid, "ka": a.klass, "kb": k, "at": a.at, "gap": time / PULSES, "next": h.t + 0.25, "n": 0, "got": {}, "pool": worth(h, pid, k) * WORTH[a.klass][k]}
 	if a.has("pts"):
 		m.pts = a.pts
 	h.mv.mergers.append(m)
