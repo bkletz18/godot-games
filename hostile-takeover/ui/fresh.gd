@@ -15,6 +15,7 @@ extends RefCounted
 
 const LIST := [
 	{"version": "5.18", "things": [
+		{"id": "depot", "title": "Break into the ore depot", "icon": "defend", "about": "Nine rooms, four bells and a ballroom"},
 		{"id": "own", "title": "Weapons of each class", "icon": "melee", "about": "61 weapons, guns and magic items"},
 		{"id": "spells", "title": "Spells of each class", "icon": "spells", "about": "Four of its own, all with new looks"},
 		{"id": "alts", "title": "New ultimate looks", "icon": "wave", "about": "Shift and V of all six classes"},
@@ -24,8 +25,7 @@ const LIST := [
 		{"id": "chains", "title": "Weaker chains", "icon": "melee", "about": "Flash strikes and Chain lightning"},
 		{"id": "signs", "title": "What is ready", "icon": "people", "about": "Shift and V, and a smoother ultimate"},
 		{"id": "helpup", "title": "Help a friend up", "icon": "people", "about": "Hold a key within 20 seconds"},
-		{"id": "pad", "title": "Warp pad", "icon": "map", "about": "The new way home and back"},
-		{"id": "depot", "title": "Break into the ore depot", "icon": "defend", "about": "Six rooms, two locks and a vault"}]},
+		{"id": "pad", "title": "Warp pad", "icon": "map", "about": "The new way home and back"}]},
 	{"version": "5.16", "things": [
 		{"id": "engineer", "title": "The Engineer", "icon": "people", "about": "Turrets, live wire, a mech"},
 		{"id": "medic", "title": "The Medic", "icon": "people", "about": "Shields, doses, nobody dies"},
@@ -299,10 +299,10 @@ func _depot() -> Dictionary:
 		"lines": func() -> Array:
 			if Sim.Raid.ours(s.ui.state):
 				return ["The ore depot is yours, and the mortar has moved in. In a real game the siege camp goes here now.", "Start over puts it all back up."]
-			return ["Break the gate, cross the yard and break the door of the building. Guards wait in every room.",
-				"Point at an outer wall or a yard gun. {ping} fires the mortar, hold {ping} for the big cannon. %d shells for both." % SHELLS,
-				"The vault is locked. Break both power locks in the back rooms, left and right, then the core.",
-				"A strongbox stands in the stores. Guns draw a red line before they shoot."],
+			return ["Break into the yard, then hold {ping} on the front door of the building: only shells break it. %d shells here." % SHELLS,
+				"Inside it is far bigger. Plaques in four rooms say in which order to ring the bells of the music room.",
+				"The bells open the ballroom. When the Foreman puts on armor, hold {ping} on him: shells come through the glass roof.",
+				"Beat him, then break the core. A strongbox stands in the treasury, on the right."],
 		"point": func() -> Array:
 			var b: Dictionary = Sim.Raid.base(s.ui.state)
 			if b.get("held", "") != "them" or Sim.Raid.off(b, s.pos()) < 14.0:

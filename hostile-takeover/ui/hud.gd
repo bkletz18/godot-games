@@ -32,6 +32,7 @@ var _ult_at := -99.0
 var _ult_was := 0.0
 var _ready_was: Array[bool] = [true, true, true, true]
 var _ready_at: Array[float] = [-9.0, -9.0, -9.0, -9.0]
+var _row := Rect2()                 # your spells, the ultimate and its two signs: no pointer lies on them
 var _flags: Array[Rect2] = []       # pointers drawn this frame, so they never cover each other
 var siege: UiSiege
 var _lv_at := -99.0                  # a level was gained: a small note by the level number
@@ -902,12 +903,18 @@ func _draw_middle(c: Control) -> void:
 		var age := float(ui.state["t"]) - float(news[-1]["t"])
 		if age < 7.0:
 			var al := clampf((7.0 - age) * 1.5, 0.0, 1.0) * minf(age * 5.0 + 0.3, 1.0)
-			var txt := _fit(news[-1]["text"], minf(span.y - span.x, 610.0) - 90.0)
-			var nw := _wide(txt) + 76.0
-			var r := Rect2((span.x + span.y - nw) * 0.5, y, nw, 28)
+			var room := minf(span.y - span.x, 610.0) - 90.0
+			var rows := lines_of(String(news[-1]["text"]), room)      # with big menus the middle is narrow: a second row before anything is cut
+			if rows.size() > 2:
+				rows = [rows[0], _fit(" ".join(rows.slice(1)), room)]
+			var nw := 0.0
+			for row: String in rows:
+				nw = maxf(nw, _wide(row) + 76.0)
+			var r := Rect2((span.x + span.y - nw) * 0.5, y, nw, 10.0 + 18.0 * rows.size())
 			UiSkin.plate(c, r, Color(UiSkin.BG, 0.88 * al), Color(UiSkin.LINE, al), 6)
 			_t(c, r.position + Vector2(12, 19), "NEWS", Color(UiSkin.AMBER, al), 13, "b")
-			_t(c, r.position + Vector2(62, 19), txt, Color(UiSkin.TEXT, al))
+			for i in rows.size():
+				_t(c, r.position + Vector2(62, 19 + 18 * i), rows[i], Color(UiSkin.TEXT, al))
 
 
 ## Thugs on their way: who sends them, what they are after and how long you have.
@@ -1310,6 +1317,7 @@ func _draw_spells(c: Control, n: Dictionary) -> void:
 			UiSkin.plate(c, r, Color(1, 1, 1, flash * 0.35), UiSkin.BONE.lerp(Color.WHITE, flash), 8, 2.0)
 		UiW.Key.paint(c, Vector2(x - 3, y - 9), UiSkin.cap("spell_%d" % (i + 1)), 12, UiSkin.TEXT if ok else UiSkin.DIM)
 	_draw_ult(c, Vector2(cx, y + px * 0.5 - 2.0), 33.0 if small else 36.0, ult, String(n.get("klass", "")))
+	_row = Rect2(cx - w * 0.5, y - 84.0, w, px + 84.0)
 
 
 ## Hits in a row without being hurt. It jumps a little with every one.
@@ -1481,7 +1489,7 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 			_pointer(c, from, me, "people", "They come from here", String(call["low"]).to_lower(), UiSkin.RED)
 	elif ui.together() and not ui.school.on() and (ui.goals.to_hills() or ui.venture.step()["id"] in ["depot", "camp"]) and not ui.venture.on() and not ui.venture.depot().is_empty() and not ui.venture.depot().get("free", false) and ui.venture.camp_id() == 0:
 		var to := Sim.Raid.middle(ui.state)      # 5.12: the depot comes before the lair
-		if to.distance_to(me) > 24.0 and not (ui.mark is Vector2 and to.distance_to(ui.mark) < 4.0):
+		if World.side(me) != 2 and to.distance_to(me) > 24.0 and not (ui.mark is Vector2 and to.distance_to(ui.mark) < 4.0):
 			_pointer(c, to, me, "defend", "The ore depot", "%d m, %s" % [roundi(to.distance_to(me)), UiFacts.walk(to.distance_to(me))], UiSkin.AMBER)
 	elif ui.together() and not ui.school.on() and (ui.goals.to_hills() or ui.venture.step()["id"] in ["camp", "mortar", "start"]) and not ui.venture.on():
 		var hills := ui.venture.hills_at()
@@ -1528,6 +1536,14 @@ func _pointer(c: Control, at: Vector2, me: Vector2, icon: String, top: String, l
 		if f.grow(6.0).intersects(r):
 			q.y = f.end.y + 34.0
 			r.position.y = q.y - 22.0
+	if _row.grow(4.0).intersects(r):      # up and over the row, and over whatever stands there already
+		q.y = _row.position.y - 40.0
+		r.position.y = q.y - 22.0
+		for i in _flags.size():
+			for f in _flags:
+				if f.grow(6.0).intersects(r):
+					q.y = f.position.y - 34.0
+					r.position.y = q.y - 22.0
 	_flags.append(r)
 	UiSkin.plate(c, r, Color(UiSkin.PANEL, 0.94), col, 8, 2.0)
 	_label(c, r, icon, top, low, col)

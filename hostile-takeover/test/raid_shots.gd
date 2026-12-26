@@ -59,9 +59,10 @@ func _ready() -> void:
 	for i: int in [1, 14, 15, Raid.FRONT, Raid.VAULT]:
 		b.hp[i] = 0.0
 		b.v += 1
+	b.boss = "dead"
 	b.hp[2] = 90.0
 	await _shot("3", gate - out_ * 3.0, 100)
-	await _shot("4", Raid.at_of(b, 21) - out_ * -5.0, 60)
+	await _shot("4", Raid.at_of(b, 21) + Vector2(0, 5), 60)
 	Sim.Mend.fell(sim, Raid._h(sim), 15)
 	Raid._h(sim).fell[15] = -999.0
 	await _shot("9", gate - out_ * 5.0, 60)
@@ -70,7 +71,7 @@ func _ready() -> void:
 	main.ui.open_cannon("mortar")
 	await _shot("5", main.fighter.pos, 30)
 	main.ui.close_map()
-	main.fighter.pos = Raid.at_of(b, 21) - out_ * -5.0
+	main.fighter.pos = Raid.at_of(b, 21) + Vector2(0, 5)
 	await _wait(20)
 	sim.hurt_part(Raid.CORE, 1.0e6, main.session.my_pid, "melee")
 	await _shot("6", main.fighter.pos, 90)

@@ -293,8 +293,10 @@ var overlay: ViewOverlay
 var terrain: ViewTerrain
 var rift: ViewRift
 var town: ViewTown
-var inside := false                    # you stand in the Rift, or in the town
+var inside := false                    # you stand in the Rift, in the town or in the ore depot: the land is hidden
 var in_town := false
+var hall := false                      # and this says it is the ore depot (halls.gd)
+var halls: ViewHalls
 var tells: Tells                       # elites, traits, raids, loot beams
 var freight: Freight                   # trucks and crates
 var spells: Spells                     # 6.2: what every spell looks like
@@ -602,6 +604,9 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 	town = ViewTown.new()
 	_root.add_child(town)
 	town.build(self, terrain.noise)
+	halls = ViewHalls.new()
+	_root.add_child(halls)
+	halls.build(self)
 	_see_through = [terrain.ground, terrain.cliff]
 	for id: String in _mats:
 		if id.begins_with("rock_") or id.begins_with("tree_") or id.begins_with("deposit_") or id in ["grave", "iron"] or id.begins_with("r:rift"):
@@ -680,6 +685,8 @@ func clear() -> void:
 	pings.clear()
 	rift = null
 	town = null
+	halls = null
+	hall = false
 	_home = null
 	inside = false
 	in_town = false
@@ -823,7 +830,7 @@ func mouse_ground(screen: Vector2) -> Vector2:
 
 ## Metres the ground lies above y = 0 at a place on the map. Only for drawing: the rules are flat.
 func ground_y(at: Vector2) -> float:
-	return 0.0 if terrain == null or World.in_rift(at) else terrain.height_at(at)
+	return 0.0 if terrain == null or World.off_land(at) else terrain.height_at(at)
 
 
 ## The place on the ground at (x, z) in the 3D scene
@@ -1191,9 +1198,9 @@ func show_state(state: Dictionary, delta: float) -> void:
 	elif (_tick <= 0.0 or _scan_i >= 0) and not inside:
 		_scan_builds(state)
 	_draw_fighters(state, delta, real)
-	if World.in_rift(me_at) != inside or World.in_town(me_at) != in_town:
+	if World.side(me_at) != _place():
 		_change_place()
-	elif inside and not in_town and world.rift_key != rift.key:
+	elif inside and not hall and not in_town and world.rift_key != rift.key:
 		_lay_rift()
 	_move_camera(real)
 	if _pads_key == 0 and not inside:          # just arrived: the camera has only now got here
@@ -1201,6 +1208,8 @@ func show_state(state: Dictionary, delta: float) -> void:
 		_scan_builds(state, true)
 	if in_town:
 		town.step(state, delta)
+	elif hall:
+		halls.step(Sim.Raid.base(state), delta)
 	elif inside:
 		rift.step(state, delta)
 	else:
@@ -1238,7 +1247,12 @@ func show_state(state: Dictionary, delta: float) -> void:
 
 ## Is this place on the side of the world you can see, and near enough to matter?
 func here_too(p: Vector2) -> bool:
-	return World.in_rift(p) == inside and World.in_town(p) == in_town and (inside or p.distance_squared_to(me_at) < FAR * FAR or _seen.has_point(p))
+	return World.side(p) == _place() and (inside or p.distance_squared_to(me_at) < FAR * FAR or _seen.has_point(p))
+
+
+## World.side of where you are, as it is drawn
+func _place() -> int:
+	return 3 if in_town else 2 if hall else 1 if inside else 0
 
 
 static func rift_places() -> Dictionary:
@@ -1247,10 +1261,12 @@ static func rift_places() -> Dictionary:
 
 ## Through the portal, or back. The flash covers the cut.
 func _change_place() -> void:
-	inside = World.in_rift(me_at)
-	in_town = World.in_town(me_at)
+	inside = World.off_land(me_at)
+	hall = World.side(me_at) == 2
+	in_town = World.side(me_at) == 3
 	_home.visible = not inside
-	rift.visible = inside and not in_town
+	rift.visible = inside and not hall and not in_town
+	halls.visible = hall
 	town.visible = in_town
 	env.volumetric_fog_density = 0.0 if in_town else 0.006      # clear air up there
 	RenderingServer.global_shader_parameter_set("height_map", _flat if inside else terrain.height_tex)
@@ -1271,6 +1287,8 @@ func _change_place() -> void:
 	if in_town:
 		town.lay()
 		fx.set_still(town.still)
+	elif hall:
+		fx.set_still([])
 	elif inside:
 		_lay_rift()
 	else:
@@ -1335,12 +1353,12 @@ func _mood(delta: float) -> void:
 	env.adjustment_brightness = lerpf(1.0, 0.85, _down)
 	var heat := _anger * 0.6                # only the old anger turns the air violet: a boss takes the light away instead
 	if inside:
-		var m := town.mood() if in_town else rift.mood()
+		var m := town.mood() if in_town else halls.mood() if hall else rift.mood()
 		env.background_color = m.back
 		env.fog_light_color = m.fog
 		env.ambient_light_color = m.air
 		_moon.light_color = m.light
-		_moon.light_energy = m.get("sun", 1.7)
+		_moon.light_energy = 0.8 if hall else m.get("sun", 1.7)
 		if in_town:
 			_moon.light_energy *= 1.0 if Settings.plus() else 0.85
 			env.fog_depth_begin = m.near
@@ -1363,7 +1381,7 @@ func _mood(delta: float) -> void:
 			_moon.light_color = _moon.light_color.lerp(his[3], _boss)
 		_sky.set_shader_parameter("haze", haze)
 	Audio.ear = me_at
-	Audio.rift = rift.depth if inside and not in_town else 0
+	Audio.rift = rift.depth if inside and not hall and not in_town else 0
 	Audio.town = in_town
 	Audio.boss = _boss_kind() if _boss > 0.0 else ""
 
@@ -2219,7 +2237,7 @@ func _draw_foes(state: Dictionary, delta: float) -> void:
 	for fid: int in all:
 		var f: Dictionary = all[fid]
 		var v: FoeView = foes.get(fid)
-		if not here_too(Vector2(f.x, f.y)) and (World.in_rift(Vector2(f.x, f.y)) != inside or in_town or fid != boss) or raid.hides(Vector2(f.x, f.y)):
+		if not here_too(Vector2(f.x, f.y)) and (World.side(Vector2(f.x, f.y)) != _place() or fid != boss) or raid.hides(Vector2(f.x, f.y)):
 			if v:
 				v.node.queue_free()
 				foes.erase(fid)

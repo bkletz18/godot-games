@@ -144,7 +144,9 @@ static func _call_boss(sim: Sim, boss: String) -> void:
 static func saw(sim: Sim, e: Dictionary) -> void:
 	if sim.hid.get("practice", false):
 		return
-	if e.get("kind") == "boss" and e.get("what") == "dead":
+	if e.get("kind") == "boss" and e.get("what") == "dead" and int(e.get("fid", 0)) == int(Sim.Raid.base(sim.state).get("bfid", 0)) and Sim.Raid.stands(sim.state):
+		sim.state.boss = 0                # the one at the ore depot: his core pays, see Sim.Raid
+	elif e.get("kind") == "boss" and e.get("what") == "dead":
 		_loot(sim, e.get("dealt", {}), e.get("at", Vector2.INF))
 	elif e.get("kind") == "foe_dead" and e.get("cid", 0) == 0 and BOUNTY.has(e.get("foe", "")):
 		var dealt := Sim.by_firm(sim.state, e.get("dealt", {}))      # pay goes to the companies, whoever of theirs struck

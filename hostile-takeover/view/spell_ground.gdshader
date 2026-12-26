@@ -62,7 +62,11 @@ void fragment() {
 		float beat = 0.75 + 0.25 * sin(TIME * 5.0 + c.y * 20.0);
 		rgb = mix(co.rgb * vec3(0.8, 0.3, 0.25), mix(co.rgb, vec3(1.0, 0.9, 0.6), heat * 0.6), heat) * crack * on * heat * beat * 1.9;
 		rgb += co.rgb * on * heat * heat * 0.22;
-		a = on * 0.80 * (1.0 - smoothstep(0.7, 1.0, p));
+		float ray = smoothstep(0.52, 0.78, vn(vec2(ang * 8.0 + s * 30.0, d * 0.35)));      // earth thrown outwards in rays, and a hollow in the middle
+		float thrown = ray * smoothstep(r * 1.30, r * 0.6, d) * step(0.42, vn(l * 6.0 + s * 9.0));
+		float rim = smoothstep(0.16, 0.0, abs(d - r * 0.42 - (n - 0.5) * r * 0.25) / r);
+		rgb += vec3(0.20, 0.17, 0.16) * rim * smoothstep(0.35, 0.75, vn(l * 5.0 + s * 3.0)) * (0.5 - 0.5 * l.y / max(d, 0.01)) * on;
+		a = max(on * 0.80, thrown * 0.72) * (1.0 - smoothstep(0.7, 1.0, p));
 	} else if (kind == 1) {                 // ice that creeps outwards. p: 0..0.12 spreads, from 0.8 on it breaks up
 		vec2 c = cells(l * 1.35 + s * 30.0);
 		float reach = r * smoothstep(0.0, 0.14, p + 0.02);
@@ -71,7 +75,9 @@ void fragment() {
 		float vein = smoothstep(0.05, 0.0, abs(fract(c.y * 7.0 + l.x * (c.y - 0.5) * 1.7 + l.y * (0.8 - c.y)) - 0.5)) * 0.5;
 		float front = on * smoothstep(0.5, 0.0, reach - d - c.y * r * 0.28) * (1.0 - smoothstep(0.1, 0.3, p));
 		float gl = smoothstep(0.94, 1.0, sin(c.y * 40.0 + TIME * 1.7));
-		rgb = on * (co.rgb * (0.10 + 0.17 * c.y + vein * 0.5 + gl * 0.35) + mix(co.rgb, vec3(1.0), 0.4) * seam * 0.62 + vec3(1.0) * front * 0.8);
+		float fern = smoothstep(0.10, 0.0, abs(fract(d * 2.6 + abs(fract(ang * 9.0 / 6.28318) - 0.5) * 3.2) - 0.5)) * smoothstep(0.1, 0.5, c.x) * 0.45;      // feathers of frost
+		float white = smoothstep(0.55, 0.85, fbm(l * 3.4 + s * 8.0)) * 0.30;
+		rgb = on * (co.rgb * (0.10 + 0.17 * c.y + vein * 0.5 + gl * 0.35 + fern) + vec3(0.8, 0.9, 1.0) * white + mix(co.rgb, vec3(1.0), 0.4) * seam * 0.62 + vec3(1.0) * front * 0.8);
 		a = on * (0.42 + 0.25 * seam);
 	} else if (kind == 2) {                 // the medic's ground: a heartbeat runs round a ring of thorns
 		float grow = smoothstep(0.0, 0.10, p);
@@ -185,7 +191,10 @@ void fragment() {
 	} else if (kind == 9) {                 // where it will land: a thin ring, and one that closes in on it. p: 1 = now
 		float close_ = r * mix(1.75, 1.0, p);
 		float tick = step(abs(fract(ang / 6.28318 * 4.0 + 0.5) - 0.5) * d, 0.022) * step(r * 0.88, d) * step(d, r * 1.10);
-		float k = line_at(d - r, 0.075) + line_at(d - close_, 0.10) * p + tick;
+		float fine_ = line_at(d - r * 0.90, 0.030) * step(0.45, fract(ang * 36.0 / 6.28318)) * 0.7 + line_at(d - r * 0.62, 0.030) * step(0.5, fract(ang * 6.0 / 6.28318 + TIME * 0.5)) * 0.6;
+		vec2 cr = abs(l);
+		fine_ += step(min(cr.x, cr.y), 0.020) * step(max(cr.x, cr.y), r * 0.16) * 0.8;
+		float k = line_at(d - r, 0.075) + line_at(d - close_, 0.10) * p + tick + fine_ * (0.35 + 0.65 * p);
 		rgb = co.rgb * k + co.rgb * step(d, r) * p * p * 0.10;
 		a = step(d, r) * (0.18 + 0.42 * p) + k * 0.4;
 	} else if (kind == 10) {                // a field of current: arcs that crawl out from the middle
