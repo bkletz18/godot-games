@@ -1,6 +1,6 @@
 extends Node3D
 ## Every shape of flora.gd side by side under the game's moon, to judge them close up. Also prints how many triangles each has.
-## xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-method forward_plus --rendering-driver vulkan --resolution 1600x900 res://test/flora_shots.tscn -- <picture.png>
+## xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-method forward_plus --rendering-driver vulkan --resolution 1600x900 res://test/flora_shots.tscn -- <picture.png> [how finely, 0 to 3, see Flora.mesh]
 const Flora := preload("res://view/flora.gd")
 
 func _ready() -> void:
@@ -19,12 +19,13 @@ func _ready() -> void:
 	im.convert(Image.FORMAT_RGB8)
 	im.generate_mipmaps()
 	var m := ViewTerrain.flora(ImageTexture.create_from_image(im))
+	var look := int(OS.get_cmdline_user_args()[1]) if OS.get_cmdline_user_args().size() > 1 else Flora.GOOD
 	var x := 0.0
 	var row := 0
 	for id: String in Flora.SHAPES:
 		for nr: int in mini(Flora.SHAPES[id], 3):
 			var t := Time.get_ticks_msec()
-			var mesh := Flora.mesh(id, nr)
+			var mesh := Flora.mesh(id, nr, look)
 			if nr == 0:
 				print("%s %d tris, %d ms" % [id, mesh.surface_get_array_index_len(0) / 3, Time.get_ticks_msec() - t])
 			var i := MeshInstance3D.new()

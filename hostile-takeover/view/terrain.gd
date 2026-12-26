@@ -40,8 +40,7 @@ var noise: ImageTexture                # shared with the Rift
 var height_tex: ImageTexture
 var highest := 0.0                     # metres, of the whole map
 const SHADE_LAYER := 1 << 17              # what only throws shadows: the moon asks for it, a lamp does not (it would draw every tree of the land six times)
-var _level := -1
-var _plain := false
+var _made_as: int = Flora.GOOD
 var _main := Rect2i()                 # the pieces whose plants are drawn, and those whose plants throw a shadow you may see
 var _dark := Rect2i()
 var glows := 0                         # goes up when pieces with glowing crystals came or went
@@ -164,7 +163,7 @@ func build(w: Object, mats: Dictionary) -> void:
 			g.transform_format = MultiMesh.TRANSFORM_3D
 			g.use_colors = true                  # always white: without it the simple renderer paints every copy black
 			g.use_custom_data = true
-			g.mesh = Flora.mesh(id, nr)
+			g.mesh = Flora.mesh(id, nr, Flora.GOOD)
 			_groups["%s:%d" % [id, nr]] = g
 			var n := MultiMeshInstance3D.new()
 			n.multimesh = g
@@ -178,7 +177,7 @@ func build(w: Object, mats: Dictionary) -> void:
 			sg.transform_format = MultiMesh.TRANSFORM_3D
 			sg.use_colors = true
 			sg.use_custom_data = true
-			sg.mesh = Flora.mesh(id, nr, true)
+			sg.mesh = Flora.mesh(id, nr, Flora.SHADE)
 			_shades["%s:%d" % [id, nr]] = sg
 			var sn := MultiMeshInstance3D.new()
 			sn.multimesh = sg
@@ -189,15 +188,15 @@ func build(w: Object, mats: Dictionary) -> void:
 			add_child(sn)
 
 
-## How much of it the graphics setting allows (0 low to 3 ultra). Low: plants and stones without thorns and rubble, no hair cracks in the ground.
+## How much of it the graphics setting allows (0 low to 3 ultra). Low: plants and stones without thorns and rubble. Ultra: stones cut four times finer. Hair cracks in the ground from high up.
 func set_level(level: int) -> void:
 	ground.set_shader_parameter("crisp", level >= 2 and Settings.plus())
-	if (level == 0) != _plain or _level < 0:
-		_plain = level == 0
+	var look: int = [Flora.PLAIN, Flora.GOOD, Flora.GOOD, Flora.FULL][level]
+	if look != _made_as:
+		_made_as = look
 		for id: String in _groups:
 			var q := id.split(":")
-			_groups[id].mesh = Flora.mesh(q[0], int(q[1]), _plain)
-	_level = level
+			_groups[id].mesh = Flora.mesh(q[0], int(q[1]), look)
 
 
 static func flora(noise_tex: Texture2D) -> ShaderMaterial:

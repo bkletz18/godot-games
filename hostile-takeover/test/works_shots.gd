@@ -39,7 +39,7 @@ func _ready() -> void:
 		if page == "trees": at = _wood(home)
 		if page == "hq": hq.level = level
 		var n := 0
-		for kind: String in ROWS[page]:
+		for kind: String in ROWS[page].filter(func(k: String) -> bool: return Defs.BUILDS.has(k)):
 			var b := hq.duplicate(true)
 			b.merge({"kind": kind, "x": hq.x - 1 + (n % 3) * 5, "y": hq.y + 5 + (n / 3) * 5, "level": level, "hp": float(Defs.BUILDS[kind].hp), "on": true}, true)
 			state.builds[700 + n] = b
@@ -74,8 +74,31 @@ func _ready() -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [a[0], page])
 		print("shot %s, %d triangles, %d draws" % [page, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
+		await _weigh()
 		RenderingServer.render_loop_enabled = false
 	get_tree().quit()
+
+
+## How many triangles each kind of thing on the land adds to this picture
+func _weigh() -> void:
+	var land = view.terrain
+	var sets := {"plants": [], "plant shadows": [], "grass": [], "cliffs": [], "ground": [land._land]}
+	for one in land.get_children():
+		if one is MultiMeshInstance3D and one != land._sheets:
+			sets["plant shadows" if one.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY else "plants"].append(one)
+	for one in view.get_children():
+		if one is MultiMeshInstance3D and view._grass.has(one.multimesh): sets.grass.append(one)
+	for piece in land._pieces.values():
+		if piece.node: sets.cliffs.append(piece.node)
+	var all := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+	var line := ""
+	for what: String in sets:
+		for one in sets[what]: one.visible = false
+		for i in 2: await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		line += "  %s %d" % [what, all - RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)]
+		for one in sets[what]: one.visible = true
+	print("shot of which:", line)
 
 
 ## The place near home with the most trees and stones around it

@@ -27,12 +27,19 @@ var r := RandomNumberGenerator.new()
 var rough := false                      # only what throws a shadow worth seeing: fewer sides, no thorns, no rubble
 
 
-## shade: the same thing in a few faces, for the shadow passes, which draw everything again
-static func mesh(id: String, nr: int = 0, shade := false) -> ArrayMesh:
-	var key := "%s:%d%s" % [id, nr, ":s" if shade else ""]
+## How finely a thing is made. SHADE: only for its shadow. PLAIN: for the low setting. GOOD: medium and high. FULL: ultra
+enum {SHADE, PLAIN, GOOD, FULL}
+var fine_most := 2                      # stones are cut from a ball of 20 faces (0), 80 (1) or 320 (2)
+var sides_most := 99
+
+
+static func mesh(id: String, nr: int = 0, look := FULL) -> ArrayMesh:
+	var key := "%s:%d:%d" % [id, nr, look]
 	if not _made.has(key):
 		var f := new()
-		f.rough = shade
+		f.rough = look <= PLAIN
+		f.fine_most = [0, 1, 1, 2][look]
+		f.sides_most = 7 if look == GOOD else 99
 		f.r.seed = hash("%s:%d" % [id, nr]) + 11
 		f.call("_" + id.get_slice("_", 0) if not id.begins_with("deposit_") else "_" + id.trim_prefix("deposit_"), int(id.right(1)) if id.right(1).is_valid_int() else 0, nr)
 		_made[key] = f._done()
@@ -96,6 +103,7 @@ func _tube(at: Array[Vector3], rad: Array[float], sides: int, col: Color, ridge 
 	if rough:
 		sides = 4 if rad[0] > 0.08 else 3
 		ridge = 0.0
+	sides = mini(sides, sides_most)
 	var rings: Array = []
 	var across := Vector3.ZERO
 	for i in at.size():
@@ -193,7 +201,7 @@ static func _even(fine: int) -> Array:
 
 ## A stone as if broken with a chisel: a ball with flat cuts, their edges chipped. The broad cuts stay flat, so edges are sharp and catch the light.
 func _stone(at: Vector3, size: Vector3, col: Color, fine := 2, cuts := 11, veins := Color(0, 0, 0, 0)) -> void:
-	var ball := _even(1 if rough else fine)
+	var ball := _even(mini(fine, fine_most))
 	var planes: Array[Vector4] = []
 	for i in cuts:
 		var d := Vector3(r.randf_range(-1, 1), r.randf_range(-0.35, 1.0), r.randf_range(-1, 1)).normalized()
@@ -376,7 +384,9 @@ func _tree(kind: int, nr: int) -> void:
 
 ## A mushroom's cap: ribs above, light in the gills
 func _cap(at: Vector3, rad: float, high: float) -> void:
-	var cols := 26
+	var cols := 10 if rough else (18 if sides_most < 99 else 26)
+	if rad < 0.2:
+		cols = mini(cols, 10)
 	var skin := Color(0.035, 0.018, 0.058, 0.45)
 	var prof := [[0.0, 1.0], [0.22, 0.97], [0.45, 0.86], [0.68, 0.66], [0.87, 0.38], [0.98, 0.08], [1.0, -0.10], [0.93, -0.20]]
 	for i in prof.size() - 1:
@@ -391,6 +401,8 @@ func _cap(at: Vector3, rad: float, high: float) -> void:
 			var mine := skin.lerp(LAND, clampf(down * down * rib * 1.1, 0.0, 1.0))
 			_face(q[0], q[1], q[2], at - Vector3(0, high, 0), mine, 0.95 * down * down * rib)
 			_face(q[0], q[2], q[3], at - Vector3(0, high, 0), mine, 0.95 * down * down * rib)
+	if rough:                                 # what hangs under it is seen from nowhere far off
+		return
 	for j in cols:                            # gills
 		var a := TAU * j / cols
 		var b := TAU * (j + 1) / cols
