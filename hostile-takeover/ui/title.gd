@@ -559,7 +559,7 @@ func _klass_card(id: String) -> Control:
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	art.modulate = Color.WHITE if on else Color(0.8, 0.8, 0.8)
-	var tool := UiSkin.icon("gear_" + String(s.gun if s.gun != "" else s.weapon), KLASS_GEAR_PX)      # the weapon, big, beside the hero
+	var tool := UiSkin.icon("gear_" + String(s.gun if Gear.main_hand(id) == "gun" else s.weapon), KLASS_GEAR_PX)      # the weapon, big, beside the hero
 	tool.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tool.modulate = art.modulate
 	var top := UiSkin.row([art, tool], 10)

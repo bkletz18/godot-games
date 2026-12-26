@@ -91,7 +91,7 @@ func frozen(v: RefCounted, delta: float) -> Vector4:
 		var tip := Vector3(foot.x + cos(a) * 0.18, high, foot.y + 0.1)
 		fx.line(13, Vector3(foot.x, 0.0, foot.y + 0.1), tip, 0.5, Color(ICE, 0.6), 0.4)
 		fx.line(12, Vector3(foot.x, 0.0, foot.y + 0.1), tip, 0.2, Color.WHITE, 0.4)
-	fx.decal(v.at, Vector2(wide * 3.6, wide * 2.8), Color(ICE, 0.55), 1)
+	fx.decal(v.at, Vector2(wide * 3.6, wide * 2.8), Color(ICE, 0.28), 1)
 	fx.glow(1, Vector3(v.at.x, v.top * 0.5, v.at.y + 0.3), wide * 2.6, v.top * 1.15, Color(ICE, 0.35), 0.5)
 	if _rng.randf() < delta * 10.0:
 		fx.spark(Vector3(v.at.x + _rng.randf_range(-wide, wide), v.top * _rng.randf(), v.at.y + 0.3), Vector3(0, -0.4, 0), 0.7, 0.09, Color.WHITE, 2)
@@ -153,6 +153,8 @@ func event(e: Dictionary, at: Vector2, c: Color, own: bool, near: float) -> bool
 			Audio.cue("equip", at)
 		"zap":
 			var to: Vector2 = e.get("to", at)
+			if _view.spells.zap(at, to):       # 6.2: a Tesla coil's
+				return true
 			var way := (to - at).normalized()
 			var from := Vector3(at.x + way.x * 0.6, TURRET_TOP, at.y + way.y * 0.6 + 0.1)
 			fx.cut(13, from, Vector3(to.x, 1.0, to.y + 0.1), 0.26, 0.12, LIME)

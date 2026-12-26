@@ -6,7 +6,9 @@ const Body := preload("body.gd")
 const DIR := "res://assets/art/"
 ## Used when a picture is missing its line in held.json: grip as a share of the picture, length in metres
 const SPARE := {"pipe": 1.35, "sabre": 1.4, "daggers": 0.8, "spear": 2.7, "hammer": 1.7, "ripper": 1.6, "edge": 1.75, "glaive": 2.5, "pistol": 0.55, "shotgun": 1.0, "rail": 1.35, "cannon": 1.2,
-	"wrench": 1.35, "breaker": 1.82, "rivet": 0.77, "arc": 1.19, "drip": 2.43, "bonesaw": 0.92, "dart": 0.89, "needle": 1.54, "cane": 1.49, "scythe": 2.27, "shard": 0.92, "icicle": 1.26, "returner": 0.66, "launcher": 1.0}
+	"wrench": 1.35, "breaker": 1.82, "rivet": 0.77, "arc": 1.19, "drip": 2.43, "bonesaw": 0.92, "dart": 0.89, "needle": 1.54, "cane": 1.49, "scythe": 2.27, "shard": 0.92, "icicle": 1.26, "returner": 0.66, "launcher": 1.0,
+	"cards": 0.73, "gavel": 0.96, "writ": 1.81, "ticker": 1.07, "magnum": 0.92, "bayonet": 0.99, "knuckles": 0.5, "bar": 1.09, "flamer": 1.19, "cluster": 0.86, "wrecker": 1.58, "grinder": 1.53, "cable": 2.08, "spiker": 1.15, "tube": 1.01, "flushot": 0.95, "sprayer": 0.91, "crutch": 1.85, "paddles": 0.81, "wand": 1.16, "storm": 2.34, "fan": 0.86, "mace": 1.34,
+	"scales": 1.23, "contract": 0.8, "ball": 0.86, "ledger": 0.89, "case": 0.77, "skull": 1.12, "magnet": 1.16, "watch": 1.07, "vials": 0.8, "heart": 0.99, "globe": 0.81, "stormorb": 1.01}
 const POLES := ["spear", "glaive", "drip", "scythe"]      # carried upright, or the tip would drag through the ground
 
 ## Copies of both files, in case an exported game leaves them out
@@ -53,7 +55,42 @@ const HELD := {
 	"shard": {"x": 0.219, "y": 0.493, "m": 0.92},
 	"icicle": {"x": 0.116, "y": 0.583, "m": 1.26},
 	"returner": {"x": 0.197, "y": 0.5, "m": 0.66},
-	"launcher": {"x": 0.189, "y": 0.481, "m": 1.0}}
+	"launcher": {"x": 0.189, "y": 0.481, "m": 1.0},
+	"cards": {"x": 0.306, "y": 0.5, "m": 0.73},
+	"gavel": {"x": 0.275, "y": 0.5, "m": 0.96},
+	"writ": {"x": 0.4, "y": 0.5, "m": 1.81},
+	"ticker": {"x": 0.177, "y": 0.369, "m": 1.07},
+	"magnum": {"x": 0.206, "y": 0.469, "m": 0.92},
+	"bayonet": {"x": 0.317, "y": 0.5, "m": 0.99},
+	"knuckles": {"x": 0.521, "y": 0.5, "m": 0.5},
+	"bar": {"x": 0.294, "y": 0.5, "m": 1.09},
+	"flamer": {"x": 0.157, "y": 0.497, "m": 1.19},
+	"cluster": {"x": 0.218, "y": 0.503, "m": 0.86},
+	"wrecker": {"x": 0.203, "y": 0.469, "m": 1.58},
+	"grinder": {"x": 0.211, "y": 0.512, "m": 1.53},
+	"cable": {"x": 0.155, "y": 0.59, "m": 2.08},
+	"spiker": {"x": 0.164, "y": 0.551, "m": 1.15},
+	"tube": {"x": 0.185, "y": 0.523, "m": 1.01},
+	"flushot": {"x": 0.199, "y": 0.418, "m": 0.95},
+	"sprayer": {"x": 0.222, "y": 0.499, "m": 0.91},
+	"crutch": {"x": 0.31, "y": 0.5, "m": 1.85},
+	"paddles": {"x": 0.309, "y": 0.5, "m": 0.81},
+	"wand": {"x": 0.26, "y": 0.5, "m": 1.16},
+	"storm": {"x": 0.368, "y": 0.499, "m": 2.34},
+	"fan": {"x": 0.302, "y": 0.5, "m": 0.86},
+	"mace": {"x": 0.256, "y": 0.5, "m": 1.34},
+	"scales": {"x": 0.262, "y": 0.5, "m": 1.23},
+	"contract": {"x": 0.29, "y": 0.746, "m": 0.8},
+	"ball": {"x": 0.269, "y": 0.5, "m": 0.86},
+	"ledger": {"x": 0.291, "y": 0.601, "m": 0.89},
+	"case": {"x": 0.111, "y": 0.509, "m": 0.77},
+	"skull": {"x": 0.286, "y": 0.5, "m": 1.12},
+	"magnet": {"x": 0.224, "y": 0.5, "m": 1.16},
+	"watch": {"x": 0.273, "y": 0.539, "m": 1.07},
+	"vials": {"x": 0.279, "y": 0.5, "m": 0.8},
+	"heart": {"x": 0.286, "y": 0.5, "m": 0.99},
+	"globe": {"x": 0.275, "y": 0.5, "m": 0.81},
+	"stormorb": {"x": 0.259, "y": 0.388, "m": 1.01}}
 
 static var _hands := {}
 static var _held := {}

@@ -235,6 +235,7 @@ func raid(world_seed: int, klass: String, guns: String, shells: int) -> Dictiona
 			down_for = 0.001
 		sim.state.fighters[pid] = f.to_net()
 	out.time = t
+	out.win = out.win or Raid.ours(sim.state)      # won by the very last blow: its event is still waiting
 	return out
 
 
@@ -404,7 +405,7 @@ func _drive(sim: Sim, f: Fighter, bot: RefCounted, b: Dictionary, shelling: bool
 		var o: Dictionary = sim.state.foes[fid]
 		if o.cid == 0 and not o.act in ["dead", "sleep"] and not _walled(sim, f.pos, Vector2(o.x, o.y)):
 			near = minf(near, f.pos.distance_to(Vector2(o.x, o.y)) - Attacks.radius_of(o))
-	var gunner := f.gun != ""
+	var gunner := f.gun != "" and not (Fighter.Own.magic(f.gun) and Gear.main_hand(f.klass) != "gun")      # 6.3: who holds a blade and a magic item goes in with the blade
 	if gunner and near < 13.0 and (f.mag > 0 or SimSiege.ammo_for(sim.state, f.pid) > 0):
 		return _gunner(sim, f, bot, near, dt)
 	if near < 8.0:

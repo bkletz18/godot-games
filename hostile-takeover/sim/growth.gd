@@ -42,7 +42,12 @@ static func add_xp(sim: Sim, cid: int, n: float, why: String) -> void:
 	while c.xp >= Gear.xp_for(c.level):
 		c.xp -= Gear.xp_for(c.level)
 		c.level += 1
-		c.points += 1
+		if Sim.together(sim.state):       # 6.3: everybody has their own tree, so everybody gets the point
+			for p: Dictionary in sim.state.players.values():
+				if int(p.cid) == cid:
+					p.points = int(p.get("points", 0)) + 1
+		else:
+			c.points += 1
 		sim.emit_event({"kind": "level", "cid": cid, "level": c.level})
 		SimMail.on(sim, cid, "level_%d" % c.level)
 
@@ -111,7 +116,7 @@ static func has_build(state: Dictionary, cid: int, kind: String) -> bool:
 	return false
 
 
-## pid: who asks. Only spell_set is theirs alone; the rest is the company's.
+## pid: who asks. spell_set is theirs alone, and together so are learn and respec; the rest is the company's.
 static func command(sim: Sim, pid: int, what: String, args: Dictionary) -> String:
 	var cid := Sim.firm(sim.state, pid)
 	var c: Dictionary = sim.state.companies[cid]
@@ -129,8 +134,13 @@ static func command(sim: Sim, pid: int, what: String, args: Dictionary) -> Strin
 				c.hone[id] = step + 1
 			return no
 		"learn":
-			if Sim.together(sim.state) and id in Gear.NOT_TOGETHER:
-				return "Not in this mode"
+			if Sim.together(sim.state):
+				var not_yet := SkillTree.can_learn(Gear.klass_of(p), p.skills, int(p.points), id)
+				if not_yet == "":
+					p.points -= int(SkillTree.node(id).cost)
+					p.skills[id] = 1
+					sim._refresh(cid)
+				return not_yet
 			var no := Gear.can_learn(c, id)
 			if no == "":
 				c.points -= 1
@@ -138,32 +148,41 @@ static func command(sim: Sim, pid: int, what: String, args: Dictionary) -> Strin
 				sim._refresh(cid)
 			return no
 		"respec":
-			var n := 0
-			for r in c.skills.values():
-				n += int(r)
+			var whose := p if Sim.together(sim.state) else c
+			var n := SkillTree.spent(p.skills) if Sim.together(sim.state) else 0
+			if not Sim.together(sim.state):
+				for r in c.skills.values():
+					n += int(r)
 			if n == 0:
 				return "You haven't learned anything yet"
 			var no := Checks.afford(sim.state, cid, respec_cost(c))
 			if no == "":
 				sim.pay(cid, -respec_cost(c), "Retraining", false)
-				c.points += n
-				c.skills = {}
+				whose.points += n
+				whose.skills = {}
 				sim._refresh(cid)
 			return no
 		"spell_learn":
 			if not Gear.SPELLS.has(id):
 				return "No such spell"
-			if id in c.known_spells:
+			if Gear.knows(c, id):
 				return "You already know it"
+			var k := Gear.klass_of(p)
+			if not Gear.can_cast(k, id):
+				return "That spell belongs to another class"
 			var no := _buy(sim, cid, Gear.SPELLS[id].title, Gear.SPELLS[id].cost, Gear.SPELLS[id].needs)
 			if no == "":
 				c.known_spells.append(id)
+				if p.spells.has(""):          # a free key takes it at once
+					p.spells[p.spells.find("")] = id
 			return no
 		"spell_set":
 			var slot := Sim.num(args, "slot")
 			if slot < 0 or slot > 3:
 				return "Pick one of the four slots"
-			if id not in c.known_spells:
+			if not Gear.can_cast(Gear.klass_of(p), id):
+				return "That spell belongs to another class"
+			if not Gear.knows(c, id):
 				return "You don't know that spell"
 			var old: int = p.spells.find(id)
 			if old >= 0:

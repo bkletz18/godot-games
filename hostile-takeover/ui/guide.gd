@@ -43,6 +43,19 @@ static func look(state: Dictionary, world: World, cid: int, pid := 0) -> Diction
 	return {"n": n, "digs": digs, "state": state, "world": world, "cid": cid, "c": state.companies[cid], "pid": pid}
 
 
+## Has the reader (or, for nobody in particular, anybody of the company) learned a skill, or is there no point to spend yet?
+static func _spent(k: Dictionary) -> bool:
+	var rest := 0
+	for pid: int in k.state.get("players", {}):
+		var p: Dictionary = k.state.players[pid]
+		if int(p.get("cid", 0)) != int(k.cid) or int(k.pid) not in [0, pid]:
+			continue
+		if not p.get("skills", {}).is_empty():
+			return true
+		rest += int(p.get("points", 0))
+	return rest == 0
+
+
 static func done(k: Dictionary, id: String) -> bool:
 	var c: Dictionary = k.c
 	match id:
@@ -53,7 +66,7 @@ static func done(k: Dictionary, id: String) -> bool:
 		"kitchen": return k.n.has("kitchen") or k.n.has("refinery")
 		"tower": return k.n.has("tower") or k.n.has("barracks") or int(k.n.get("fence", 0)) >= 4
 		"tractor": return int(c.machine) > 0
-		"skill": return not c.skills.is_empty() or int(c.points) == 0
+		"skill": return _spent(k)
 		"refinery": return k.n.has("refinery")
 		"weapon": return "sabre" in c.owned_gear or Sim.crew(k.state, k.cid).any(func(p: int) -> bool: return k.state.players[p].weapon != "pipe" or Gear.klass_of(k.state.players[p]) != "")
 		"power": return k.n.has("factory") or int(c.pow_made) - int(c.pow_used) >= spare_power()
@@ -167,7 +180,7 @@ static func todo(k: Dictionary, id: String) -> Dictionary:
 		"kitchen": return _build(k, id, "Turn wheat into bread. It sells for three times as much", "make", "kitchen", "Click any green spot")
 		"tower": return _build(k, id, "Creatures will come. Protect your buildings", "defend", "tower", "Click a spot close to your farm and drill")
 		"tractor": return {"id": id, "text": "A tractor works fields much faster", "nav": "build", "tab": "farm", "name": "the tractor", "in": "Scroll down and buy the Tractor", "cost": Defs.MACHINES[1].cost}
-		"skill": return {"id": id, "text": "You have a skill point", "nav": "skills", "in": "Pick a skill, then press Learn. Stamina is a good first one", "cost": 0}
+		"skill": return {"id": id, "text": "You have a skill point", "nav": "skills", "in": "Pick a skill with a bright ring, then press Learn", "cost": 0}
 		"refinery":
 			for g: String in ["iron_ore", "coal"]:
 				if not k.digs.has(g):

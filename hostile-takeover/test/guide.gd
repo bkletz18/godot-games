@@ -158,7 +158,7 @@ func _init() -> void:
 						c["hunts"] = 1; sim.pay(a, 120.0, "Pack beaten", true, at); pause = 40.0
 					"claim": r = sim.command(me, "claim", {"cx": g.plot.x, "cy": g.plot.y})
 					"tractor": r = sim.command(me, "machine", {})
-					"skill": r = sim.command(me, "learn", {"id": "stamina"})
+					"skill": r = sim.command(me, "learn", {"id": Gear.klass_of(sim.state.players[me]) + "_v1"})
 					"weapon":
 						if g.cost == 0: continue
 						r = sim.command(me, "gear", {"id": "sabre"})

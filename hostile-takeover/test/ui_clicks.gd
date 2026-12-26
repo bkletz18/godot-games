@@ -471,7 +471,7 @@ func _every_button() -> void:
 				ui._panels.stocks.pick = 2
 				c.shares = {1: 55, 0: 40, 2: 5}
 				sim.state.companies[2].shares[1] = 8
-				ui._panels.gear.pick = {"melee": "sabre", "guns": "pistol", "armor": "vest", "spells": "lance"}
+				ui._panels.gear.pick = {"melee": "sabre", "guns": "pistol", "armor": "vest", "spells": "void"}
 				ui._panels.skills.pick = "stamina"
 				ui.show_state(sim.state)
 				while ui.panel_open():
@@ -564,7 +564,7 @@ func _rest() -> void:
 		c.stock[g] = 90
 	ui.show_state(sim.state)
 	var gear: UiPanel = ui._panels.gear
-	gear.pick = {"melee": "sabre", "guns": "pistol", "armor": "vest", "spells": "lance"}
+	gear.pick = {"melee": "sabre", "guns": "pistol", "armor": "vest", "spells": "void"}
 	var t := func(got: Array, what: String) -> void: ok(got == [what, ""], "%s %s" % [what, got])
 	t.call(await _one("gear", "melee", "Make it"), "gear")
 	if c.weapon != "sabre":
@@ -581,7 +581,7 @@ func _rest() -> void:
 	t.call(await _one("gear", "spells", "Learn it"), "spell_learn")
 	gear.slot = 2
 	t.call(await _one("gear", "spells", "Put on key"), "spell_set")
-	ok(c.spells[2] == "lance", "ice lance is on the third key")
+	ok(c.spells[2] == "void", "the bought spell is on the third key")
 	t.call(await _one("skills", "", "Learn"), "learn")
 	await _one("skills", "", "Start over")
 	var cash: float = c.cash

@@ -1241,7 +1241,10 @@ func _draw_body(c: Control, n: Dictionary) -> void:
 		_t(c, Vector2(gx, y + 82), "No ammo" if dry else "%s reload" % UiSkin.cap("reload"), UiSkin.RED if dry else UiSkin.AMBER, 14, "b")
 	else:
 		var t := _t(c, Vector2(gx, y + 83), str(mag), UiSkin.TEXT.lerp(UiSkin.AMBER, clampf(float(n.get("load_glow", 0.0)) * 1.5, 0.0, 1.0)), 19, "b")      # it lights up when a blade hit loads a bullet
-		_t(c, Vector2(gx + t + 5, y + 83), "/ %d" % stock, UiSkin.DIM if stock > full else UiSkin.RED)
+		if not Gear.free_ammo(ui.my()):      # 6.2: a class that shoots first never runs out
+			_t(c, Vector2(gx + t + 5, y + 83), "/ %d" % stock, UiSkin.DIM if stock > full else UiSkin.RED)
+		else:
+			_t(c, Vector2(gx + t + 5, y + 83), "/ %d" % full, UiSkin.DIM)
 
 
 func _draw_spells(c: Control, n: Dictionary) -> void:
@@ -1257,7 +1260,6 @@ func _draw_spells(c: Control, n: Dictionary) -> void:
 	else:
 		cx = minf(cx, size.x - 8.0 - maxf(ui.nav_wide(), 300.0) - 10.0 - w * 0.5)
 	var ids: Array = n.get("spells", ui.my().get("spells", Gear.SPELLS.keys().slice(0, 4)))
-	var cheap := 1.0 + Gear.stat(ui.me().get("skills", {}), "spell_cost")
 	for i in 4:
 		var x := cx - w * 0.5 + i * (px + 8.0) + (96.0 if i > 1 else 0.0) - (4.0 if i > 1 else 0.0)
 		var r := Rect2(x, y, px, px)
@@ -1266,7 +1268,7 @@ func _draw_spells(c: Control, n: Dictionary) -> void:
 			UiSkin.draw_art(c, r, "slot", Color(1, 1, 1, 0.85))
 			_t(c, Vector2(x, y + px * 0.5 + 5), UiSkin.cap("spell_%d" % (i + 1)), UiSkin.DEAD, 14, "b", px, HORIZONTAL_ALIGNMENT_CENTER)
 			continue
-		var cost := float(Gear.SPELLS[id]["mana"]) * cheap
+		var cost := Gear.mana_cost(ui.my().get("skills", {}), id)
 		var got := clampf(float(n["mana"]) / maxf(cost, 1.0), 0.0, 1.0)
 		var ok := got >= 1.0
 		if ok and not _ready_was[i]:
