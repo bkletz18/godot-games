@@ -24,7 +24,7 @@ func build() -> void:
 	body.add_child(UiSkin.para("Go down, beat what lives there, and fill your bag. After each depth you choose: deeper, or home with what you have.", UiSkin.TEXT, 15))
 	body.add_child(UiTitle.gap(4))
 	body.add_child(UiSkin.head("What you can win"))
-	body.add_child(_find("icon_essence", "Essence", "For tonics, and for changing traits"))
+	body.add_child(_find("icon_essence", "Essence", "For tonics, and for forging found weapons"))
 	body.add_child(_find("icon_voidglass", "Voidglass", "From depth 2. Factories turn it into relicware"))
 	body.add_child(_find("icon_heartstone", "Heartstone", "From the elite at every third depth"))
 	body.add_child(_find("chest_0", "Weapons with traits", "They change how you fight"))

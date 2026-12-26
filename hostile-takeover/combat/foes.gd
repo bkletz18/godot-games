@@ -1631,6 +1631,9 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 				return 0.0
 		if t < float(mv.saved.get(firm(cid), -9.0)) and how != "bleed" and how != "burn":
 			n *= 1.0 + Fighter.NOBODY_MORE
+	n = Arsenal.Own.before(self, fid, f, n, cid, how, more)      # 6.3: what other items left on it
+	if n < 0.0:
+		return 0.0                        # it stands still in time: this lands later
 	var boost := Gear.marked(f, how)
 	if boost > 1.0:
 		n *= boost
@@ -1678,6 +1681,7 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 		Forged.after(self, fid, cid, how, n, more, f.hp > 0.0)
 	if cid > 0 and f.hp > 0.0:
 		Moves.Six.after(self, fid, cid, how, more)      # 6.1: chills and doses
+	Arsenal.Own.after(self, fid, f, n, cid, more)
 	return n
 
 
@@ -1903,9 +1907,9 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			manas[cid] = [manas.get(cid, [150.0, t])[0] + 10.0 * part, manas.get(cid, [150.0, t])[1]]
 			var n: float = part * w.dmg * mult
 			var posture := clampf(float(e.get("posture", 0)), 0.0, w.posture * maxf(blow.posture, 1.0) * 1.02)
-			var more := {}
+			var more := {"item": weapon}
 			if lvl > 0:
-				more = {"lvl": lvl}
+				more["lvl"] = lvl
 			if act == "swing3" and not heavy:
 				more.third = true
 			posture *= Attacks.power_posture(f.kind, lvl)      # 5.8 (tune, T5): a full-power blow shakes the Warden more. lvl is the host's own count
@@ -1935,6 +1939,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 				_mind(fid, f).bleed_by = cid
 			if damage(fid, n, cid, posture, "heavy" if heavy else "melee", more) > 0.0 and not more.has("blocked"):
 				Arsenal.feed_blow(self, cid, weapon, e.get("blow"))      # 5.10: blade hits load the gun
+				Arsenal.Own.struck(self, cid, weapon, fid, n, act == "swing3", heavy, at)
 			if st.foes.has(fid) and f.act != "dead" and not more.has("blocked"):
 				var push: Variant = e.get("push")
 				if push is Vector2 and push.is_finite() and (heavy and lvl > 0 or act in Fighter.LAUNCHERS or Fighter.SHAPES.get(shape, {}).has("pull")):
@@ -1948,7 +1953,7 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 		"parry":
 			var perks: Dictionary = Gear.held(company(cid)).traits
 			if t - parried.get(cid, -9.0) > 0.12 and perks.has("rearming") and mags.has(cid):
-				mags[cid].n = mini(mags[cid].n + 1, Fighter.mag_of(mags[cid].gun, company(cid).get("skills", {}), company(cid).get("kit", []), company(cid).get("forged", {})))
+				mags[cid].n = mini(mags[cid].n + 1, Fighter.mag_of(mags[cid].gun, company(cid).get("skills", {}), company(cid).get("kit", []), Gear.Forge.hand(company(cid))))
 			var again: bool = t - parried.get(cid, -9.0) > 0.12
 			parried[cid] = t
 			if again and e.get("perfect", false):
@@ -2000,6 +2005,8 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 		"hurt", "block":
 			var who: Dictionary = st.foes.get(int(e.get("by", 0)), {})
 			_fought[cid] = t
+			if e.kind == "hurt" and not who.is_empty():
+				Arsenal.Own.owed(self, cid, int(e.by), float(e.get("n", 0.0)))
 			if _ai.has(int(e.get("by", 0))):
 				_ai[int(e.by)].touch = t      # it landed a blow, or had one guarded: the chase is still a fight
 			if not who.is_empty() and has(who, "clawback") and who.act != "dead" and who.hp > 0.0 and _now_and_then("claw%d" % int(e.by), 0.3):
@@ -2038,6 +2045,8 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 			Arsenal.ult(self, cid, me, at, e)
 		"move":
 			Moves.from_fighter(self, cid, me, at, e)
+		"own":                            # 6.3: an item's own attack
+			Arsenal.Own.use(self, cid, me, at, e)
 		"down":
 			for a: Dictionary in _ai.values():
 				a.heat.erase(cid)

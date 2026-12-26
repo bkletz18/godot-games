@@ -30,7 +30,7 @@ func _initialize() -> void:
 	view.setup(World.new(7), 1)
 	view.set_mode("play")
 	view.zoom = 0.8
-	var co := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 1, "robots": false, "hone": {}, "cash": 0.0, "research": [], "weapon": "sabre", "armor": "suit", "hq_level": 0, "policy": {}, "stock": {}, "chapter": 4, "feud": {}, "items": [], "item": 0, "gun_item": 0}
+	var co := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 1, "robots": false, "cash": 0.0, "research": [], "weapon": "sabre", "armor": "suit", "hq_level": 0, "policy": {}, "stock": {}, "chapter": 4, "feud": {}, "items": [], "item": 0, "gun_item": 0}
 	state = {"t": 0.0, "seed": 7, "anger": 20.0, "mode": "together", "companies": {1: co}, "claims": {}, "left": {}, "builds": {}, "foes": {}, "shots": [], "zones": [], "fighters": {}, "trucks": {}, "crates": [], "siege": {}, "boss": 0}
 	await call("_" + a[0])
 	print("pictures: ", shot)

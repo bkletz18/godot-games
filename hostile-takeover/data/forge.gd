@@ -1,6 +1,8 @@
 extends RefCounted
 ## The forge: abilities a player puts on a weapon or gun, on top of its own attacks. They never replace an attack.
-## Kept on the company as forged = {weapon id: {ability id: level 1..MOST}}, by base id like "hone", so a found item of that kind has them too.
+## A plain weapon's are kept on the company, forged = {weapon id: {ability id: level 1..MOST}}. A found weapon has its own, on the item: it.forged = {ability id: level}.
+## Its traits take places too. hand(look) gives what counts for what somebody holds, by weapon id.
+## Each level also adds DMG to what the weapon deals: this took the place of honing (sharp() is read by Arsenal.hone and Fighter).
 ## What the hits do is in combat/forged.gd, the buying in sim/smith.gd, the page in ui/p_forge.gd.
 ## No class_name on purpose: a new global name needs the project to be imported again. Others reach it as Gear.Forge.
 
@@ -9,10 +11,16 @@ const SLOTS := 2                       # abilities on one weapon
 const SLOTS_RELIC := 3                 # and on one that costs a relic
 const REACH := 9.0                     # metres from the smith, the same as the use key
 const BACK := 0.5                      # share of the goods that comes back when an ability is taken off
+const DMG := 0.05                      # more damage for each level of each ability
 const CASH := [600, 1400, 3000]        # for each level
+const SHARE := [0.15, 0.35, 0.8]       # and this share of what the weapon itself costs
 ## Goods for each level. "main" is the ability's own ("good"); from the second level on it takes machine parts as well
 const GOODS := [8, 14, 20]
 const PARTS := [0, 3, 6]
+## A found weapon takes essence as well, more when a trait has to make room (by tier), and a rare or legendary one voidglass for the last level
+const ESSENCE := [2, 4, 6]
+const ESSENCE_TRAIT := [4, 8, 12, 16]
+const GLASS := 2
 
 ## for: "melee", "gun", "magic". lv: the number for each level. say: what the page writes, %s is the number from "show" (or lv).
 ## good: what it is made of. sign: a UiGlyph. color: its glow
@@ -31,9 +39,9 @@ const ABILITIES := {
 		"about": "Hits heal you a little", "say": "You get %s of the damage back as health"},
 	"knock": {"title": "Knockback", "for": ["melee", "gun", "magic"], "good": "steel", "lv": [0.5, 0.8, 1.1], "show": ["0.5", "0.8", "1.1"], "sign": "f_knock", "color": Color("d9c0a0"),
 		"about": "Hits push enemies away", "say": "Each hit pushes %s m. Bosses stand firm"},
-	"reload": {"title": "Fast reload", "for": ["gun"], "good": "steel", "lv": [0.2, 0.35, 0.5], "show": ["20%", "35%", "50%"], "sign": "f_reload", "color": Color("ffb938"),
+	"reload": {"title": "Fast reload", "for": ["gun", "magic"], "good": "steel", "lv": [0.15, 0.25, 0.35], "show": ["15%", "25%", "35%"], "sign": "f_reload", "color": Color("ffb938"),
 		"about": "Reloads faster", "say": "Reloads %s faster"},
-	"mag": {"title": "Big magazine", "for": ["gun"], "good": "steel", "lv": [0.2, 0.35, 0.5], "show": ["20%", "35%", "50%"], "sign": "f_mag", "color": Color("e8c27a"),
+	"mag": {"title": "Big magazine", "for": ["gun", "magic"], "good": "steel", "lv": [0.2, 0.35, 0.5], "show": ["20%", "35%", "50%"], "sign": "f_mag", "color": Color("e8c27a"),
 		"about": "More shots before a reload", "say": "Holds %s more shots, at least one"},
 	"pierce": {"title": "Piercing", "for": ["gun"], "good": "crystal", "lv": [1, 2, 3], "show": ["1 more enemy", "2 more enemies", "3 more enemies"], "sign": "f_pierce", "color": Color("8ff0d0"),
 		"about": "Shots go through enemies", "say": "Shots go through %s"},
@@ -41,11 +49,11 @@ const ABILITIES := {
 		"about": "Hits from further away", "say": "Reaches %s m further"},
 	"quick": {"title": "Quick hands", "for": ["melee"], "good": "fuel", "lv": [0.08, 0.12, 0.16], "show": ["8%", "12%", "16%"], "sign": "f_quick", "color": Color("cdf25a"),
 		"about": "Swings faster", "say": "Swings %s faster"},
-	# for the magic items. "soon": nothing does what they say yet, so no page offers them
-	"echo": {"soon": true, "title": "Echo", "for": ["magic"], "good": "crystal", "lv": [0.3, 0.4, 0.5], "show": ["30%", "40%", "50%"], "sign": "spells", "color": Color("d8b8ff"),
-		"about": "The spell happens again, weaker", "say": "It happens a second time, at %s"},
-	"free": {"soon": true, "title": "Free cast", "for": ["magic"], "good": "crystal", "lv": [6, 5, 4], "show": ["sixth", "fifth", "fourth"], "sign": "spells", "color": Color("a8c8ff"),
-		"about": "Some uses cost nothing", "say": "Every %s use costs nothing"}}
+	# for the magic items
+	"echo": {"title": "Echo", "for": ["magic"], "good": "crystal", "lv": [0.15, 0.22, 0.3], "show": ["15%", "22%", "30%"], "sign": "spells", "color": Color("d8b8ff"),
+		"about": "What it does happens again", "say": "Half a second later it hurts the same enemy again, for %s"},
+	"free": {"title": "Free cast", "for": ["magic"], "good": "crystal", "lv": [6, 5, 4], "show": ["sixth", "fifth", "fourth"], "sign": "spells", "color": Color("a8c8ff"),
+		"about": "Some uses cost nothing", "say": "Every %s use costs no stamina and no charge"}}
 
 
 ## "melee", "gun", "magic", or "" for something that cannot be forged
@@ -60,52 +68,100 @@ static func fits(ability: String, id: String) -> bool:
 	match ability:
 		"pierce":
 			return not Gear.GUNS[id].has("blast")      # a shell goes off at the first thing it meets
+		"reload":
+			return Gear.GUNS.has(id)                   # half of the magic items have no charges
 		"mag":
-			return int(Gear.GUNS[id].mag) > 1          # a second shot in a gun of one would be worth far more than anything else here
+			return Gear.GUNS.has(id) and int(Gear.GUNS[id].mag) > 1          # a second shot in a gun of one would be worth far more than anything else here
 	return true
 
 
 ## Every ability that can go on it, in the order of the table
 static func choices(id: String) -> Array:
-	return ABILITIES.keys().filter(func(a: String) -> bool: return fits(a, id) and not ABILITIES[a].get("soon", false))
+	return ABILITIES.keys().filter(func(a: String) -> bool: return fits(a, id))
 
 
-static func slots(id: String) -> int:
-	return SLOTS_RELIC if int(Gear.WEAPONS.get(id, Gear.GUNS.get(id, {})).get("relic", 0)) > 0 else SLOTS
+## it: the found item, {} for a plain weapon
+static func slots(id: String, it := {}) -> int:
+	var own := SLOTS_RELIC if int(Gear.WEAPONS.get(id, Gear.GUNS.get(id, {})).get("relic", 0)) > 0 else SLOTS
+	return maxi(own, traits(it).size())
 
 
-## What is on a weapon: {ability: level}. c: a company, or Sim.look. Whatever does not belong there is left out
+static func traits(it: Dictionary) -> Array:
+	var all: Variant = it.get("traits")
+	return all.filter(func(t: Variant) -> bool: return Gear.TRAITS.has(t)) if all is Array else []
+
+
+## {weapon id: abilities} for whoever this is (Sim.look): the found weapon in their hand goes in front of the plain one of its kind
+static func hand(c: Dictionary) -> Dictionary:
+	var all: Dictionary = c.forged if c.get("forged") is Dictionary else {}
+	for key: String in ["item", "gun_item"]:
+		var it := Gear.item_of(c, int(c.get(key, 0)))
+		if it.has("base"):
+			all = all.duplicate()
+			all[it.base] = of(c, it.base, it)
+	return all
+
+
+## What is on a weapon in somebody's hand: {ability: level}. c: Sim.look
 static func on(c: Dictionary, id: String) -> Dictionary:
-	var all: Variant = c.get("forged")
-	var mine: Variant = all.get(id) if all is Dictionary else null
+	return _clean(hand(c).get(id), id, SLOTS_RELIC)
+
+
+## What is on one weapon of the company, held or not. it: the found item, {} for the plain one
+static func of(c: Dictionary, id: String, it := {}) -> Dictionary:
+	if not it.is_empty():
+		return _clean(it.get("forged"), id, slots(id, it) - traits(it).size())
+	return _clean(c.forged.get(id) if c.get("forged") is Dictionary else null, id, slots(id))
+
+
+## Whatever does not belong there is left out
+static func _clean(mine: Variant, id: String, most: int) -> Dictionary:
 	var out := {}
 	if mine is Dictionary:
 		for a: Variant in mine:
-			if a is String and fits(a, id) and int(mine[a]) > 0 and out.size() < slots(id):
+			if a is String and fits(a, id) and int(mine[a]) > 0 and out.size() < most:
 				out[a] = clampi(int(mine[a]), 1, MOST)
 	return out
 
 
-## The number of an ability on a weapon, 0 without it
+## The number of an ability on a weapon in somebody's hand, 0 without it
 static func num(c: Dictionary, id: String, ability: String) -> float:
 	var lv := int(on(c, id).get(ability, 0))
 	return float(ABILITIES[ability].lv[lv - 1]) if lv > 0 else 0.0
 
 
-## {"cash", "needs"} for that level (1..MOST)
-static func cost(ability: String, level: int) -> Dictionary:
+## What all of these levels do to the damage: 1 without any
+static func worth(mine: Dictionary) -> float:
+	var n := 0
+	for lv: int in mine.values():
+		n += lv
+	return 1.0 + DMG * n
+
+
+static func sharp(c: Dictionary, id: String) -> float:
+	return worth(on(c, id))
+
+
+## {"cash", "needs"} for that level (1..MOST) on this weapon. over: a trait makes room for it
+static func cost(ability: String, level: int, id: String, it := {}, over := false) -> Dictionary:
 	var i := clampi(level, 1, MOST) - 1
 	var needs := {ABILITIES[ability].good: GOODS[i]}
 	if PARTS[i] > 0:
 		needs["parts"] = PARTS[i]
-	return {"cash": CASH[i], "needs": needs}
+	if not it.is_empty():
+		var tier := clampi(int(it.get("tier", 0)), 0, 3)
+		needs["essence"] = ESSENCE[i] + (ESSENCE_TRAIT[tier] if over else 0)
+		if tier >= 2 and level == MOST:
+			needs["voidglass"] = GLASS
+	var own := float(Gear.WEAPONS.get(id, Gear.GUNS.get(id, {})).get("cost", 0))
+	return {"cash": CASH[i] + roundi(own * SHARE[i] / 50.0) * 50, "needs": needs}
 
 
 ## The goods that come back for an ability of this level
-static func refund(ability: String, level: int) -> Dictionary:
+static func refund(ability: String, level: int, id: String, it := {}) -> Dictionary:
 	var sum := {}
 	for i in range(1, level + 1):
-		var needs: Dictionary = cost(ability, i).needs
+		var needs: Dictionary = cost(ability, i, id, it).needs
 		for g: String in needs:
 			sum[g] = int(sum.get(g, 0)) + int(needs[g])
 	for g: String in sum:
@@ -119,9 +175,8 @@ static func say(ability: String, level: int) -> String:
 
 
 ## "Bleed 2, Stun 1", "" without any
-static func line(c: Dictionary, id: String) -> String:
+static func line(mine: Dictionary) -> String:
 	var out: PackedStringArray = []
-	var mine := on(c, id)
 	for a: String in mine:
 		out.append("%s %d" % [ABILITIES[a].title, mine[a]])
 	return ", ".join(out)

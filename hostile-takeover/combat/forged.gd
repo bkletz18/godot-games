@@ -17,6 +17,7 @@ const ICE_ELITE := 0.6
 const SPARK_R := 5.0
 const SPARK_BOSS := 0.4
 const GUN_BOSS := 0.6                  # share of the fire that a bullet sets a boss on
+const ECHO_WAIT := 0.5
 const DRAIN_MOST := 2.0                # health at once
 const DRAIN_EVERY := 0.5
 
@@ -38,8 +39,6 @@ static func after(h: Foes, fid: int, pid: int, how: String, n: float, more: Dict
 	if n <= 0.0 or more.has("plain") or more.has("blocked") or more.has("back") or more.has("shatter"):
 		return
 	var c := h.company(pid)
-	if not c.get("forged") is Dictionary or c.forged.is_empty():
-		return
 	var id := item_of(h, pid, how, more)
 	var mine := Forge.on(c, id)
 	if mine.is_empty():
@@ -56,6 +55,8 @@ static func after(h: Foes, fid: int, pid: int, how: String, n: float, more: Dict
 		var now := float(f.get("bleed", 0.0))
 		f.bleed = maxf(now, minf(most, now + n * _num(mine, "bleed")))
 		h._mind(fid, f).bleed_by = pid
+	if mine.has("echo") and alive:
+		_echo(h, fid, pid, how, n * _num(mine, "echo"), id)
 	if mine.has("spark") and h._now_and_then("spark%d" % pid, EVERY):
 		_spark(h, fid, pid, how, n * _num(mine, "spark"), there)
 	if not alive or not h.st.foes.has(fid) or not h._now_and_then("forge%d_%d" % [pid, fid], EVERY):
@@ -126,6 +127,16 @@ static func _freeze(h: Foes, fid: int, f: Dictionary, pid: int, boss: bool) -> v
 		f.atk = {}
 		h._act(f, "flinch")
 	h.emit({"kind": "kit", "what": "freeze", "fid": fid, "at": Vector2(f.x, f.y), "cid": pid, "t": f.ice})
+
+
+## Hits it again a little later
+static func _echo(h: Foes, fid: int, pid: int, how: String, n: float, id: String) -> void:
+	Arsenal.Own.later(h, ECHO_WAIT, func() -> void:
+		var f: Dictionary = h.st.foes.get(fid, {})
+		if f.is_empty() or f.hp <= 0.0 or f.act == "dead":
+			return
+		h.emit({"kind": "forge", "what": "echo", "fid": fid, "at": Vector2(f.x, f.y), "cid": pid})
+		h.damage(fid, n, pid, 0.0, how, {"plain": true, "item": id}))
 
 
 static func _spark(h: Foes, fid: int, pid: int, how: String, n: float, from: Vector2) -> void:

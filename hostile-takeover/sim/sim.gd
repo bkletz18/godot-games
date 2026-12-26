@@ -19,7 +19,7 @@ const SCRAP := 0.4                       # part of its price a building pays bac
 const SCRAP_MORE := 0.8
 const BANKER_CASH := 500.0               # what a Banker who joins a company brings, once (the founder's is in add_company)
 ## What the company lends every one of its fighters (see look)
-const SHARED := ["hone", "forged", "skills", "items", "research", "stock", "known_spells"]
+const SHARED := ["forged", "skills", "items", "research", "stock", "known_spells"]
 const SLOTS := 6                      # buildings take turns: each one is worked out every 6th step
 const YIELD := {"wheat": 4, "tomato": 3, "emberroot": 2}
 const WORK := 4.0                     # seconds a tractor needs for one ripe field
@@ -1510,11 +1510,11 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 				return _not_yours(id)
 			_hold_gear(p, id)
 			return ""
-		"hone", "learn", "respec", "spell_learn", "spell_set":
+		"learn", "respec", "spell_learn", "spell_set":
 			return SimGrowth.command(self, pid, what, args)
 		"forge", "forge_off":
 			return Smith.command(self, pid, what, args)
-		"item_equip", "item_scrap", "item_reroll":
+		"item_equip", "item_scrap":
 			return SimItems.command(self, pid, what, args)
 		"mail_read", "mail_choose":
 			return SimMail.command(self, cid, what, args)
@@ -1756,6 +1756,9 @@ func _catch_up() -> void:
 			c.bosses = bosses + (1 if c.hq_level >= 3 else 0)
 		var old: bool = not c.has("chapter")
 		c.merge(SimGrowth.fields())
+		var paid := Smith.unhone(c)           # 6.3: the forge took the place of honing
+		if paid > 0 and not c.ai:
+			news("The blacksmith now does all weapon work. %s got everything it spent on honing back: %s and the materials" % [c.name, Defs.fmt(paid)])
 		if together(state):
 			for k: String in HELD:
 				c.erase(k)

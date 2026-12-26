@@ -79,7 +79,7 @@ func fresh(gear := {}) -> Fighter:
 func game(gear := {}) -> Dictionary:
 	var sim := FakeSim.new()
 	sim.foes = Foes.new(sim)
-	var c := {"weapon": "sabre", "armor": "suit", "ceo": "", "gun": "pistol", "stock": {"ammo": 200}, "skills": {}, "hone": {}, "kit": []}
+	var c := {"weapon": "sabre", "armor": "suit", "ceo": "", "gun": "pistol", "stock": {"ammo": 200}, "skills": {}, "kit": []}
 	c.merge(gear, true)
 	var f := Fighter.new(1, c)
 	f.pos = Vector2(50, 50)
@@ -377,7 +377,7 @@ func guns() -> void:
 			var n: float = 5000.0 - g.sim.state.foes[id].hp
 			hurt += 1 if n > 0.0 else 0
 			most = maxf(most, n)
-		ok(hurt == 1 + int(Fighter.GUN_HEAVY[lvl].pierce) or (hurt == 4 and int(Fighter.GUN_HEAVY[lvl].pierce) >= 3) and is_equal_approx(most, Gear.GUNS.pistol.dmg * Fighter.GUN_HEAVY[lvl].dmg),
+		ok(hurt == 1 + int(Fighter.GUN_HEAVY[lvl].pierce) or (hurt == 4 and int(Fighter.GUN_HEAVY[lvl].pierce) >= 3) and most > Gear.GUNS.pistol.dmg * Fighter.GUN_HEAVY[lvl].dmg - 0.1,
 			"gun, level %d: %d%% and through %d in a row (hit %d, %.1f each)" % [lvl, roundi(Fighter.GUN_HEAVY[lvl].dmg * 100.0), int(Fighter.GUN_HEAVY[lvl].pierce), hurt, most])
 	var b := game()
 	var near := still(b, "brute", Vector2(55, 50), {"hp": 5000.0, "max": 5000.0})

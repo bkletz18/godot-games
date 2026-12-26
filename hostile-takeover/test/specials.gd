@@ -42,7 +42,7 @@ func game(on := {}, klass := "blade", rocks := [], mode := "together") -> Dictio
 	for c: Vector2i in rocks:
 		sim.world.rocks[c] = true
 	sim.foes = Foes.new(sim)
-	var c := {"weapon": "sabre", "armor": "suit", "ceo": "", "gun": "pistol", "stock": {"ammo": 200}, "skills": {}, "hone": {}, "kit": KITS[klass].duplicate(), "moves": on.values(), "move_on": on.duplicate()}
+	var c := {"weapon": "sabre", "armor": "suit", "ceo": "", "gun": "pistol", "stock": {"ammo": 200}, "skills": {}, "kit": KITS[klass].duplicate(), "moves": on.values(), "move_on": on.duplicate()}
 	var f := Fighter.new(1, c)
 	f.pos = Vector2(50, 50)
 	sim.state.companies[1] = c

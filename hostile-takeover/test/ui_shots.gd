@@ -97,7 +97,7 @@ func _go() -> void:
 		await _shot(p[0] + ("_" + p[1] if p[1] != "" else ""))
 	ui._panels["gear"].pick = {"melee": "sabre"}
 	ui.open("gear", "melee")
-	await _shot("gear_hone")
+	await _shot("gear_forged")
 	ui.open("stocks")
 	st.boss = 9999
 	st.foes[9999] = {"kind": "warden", "hp": 700.0, "max": 1100.0, "posture": 62.0, "stag": 0.0, "phase": 2, "act": "idle", "cid": 0, "x": 0.0, "y": 0.0}
@@ -214,8 +214,8 @@ func _enrich() -> void:
 	sim.command(1, "short", {"on": 4, "n": 10})
 	c.cash = 5160.0
 	# version 2 fields, in case the rules in this copy are older
-	for k: String in ["gun", "spells", "known_spells", "hone", "skills", "points", "xp", "level", "bosses"]:
-		c[k] = {"gun": "pistol", "spells": ["bolt", "frost", "chain", "heal"], "known_spells": ["bolt", "frost", "chain", "heal", "blink"], "hone": {"sabre": 2}, "skills": {"stamina": 2, "health": 1, "blade": 1, "aim": 1, "deals": 1}, "points": 2, "xp": 140.0, "level": 5, "bosses": 0}[k]
+	for k: String in ["gun", "spells", "known_spells", "forged", "skills", "points", "xp", "level", "bosses"]:
+		c[k] = {"gun": "pistol", "spells": ["bolt", "frost", "chain", "heal"], "known_spells": ["bolt", "frost", "chain", "heal", "blink"], "forged": {"sabre": {"bleed": 2}}, "skills": {"stamina": 2, "health": 1, "blade": 1, "aim": 1, "deals": 1}, "points": 2, "xp": 140.0, "level": 5, "bosses": 0}[k]
 	c.owned_gear.append("pistol")
 	c.stock.ammo = 36
 	if not s.market.has("ammo"):

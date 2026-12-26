@@ -145,8 +145,7 @@ func on_event(e: Dictionary, my_cid: int = 0, my_pid: int = -1) -> void:
 				"tower", "fence", "bleed", "burn", "ult", "spark": pass   # they have sounds of their own
 				_: play("blocked" if e.get("blocked", false) else ("crit" if e.get("crit", e.get("n", 0) >= 40) else "hit"), at)
 		"foe_dead": play("die", at)
-		"forged": play("clang", at)
-		"forge": play("stagger", at)
+		"forge" when e.get("what", "") == "stun": play("stagger", at)
 		"stagger": play("stagger", at)
 		"cast":
 			if not Sim.mine(e, my_pid, my_cid) or e.get("spell", "bolt") not in ["blink", "ward"]:      # your own were fx already

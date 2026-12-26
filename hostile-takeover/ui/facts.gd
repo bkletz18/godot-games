@@ -318,11 +318,6 @@ func held(gun: bool) -> String:
 	return String(i.get("base", "")) if not i.is_empty() else String(ui.my().get("gun" if gun else "weapon", ""))
 
 
-## What another go at one trait takes from your storage.
-func reroll_cost(i: Dictionary) -> Dictionary:
-	return ask("items", "reroll_cost", [ui.state, ui.cid, i], {"essence": 6 + 4 * tier(i), "voidglass": 1 + tier(i)})
-
-
 func scrap_gives(i: Dictionary) -> int:
 	return int(num("items", "ESSENCE", [3, 6, 12, 24])[tier(i)])
 

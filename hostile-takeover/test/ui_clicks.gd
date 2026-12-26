@@ -554,7 +554,7 @@ func _one(p: String, tb: String, label: String) -> Array:
 ## Orders that need something set up first.
 func _rest() -> void:
 	var c: Dictionary = sim.state.companies[1]
-	if not c.has("hone"):
+	if not c.has("forged"):
 		print("skipped: these rules are version 1")
 		return
 	c.cash = 80000.0
@@ -569,8 +569,14 @@ func _rest() -> void:
 	t.call(await _one("gear", "melee", "Make it"), "gear")
 	if c.weapon != "sabre":
 		t.call(await _one("gear", "melee", "Use it"), "equip")
-	t.call(await _one("gear", "melee", "Hone"), "hone")
-	ok(int(c.hone.get("sabre", 0)) == 1, "the sabre is honed one step")
+	ui.practice = true
+	sim.hid.practice = true               # as if the blacksmith stood beside you
+	ui.open("forge")
+	await process_frame
+	ui._panels.forge._pick("sabre", 0)
+	t.call(await _one("forge", "", "Forge it on"), "forge")
+	ui.practice = false
+	sim.hid.practice = false
 	gear.pick.melee = "pipe"
 	t.call(await _one("gear", "melee", "Use it"), "equip")
 	t.call(await _one("gear", "guns", "Make it"), "gear")

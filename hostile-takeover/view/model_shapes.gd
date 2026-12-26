@@ -6,7 +6,7 @@ extends RefCounted
 const Kit := preload("model_kit.gd")
 const TILES := "res://assets/models/tiles.json"
 const TURNED := {"hq": 35.0, "farm": 35.0, "drill": 32.0, "generator": 35.0, "refinery": 24.0, "kitchen": 33.0, "tower": 45.0, "factory": 33.0, "warehouse": 28.0,
-	"barracks": 32.0, "armory": 30.0, "shield": 45.0, "reactor": 45.0, "exchange": 38.0, "fence": 45.0,
+	"barracks": 32.0, "armory": 30.0, "forge": 30.0, "shield": 45.0, "reactor": 45.0, "exchange": 38.0, "fence": 45.0,
 	"camp": 30.0, "camp_store": 30.0, "mortar": 30.0, "mortar_tube": 30.0, "rampart": 0.0, "rampart_gate": 0.0}
 const WARM := Color(1.0, 0.50, 0.14)
 const COLD := Color(0.72, 0.84, 1.0)
@@ -32,6 +32,7 @@ static func build(kind: String, level: int = 0) -> ArrayMesh:
 		"warehouse": _warehouse(k, level, real)
 		"barracks": _barracks(k, level, real)
 		"armory": _armory(k, level, real)
+		"forge": _forge(k, level, real)
 		"shield": _shield(k, level, real)
 		"reactor": _reactor(k, level, real)
 		"exchange": _exchange(k, level, real)
@@ -1003,6 +1004,91 @@ static func _armory(k: Kit, level: int, real: Array) -> void:
 		k.box(Vector3(-0.5, 2.35, 0.2), Vector3(0.1, 0.46, 0.1), "beamrust", "beamrust", {})
 		k.box(Vector3(-0.85, 2.52, 0.2), Vector3(0.4, 0.12, 0.1), "beamrust", "beamrust", {})
 		k.bar(Vector3(0.5, 2.25, 0.1), Vector3(0.5, 2.55, 0.1), 0.06)
+
+
+static func _forge(k: Kit, level: int, real: Array) -> void:
+	# 6.3: the blacksmith's forge in the town. No roof, so you look right into it: a hearth with an iron maw at the back, the anvil in front, weapons round about
+	k.box(Vector3(0, 0, -0.05), Vector3(3.7, 0.14, 3.0), "beam", "floor", {"noshade": 1})
+	for s: float in [-1.0, 1.0]:
+		k.box(Vector3(1.78 * s, 0, -0.05), Vector3(0.16, 0.26, 3.1), "beam", "beam")
+	# the hearth: two shoulders, a bed of coals between them and a hood over it
+	k.box(Vector3(0, 0.1, -1.0), Vector3(2.5, 0.62, 1.0), "bunker", "platefine")
+	for s: float in [-1.0, 1.0]:
+		k.box(Vector3(1.05 * s, 0.7, -1.0), Vector3(0.5, 1.15, 0.95), "bunker", "platefine")
+		k.box(Vector3(1.05 * s, 0.62, -0.5), Vector3(0.6, 0.14, 0.12), "beam", "beam")
+		k.box(Vector3(1.05 * s, 1.72, -0.5), Vector3(0.6, 0.14, 0.12), "beam", "beam")
+	k.box(Vector3(0, 0.7, -1.42), Vector3(1.6, 1.15, 0.12), "stack", "")
+	k.box(Vector3(0, 0.72, -0.95), Vector3(1.56, 0.1, 0.82), "amber", "amber", {"noshade": 1})
+	for q: Vector3 in [Vector3(-0.5, 0.8, -0.72), Vector3(-0.1, 0.8, -0.62), Vector3(0.42, 0.8, -0.75), Vector3(0.15, 0.8, -1.0), Vector3(-0.35, 0.8, -1.05)]:
+		k.box(q, Vector3(0.24, 0.13, 0.2), "dark", "dark", {})
+	for f: Array in [[-0.42, 0.62, 0.95, -1.05], [0.1, 0.8, 1.2, -0.98], [0.5, 0.55, 0.85, -1.08]]:
+		_flame(k, Vector3(f[0], 0.8, f[3]), f[1], f[2])
+	# the hood narrows to the chimney. Its front edge has teeth
+	var low := [Vector3(-1.4, 1.85, -0.38), Vector3(1.4, 1.85, -0.38), Vector3(1.4, 1.85, -1.5), Vector3(-1.4, 1.85, -1.5)]
+	var high := [Vector3(-0.42, 2.85, -0.72), Vector3(0.42, 2.85, -0.72), Vector3(0.42, 2.85, -1.4), Vector3(-0.42, 2.85, -1.4)]
+	for i in 4:
+		var j := (i + 1) % 4
+		k.quad(high[i], high[j], low[j], low[i], "plate")
+	k.box(Vector3(0, 1.78, -0.42), Vector3(2.86, 0.16, 0.14), "beam", "beam")
+	k.box(Vector3(-1.38, 1.78, -0.95), Vector3(0.12, 0.16, 1.1), "beam", "beam")
+	k.box(Vector3(1.38, 1.78, -0.95), Vector3(0.12, 0.16, 1.1), "beam", "beam")
+	for i in 7:                           # the teeth of the maw
+		var x := -0.75 + i * 0.25
+		k.tri(Vector3(x - 0.1, 1.8, -0.35), Vector3(x + 0.1, 1.8, -0.35), Vector3(x, 1.42 if i % 2 == 0 else 1.55, -0.33), "ceramic")
+	for s: float in [-1.0, 1.0]:          # two horns on the hood
+		var h := [Vector3(1.2 * s, 1.95, -0.55), Vector3(1.72 * s, 2.2, -0.5), Vector3(1.95 * s, 2.7, -0.48), Vector3(1.78 * s, 3.2, -0.5)]
+		k.bar(h[0], h[1], 0.34, "ceramic")
+		k.bar(h[1], h[2], 0.25, "ceramic")
+		k.bar(h[2], h[3], 0.13, "ceramic")
+	k.box(Vector3(0, 2.8, -1.06), Vector3(0.95, 0.16, 0.8), "beam", "beam")
+	_stack(k, Vector3(0, 2.9, -1.06), 0.32, 1.25)
+	k.puff(Vector3(0, 4.35, -1.06), "smoke")
+	k.puff(Vector3(0.1, 1.0, -0.6), "sparks")
+	# the anvil, larger than any you have seen, with a blade on it that still glows
+	k.box(Vector3(-0.1, 0.12, 0.72), Vector3(1.0, 0.26, 0.72), "beam", "beam")
+	k.box(Vector3(-0.1, 0.38, 0.72), Vector3(0.46, 0.26, 0.4), "beam", "")
+	k.box(Vector3(-0.05, 0.62, 0.72), Vector3(1.16, 0.28, 0.5), "beam", "steelflat", {"low": true})
+	for z: float in [0.47, 0.97]:
+		k.tri(Vector3(-0.63, 0.9, z), Vector3(-0.63, 0.66, z), Vector3(-1.14, 0.88, 0.72), "beam")
+	k.tri(Vector3(-0.63, 0.9, 0.47), Vector3(-0.63, 0.9, 0.97), Vector3(-1.14, 0.88, 0.72), "steelflat")
+	k.box(Vector3(0.12, 0.9, 0.72), Vector3(0.92, 0.06, 0.13), "amber", "amber", {"noshade": 1})
+	k.tri(Vector3(0.58, 0.95, 0.65), Vector3(0.58, 0.95, 0.79), Vector3(0.84, 0.95, 0.72), "amber")
+	k.box(Vector3(-0.4, 0.9, 0.72), Vector3(0.14, 0.09, 0.3), "beam", "beam")
+	k.halo(Vector3(0.15, 1.0, 0.82), 0.85, Color(FIRE, 0.8))
+	# hammer, leaning on it
+	k.bar(Vector3(0.75, 0.14, 1.25), Vector3(0.52, 0.98, 1.02), 0.07, "crate")
+	k.box(Vector3(0.5, 0.95, 1.0), Vector3(0.42, 0.2, 0.2), "steelflat", "steelflat")
+	# right: a rack with weapons on it. Left: the trough to cool them in, and the bellows
+	k.box(Vector3(1.66, 0.1, 0.35), Vector3(0.12, 1.55, 1.6), "plate", "platefine")
+	k.box(Vector3(1.6, 1.62, 0.35), Vector3(0.2, 0.12, 1.7), "piperust", "piperust")
+	_flat(k, Vector3(1.59, 0.25, -0.35), Vector3(0, 0, 1), 1.4, 1.3, "rack")
+	for i in 4:
+		var z := -0.22 + i * 0.36
+		k.bar(Vector3(1.38, 0.16, z), Vector3(1.52, 1.8 + 0.22 * (i % 2), z), 0.085, "steelflat")
+		k.box(Vector3(1.43, 0.72, z), Vector3(0.1, 0.08, 0.27), "piperust", "piperust")
+		k.box(Vector3(1.40, 0.36, z), Vector3(0.09, 0.3, 0.09), "crate", "crate")
+	k.box(Vector3(-1.36, 0.12, 0.62), Vector3(0.62, 0.42, 1.1), "crate", "cratetop")
+	k.box(Vector3(-1.36, 0.52, 0.62), Vector3(0.48, 0.05, 0.96), "dark", "bluewin")
+	for z: float in [0.25, 0.99]:
+		k.box(Vector3(-1.36, 0.14, z), Vector3(0.68, 0.44, 0.08), "piperust", "piperust")
+	k.can(Vector3(-1.5, 0.12, -0.25), 0.27, 0.62, "red", "cratetop", 8, 0.17, 3.0)
+	k.pipe([Vector3(-1.5, 0.5, -0.4), Vector3(-1.5, 0.5, -0.75), Vector3(-1.25, 0.5, -0.9)], 0.07, "pipe")
+	_barrel(k, Vector3(1.3, 0.1, 1.32))
+	k.box(Vector3(-0.75, 0.12, 1.32), Vector3(0.4, 0.34, 0.34), "hazbox", "platefine", {"fits": true})
+	# light
+	k.lamp(Vector3(0, 1.1, -0.4), FIRE, 1.5, 3.0)
+	k.lamp(Vector3(0.1, 1.3, 0.9), FIRE, 0.9, 2.0)
+	k.halo(Vector3(0, 1.15, -0.55), 1.5, Color(FIRE, 0.6))
+	k.amber(Vector3(1.6, 1.85, 1.15), 1.2)
+	k.amber(Vector3(-1.72, 0.4, 1.35), 1.2)
+	real.append([Vector3(0.0, 1.4, 1.6), Color(1.0, 0.52, 0.2), 2.1, 8.5])
+	if level >= 1:                        # a second fire in the chimney and glowing runes on the hearth
+		for y: float in [3.2, 3.6]:
+			k.box(Vector3(0, y, -0.72), Vector3(0.3, 0.1, 0.06), "amber", "amber", {"noshade": 1})
+		for i in 5:
+			k.box(Vector3(-0.9 + i * 0.45, 0.28, -0.485), Vector3(0.1 + 0.08 * (i % 2), 0.2, 0.03), "amber", "amber", {"noshade": 1})
+		k.can(Vector3(-0.95, 2.35, -1.2), 0.15, 1.2, "stacktop", "dark", 8)
+		k.can(Vector3(0.95, 2.35, -1.2), 0.15, 1.2, "stacktop", "dark", 8)
 
 
 static func _shield(k: Kit, level: int, real: Array) -> void:

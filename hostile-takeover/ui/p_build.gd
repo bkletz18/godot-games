@@ -237,7 +237,7 @@ func _gets(id: String) -> String:
 		"barracks": return "Two guards. New ones cost $40 each"
 		"warehouse": return "Room for 200 more of every good"
 		"generator", "reactor": return "Keeps everything else running" if ui.together() else "%s the land" % ["Angers" if float(Defs.BUILDS[id]["anger"]) < 1.0 else "Badly angers"]
-		"armory": return "Better weapons, tougher guards"
+		"armory": return "Tougher guards"
 		"shield": return "Half damage to everything near it"
 		"exchange": return "12% more for everything you sell"
 		"camp": return "Holds shells, rations and ammo. You get up there, and change items"

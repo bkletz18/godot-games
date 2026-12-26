@@ -55,7 +55,7 @@ func _rules() -> void:
 	ok(Sim.firm(s, ann) == cid and Sim.firm(s, bob) == cid and Sim.firm(s, 9) == 0 and Sim.firm(s, -cid) == cid, "Sim.firm finds the company")
 	ok(s.players[ann].color != s.players[bob].color and s.players[bob].ceo == "mage" and s.players[bob].kit == [] and s.players[bob].stats == {}, "each has a colour and a look of their own")
 	var c: Dictionary = s.companies[cid]
-	ok(not c.has("weapon") and not c.has("spells") and not c.has("item") and c.has("owned_gear") and c.has("hone") and c.has("known_spells"), "what is held left the company, what can be held stayed")
+	ok(not c.has("weapon") and not c.has("spells") and not c.has("item") and c.has("owned_gear") and c.has("forged") and c.has("known_spells"), "what is held left the company, what can be held stayed")
 	# cash, land and buildings are shared, and either may build
 	var at := _spot(sim, cid, "farm")
 	var cash: float = c.cash
@@ -88,7 +88,7 @@ func _rules() -> void:
 	ok(sim.command(bob, "item_equip", {"id": it.id}).contains("Ann") and s.players[bob][key] == 0 and SimItems.holder(s, cid, it.id) == ann, "and not into a second one")
 	ok(sim.command(ann, "item_equip", {"id": it.id}) == "" and s.players[ann][key] == 0, "until it is put back")
 	var look := Sim.look(s, bob)
-	ok(look.weapon == "sabre" and look.cid == cid and look.has("hone") and look.has("skills") and look.has("items") and look.has("stock") and not s.players[bob].has("hone"), "Sim.look is the player plus what the company lends")
+	ok(look.weapon == "sabre" and look.cid == cid and look.has("forged") and look.has("skills") and look.has("items") and look.has("stock") and not s.players[bob].has("forged"), "Sim.look is the player plus what the company lends")
 	# a fighter each
 	var fa := Fighter.new(ann, Sim.look(s, ann))
 	var fb := Fighter.new(bob, look)

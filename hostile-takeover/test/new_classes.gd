@@ -266,7 +266,7 @@ func hands() -> void:
 	var c: Dictionary = sim.state.companies[cid]
 	c.cash = 99999.0
 	c.owned_gear.append("wrench")         # a teammate's
-	ok(p.weapon == "cane" and p.gun == "wand" and p.ceo == "consultant", "a new Mage holds the wand, and the cane in the second hand")
+	ok(p.weapon == "globe" and p.gun == "wand" and p.ceo == "consultant", "a new Mage holds the wand, and the globe in the second hand")
 	ok(sim.command(pid, "equip", {"id": "wrench"}).begins_with("Only an Engineer"), "cannot take an Engineer's wrench: %s" % sim.command(pid, "equip", {"id": "wrench"}))
 	ok(sim.command(pid, "equip", {"id": "sabre"}) == "" or c.owned_gear.has("sabre") or sim.command(pid, "equip", {"id": "sabre"}).find("Only") < 0, "today's weapons are still for everybody")
 	p.weapon = "cane"

@@ -1285,8 +1285,9 @@ func _draw_chain(c: Control, n: int) -> void:
 	_t(c, at + Vector2(0, 20), "hits in a row", UiSkin.DIM, 13)
 
 
-## 5.6: the meter has three bars. One buys a drawn attack (the draw key under it lights up), all three the ultimate of your class
+## 5.6: the meter has three bars. One buys a drawn attack, all three the ultimate of your class
 const ULT_NAMES := {"blade": "Thousand Cuts", "gun": "Bullet Storm", "blast": "Carpet Bomb", "engineer": "Mech Drop", "medic": "Nobody Dies", "mage": "Storm Dragon"}
+const DRAW_NAMES := {"blade": "Dash cut", "gun": "Marked shots", "blast": "Bomb line", "engineer": "Live wire", "medic": "Rounds", "mage": "Ice wall"}
 const ULT_GAP := 0.09                  # radians between two bars
 
 func _draw_ult(c: Control, at: Vector2, rad: float, ult: float, klass := "") -> void:
@@ -1301,7 +1302,6 @@ func _draw_ult(c: Control, at: Vector2, rad: float, ult: float, klass := "") -> 
 			seen.set_value("hud", "ult_full", true)
 			seen.save(SEEN)
 	_ult_was = ult
-	var key := UiSkin.cap("ultimate")
 	var pulse := 0.5 + 0.5 * sin(now * 6.0)
 	if full:
 		for i in 12:
@@ -1322,25 +1322,30 @@ func _draw_ult(c: Control, at: Vector2, rad: float, ult: float, klass := "") -> 
 			c.draw_arc(at, rad - 3.0, from - ULT_GAP, from, 6, Color("1d1614"), 7.0, true)
 		if part > 0.0 and not full:
 			c.draw_arc(at, rad - 3.0, from, from + (TAU / bars - ULT_GAP) * part, 20, UiSkin.BONE if part >= 1.0 else UiSkin.TAN, 6.0, true)
-	if klass != "" and InputMap.has_action("draw"):      # the draw key, lit once a bar is full
-		var can := ult >= Fighter.DRAW_COST - 0.01
-		var dk := UiSkin.cap("draw")
-		UiW.Key.paint(c, at + Vector2(-UiW.Key.cap_width(dk, 11) * 0.5, 13.0), dk, 11, UiSkin.BONE if can else UiSkin.DEAD)
-	if full:
-		_t(c, at + Vector2(-rad, 10), key, UiSkin.BONE, 30 if key.length() < 2 else 16, "t", rad * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
-		var s := "%s ready" % ULT_NAMES.get(klass, "Ultimate")
-		var w := _wide(s, 17, "t") + 24.0
-		var y := at.y - rad - 46.0 - 3.0 * pulse
-		UiSkin.plate(c, Rect2(at.x - w * 0.5, y, w, 27), UiSkin.WAX.lerp(UiSkin.BLOOD, pulse), UiSkin.BONE, 6)
-		_t(c, Vector2(at.x - w * 0.5, y + 20), s, UiSkin.BONE, 17, "t", w, HORIZONTAL_ALIGNMENT_CENTER)
-	else:
-		_t(c, at + Vector2(-rad, 7), "%d%%" % int(ult), UiSkin.DIM, 16, "b", rad * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
-		UiW.Key.paint(c, at + Vector2(-UiW.Key.cap_width(key, 12) * 0.5, -rad - 11.0), key, 12, UiSkin.DIM)
-		if not _ult_known:              # said until it has been full once, on this computer
-			var s := "Ultimate: hit things to fill" if klass == "" else "Hit things: 1 bar to draw, 3 for the ultimate"
-			var w := _wide(s, 13) + 16.0
-			UiSkin.plate(c, Rect2(at.x - w * 0.5, at.y - rad - 35.0, w, 21), Color(UiSkin.BG, 0.86), Color("3a2c28"), 5)
-			_t(c, Vector2(at.x - w * 0.5, at.y - rad - 20.0), s, UiSkin.DIM, 13, "", w, HORIZONTAL_ALIGNMENT_CENTER)
+	_t(c, at + Vector2(-rad, 8), "%d%%" % int(ult), UiSkin.BONE if full else UiSkin.DIM, 18 if full else 16, "b", rad * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
+	if klass == "":
+		_sign(c, at + Vector2(0, -rad - 40.0), "ultimate", "Ultimate", full, false, pulse)
+		return
+	# 5.17: the two attacks stand above the ring, each with its key, and light up on their own
+	var can := ult >= Fighter.DRAW_COST - 0.01
+	_sign(c, at + Vector2(0, -rad - 72.0), "ultimate", ULT_NAMES.get(klass, "Ultimate"), full, true, pulse, "%d of %d bars" % [floori(ult / Fighter.DRAW_COST + 0.01), bars])
+	_sign(c, at + Vector2(0, -rad - 42.0), "draw", DRAW_NAMES.get(klass, "Drawn attack"), can, true, pulse, "needs 1 bar")
+
+
+## One attack of the meter: its key, its name, and READY or what is missing. Bright only when a press does something
+func _sign(c: Control, at: Vector2, action: String, title: String, ready: bool, short: bool, pulse: float, lack := "") -> void:
+	var key := UiSkin.cap(action)
+	var held := action == "draw"
+	var said := ("%s   %s" % [title, "hold and draw" if held else "READY"]) if ready else ("%s   %s" % [title, lack] if short else title)
+	var kw := UiW.Key.cap_width(key, 13)
+	var w := kw + _wide(said, 14, "b") + 28.0
+	var r := Rect2(at.x - w * 0.5, at.y, w, 26.0)
+	var back := Color(UiSkin.BG, 0.8)
+	if ready:
+		back = Color("5b4a1c") if held else UiSkin.WAX.lerp(UiSkin.BLOOD, pulse)
+	UiSkin.plate(c, r, back, UiSkin.BONE if ready else Color("3a2c28"), 5)
+	UiW.Key.paint(c, r.position + Vector2(7, 4), key, 13, UiSkin.BONE if ready else UiSkin.DEAD)
+	_t(c, r.position + Vector2(kw + 16.0, 18), said, UiSkin.BONE if ready else UiSkin.DIM, 14, "b")
 
 
 # ---- where things are ----

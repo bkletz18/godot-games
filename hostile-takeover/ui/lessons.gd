@@ -420,9 +420,9 @@ func _friends() -> Array:
 			"point": func() -> Array: return s.marker(s.ping_at, "mark", "Sam's ping"), "done": func() -> bool: return s.pos().distance_to(s.ping_at) < 3.0},
 		{"id": "crack", "title": "Marks work for everyone", "text": "Sam is an Explosives expert and has cracked this creature open: blades and blasts do 25% more to it. Marks and pins work the same way. Hit it with your blade.",
 			"foes": [["crawler", {"hp": 12.0, "still": true}, 1, 5.0]], "tick": func() -> void: s.crack_all(), "count": func() -> Array: return [s.n("boost"), 4]},
-		{"id": "revive", "title": "Get Sam up", "text": "In a siege nobody gets up by themselves for a while. Stand beside a fallen friend for 3 seconds and they are back. Sam has fallen. Help.",
+		{"id": "revive", "title": "Get Sam up", "text": "A fallen friend waits 20 seconds for you. Stand beside them and hold {use} for 3 seconds, and they are back. Sam has fallen. Help.",
 			"enter": func() -> void: s.friend_down(true), "point": func() -> Array: return s.marker(s.friend_at(), "people", "Sam is down"),
-			"count": func() -> Array: return [floori(s.held(2.0)), 3], "leave": func() -> void: s.friend_down(false)},
+			"tick": func() -> void: s.friend_waits(), "count": func() -> Array: return [floori(s.held(2.0)), 3], "leave": func() -> void: s.friend_down(false)},
 		{"id": "ask", "title": "Who may spend", "text": "Everybody spends from the same purse. As the host you can ask to be asked first: the switch is in the Esc menu. Sam wants to buy robots. Press Y for yes or N for no.",
 			"enter": func() -> void: s.friend_buys(), "tick": func() -> void: s.friend_buys(), "count": func() -> Array: return [mini(s.n("ev:ask_spend_done"), 1), 1]},
 		{"id": "code", "title": "How to meet", "text": "One of you picks Play with friends, then Host a game, and reads out the code. The others type it under Join. A game you play alone can be opened to friends later: Continue, then With friends."}]
