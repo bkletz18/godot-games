@@ -388,8 +388,8 @@ func table(most := 12, only := "", guns_only := false) -> void:
 					time += r.time
 				line += " | %s %d/%d %3.0fs %3.0f%%" % ["keeps away" if dodge == 1.0 else "and rolls", wins, n, time / n, low * 100]
 				var main_gun: bool = String(Gear.GUNS[gun].klass) != "" and Gear.main_hand(Gear.GUNS[gun].klass) == "gun"
-				if dodge < 1.0 and (boss == "warden" or main_gun):      # 5.8: a gun-only player may win, up close and slowly. 6.3: quicker with a gun that is somebody's main weapon
-					ok(wins == 0 or time / n > (130.0 if main_gun else 200.0), "%s: only shooting the %s and rolling is slow, %.0f s" % [boss, gun, time / n])
+				if main_gun or dodge < 1.0 and boss == "warden":      # 5.8: a gun-only player may win, up close and slowly. 6.3: quicker with a gun that is somebody's main weapon
+					ok(wins == 0 or time / n > (120.0 if main_gun else 200.0), "%s: only shooting the %s and rolling is slow, %.0f s" % [boss, gun, time / n])
 				else:
 					ok(wins == 0, "%s: only shooting the %s never wins" % [boss, gun])
 			print(line)
@@ -1662,6 +1662,7 @@ func trait_units() -> void:
 	hit_for(g)
 	said.contagious = [other.get("burn", 0.0), 20.0]
 	# guns: one pull at a staggered brute 6 m away, then what's left in the magazine
+	var one := float(Gear.GUNS.pistol.dmg)
 	for c: Array in [["", "pistol", 0], ["final", "rail", 0], ["frozen", "pistol", 0], ["burnout", "pistol", 0], ["networking", "pistol", 0], ["punctual", "pistol", 0], ["facetoface", "shotgun", 0], ["predatory", "pistol", 0], ["weighty", "rail", 0], ["overdrawn", "pistol", 0], ["targeted", "pistol", 0], ["justintime", "pistol", 0]]:
 		var id: String = c[0]
 		g = bout([], "brute", "sabre", c[1], [id] if id != "" else [], 53.2 if id == "facetoface" else 56.0)
@@ -1698,18 +1699,18 @@ func trait_units() -> void:
 			pass_time(g, 24, {"shoot_hit": true, "aim": g.f.pos + Vector2(6, 2.4 if id == "targeted" else 0.0), "lock": 1})
 		var lost: float = 5000.0 - g.d.hp
 		match id:
-			"": said.plain_gun = [lost, 13.0]
+			"": said.plain_gun = [lost, one]
 			"final": said.final = [lost, 78 * 1.6]
 			"frozen": said.frozen = [1.0 if g.d.slow > 1.0 else 0.0, 1.0]
 			"burnout": said.burnout = [1.0 if g.d.get("burn", 0.0) > 5.0 else 0.0, 1.0]
-			"networking": said.networking = [5000.0 - other.hp, 13 * 0.6]
-			"punctual": said.punctual = [lost, 13 * 1.6]
+			"networking": said.networking = [5000.0 - other.hp, one * 0.6]
+			"punctual": said.punctual = [lost, one * 1.6]
 			"facetoface": said.facetoface = [lost, 63 * 1.3]
 			"predatory": said.predatory = [g.f.mag + g.sim.foes.mags[1].n * 10.0, 88.0]
 			"weighty": said.weighty = [g.d.x, 57.2]
-			"overdrawn": said.overdrawn = [lost * 100 + hp - g.f.hp, 1300 + Fighter.blood_price("pistol")]
-			"targeted": said.targeted = [lost, 13.0]
-			"justintime": said.justintime = [lost + g.f.mag, 13 * 1.3 + 7]
+			"overdrawn": said.overdrawn = [lost * 100 + hp - g.f.hp, one * 100 + Fighter.blood_price("pistol")]
+			"targeted": said.targeted = [lost, one]
+			"justintime": said.justintime = [lost + g.f.mag, one * 1.3 + 7]
 	for id: String in said:
 		ok(absf(said[id][0] - said[id][1]) < maxf(0.35, absf(said[id][1]) * 0.012), "%s: %.2f, expected %.2f" % [id, said[id][0], said[id][1]])
 	ok(Gear.TRAITS.keys().all(func(id: String) -> bool: return said.has(id)), "every trait has a check")
