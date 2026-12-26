@@ -131,9 +131,7 @@ static func material(kind: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = preload("body.gdshader")
 	if not _all[kind].has("skin"):
-		var im := _picture(kind)
-		im.generate_mipmaps()
-		_all[kind].skin = ImageTexture.create_from_image(im)
+		_all[kind].skin = _folk_skin() if kind.begins_with("folk-") else _with_mipmaps(_picture(kind))
 	m.set_shader_parameter("skin", _all[kind].skin)
 	m.set_shader_parameter("poses", _all[kind].poses)
 	var line := ShaderMaterial.new()
@@ -150,6 +148,21 @@ static func ghost_material(kind: String) -> ShaderMaterial:
 	m.shader = preload("body_ghost.gdshader")
 	m.set_shader_parameter("poses", _all[kind].poses)
 	return m
+
+
+static func _with_mipmaps(im: Image) -> ImageTexture:
+	im.generate_mipmaps()
+	return ImageTexture.create_from_image(im)
+
+
+static var _folk: ImageTexture
+
+
+## The people of the town (tools/anim/folk.py) share one skin
+static func _folk_skin() -> ImageTexture:
+	if _folk == null:
+		_folk = _with_mipmaps(_picture("folk"))
+	return _folk
 
 
 static func set_stretch(m: ShaderMaterial, s: float) -> void:

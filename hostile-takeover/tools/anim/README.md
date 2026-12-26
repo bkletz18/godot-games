@@ -86,6 +86,13 @@ Look with test/beast_film.gd. If the hero's body or moves change, do it again: t
 
 The Repo Man, the Chairman and the Foreman (`repo`, `board`, `foreman`) go the same way. In `kit.js` a part on `b<number>` hangs on that one bone. The Foreman is in `MACHINE`: no hero's body under him. To make only some, add their names: `foes.py <kits.json> <hero.raw> <raw folder> repo board`. After step 3, foes_stills.gd in this folder makes their pictures for the menus and the title page (Forward+, see its first lines).
 
+## People of the town
+Six of them (`folk-0` to `folk-5`: saint, widow, cardinal, clerk, pilgrim, knight) in robes, masks and crowns made of rings, spikes and chains in folk.py itself, not in `kit.js`. Of the hero only the head, hands and feet are left, thinned out, because thirty of them stand in one square.
+1. Step 1 of "Outfits" for `<hero.raw>`.
+2. `python3 tools/anim/folk.py <hero.raw> <raw folder>`. It also paints `assets/bodies/folk.webp`.
+3. Step 3 of "Guard, Thug and Enforcer".
+A new one is a function and a line in `KINDS`, and its number in `FOLK` in view/town.gd. If the hero's body changes, do it again.
+
 ## Weapons
 What the players hold is drawn in `outfits/arms.js`, in metres from the palm, and laid out like the card it replaced, so the grips in `assets/art/held.json` still count.
 A new weapon is one more drawing in `outfits/arms.js`. Without a `held_<id>.png`, `arms.py` measures it, writes its line in `held.json` and draws that picture; copy the line to `HELD` in view/held.gd. Its icon is `assets/art/gear_<id>.png`, 64 by 64.

@@ -37,6 +37,8 @@ const SMALL_TALK := ["They let me go. Best thing that ever happened to me.", "I 
 ## Where the ravens sit: [place, how high]
 const PERCH := [[Vector2(-3.0, 11.0), 0.0], [Vector2(-2.3, 11.6), 0.0], [Vector2(-3.6, 11.9), 0.0], [Vector2(16.0, 9.2), 0.0], [Vector2(16.7, 9.8), 0.0], [Vector2(-22.4, -5.0), 0.0], [Vector2(-22.9, -4.3), 0.0], [Vector2(6.8, -9.4), 0.0], [Vector2(20.6, 12.0), 0.0],
 	[Vector2(-7.0, 0.7), 0.52], [Vector2(5.0, 0.6), 0.52], [Vector2(1.9, 1.9), 0.42], [Vector2(-1.8, 2.0), 0.42], [Vector2(-15.2, 3.2), 0.0], [Vector2(9.0, -2.6), 0.0]]
+const FOLK := [0, 1, 5, 3, 4, 2, 0, 3, 1, 4, 5]      # who they are, in turn: assets/bodies/folk-<n>.res
+const STEP := 2.0                     # metres in one round of their walk
 const PACE := 1.15                    # metres a second
 
 var view: Node3D
@@ -238,10 +240,12 @@ func _people() -> void:
 
 func _somebody(at: Vector2, look: Vector2, wait: float) -> Dictionary:
 	var i := _crowd.size()
-	var n := BuildModels.make("town_folk", i % 8, GATE)
-	n.scale = Vector3.ONE * _rng.randf_range(1.14, 1.3)
+	var kind := "folk-%d" % [FOLK[i % FOLK.size()]]
+	var n := MeshInstance3D.new()
+	if Body.has(kind):
+		n.material_override = view._mat("body_" + kind)
 	add_child(n)
-	return {"node": n, "at": at, "way": PackedVector2Array(), "look": look, "wait": wait, "face": (look - at).angle(), "slow": 0.0, "say": i % SMALL_TALK.size(), "beat": _rng.randf() * TAU}
+	return {"node": n, "kind": kind, "size": Vector3.ONE * _rng.randf_range(0.95, 1.06), "at": at, "way": PackedVector2Array(), "look": look, "wait": wait, "face": (look - at).angle(), "slow": 0.0, "say": i % SMALL_TALK.size(), "beat": _rng.randf() * 100.0, "talks": is_inf(wait), "turn": _rng.randf_range(0.0, 9.0)}
 
 
 func _go(p: Dictionary) -> void:
@@ -284,11 +288,20 @@ func _walk(delta: float) -> void:
 			best = near
 			said = {"at": p.at, "text": SMALL_TALK[p.say]}
 		p.face = lerp_angle(p.face, to, 1.0 - exp(-delta * 5.0))
-		p.beat += delta * lerpf(1.6, 8.5, p.slow)
-		var n: Node3D = p.node
-		n.position = Vector3(p.at.x, absf(sin(p.beat)) * 0.06 * p.slow, p.at.y)
-		n.rotation = Vector3(0.0, PI * 0.5 - p.face, sin(p.beat) * lerpf(0.012, 0.045, p.slow))
-		fx.foot(p.at + Vector2(0.05, 0.02), Vector2(1.1, 0.55), 0.7)
+		p.beat += delta
+		p.turn -= delta
+		if p.turn < -4.0:                    # those who stand together speak in turns
+			p.turn = _rng.randf_range(4.0, 11.0)
+		if not Body.has(p.kind):
+			continue
+		var clip := "walk" if p.slow > 0.15 else "talk" if (p.talks and p.turn < 0.0) or near < 2.4 else "idle"
+		var n: MeshInstance3D = p.node
+		var speed: float = {"walk": PACE * p.slow / STEP, "talk": 0.25, "idle": 0.19}[clip]
+		p.f = fposmod(p.get("f", p.beat * 0.1) + delta * speed, 1.0)
+		Body.show(n, p.kind, clip, p.f * Body.count(p.kind, clip), delta)
+		n.extra_cull_margin = 1.5              # the ground is flat here, so those out of sight are not drawn
+		n.transform = Body.frame(Vector3(p.at.x, 0, p.at.y), Body.yaw(p.face), p.size)
+		fx.foot(p.at + Vector2(0.05, 0.02), Vector2(1.4, 0.7), 0.85)
 
 
 # ---------------------------------------------------------------- the ravens. They fly up when somebody comes close, and settle somewhere else

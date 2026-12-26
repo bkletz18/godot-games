@@ -9,7 +9,7 @@ const WARM := Color(1.0, 0.72, 0.36)
 const MINT := Color(0.45, 1.0, 0.7)
 const GOLD := Color(1.0, 0.82, 0.48)
 const TURNED := {"town_forge": 20.0, "town_stall": -20.0, "town_clinic": 24.0, "town_pawn": -24.0, "town_canteen": -14.0, "town_stamp": 0.0, "town_lamp": 0.0, "town_desk": 14.0, "town_house": 0.0,
-	"town_statue": 0.0, "town_gate": 0.0, "town_isle": 0.0, "town_spire": 0.0, "town_bridge": 0.0, "town_tree": 0.0, "town_urn": 0.0, "town_folk": 0.0, "town_booth": 0.0, "town_bed": 0.0, "town_quarter": 0.0, "town_wing": 0.0, "town_raven": 0.0}
+	"town_statue": 0.0, "town_gate": 0.0, "town_isle": 0.0, "town_spire": 0.0, "town_bridge": 0.0, "town_tree": 0.0, "town_urn": 0.0, "town_booth": 0.0, "town_bed": 0.0, "town_quarter": 0.0, "town_wing": 0.0, "town_raven": 0.0}
 
 
 static func build(k: Kit, kind: String, level: int, real: Array) -> void:
@@ -30,7 +30,6 @@ static func build(k: Kit, kind: String, level: int, real: Array) -> void:
 		"town_bridge": _bridge(k)
 		"town_tree": _tree(k, level)
 		"town_urn": _urn(k)
-		"town_folk": _folk(k, level)
 		"town_booth": _booth(k, level, real)
 		"town_bed": _bed(k, level)
 		"town_quarter": _quarter(k, level)
@@ -921,63 +920,6 @@ static func _bed(k: Kit, level: int) -> void:
 			k.box(Vector3(x, 0, 2.0), Vector3(0.18, 0.3, 0.34), "marble", "")
 		k.box(Vector3(0, 0.3, 2.0), Vector3(2.1, 0.09, 0.42), "marble", "marble", {"low": true})
 		_candles(k, Vector3(1.35, 0.0, 2.05), 5, 0.9)
-
-
-## Whoever lives here. A robe, a hood or hair, and something to carry. They turn round, so nothing of them is left out
-static func _folk(k: Kit, level: int) -> void:
-	k.whole = true
-	var cloth: String = ["hemwhite", "hemink", "hemred", "hemink", "hemwhite", "hemgrey", "hemred", "hemwhite"][level]
-	var plain: String = {"hemwhite": "robe", "hemink": "clothink", "hemred": "clothred", "hemgrey": "clothgrey"}[cloth]
-	var over: String = ["silkgold", "silkred", "gold", "gold", "silkred", "silk", "silk", "gold"][level]
-	k.can(Vector3.ZERO, 0.31, 0.5, cloth, "", 9, 0.23)
-	k.can(Vector3(0, 0.5, 0), 0.23, 0.22, plain, "", 9, 0.19)
-	k.can(Vector3(0, 0.71, 0), 0.2, 0.05, over, "", 9)          # the belt
-	k.can(Vector3(0, 0.75, 0), 0.19, 0.26, plain, "", 9, 0.25)
-	k.dome(Vector3(0, 1.01, 0), 0.25, 0.1, plain, 9, 2)
-	k.box(Vector3(0, 0.12, 0.235), Vector3(0.13, 0.86, 0.03), over, over, {"noshade": 1, "smooth": 1, "in": Vector2(0.0, 0.0)})
-	k.can(Vector3(0, 1.07, 0.02), 0.075, 0.07, "skin", "", 6)
-	k.can(Vector3(0, 1.12, 0.02), 0.09, 0.1, "skin", "", 8, 0.115)
-	k.dome(Vector3(0, 1.22, 0.02), 0.115, 0.1, "skin", 8, 2)
-	if level == 3:                        # a tall hat, for somebody who was a director
-		k.dome(Vector3(0, 1.2, -0.01), 0.128, 0.135, "ink", 8, 2)
-		k.can(Vector3(0, 1.24, 0.0), 0.125, 0.26, "ink", "gold", 8, 0.15)
-	else:                                 # a hood that leaves the face in the dark
-		k.can(Vector3(0, 1.03, -0.05), 0.2, 0.18, plain, "", 9, 0.165)
-		k.dome(Vector3(0, 1.21, -0.045), 0.165, 0.2, plain, 9, 3)
-	for x: float in [-1.0, 1.0]:          # gold cuffs, dark hands
-		k.can(Vector3(0.175 * x, 0.70, 0.2), 0.062, 0.05, "gold", "", 6)
-		k.box(Vector3(0.13 * x, 0.69, 0.25), Vector3(0.07, 0.06, 0.07), "beam", "beam", {"noshade": 1})
-	k.box(Vector3(0, 0.84, 0.25), Vector3(0.09, 0.09, 0.02), "gold", "gold", {"noshade": 1})          # what hangs from the neck
-	k.bar(Vector3(-0.12, 1.05, 0.16), Vector3(0, 0.9, 0.255), 0.022, "gold")
-	k.bar(Vector3(0.12, 1.05, 0.16), Vector3(0, 0.9, 0.255), 0.022, "gold")
-	if level in [2, 5, 6]:                # plates on the shoulders, and a cape
-		for x: float in [-0.23, 0.23]:
-			k.dome(Vector3(x, 0.96, 0.0), 0.12, 0.12, "steelflat", 7, 2)
-			k.can(Vector3(x, 0.94, 0.0), 0.125, 0.03, "gold", "", 7)
-		k.box(Vector3(0, 0.05, -0.27), Vector3(0.46, 0.98, 0.04), plain, "", {"noshade": 1, "in": Vector2(0.06, -0.04)})
-	if level in [1, 6]:                   # a mask
-		k.box(Vector3(0, 1.13, 0.115), Vector3(0.13, 0.17, 0.03), "ceramic", "gold", {"noshade": 1, "in": Vector2(0.01, 0)})
-		for x: float in [-0.032, 0.032]:
-			k.box(Vector3(x, 1.215, 0.128), Vector3(0.03, 0.025, 0.01), "dark", "dark", {"noshade": 1})
-	if level in [0, 4, 7]:                # a red cloth slung round the hips, over white
-		k.can(Vector3.ZERO, 0.315, 0.62, "hemred", "", 9, 0.225)
-		k.bar(Vector3(-0.2, 0.62, 0.16), Vector3(0.2, 0.98, 0.17), 0.09, "clothred")
-	if level in [0, 5]:                   # a crown of thorns in old metal
-		k.can(Vector3(0, 1.26, -0.04), 0.178, 0.05, "gold", "", 9, 0.185)
-		for i in 9:
-			var a := TAU * i / 9.0
-			var foot := Vector3(sin(a) * 0.18, 1.3, cos(a) * 0.18 - 0.04)
-			k.bar(foot, foot + Vector3(sin(a) * 0.05, [0.2, 0.11, 0.15][i % 3], cos(a) * 0.05), 0.035, "gold")
-	k.bar(Vector3(-0.23, 0.98, 0.03), Vector3(-0.17, 0.72, 0.22), 0.1, plain)
-	k.bar(Vector3(0.23, 0.98, 0.03), Vector3(0.17, 0.72, 0.22), 0.1, plain)
-	match level:
-		0, 5: k.box(Vector3(0, 0.68, 0.28), Vector3(0.3, 0.06, 0.2), "silk", "silk", {"noshade": 1})          # papers
-		1, 6:                             # a basket
-			k.can(Vector3(0, 0.6, 0.3), 0.14, 0.14, "wood", "bush", 7, 0.17)
-			k.dome(Vector3(0.03, 0.73, 0.3), 0.08, 0.08, "orange", 6)
-		2, 7: k.can(Vector3(0.22, 0.0, 0.26), 0.025, 1.45, "gold", "gold", 5)          # a staff
-		3: k.box(Vector3(0.24, 0.42, 0.16), Vector3(0.1, 0.26, 0.36), "wood", "gold", {"noshade": 1})          # a briefcase
-		4: _bottle(k, Vector3(0.0, 0.7, 0.28), "domered", 0.3)
 
 
 ## A raven: 0 stands, 1 wings up, 2 wings down

@@ -348,24 +348,6 @@ def bricks():
 put("panel", bricks())
 
 
-def hem(c, trim):
-    """A robe with worked borders"""
-    a = robe() / 190.0 * rgb(c) * 1.12
-    h, w = a.shape[:2]
-    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
-    fold = (a.sum(-1) / a.sum(-1).max())[..., None]
-    band = (y > 54) & (y < 60)
-    a[band] = (rgb(trim) * (0.5 + 0.7 * fold))[band]
-    a[(y > 55) & (y < 59) & ((x + np.floor(y)) % 4 < 1.5)] *= 0.35
-    a[(y > 49) & (y < 52) & (x % 5 < 2)] = rgb(trim) * 0.8
-    a[y > 61] *= 0.7
-    return a
-
-
-for name, c, trim in (("hemwhite", "b9b2a6", "a87c3c"), ("hemred", "6e1214", "a87c3c"), ("hemink", "1e1d24", "7c1518"), ("hemgrey", "77747a", "2a2830")):
-    put(name, hem(c, trim))
-
-
 def rose_window():
     w = h = 64
     y, x = np.mgrid[0:h, 0:w].astype(np.float32) - 31.5
