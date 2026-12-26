@@ -131,6 +131,7 @@ func _init(sim: Object) -> void:
 		_rock.fill(ROCK)              # closed country is solid, so only the open part has to be looked at
 		_grid.fill_solid_region(_grid.region)
 		_read_rocks(Defs.RIFT)
+		_read_rocks(Defs.TOWN)
 		_read_rocks(World.open_land())
 	else:
 		_read_rocks(_grid.region)
@@ -2388,7 +2389,7 @@ func _move(f: Dictionary, a: Dictionary, here: Vector2, go: Vector2, sd: float, 
 ## Moves in small steps, sliding along walls. A body that starts inside one may leave
 func _slide(from: Vector2, to: Vector2, rad: float, own := 0) -> Vector2:
 	if blocked(from, own):
-		var side := Defs.RIFT if in_rift(from) else Rect2i(Vector2i.ZERO, Defs.LAND)
+		var side := Defs.TOWN if World.in_town(from) else Defs.RIFT if in_rift(from) else Rect2i(Vector2i.ZERO, Defs.LAND)
 		return to.clamp(Vector2(side.position) * Defs.CELL + Vector2.ONE, Vector2(side.end) * Defs.CELL - Vector2.ONE)
 	rad = minf(rad, 0.8)
 	var n := maxi(1, ceili(from.distance_to(to) / 0.8))

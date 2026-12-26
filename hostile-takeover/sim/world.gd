@@ -42,6 +42,8 @@ func _init(world_seed: int) -> void:
 	nests = hills.nests
 	caches = hills.caches
 	_hide_caches()
+	for c in Town.ground():               # the town is the same in every game
+		_block[c.y * Defs.MAP.x + c.x] = 0
 
 
 ## Two regions side by side, laid into the top of an array for the whole map.
@@ -290,9 +292,14 @@ static func open_land() -> Rect2i:
 	return Rect2i(out.position * Defs.CLAIM, out.size * Defs.CLAIM)
 
 
-## Is this place (metres) in the Rift?
+## Is this place (metres) off the land: in the Rift, or in the town?
 static func in_rift(at: Vector2) -> bool:
 	return at.y > Defs.LAND.y * Defs.CELL
+
+
+## Is this place (metres) in the town? in_rift is true there as well.
+static func in_town(at: Vector2) -> bool:
+	return in_rift(at) and at.x > (Defs.TOWN.position.x - 20) * Defs.CELL
 
 
 static func inside(x: int, y: int) -> bool:
