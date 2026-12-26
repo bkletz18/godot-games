@@ -645,12 +645,12 @@ static func _flash(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dictionary
 	if gun:
 		var g: Dictionary = Gear.GUNS[id]
 		d.id = id
-		d.n = g.dmg * Fighter.FLASH_DMG * (1.0 + Arsenal.stat(h, pid, "gun")) * Arsenal.hone(h, pid, id)
+		d.n = g.dmg * (Fighter.FLASH_KILL if String(w[1]) == "kill" else Fighter.FLASH_DMG) * (1.0 + Arsenal.stat(h, pid, "gun")) * Arsenal.hone(h, pid, id)
 	else:
 		var weapon := h.owned(pid, "weapon", me.get("weapon", "pipe"))
 		var wp: Dictionary = Defs.WEAPONS.get(weapon, Defs.WEAPONS.pipe)
 		var counter := String(w[1]) == "parry"
-		d.n = wp.dmg * (Fighter.FLASH_COUNTER if counter else Fighter.FLASH_DMG) * (1.0 + Arsenal.stat(h, pid, "melee")) * Arsenal.hone(h, pid, weapon)
+		d.n = wp.dmg * (Fighter.FLASH_COUNTER if counter else (Fighter.FLASH_KILL if String(w[1]) == "kill" else Fighter.FLASH_DMG)) * (1.0 + Arsenal.stat(h, pid, "melee")) * Arsenal.hone(h, pid, weapon)
 		d.posture = wp.posture * (Fighter.FLASH_COUNTER_POSTURE if counter else Fighter.FLASH_POSTURE)
 	h.mv.flashes.append(d)
 	var said := {"kind": "move", "what": "flash", "cid": pid, "at": from, "to": to, "fid": fid, "gun": gun, "by": String(w[1])}

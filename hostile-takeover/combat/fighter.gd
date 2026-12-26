@@ -37,7 +37,12 @@ const LAUNCHERS := ["swing3", "rise", "crush"]
 ## What a moving mouse makes of a basic blow (input "shape"). half, dmg, step multiply; extra adds reach; pull drags what is hit towards you
 const SHAPES := {"wide": {"half": 1.6, "dmg": 0.9}, "stab": {"half": 0.55, "extra": 0.9, "dmg": 1.15, "step": 1.5}, "yank": {"dmg": 0.8, "pull": 2.5}, "spin": {"half": 9.0, "dmg": 0.85, "step": 0.3}}
 ## The gun's heavy shot by level: bullets it takes, damage, more creatures it goes through. Level 3 is the beam
-const GUN_HEAVY := [{"cost": 2, "dmg": 1.6, "pierce": 0}, {"cost": 2, "dmg": 2.2, "pierce": 3}, {"cost": 3, "dmg": 3.0, "pierce": 6}]
+## 5.17: a light shot is quick and small. A heavy one goes through, throws what it hits (push, metres), shakes its balance and kicks you back
+const GUN_HEAVY := [{"cost": 2, "dmg": 2.0, "pierce": 1, "push": 3.0}, {"cost": 2, "dmg": 2.5, "pierce": 3, "push": 4.5}, {"cost": 3, "dmg": 3.2, "pierce": 6, "push": 6.0}]
+const GUN_HEAVY_POSTURE := 3.0        # times the posture damage of a light shot, not on a boss
+const GUN_HEAVY_BLAST := 1.3          # a gun that bursts: times the size of the burst
+const GUN_KICK := 7.0                 # metres a second it kicks you back, for a moment
+const GUN_KICK_TIME := 0.12
 const GUN_HEAVY_WAIT := 1.5           # times the gun's own wait before the next shot
 const BEAM_TIME := 0.9
 const BEAM_TICK := 0.1                # seconds between its bites
@@ -55,7 +60,7 @@ const TAKE_SAFE := 0.8                # seconds nothing hurts you after you leap
 const TAKE_MOVES := {"light": "swipe", "heavy": "slam"}
 const TAKE_AGAIN := 0.25              # seconds between two orders to the body
 ## Solo only: the world slows for a blink. what -> [speed, seconds]. See slow_time()
-const SLOW := {"light": [0.3, 0.3], "takeover": [0.3, 0.45], "beam": [0.5, 0.3], "draw": [0.3, 2.6], "call": [0.3, 1.4]}
+const SLOW := {"light": [0.3, 0.3], "takeover": [0.3, 0.45], "beam": [0.5, 0.3], "draw": [0.3, 2.6]}
 
 ## 5.6: the meter has three bars. One buys a drawn attack, all three the ultimate of your class
 const BARS := 3
@@ -86,6 +91,7 @@ const FLASH_TIME := 0.15              # seconds on the way. Nothing can hurt you
 const FLASH_END := 0.34               # the whole move with a blade: the way, the strike and a short breath
 const FLASH_GAP := 0.35               # you land this far from its edge
 const FLASH_DMG := 1.25               # the strike, times a basic blow (or one pull of the trigger)
+const FLASH_KILL := 0.65               # 5.17: opened by a kill it finishes what is already hurt, and fells nothing that is whole
 const FLASH_POSTURE := 1.6
 const FLASH_COUNTER := 1.45           # opened by a parry it is worth the Counter it takes the place of
 const FLASH_COUNTER_POSTURE := 2.2
@@ -309,6 +315,7 @@ var act := "idle"
 var act_t := 0.0
 var combo := 0                        # last swing of the running combo, 0..3
 var down := false
+var helping := false                  # the use key is held for a friend who is down (SimSiege._downs reads it)
 var iframes := 0.0
 var guard_t := 99.0                   # seconds since the guard went up
 var weapon := "pipe"
@@ -387,6 +394,7 @@ var _cur_act := ""
 var _ride_ok := false                 # the host has said yes
 var _ride_wait := 0.0
 var _beam_t := 0.0
+var _kicks := false                   # the shot on its way out is a heavy one
 var _att_t := 0.0                     # seconds the attack button has been down
 var _stun := 0.0
 var _roll := Vector2.RIGHT
@@ -620,7 +628,7 @@ func loaded(id: String) -> void:
 func to_net() -> Dictionary:
 	return {"x": pos.x, "y": pos.y, "dir": dir, "hp": hp, "max": max_hp, "sta": stamina, "mana": mana, "flasks": flasks, "act": act, "act_t": act_t, "combo": combo, "chain": chain,
 		"hand": hand, "power": built, "lvl": _lvl, "shape": _shape, "ride": ride, "rmx": ride_move.x, "rmy": ride_move.y,
-		"down": down, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
+		"down": down, "help": helping, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
 		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0),
 		"klass": klass, "caught": caught, "pts": path, "marks": marks, "cuts": _cut_n, "armed": _carpet_left > 0.0,
 		"saved": saved, "flash": flash_left, "flash_fid": flash_fid, "special": special(), "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW}
@@ -639,7 +647,7 @@ func refill(delta: float) -> void:
 		insured = true
 
 
-## In a siege nobody gets up by themselves: this does nothing while stays_down() (see revive and warp)
+## In a siege, and while a friend may still come, nobody gets up by themselves: this does nothing while stays_down() (see revive and warp)
 func respawn(at: Vector2) -> void:
 	if stays_down():
 		return
@@ -648,7 +656,7 @@ func respawn(at: Vector2) -> void:
 
 ## Down in a siege: only a team mate (revive) or the host's warp gets us up
 func stays_down() -> bool:
-	return down and _state.get("siege", {}).get("phase", "") == "fight"
+	return down and (_state.get("siege", {}).get("phase", "") == "fight" or _state.get("fallen", {}).has(pid))
 
 
 ## The host's {"kind": "revive", "pid": me}: up where we lie, with part of our health
@@ -744,8 +752,10 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 		set_gear({"kit": me.kit, Gear.KLASS: me[Gear.KLASS]} if me.has(Gear.KLASS) else {"kit": me.kit})     # picked up or dropped a kit item, or changed class
 	if me is Dictionary and me.has("moves"):
 		_moves = {"moves": me.moves, "move_on": me.get("move_on", {})}
+	helping = false
 	if down:
 		return ev
+	helping = input.get("help", false) and act in ["idle", "walk"]
 	guard_t += dt
 	_press += dt
 	_since_press += dt
@@ -1281,7 +1291,10 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 				else:
 					_yank = Vector2.INF
 		"roll": v = _roll * 10.0 * (1.0 - 0.6 * act_t / ROLL)
-		"shoot": v = move * speed * 0.5
+		"shoot":
+			v = move * speed * 0.5
+			if _kicks and act_t < GUN_KICK_TIME:
+				v = -Vector2.from_angle(dir) * GUN_KICK
 		"draw", "volley", "lob", "call": v = move * speed * DRAW_MOVE
 		"storm": v = move * speed * STORM_MOVE
 		"slash", "toss": v = move * speed * SWING_MOVE
@@ -1459,6 +1472,7 @@ func _shoot(input: Dictionary, ev: Array) -> bool:
 	if not free:
 		mag -= 1
 	hot = maxi(0, hot - 1)
+	_kicks = false
 	_gun_wait = Gear.GUNS[gun].wait
 	if aim_at.distance_to(pos) > 0.05:
 		dir = (aim_at - pos).angle()
@@ -1511,6 +1525,7 @@ func _heavy_shot(input: Dictionary, ev: Array) -> bool:
 	hot = maxi(0, hot - 1)
 	_gun_wait = Gear.GUNS[gun].wait * GUN_HEAVY_WAIT
 	_go("shoot")
+	_kicks = true
 	ev.append({"kind": "shoot", "gun": gun, "at": pos, "dir": dir, "lock": lock, "heavy": lvl})
 	ev.append({"kind": "fx", "what": "shoot", "at": pos + Vector2.from_angle(dir) * 0.8, "gun": gun, "dir": dir, "heavy": lvl})
 	return true

@@ -31,9 +31,22 @@ const WAKE_IN := 1.0                  # seconds until a woken boss has taken the
 const WAKE_OUT := 1.4                 # and until it is back
 const WAKE_LAMPS := 0.45              # what is left of every lamp then
 const WAKE_AIR := 0.78                # and of the light in the air
-const MOON := Color("a9b8d8")         # cold, pale light (it was 9db1e4)
-const AIR := Color("414a68")
-const MOON_E := 4.4                   # how strong it is
+const WAKE_LAMPS_HIRED := 0.22        # one who isn't the Land's (all but the Warden) also drowns the portal's violet
+## The open air is black ink and silver, like the inked characters: no blue in the light, so silver reads as silver
+const MOON := Color("c9ccd2")
+const MOON_E := 6.4                   # how strong it is. The land is dyed darker by as much, so only what stands on it gets brighter
+const AIR := Color("4a4b52")
+const NIGHT := Color("08080a")        # far away, and behind everything
+const HAZE := Color(0.15, 0.15, 0.17, 0.10)
+const INK_GROUND := Vector3(0.48, 0.50, 0.52)
+const INK_CLIFF := Vector3(0.42, 0.425, 0.435)
+const INK_LAIR := Vector4(0.62, 0.61, 0.62, 0.9)
+## What a boss turns the open air into while it fights: [air, far away, haze, moon]
+const BOSS_AIR := {
+	"warden": [Color("453d58"), Color("0b0713"), Color(0.17, 0.13, 0.26, 0.22), Color("c4c3dc")],       # faint violet
+	"foreman": [Color("6e4236"), Color("180804"), Color(0.40, 0.15, 0.08, 0.32), Color("dcc0b0")],      # rust
+	"repo": [Color("544a3a"), Color("100b05"), Color(0.28, 0.20, 0.10, 0.22), Color("d6ccba")],         # dirty amber
+	"board": [Color("6a6455"), Color("0f0d08"), Color(0.36, 0.33, 0.25, 0.20), Color("efe4cc")]}        # bone gold
 ## Lamps are warm amber or cold white: teal is the player's colour and violet the Land's
 const LAMP := {"hq": Color(1.0, 0.83, 0.58), "farm": Color(1.0, 0.80, 0.52), "drill": Color(0.85, 0.92, 1.0), "generator": Color(1.0, 0.62, 0.25), "kitchen": Color(0.85, 0.92, 1.0),
 	"camp": Color(1.0, 0.72, 0.4), "mortar": Color(1.0, 0.6, 0.25), "warp_pad": Color(0.35, 0.65, 1.0),
@@ -309,6 +322,10 @@ var _pitch := 45.0
 var _push := 0.0                       # 1 = the low, close picture of a boss fight
 var _stretch := 1.414
 var _shake := 0.0
+var _ult_till := -9.0                  # until then my own ultimate is on, on the clock of fx
+const WARM_FOR := 20                       # pictures it stands there
+var _warm := WARM_FOR
+var _warm_node: Node3D
 var _stop := 0.0                       # hitstop left
 var _hurt := 0.0
 var _down := 0.0
@@ -559,6 +576,7 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 			_see_through.append(_mats[id])
 	freight.build()
 	siege.build(world)
+	_ink()
 	var p := _stand("portal", _home)
 	p.position = Vector3(_gate_at.x, 0, _gate_at.y)
 	_spots = [{"id": "portal", "at": _gate_at + Vector2(0, 2.2), "h": 3.5, "c": VIOLET, "e": 3.2, "r": 15.0, "w": 3.0},
@@ -612,6 +630,8 @@ func clear() -> void:
 	near_builds.clear()
 	_around.clear()
 	_flashes.clear()
+	_warm = WARM_FOR
+	_warm_node = null
 	_blades.clear()                        # they went with the root
 	_blades_n = 0
 	_coming.clear()
@@ -1144,6 +1164,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 		_draw_nests(state, delta)
 		_draw_ghost()
 		help.step(real)
+	_warm_up()
 	_draw_foes(state, delta)
 	siege.step(state, delta, real)
 	raid.step(state, delta)
@@ -1211,6 +1232,15 @@ func _flash_cut() -> void:
 	_dist = PLAY.dist * zoom * 0.72             # and the camera settles back
 
 
+## Dyes the land and the stones round the lair. Once both are there
+func _ink() -> void:
+	terrain.ground.set_shader_parameter("tint", INK_GROUND)
+	terrain.cliff.set_shader_parameter("tint", INK_CLIFF)
+	for id: String in _mats:
+		if id.begins_with("lair_stone"):
+			_mats[id].set_shader_parameter("tone", INK_LAIR)
+
+
 func _mood(delta: float) -> void:
 	_hurt = maxf(0.0, _hurt - delta * 2.2)
 	var v: FighterView = fighters.get(me)
@@ -1220,7 +1250,7 @@ func _mood(delta: float) -> void:
 	_grade.set_shader_parameter("low", clampf(1.0 - v.hp / maxf(v.full, 1) / 0.3, 0, 1) if v and not v.down else 0.0)
 	var wake := smoothstep(0.0, 1.0, _wake)
 	_grade.set_shader_parameter("wake", wake)
-	var dim := lerpf(1.0, WAKE_LAMPS, wake)
+	var dim := lerpf(1.0, WAKE_LAMPS if _boss_kind() == "warden" else WAKE_LAMPS_HIRED, wake)
 	if dim != _dim:                         # the lamps on buildings, their light in the air and the pools on the ground
 		_dim = dim
 		if models:
@@ -1253,16 +1283,20 @@ func _mood(delta: float) -> void:
 	else:
 		_burn += delta
 		_moon.light_energy = MOON_E * lerpf(1.0, WAKE_AIR, wake)
-		_sky.set_shader_parameter("haze", Color(0.10, 0.14, 0.26, 0.10))
 		_sky.set_shader_parameter("calm", wake)
-		env.background_color = Color("070b18")
-		env.fog_light_color = Color("070b18").lerp(Color("1d0a26"), heat).lerp(Color("020203"), wake)
+		var haze := HAZE
+		env.background_color = NIGHT
+		env.fog_light_color = NIGHT.lerp(Color("1d0a26"), heat).lerp(Color("020203"), wake)
 		env.ambient_light_color = AIR.lerp(Color("7a559c"), heat * 0.7).lerp(Color("3c3e46"), wake * 0.6)
 		_moon.light_color = MOON.lerp(Color("c08aff"), heat * 0.8)
-		if _boss_kind() == "board":               # his office: gold on black
-			env.ambient_light_color = env.ambient_light_color.lerp(Color("8a7a5c"), _boss * 0.7)
-			env.fog_light_color = env.fog_light_color.lerp(Color("1c150a"), _boss)
-			_moon.light_color = _moon.light_color.lerp(Color("ffe2b0"), _boss * 0.7)
+		var his: Array = BOSS_AIR.get(_boss_kind(), [])
+		if his and _boss > 0.0:
+			env.ambient_light_color = env.ambient_light_color.lerp(his[0], _boss)
+			env.fog_light_color = env.fog_light_color.lerp(his[1], _boss)
+			env.background_color = env.background_color.lerp(his[1], _boss)
+			haze = haze.lerp(his[2], _boss)
+			_moon.light_color = _moon.light_color.lerp(his[3], _boss)
+		_sky.set_shader_parameter("haze", haze)
 	Audio.ear = me_at
 	Audio.rift = rift.depth if inside else 0
 	Audio.boss = _boss_kind() if _boss > 0.0 else ""
@@ -2378,7 +2412,8 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 	elif v.friend or v.from:
 		fx.decal(v.at, Vector2(1.2, 1.2) * (1.0 if v.kind != "enforcer" else 1.5), Color(_color(v.from if v.from else v.cid), 0.6 if v.friend else 0.9), 4, 0.0, 0.06)
 	else:
-		fx.decal(v.at + Vector2(0, 0.6), Vector2(3.2, 2.6), Color(0.55, 0.2, 1.0, 0.07 * glow), 1)
+		if v.kind not in ["guard", "thug", "enforcer"]:      # violet is the Land's: hired people have no part in it
+			fx.decal(v.at + Vector2(0, 0.6), Vector2(3.2, 2.6), Color(0.55, 0.2, 1.0, 0.07 * glow), 1)
 
 
 func w_of(v: FoeView) -> float:            # half its width on the ground, roughly
@@ -2583,6 +2618,11 @@ func _draw_shots(state: Dictionary, delta: float) -> void:
 		var from: String = m.get_meta("gun", "")
 		if s.kind in ["bullet", "pellet", "rail", "shell"]:
 			c = POWDER.get(from, POWDER.get(Attacks.GUN_SHOT.find_key(s.kind), c))
+		if s.has("heavy"):                     # 5.17: a heavy shot is thick and leaves a trail
+			var hc := c.lerp(Color.WHITE, 0.3)
+			fx.line(11, here3 - g * 3.2, here3 + g * 0.3, 0.55 + 0.12 * int(s.heavy), hc)
+			fx.glow(2, here3, 1.1, 1.1, hc)
+			fx.spark(here3 - g * 0.6, Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0, 1.2), _rng.randf_range(-1, 1)), 0.4, 0.13, c, 0, 3.0)
 		match s.kind:
 			"bullet", "pellet" when from == "returner":      # the blade itself, turning
 				_spin_blade(m.at, int(m.get_meta("pid")), c)
@@ -3473,10 +3513,45 @@ func _look_lamps(delta: float, most: int) -> void:
 
 # ---------------------------------------------------------------- events
 
+## 5.17: what only a move of yours needs (the storm dragon's ice, the light a flash leaves, the mech) stands for a moment under your feet, too small to see,
+## when a game begins. Otherwise the graphics card gets it ready in the middle of the first ultimate, and the picture hangs
+func _warm_up() -> void:
+	if _warm == 0 or _root == null:
+		return
+	_warm -= 1
+	if _warm == WARM_FOR - 1:
+		_warm_node = Node3D.new()
+		_warm_node.add_child(Moves.Six._body_of_ice())
+		for id: String in (["ghost_hero", "body_foreman"] if Body.has("hero") and Body.has("foreman") else []):
+			var n := _stand(id, _warm_node)
+			n.mesh = Body._all[id.trim_prefix("ghost_").trim_prefix("body_")].mesh
+		_warm_node.scale = Vector3.ONE * 0.001
+		_root.add_child(_warm_node)
+	if is_instance_valid(_warm_node):
+		_warm_node.position = Vector3(me_at.x, 0.05, me_at.y)
+		if _warm == 0:
+			_warm_node.queue_free()
+
+
 func hitstop(seconds: float) -> void:
 	if not Settings.v("hitstop"):
 		return
+	if fx.now < _ult_till:                # 5.17: an ultimate hits so much that the picture would stand still again and again
+		seconds = minf(seconds, 0.03)
 	_stop = maxf(_stop, seconds)
+
+
+## A heavy shot leaves the gun: a cone of fire, smoke, and a ring behind it
+func _heavy_muzzle(at: Vector2, dir: float, lvl: int) -> void:
+	var d := Vector2.from_angle(dir)
+	var tip := at + d * 0.9
+	var c := POWER_COL[clampi(lvl, 1, 3)] if lvl > 0 else LIGHT_COL
+	fx.spark(Vector3(tip.x, 1.1, tip.y + 0.1), Vector3.ZERO, 0.1, 2.0 + lvl * 0.5, c, 3)
+	fx.burst(tip, 1.1, 14 + lvl * 6, 9.0, 0.3, 0.13, c, 2, 4.0, d)
+	fx.ring(at - d * 0.5, 1.8 + 0.4 * lvl, 0.22, Color(c, 0.7))
+	fx.dust(at - d * 0.6, 6, 1.2)
+	flash(tip, 1.2, c, 5.0, 7.0, 0.16)
+	Audio.cue("shell_fire", at)
 
 
 func _at(e: Dictionary) -> Vector2:
@@ -3510,6 +3585,8 @@ func play_event(e: Dictionary) -> void:
 				overlay.number(at, 3.0, ("+" if e.n > 0 else "") + Defs.fmt(e.n), Color(0.45, 1.0, 0.75) if e.n > 0 else Color(1, 0.45, 0.4), 18, 1.4)
 		"shot":
 			if _who(e) != me and fighters.has(_who(e)):
+				if e.has("heavy"):
+					_heavy_muzzle(at, float(e.get("dir", 0.0)), int(e.heavy))
 				fighters[_who(e)].fire = e.get("dir", 0.0)
 				_say(fighters[_who(e)], String(e.get("special", "heavy" if int(e.get("heavy", 0)) > 0 else "")))
 		"launch":                              # 5.4: a creature sent flying, and what it met
@@ -3543,7 +3620,7 @@ func play_event(e: Dictionary) -> void:
 						fx.ring(p, 3.5, 0.5, tc)
 						fx.burst(p, 0.6, 20, 6.0, 0.6, 0.12, tc.lightened(0.3), 2)
 						fx.cut(13, Vector3(p.x, 0.0, p.y + 0.1), Vector3(p.x, 8.0, p.y + 0.1), 1.4, 0.4, tc)
-		"ride":                                # 5.4: a player takes a brute over, or leaves it
+		"ride" when e.has("fid"):              # 5.4: a player takes a brute over, or leaves it
 			var rc := _color_of(_who(e))
 			fx.ring(at, 4.5, 0.5, rc)
 			fx.burst(at, 1.4, 26, 7.0, 0.7, 0.13, rc.lightened(0.3), 2)
@@ -3708,6 +3785,9 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 		"shoot":
 			if fighters.has(me):
 				fighters[me].fire = float(e.get("dir", fighters[me].dir))
+				if e.has("heavy"):         # 5.17: every heavy shot is big, power or not
+					_heavy_muzzle(at, float(e.get("dir", 0.0)), int(e.heavy))
+					shake(0.35 + 0.15 * int(e.heavy))
 				if int(e.get("heavy", 0)) > 0:
 					_say(fighters[me], "ricochet" if int(e.heavy) >= Fighter.Specials.FROM_POWER and _local.get("special", "") == "ricochet" else "heavy")
 		"dry":
@@ -3722,6 +3802,8 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 			fx.ring(at, 2.4, 0.3, Color(1.0, 0.9, 0.7))
 		"reloaded":
 			fx.burst(at, 1.2, 5, 2.0, 0.3, 0.1, GOLD, 2)
+		"ult_go":
+			_ult_till = fx.now + 6.0
 		"ult_ready":
 			fx.ring(at, 4.5, 0.6, Color(1.0, 0.55, 0.95))
 			fx.burst(at, 0.4, 24, 4.0, 1.1, 0.12, Color(1.0, 0.6, 0.95), 0, -2.0)

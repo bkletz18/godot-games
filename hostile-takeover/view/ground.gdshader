@@ -28,6 +28,7 @@ uniform float tile = 12.0;
 uniform float build_k = 0.0;
 uniform float anger = 0.0;                                      // 0..1
 uniform float wake = 0.0;                                       // 0..1 a boss is awake: the cracks glow a little more, nothing else changes
+uniform vec3 tint = vec3(1.0);                                  // what the stone of the land is dyed with
 uniform float stone = 1.0;                                      // 0 the blue stone of 5.2, 1 charcoal
 const vec3 CHAR = vec3(0.98, 0.94, 0.92);                        // grey that stays grey under the cold moon
 const vec3 CRACK = vec3(0.5, 0.1, 0.85);                        // violet: the Land shows only in the cracks
@@ -334,7 +335,7 @@ void fragment() {
 		col += col * clamp(dot(-tilt, MOON) * 0.9 - 0.15, 0.0, 1.0) * lit * (1.0 - soil_k);      // broken edges that face the moon catch it
 	}
 	col *= 1.0 + way * 0.55;
-	ALBEDO = col * mix(0.60, 0.52, calm);
+	ALBEDO = col * mix(0.60, 0.52, calm) * mix(OUTPUT_IS_SRGB ? pow(tint, vec3(0.4)) : tint, vec3(1.0), step(0.75, pd.a));
 	EMISSION = em;
 	ROUGHNESS = max(rough, 0.42 * (1.0 - water));
 	SPECULAR = mix(0.2, mix(0.10, 0.5, water), max(wet, water));
