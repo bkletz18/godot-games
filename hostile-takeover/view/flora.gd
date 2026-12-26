@@ -8,7 +8,7 @@ const TALL := 1.32
 const SHAPES := {"tree_0": 3, "tree_1": 2, "tree_2": 2, "rock_0": 3, "rock_1": 2, "rock_2": 2, "deposit_iron_ore": 3, "deposit_coal": 3, "deposit_crystal": 3, "deposit_oil": 2, "grass": 3, "grave": 4, "bones": 3, "iron": 2}
 
 const INK := Color(0.030, 0.028, 0.032, 0.35)
-const BARK := Color(0.060, 0.050, 0.048, 0.40)
+const BARK := Color(0.082, 0.058, 0.046, 0.34)
 const STEEL := Color(0.42, 0.43, 0.46, 0.95)
 const BONE := Color(0.62, 0.56, 0.46, 0.10)
 const BLOOD := Color(0.40, 0.012, 0.020, 0.45)
@@ -286,7 +286,7 @@ func _limb(at: Vector3, dir: Vector3, long: float, rad: float, deep: int, col: C
 	for i in (5 if deep == 0 else 4):
 		var k := int(lerpf(count * 0.42, count, (i + 0.6) / (5.0 if deep == 0 else 4.0)))
 		var out := Vector3.RIGHT.rotated(Vector3.UP, i * 2.4 + r.randf_range(-0.5, 0.5) + at.x * 3.0)
-		_limb(line[k], (out + d * 0.55 + Vector3(0, 0.42, 0)).normalized(), long * r.randf_range(0.46, 0.66), wide[k] * 0.72, deep + 1, col, tips)
+		_limb(line[k], (out + d * 0.55 + Vector3(0, 0.42, 0)).normalized(), long * r.randf_range(0.46, 0.66), wide[k] * 0.80, deep + 1, col, tips)
 
 
 func _roots(rad: float, many: int, col: Color) -> void:
@@ -329,8 +329,8 @@ func _tree(kind: int, nr: int) -> void:
 	match kind:
 		0:                                      # a dead thorn tree
 			var tips: Array = []
-			_roots(0.27, 7, BARK)
-			_limb(Vector3(0, 0.05, 0), Vector3(0.25 - 0.25 * nr, 1, 0.1), 2.0 + 0.25 * nr, 0.27, 0, BARK, tips)
+			_roots(0.36, 8, BARK)
+			_limb(Vector3(0, 0.05, 0), Vector3(0.45 - 0.45 * nr, 1, 0.1), 2.6 + 0.25 * nr, 0.33, 0, BARK, tips)
 			if nr != 1:                         # strings of pearls that somebody left there
 				for i in 2:
 					var a: Vector3 = tips[(i * 5 + nr) % tips.size()]
@@ -350,13 +350,13 @@ func _tree(kind: int, nr: int) -> void:
 				line.append(Vector3(sin(k * 4.0 + nr) * 0.22, k * 2.75, cos(k * 3.1 + nr) * 0.16 - 0.1))
 				wide.append(lerpf(0.27, 0.11, pow(k, 0.6)))
 			_tube(line, wide, 10, BARK, 0.18, 0.0, 0.25)
-			_cap(line[-1], 1.02, 0.42)
+			_cap(line[-1], 1.36, 0.42)
 			for i in 4:
 				var k := 3 + i
 				var out := Vector3.RIGHT.rotated(Vector3.UP, i * 2.2 + nr) * r.randf_range(0.5, 0.85)
 				var tip := line[k] + out + Vector3(0, 0.36, 0)
 				_tube([line[k], line[k] + out * 0.6 + Vector3(0, 0.05, 0), tip] as Array[Vector3], [0.09, 0.065, 0.045] as Array[float], 6, BARK, 0.1)
-				_cap(tip, r.randf_range(0.30, 0.52), 0.2)
+				_cap(tip, r.randf_range(0.42, 0.72), 0.22)
 			for i in 5:
 				var a := i * 1.4 + nr
 				var foot := Vector3(cos(a), 0, sin(a)) * r.randf_range(0.5, 0.9)
@@ -382,39 +382,45 @@ func _tree(kind: int, nr: int) -> void:
 					_rose(line[4] + Vector3(0, 0.05, 0), (line[4].normalized() + Vector3.UP).normalized(), 0.13)
 
 
-## A mushroom's cap: ribs above, light in the gills
+## A mushroom's cap: a wide bell with a flared, uneven brim. Nearly black on top, the light shines through towards the brim and drips from it
 func _cap(at: Vector3, rad: float, high: float) -> void:
-	var cols := 10 if rough else (18 if sides_most < 99 else 26)
+	var cols := 10 if rough else (20 if sides_most < 99 else 30)
 	if rad < 0.2:
-		cols = mini(cols, 10)
-	var skin := Color(0.035, 0.018, 0.058, 0.45)
-	var prof := [[0.0, 1.0], [0.22, 0.97], [0.45, 0.86], [0.68, 0.66], [0.87, 0.38], [0.98, 0.08], [1.0, -0.10], [0.93, -0.20]]
+		cols = mini(cols, 9)
+	var skin := Color(0.030, 0.010, 0.075, 0.30)
+	var brim := Color(0.62, 0.30, 1.0, 0.0)
+	var prof := [[0.0, 1.0, 0.0], [0.22, 0.93, 0.0], [0.43, 0.76, 0.02], [0.63, 0.53, 0.08], [0.80, 0.27, 0.22], [0.93, 0.0, 0.55], [1.03, -0.20, 1.0], [0.97, -0.34, 1.0], [0.60, -0.10, 0.35]]
+	var rows: Array = []
+	for i in prof.size():
+		var row: Array = []
+		var e: Array = prof[i]
+		var up := Vector2(1.0, 0.0)              # outwards and upwards, square to the line of the cap here
+		if i > 0 and i < prof.size() - 1:
+			var go := Vector2((prof[i + 1][0] - prof[i - 1][0]) * rad, (prof[i + 1][1] - prof[i - 1][1]) * high)
+			up = Vector2(-go.y, go.x).normalized()
+		elif i == 0:
+			up = Vector2(0.0, 1.0)
+		for j in cols:
+			var g := TAU * j / cols
+			var low: float = e[0]
+			var wave := (sin(g * 3.0 + rad * 9.0) * 0.07 + sin(g * 5.0 + rad * 4.0) * 0.045) * low
+			var out := Vector3(cos(g), 0, sin(g))
+			var rib := 0.75 + 0.25 * cos(j * PI)
+			var spot := 1.0 if (j * 7 + i * 5) % 11 == 0 and i > 0 and i < 5 else 0.0      # lit freckles
+			var much := clampf(float(e[2]) * rib + spot * 0.45, 0.0, 1.0)
+			row.append([at + out * low * rad * (1.0 + wave) + Vector3(0, float(e[1]) * high + wave * high * 1.6, 0), (out * up.x + Vector3(0, up.y, 0)).normalized(), skin.lerp(LAND, minf(much * 1.6, 1.0)).lerp(brim, maxf(0.0, much - 0.6) * 2.0), much * much * 1.35])
+		rows.append(row)
 	for i in prof.size() - 1:
 		for j in cols:
-			var q: Array = []
-			for e: Vector2i in [Vector2i(j, i), Vector2i(j + 1, i), Vector2i(j + 1, i + 1), Vector2i(j, i + 1)]:
-				var a := TAU * e.x / cols
-				var w := 1.0 + (0.03 * sin(e.x * 2.1 + rad * 9.0) + 0.03 * sin(e.x * 0.97)) * float(prof[e.y][0])
-				q.append(at + Vector3(cos(a) * prof[e.y][0] * w * rad, prof[e.y][1] * high, sin(a) * prof[e.y][0] * w * rad))
-			var down := i / 6.0                   # black on top, and the light shines through towards the brim, in ribs
-			var rib := 1.0 if j % 2 else 0.45
-			var mine := skin.lerp(LAND, clampf(down * down * rib * 1.1, 0.0, 1.0))
-			_face(q[0], q[1], q[2], at - Vector3(0, high, 0), mine, 0.95 * down * down * rib)
-			_face(q[0], q[2], q[3], at - Vector3(0, high, 0), mine, 0.95 * down * down * rib)
-	if rough:                                 # what hangs under it is seen from nowhere far off
+			var k := (j + 1) % cols
+			for q: Array in [rows[i][j], rows[i][k], rows[i + 1][k], rows[i][j], rows[i + 1][k], rows[i + 1][j]]:
+				_p(q[0], q[1], q[2], q[3], 1.0)
+	if rough:
 		return
-	for j in cols:                            # gills
-		var a := TAU * j / cols
-		var b := TAU * (j + 1) / cols
-		_face(at + Vector3(0, high * 0.12, 0), at + Vector3(cos(a), 0, sin(a)) * rad * 0.94 - Vector3(0, high * 0.12, 0), at + Vector3(cos(b), 0, sin(b)) * rad * 0.94 - Vector3(0, high * 0.12, 0), at + Vector3(0, high, 0), LAND, 0.8 if j % 2 else 0.35)
-	for j in int(rad * 14.0):                 # and threads of light under it
-		var a := j * 2.399
-		var p := at + Vector3(cos(a), 0, sin(a)) * rad * r.randf_range(0.6, 0.93) - Vector3(0, high * 0.1, 0)
-		_spike(p, p - Vector3(0, r.randf_range(0.12, 0.42) * (0.4 + rad * 0.6), 0), 0.014, LAND, 3, 0.9)
-	for j in 6:                               # warts of bone
-		var a := j * 2.399 + rad
-		var k := r.randf_range(0.2, 0.7)
-		_ball(at + Vector3(cos(a) * k * rad, high * (1.0 - k * k * 0.8), sin(a) * k * rad), Vector3(0.06, 0.03, 0.06) * (0.5 + rad), BONE * Color(0.55, 0.5, 0.6, 1), 0.0, 3, 5)
+	for j in int(rad * 17.0):                 # threads of light hang from the brim
+		var q: Array = rows[6][(j * 7 + 2) % cols]
+		var long := r.randf_range(0.10, 0.50) * (0.35 + rad * 0.6)
+		_spike(q[0], q[0] - Vector3(0, long, 0), 0.022, brim, 3, 1.1)
 
 
 func _grass(_kind: int, nr: int) -> void:

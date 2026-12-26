@@ -61,7 +61,7 @@ void fragment() {
 	ALBEDO = c * (OUTPUT_IS_SRGB ? pow(tint, vec3(0.45)) : tint) * mix(0.45, 1.0, open);
 	AO = mix(0.5, 1.0, open);
 	float rim = pow(1.0 - clamp(dot(bent, look), 0.0, 1.0), 3.0) * smoothstep(0.1, -0.7, nn.x) * smoothstep(-0.2, 0.5, nn.y + 0.3);
-	EMISSION = COLOR.rgb * UV.x * 1.6 + silver * sky * metal * (OUTPUT_IS_SRGB ? 0.85 : 0.62) * open * (1.0 - groove) + vec3(0.40, 0.42, 0.48) * rim * 0.30 * open + ALBEDO * (OUTPUT_IS_SRGB ? 0.35 : 0.10);
+	EMISSION = COLOR.rgb * UV.x * 1.6 + silver * sky * metal * (OUTPUT_IS_SRGB ? 0.85 : 0.62) * open * (1.0 - groove) + vec3(0.40, 0.50, 0.78) * rim * 0.75 * open + ALBEDO * (OUTPUT_IS_SRGB ? 0.35 : 0.10);
 	ROUGHNESS = 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(bent, 0.0)).xyz);
 }
