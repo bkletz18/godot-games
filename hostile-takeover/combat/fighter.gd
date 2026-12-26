@@ -11,6 +11,7 @@ const FLASKS := 3
 ## Mana (5.7): a swing pays once, however many it touches. First guesses
 const MANA_HIT := 2.0                 # a normal blow that lands (3 before 5.8: the bar came back too fast)
 const MANA_HEAVY := 4.0               # a heavy one (was 6). A move with several hits pays a third of this for each
+const MANA_GUN := 3.0                 # for each second of shots that land, when a gun is your main weapon (6.3)
 const MANA_PARRY := 8.0               # a clean parry
 const MANA_TIME := 1.0                # a second, by itself
 const MANA_TIME_MAGE := 1.5           # the Battle Mage
@@ -264,7 +265,7 @@ const WARD_TIME := 8.0
 const BLINK := 5.0
 const RIPOSTE_TIME := 2.0
 ## What fills the ultimate, out of 100
-const FILL := {"parry": 5.0, "perfect": 7.5, "hit": 0.55, "kill": 3.0}
+const FILL := {"parry": 5.0, "perfect": 7.5, "hit": 0.55, "kill": 3.0, "gun": 1.5}
 const EDGE_FILL := 1.6                # the Warden's edge: perfect parries count for more
 ## Seconds at weapon speed 1. dmg and posture multiply the weapon's own, half multiplies its arc.
 ## hits + gap: more than one cut. extra: metres added to the reach. ahead + r: a circle in front instead of an arc
@@ -298,6 +299,14 @@ const FEEL := {
 	"spear": {"swing2": {"w": 0.14, "end": 0.38, "dmg": 0.85, "posture": 0.85}, "swing3": {"w": 0.3, "end": 0.76, "dmg": 1.55, "step": 1.5}},
 	"ripper": {"swing3": {"w": 0.24, "a": 0.24, "end": 0.78, "dmg": 0.8, "posture": 0.9, "hits": 2, "gap": 0.15}},
 	"glaive": {"swing2": {"w": 0.19, "end": 0.46, "dmg": 1.05}, "swing3": {"w": 0.32, "end": 0.84, "half": 1.35, "dmg": 1.6}}}
+
+## 6.3: the moves of combat/own.gd
+const Own := preload("res://combat/own.gd")
+const WATCH_BACK := 3.0               # seconds the Clockwork watch winds you back
+const WATCH_STEP := 0.25
+const SPIN_UP := 1.2                  # seconds until a gun with "fast" fires as fast as it can
+const FISTS := 0.07                   # the Brass bonus is this much faster for every hit in a row
+const FISTS_MOST := 0.42
 
 static var _blows := {}
 
@@ -333,7 +342,6 @@ var max_mana := MANA
 var spells: Array = ["bolt", "frost", "chain", "heal"]
 var shield := 0.0                     # damage the ward still soaks up
 var lock := 0
-var hone := {}
 var skills := {}
 var kit: Array = []                   # Gear.KIT ids carried
 var perks := {}                       # Gear.kit_stats(kit): what the kit gives
@@ -353,11 +361,22 @@ var _dealt := {}                      # fid -> damage the host says is mine
 var _reeling := {}
 var _jammed := false
 var _chill := 0.0
+var plates := 0                       # a card's Living armour: this many hits do nothing
+var _plates_left := 0.0
+var _less := 0.0                      # a card's: this share of the damage stays out
+var _less_left := 0.0
+var _tow := Vector2.INF               # a card's Grapple hook pulls us here
+var _tow_left := 0.0
 var _yank := Vector2.INF              # where a chain is dragging us
 var _state := {}                      # what the lead passes as input.state: buildings, feuds and the siege
 var _last_input := {}
 var _stats := {}
+var abilities: Array = []              # what I learned in the town (Town.ABILITIES)
+var _dose := ""                        # what I drank at the apothecary's (Town.DOSES)
+var _meal := {}                       # what the caterer served the party (Town.MEALS)
+var boons: Array = []                  # what I keep for the rest of the game (data/boons.gd)
 var _mags := {}                       # gun -> shots left in it
+var bull := 0.0                       # 6.2: seconds left of the Bull market, in which shots follow each other faster
 var _gun_wait := 0.0
 var _shield_left := 0.0
 var _hit_i := -1                      # which cut of a flurry we're on
@@ -390,10 +409,28 @@ var _built_left := 0.0                # seconds until power starts to fade
 var _lvl := 0                         # power level of the heavy blow under way
 var _shape := ""                      # SHAPES id of the basic blow under way, "p1" or "p2" for a heavy with power
 var _cur := {}                        # the blow under way, from swing_of
+var forged := {}                      # 6.3: {weapon id: {ability: level}} of what this player holds (Gear.Forge.hand)
+var _uses := {}                       # magic item: how often it was used since the last free one (Free cast)
+var _reach := 0.0
+var _quick := 0.0
 var _cur_act := ""
 var _ride_ok := false                 # the host has said yes
 var _ride_wait := 0.0
 var _beam_t := 0.0
+var _own_free := false                # Free cast: this use costs nothing
+var own_id := ""                      # act "own": whose attack, and which
+var own_what := ""
+var _own := {}                        # its line in Own.HEAVY or Own.LIGHT
+var _own_end := -1.0                  # when the key was let go (or the blow came), in act_t
+var _own_tick := 0.0
+var _own_held := 0.0
+var _own_go := 0.0                    # metres a second it carries you, until
+var _own_go_end := 0.0
+var _own_due := false                 # the first creature it hurts still counts for mana and the chain
+var _own_rest := {}                   # id/what -> seconds until it works again
+var _spin := 0.0                      # 0..1: how fast a Money counter runs
+var _past := []                       # where we were: [[seconds ago, pos, hp], ...], for the watch
+var _near_zones := []
 var _kicks := false                   # the shot on its way out is a heavy one
 var _att_t := 0.0                     # seconds the attack button has been down
 var _stun := 0.0
@@ -408,6 +445,9 @@ var _rest := 0.0
 var _resting := false
 var klass := ""                       # your class as the rules store it (Gear.klass_of): a Gear.FAMILIES key, or ""
 var _seat := {}                       # "klass" as the player's record has it, once the gear has said
+var _roll_ago := 99.0                 # seconds since we were last rolling, for skills
+var _cast_n := 0                      # spells since the last free one
+var _wind := 0.0                      # 6.3, the skill Walk it off: seconds until it can save us again
 var saved := 0.0                      # 6.1: seconds left in which nothing can bring us down (Nobody Dies)
 var caught := 0                       # parried shots hanging beside us
 var path := PackedVector2Array()      # the line being drawn, or the one a dash runs along
@@ -450,11 +490,11 @@ func _init(id: int, gear: Dictionary = {}) -> void:
 	set_gear(gear)
 	hp = max_hp
 	var held := String(gear.get("hand", ""))      # a saved game remembers the hand; a new Gunner starts with the gun up
-	if gun != "" and (held == "gun" or (held == "" and klass == "gun")):
+	if gun != "" and (held == "gun" or (held == "" and Gear.main_hand(klass) == "gun")):
 		hand = "gun"
 
 
-## gear: Sim.look(state, pid): what the player holds ("weapon","armor","gun","spells","ceo","cid") and what their company lends ("hone","skills","items")
+## gear: Sim.look(state, pid): what the player holds ("weapon","armor","gun","spells","ceo","cid") and what their company lends ("forged","skills","items")
 func set_gear(gear: Dictionary) -> void:
 	cid = int(gear.get("cid", cid))
 	var h := Gear.held(gear)
@@ -465,23 +505,33 @@ func set_gear(gear: Dictionary) -> void:
 	if Defs.ARMOR.has(gear.get("armor", "")):
 		armor = gear.armor
 	ceo = gear.get("ceo", ceo)
-	hone = gear.get("hone", hone).duplicate()
 	skills = gear.get("skills", skills).duplicate()
 	if gear.get("spells") is Array:
 		spells = gear.spells.duplicate()
 	if gear.get("kit") is Array:
 		kit = gear.kit.duplicate()
+	if gear.has("forged") or gear.has("items"):
+		forged = Gear.Forge.hand(gear).duplicate(true)
 	if gear.has(Gear.KLASS):
 		_seat[Gear.KLASS] = String(gear[Gear.KLASS])
 	for what: String in ["moves", "move_on"]:
 		if gear.has(what):
 			_moves[what] = gear[what]
+	if gear.get("boons") is Array:
+		boons = gear.boons
+	if gear.get("town") is Dictionary:
+		abilities = gear.town.get("has", [])
+		_dose = String(gear.town.get("dose", ""))
+	if gear.has("stock"):                 # a whole look, not a piece of gear: without a meal in it there is none
+		_meal = gear.get("meal", {})
+	var lasting := {"boons": boons, "town": {"dose": _dose}, "meal": _meal}
 	var who := _seat.duplicate()
 	who["kit"] = kit
+	who["skills"] = skills
 	perks = Gear.perks(who)               # only your own class's items wake powers
 	klass = Gear.klass_of(who)
-	for what: String in ["stamina", "regen", "hp", "melee", "roll_cost", "speed", "riposte", "leech", "mag", "reload", "mana", "mana_regen", "spell_cost", "heal", "ult"]:
-		_stats[what] = Gear.stat(skills, what) + float(perks.get(what, 0.0))
+	for what: String in ["stamina", "regen", "hp", "melee", "roll_cost", "speed", "riposte", "leech", "mag", "reload", "mana", "mana_regen", "spell_cost", "heal", "ult", "wind", "free_cast", "parry_mana", "flask_shield", "slip", "grit", "roll_hit", "parry_heal", "hurt"]:
+		_stats[what] = Gear.stat(skills, what) + float(perks.get(what, 0.0)) + Boons.stat(lasting, what)
 	_stats.heal += 0.15 if ceo == "intern" else 0.0
 	_stats.melee += Gear.own_part(klass, weapon)
 	max_hp = HP + Defs.ARMOR[armor].hp + _stats.hp
@@ -500,17 +550,21 @@ func set_gear(gear: Dictionary) -> void:
 	gun = g
 	if gun == "":
 		hand = "blade"
-	mag_max = mag_of(gun, skills, kit)
+	_reach = Gear.Forge.num({"forged": forged}, weapon, "reach")      # 6.3: what the forge put on them
+	_quick = Gear.Forge.num({"forged": forged}, weapon, "quick")
+	mag_max = mag_of(gun, skills, kit, forged)
 	mag = mini(_mags.get(gun, mag_max), mag_max)
-	reload_time = Gear.GUNS[gun].reload / (1.0 + _stats.reload) if gun != "" else 1.0
+	reload_time = Gear.GUNS[gun].reload / (1.0 + _stats.reload + Gear.Forge.num({"forged": forged}, gun, "reload")) if gun != "" else 1.0
 
 
 ## Shots before a reload: +25% a rank of the skill or a drum magazine, and at least one more for each
-static func mag_of(id: String, with: Dictionary, carried: Array = []) -> int:
+## on: Gear.Forge.hand of the player, for a Big magazine
+static func mag_of(id: String, with: Dictionary, carried: Array = [], on: Dictionary = {}) -> int:
 	if not Gear.GUNS.has(id):
 		return 0
 	var base: int = Gear.GUNS[id].mag
-	return base + maxi(roundi(base * (Gear.stat(with, "mag") + Gear.kit_stat(carried, "mag"))), int(with.get("mag", 0)) + int(Gear.kit_stat(carried, "mag_n")))
+	var more := Gear.Forge.num({"forged": on}, id, "mag")
+	return base + maxi(roundi(base * (Gear.stat(with, "mag") + Gear.kit_stat(carried, "mag") + more)), roundi(Gear.stat(with, "mag") / 0.29) + int(Gear.kit_stat(carried, "mag_n")) + (1 if more > 0.0 else 0))
 
 
 ## Mana a swing that lands gives back, once, however many enemies it touched
@@ -558,6 +612,20 @@ static func swing_of(a: String, with: String, shape := "") -> Dictionary:
 	return _blows[key]
 
 
+## The same swing with a Long reach from the forge: so many metres more. A circle grows by half of it on every side
+static func longer(s: Dictionary, by: float) -> Dictionary:
+	if by <= 0.0:
+		return s
+	var out := s.duplicate()
+	out.reach += by
+	if out.has("line"):
+		out.line += by
+	if out.has("ahead"):
+		out.ahead += by * 0.5
+		out.r += by * 0.5
+	return out
+
+
 ## Solo only: how much the world slows for a moment, and for how long. [1.0, 0.0] with friends, always
 static func slow_time(what: String, solo: bool) -> Array:
 	return SLOW.get(what, [1.0, 0.0]) if solo else [1.0, 0.0]
@@ -577,7 +645,12 @@ func _gain(n: float) -> void:
 ## The host says one of our bullets landed (main passes the foe_hit on)
 func shot_landed() -> void:
 	hit_landed()
-	_gain(POWER_GUN / maxf(1.0, float(Gear.GUNS.get(gun, {}).get("shots", 1))))
+	var g: Dictionary = Gear.GUNS.get(gun, {})
+	var part := 1.0 / maxf(1.0, float(g.get("shots", 1)))
+	_gain(POWER_GUN * part)
+	if Gear.main_hand(klass) == "gun" and not down:      # 6.3: who shoots for a living gets mana and the big move from it, about as fast as from blows
+		mana = minf(max_mana, mana + MANA_GUN * float(g.get("wait", 0.0)) * part)
+		_fill(FILL.gun * float(g.get("wait", 0.0)) * part)
 
 
 ## 6.1: the host's word on what a Medic of our company did ("move" events with "for": one pid, or a list of them)
@@ -586,12 +659,48 @@ func helped(e: Dictionary) -> void:
 	if not (pid in whom if whom is Array else whom == pid):
 		return
 	match String(e.get("what", "")):
+		"give":                           # a card's: any of these
+			_card(e)
 		"cover":
 			cover(float(e.get("n", 0.0)), float(e.get("t", 0.0)))
-		"mend":
+		"mend", "drain":
 			heal(float(e.get("n", 0.0)))
+		"mana":                       # a crystal of the Crystal mace
+			mana = minf(max_mana, mana + float(e.get("n", 0.0)))
+		"take":                       # the Beating heart takes from the healthier one
+			if not down:
+				hp = maxf(1.0, hp - float(e.get("n", 0.0)))
+		"tips":
+			heal(float(e.get("hp", 0.0)))
+			mana = minf(max_mana, mana + float(e.get("mana", 0.0)))
 		"nobody":
 			save_me(float(e.get("t", 0.0)))
+
+
+## What a card on somebody's move does for us (combat/deck_fx.gd)
+func _card(e: Dictionary) -> void:
+	if down:
+		return
+	var hp_now := float(e.get("hp", 0.0))
+	if hp_now >= 0.0:
+		heal(hp_now)
+	else:
+		hp = maxf(1.0, hp + hp_now)       # a price never kills
+	mana = minf(max_mana, mana + float(e.get("mana", 0.0)))
+	_fill(float(e.get("ult", 0.0)))
+	if e.has("shield"):
+		cover(float(e.shield), float(e.get("t", 0.0)))
+	if e.has("safe"):
+		iframes = maxf(iframes, float(e.safe))
+	if e.has("less"):
+		_less = float(e.less)
+		_less_left = float(e.get("t", 0.0))
+	if e.has("guard"):
+		plates = int(e.guard)
+		_plates_left = float(e.get("t", 0.0))
+	if e.get("tow") is Vector2:
+		_tow = e.tow
+		_tow_left = 0.35
 
 
 ## A Medic's shield: it soaks up n, for so many seconds. It never makes a bigger one smaller
@@ -631,7 +740,7 @@ func to_net() -> Dictionary:
 		"down": down, "help": helping, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
 		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0),
 		"klass": klass, "caught": caught, "pts": path, "marks": marks, "cuts": _cut_n, "armed": _carpet_left > 0.0,
-		"saved": saved, "flash": flash_left, "flash_fid": flash_fid, "special": special(), "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW}
+		"saved": saved, "flash": flash_left, "flash_fid": flash_fid, "special": special(), "own": own_id, "own_what": own_what, "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW, "bull": bull, "plates": plates}
 
 
 ## Resting at headquarters: call it every tick while there. Flasks come back after a second of it
@@ -742,7 +851,13 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	var ev := []
 	dt = clampf(dt, 0.0, 0.1)
 	_fast -= dt
-	act_t += dt * (Gear.TUNE.fast if _fast > 0.0 and SWINGS.has(act) else 1.0)
+	act_t += dt * (Gear.TUNE.fast if _fast > 0.0 and SWINGS.has(act) else 1.0) * (1.0 + (_quick if SWINGS.has(act) else 0.0)) * (1.0 + minf(FISTS_MOST, FISTS * chain) if weapon == "knuckles" and SWINGS.has(act) else 1.0)
+	_near_zones = zones
+	for k: String in _own_rest.keys():
+		_own_rest[k] -= dt
+		if _own_rest[k] <= 0.0:
+			_own_rest.erase(k)
+	_remember(dt)
 	if not _resting:
 		_rest = 0.0
 	_resting = false
@@ -761,6 +876,8 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_since_press += dt
 	_since_hit += dt
 	_gun_wait -= dt
+	_spin = move_toward(_spin, 1.0 if hand == "gun" and mag > 0 and input.get("attack", false) and act in ["shoot", "idle", "walk"] else 0.0, dt / (SPIN_UP if input.get("attack", false) else 0.4))
+	bull = maxf(0.0, bull - dt)
 	_next_blow -= dt
 	_riposte -= dt
 	_hit_ago += dt
@@ -777,6 +894,8 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_ride_wait -= dt
 	_carpet_left -= dt
 	saved = maxf(0.0, saved - dt)
+	_wind = maxf(0.0, _wind - dt)
+	_roll_ago = 0.0 if act == "roll" else _roll_ago + dt
 	flash_left = maxf(0.0, flash_left - dt)
 	if caught > 0:
 		_caught_left -= dt
@@ -792,6 +911,13 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_shield_left -= dt
 	if _shield_left <= 0.0:
 		shield = 0.0
+	_less_left -= dt
+	_plates_left -= dt
+	if _plates_left <= 0.0:
+		plates = 0
+	_tow_left -= dt
+	if _tow_left <= 0.0:
+		_tow = Vector2.INF
 	iframes = maxf(0.0, iframes - dt)
 	_buf_left -= dt
 	_combo_left -= dt
@@ -800,7 +926,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	mana = minf(max_mana, mana + ((MANA_TIME_MAGE if ceo in Gear.CASTERS else MANA_TIME) + _stats.mana_regen) * dt)
 	_wait -= dt
 	if _wait <= 0.0:
-		stamina = minf(max_stamina, stamina + REGEN * (1.0 + _stats.regen) * (Gear.TUNE.low_regen if _low() else 1.0) * (0.3 if act == "guard" else 1.0) * dt)
+		stamina = minf(max_stamina, stamina + REGEN * (1.0 + _stats.regen + (1.0 if _grit() else 0.0)) * (Gear.TUNE.low_regen if _low() else 1.0) * (0.3 if act == "guard" else 1.0) * dt)
 	var move: Vector2 = input.get("move", Vector2.ZERO)
 	move = move.limit_length(1.0)
 	var aim: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
@@ -814,7 +940,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	_reload(dt, input, ev)
 	if _free() or (act == "shoot" and act_t > 0.06 and _buf != "shoot" and _buf_left > 0.0):
 		_choose(input, move, ev)
-	flash_fid = int(_flash_plan(aim, hand == "gun" and gun != "")[0]) if flash_left > 0.0 and act != "flash" else 0
+	flash_fid = int(_flash_plan(aim, _hops(hand == "gun" and gun != ""))[0]) if flash_left > 0.0 and act != "flash" else 0
 	_turn(aim, dt)
 	_walk(dt, move, foes, blocked)
 	_strike(foes, ev)
@@ -827,6 +953,11 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	if not down:
 		_stuck_hit(dt, zones, ev)
 	return ev
+
+
+## The skill Close to deadline
+func _grit() -> bool:
+	return _stats.grit > 0.0 and hp < max_hp * SkillTree.GRIT
 
 
 func _low() -> bool:
@@ -1014,8 +1145,10 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 				_go("idle")
 		"slash", "toss":
 			_special_out(input, ev)
+		"own":
+			_owning(dt, input, ev)
 		"shoot":
-			if act_t >= SHOOT_TIME:
+			if act_t >= minf(SHOOT_TIME, Gear.GUNS.get(gun, {}).get("fast", SHOOT_TIME)):
 				_go("idle")
 		"beam":
 			_beam_t -= dt
@@ -1054,6 +1187,10 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 				_done = true
 				flasks -= 1
 				heal(FLASK_HEAL * (1.0 + _stats.heal))
+				if "account" in abilities:
+					cover(Town.ACCOUNT, Town.ACCOUNT_TIME)
+				if _stats.flask_shield > 0.0:
+					cover(_stats.flask_shield, SkillTree.SHIELD_TIME)
 				_fed = true
 				ev.append({"kind": "fx", "what": "flask", "at": pos})
 			if act_t >= FLASK_TIME:
@@ -1099,6 +1236,10 @@ func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 				if perks.quick:
 					_top_up(input, ev)
 				return
+		"attack" when Own.LIGHT.has(weapon):      # 6.3: a magic item, or a saw that runs
+			_take()
+			if _begin_own(weapon, "light", input, ev):
+				return
 		"attack":
 			_take()
 			var next := combo % 3 + 1 if _combo_left > 0.0 else 1
@@ -1136,6 +1277,10 @@ func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 						_begin_special(special(), lvl, input, ev)
 						return
 					want = ""
+				elif Own.HEAVY.has(weapon):      # 6.3: every weapon has its own
+					if _begin_own(weapon, "heavy", input, ev):
+						return
+					want = ""
 				var big: String = HEAVY_ACT[Defs.WEAPONS[weapon].heavy]
 				if lvl >= POWER_MAX:
 					big = "light"
@@ -1160,11 +1305,15 @@ func _choose(input: Dictionary, move: Vector2, ev: Array) -> void:
 		"spell":
 			_take()
 			if _spell <= spells.size() and Gear.SPELLS.has(spells[_spell - 1]):
-				var cost: float = Gear.SPELLS[spells[_spell - 1]].mana * maxf(0.2, 1.0 + _stats.spell_cost)
+				var cost: float = Gear.mana_cost(skills, spells[_spell - 1])
 				if traits.has("spellbound") and _parried <= Gear.TUNE.spell_time:
 					cost *= Gear.TUNE.spell_part
+				var free: bool = _stats.free_cast > 0.0 and _cast_n >= SkillTree.FREE_EVERY - 1
+				if free:
+					cost = 0.0
 				if mana >= cost:
 					mana -= cost
+					_cast_n = 0 if free else _cast_n + 1
 					_go("cast")
 					return
 				ev.append({"kind": "fx", "what": "no_mana", "at": pos})
@@ -1216,7 +1365,7 @@ func _pay(cost: float, ev: Array) -> bool:
 
 ## The current swing's timings at this weapon's speed
 func _swing() -> Dictionary:
-	return _cur if _cur_act == act and not _cur.is_empty() else swing_of(act, weapon)
+	return _cur if _cur_act == act and not _cur.is_empty() else longer(swing_of(act, weapon), _reach)
 
 
 ## A blow starts: it faces the mouse at once
@@ -1227,14 +1376,14 @@ func _begin(blow: String, shape: String, input: Dictionary) -> void:
 	_struck = {}
 	_blow_n += 1
 	_shape = shape
-	_cur = swing_of(blow, weapon, shape)
+	_cur = longer(swing_of(blow, weapon, shape), _reach)
 	_cur_act = blow
 	_go(blow)
 
 
 ## Blade to gun and back. A click uses what is in the hand
 func _swap(ev: Array) -> void:
-	if act == "ult" or act == "beam" or act in BUSY or SP_ACTS.has(act):
+	if act == "ult" or act == "beam" or act == "own" or act in BUSY or SP_ACTS.has(act):
 		return
 	if gun == "":
 		ev.append({"kind": "fx", "what": "no_gun", "at": pos})
@@ -1266,6 +1415,9 @@ func _turn(aim: Vector2, dt: float) -> void:
 		dir = to.angle()
 	elif act == "saw":
 		dir = rotate_toward(dir, to.angle(), (AIM_TURN if act_t < _swing().w else AIM_TURN_CUT) * dt)
+	elif act == "own":
+		if act_t >= _own_go_end and (act_t < _own.w or _own.has("hold") and _own_end < 0.0):
+			dir = rotate_toward(dir, to.angle(), AIM_TURN * dt)
 	elif SP_ACTS.has(act):
 		if act_t < SP_ACTS[act].w:
 			dir = rotate_toward(dir, to.angle(), AIM_TURN * dt)
@@ -1279,7 +1431,7 @@ func _turn(aim: Vector2, dt: float) -> void:
 
 func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> void:
 	var v := Vector2.ZERO
-	var speed: float = SPEED * (1.0 + _stats.speed) * (0.65 if _chill > 0.0 else 1.0)
+	var speed: float = SPEED * (1.0 + _stats.speed + (_stats.grit if _grit() else 0.0)) * (0.65 if _chill > 0.0 else 1.0)
 	match act:
 		"idle", "walk": v = move * speed * lerpf(1.0, RUN, _run)
 		"guard", "parry": v = move * speed * 0.45
@@ -1298,6 +1450,10 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 		"draw", "volley", "lob", "call": v = move * speed * DRAW_MOVE
 		"storm": v = move * speed * STORM_MOVE
 		"slash", "toss": v = move * speed * SWING_MOVE
+		"own":
+			v = move * speed * (0.0 if _own.get("still", false) else (0.6 if _own.has("hold") else SWING_MOVE))
+			if act_t < _own_go_end:
+				v = Vector2.from_angle(dir) * _own_go
 		"beam": v = -Vector2.from_angle(dir) * BEAM_RECOIL * clampf(act_t / 0.15, 0.0, 1.0) if act_t < BEAM_TIME else Vector2.ZERO
 		"swing1", "swing2", "swing3", "rush", "counter", "heavy", "thrust", "flurry", "slam", "spin", "saw", "rise", "crush", "light":
 			var s := _swing()
@@ -1311,9 +1467,14 @@ func _walk(dt: float, move: Vector2, foes: Dictionary, blocked: Callable) -> voi
 				var to := Vector2(f.x, f.y) - pos
 				if to.length() > Attacks.radius_of(f) + 1.4:
 					v = to.normalized() * 20.0
+	if _tow != Vector2.INF:
+		if pos.distance_to(_tow) > 0.4:
+			v = (_tow - pos).limit_length(1.0) * 28.0
+		else:
+			_tow = Vector2.INF
 	_run = move_toward(_run, 1.0 if act == "walk" and move.length() > 0.5 and _calm(foes) else 0.0, dt * (3.0 if act == "walk" else 8.0))
 	_shove = Vector2.ZERO
-	if act != "roll" and act != "dash" and act != "cuts" and act != "sheathe" and not (act == "flash" and act_t < FLASH_TIME):
+	if act != "roll" and act != "dash" and not (act == "own" and act_t < _own_go_end) and act != "cuts" and act != "sheathe" and not (act == "flash" and act_t < FLASH_TIME):
 		# bodies are solid, unless you roll past them
 		for f: Dictionary in foes.values():
 			if Attacks.on_side(f, cid) or f.act == "dead":
@@ -1357,6 +1518,8 @@ func _strike(foes: Dictionary, ev: Array) -> void:
 		return
 	if not _done and is_heavy(act):
 		built = 0.0                   # the heavy blow lets it all out
+	elif not _done and weapon in Own.SWUNG:
+		ev.append({"kind": "own", "id": weapon, "what": "swing", "at": pos, "dir": dir, "n": combo})
 	_done = true                      # at least one check, however long the frame was
 	var i := mini(s.hits - 1, int((act_t - s.w) / s.gap)) if s.hits > 1 else 0
 	if _hit_i < i:
@@ -1395,10 +1558,12 @@ func _cut(s: Dictionary, foes: Dictionary, ev: Array) -> void:
 		if not reaches(s, pos, dir, Vector2(f.x, f.y), Attacks.radius_of(f)):
 			continue
 		_struck[fid] = true
-		var n: float = w.dmg * s.dmg * (1.0 + _stats.melee) * (1.0 + Gear.HONE_DMG * int(hone.get(weapon, 0)))
+		var n: float = w.dmg * s.dmg * (1.0 + _stats.melee) * _sharp()
 		if _riposte > 0.0 and _stats.riposte > 0.0:
 			n *= 1.0 + _stats.riposte
 			_riposte = 0.0
+		if _roll_ago < SkillTree.ROLL_HIT:
+			n *= 1.0 + _stats.roll_hit
 		if power == 0.0:
 			power = _power(_struck.size() == 1, ev)
 		n *= power * POWER_DMG[lvl]
@@ -1444,12 +1609,30 @@ func _wreck(s: Dictionary, w: Dictionary, heavy: bool, ev: Array) -> void:
 		var near := pos.clamp(at, at + Vector2(Defs.BUILDS[b.kind].size) * Defs.CELL)
 		if near.distance_to(pos) < 5.0 and reaches(s, pos, dir, near, 0.2):
 			_struck[-bid] = true
-			ev.append({"kind": "hit_build", "bid": bid, "dmg": Gear.vs_build(weapon) * s.dmg * (1.0 + Gear.HONE_DMG * int(hone.get(weapon, 0))), "heavy": heavy, "at": near})
+			ev.append({"kind": "hit_build", "bid": bid, "dmg": Gear.vs_build(weapon) * s.dmg * _sharp(), "heavy": heavy, "at": near})
 
 
 func _fill(n: float) -> void:
 	if act != "ult" and act != "cuts" and act != "sheathe" and act != "storm" and act != "call":
 		ult = minf(100.0, ult + n * (1.0 + _stats.ult))
+
+
+## What the forge adds to the damage of the weapon in hand
+func _sharp() -> float:
+	return Gear.Forge.sharp({"forged": forged}, weapon)
+
+
+## Free cast: is the next use of this magic item the one that costs nothing?
+func _use_free(id: String) -> bool:
+	var every := int(Gear.Forge.num({"forged": forged}, id, "free")) if Own.magic(id) else 0
+	return every > 0 and int(_uses.get(id, 0)) + 1 >= every
+
+
+## Counts a use, and says whether it was free
+func _count_use(id: String) -> bool:
+	var free := _use_free(id)
+	_uses[id] = 0 if free else int(_uses.get(id, 0)) + 1
+	return free
 
 
 # ---- guns ----
@@ -1468,16 +1651,20 @@ func _shoot(input: Dictionary, ev: Array) -> bool:
 		return false
 	var aim_at: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
 	var free := not blood and traits.has("predatory") and at_reeling((aim_at - pos).angle())
+	if Own.magic(gun):
+		free = _count_use(gun)
 	reload_left = 0.0
 	if not free:
 		mag -= 1
 	hot = maxi(0, hot - 1)
-	_kicks = false
-	_gun_wait = Gear.GUNS[gun].wait
+	_kicks = gun == "shotgun"             # a Golden handshake shoves you too
+	_gun_wait = lerpf(Gear.GUNS[gun].wait, Gear.GUNS[gun].get("fast", Gear.GUNS[gun].wait), _spin) * (Arsenal.Spells.T.bull_wait if bull > 0.0 else 1.0)
 	if aim_at.distance_to(pos) > 0.05:
 		dir = (aim_at - pos).angle()
 	_go("shoot")
 	var shot := {"kind": "shoot", "gun": gun, "at": pos, "dir": dir, "lock": lock}
+	if Own.magic(gun):
+		shot.to = aim_at
 	if blood:
 		shot.blood = true
 	if free:
@@ -1493,6 +1680,8 @@ func _heavy_shot(input: Dictionary, ev: Array) -> bool:
 	if sp == "sticky":                    # thrown by hand: it needs no bullet
 		_begin_special(sp, level(), input, ev)
 		return true
+	if Own.HEAVY.has(gun) and gun != "rail" and sp != "ricochet":      # 6.3: every gun has its own. The Rail rifle's is the beam
+		return _begin_own(gun, "heavy", input, ev)
 	if mag <= 0:
 		if reload_left <= 0.0:
 			ev.append({"kind": "fx", "what": "dry", "at": pos})
@@ -1513,7 +1702,7 @@ func _heavy_shot(input: Dictionary, ev: Array) -> bool:
 		ev.append({"kind": "shoot", "gun": gun, "at": pos, "dir": dir, "lock": lock, "heavy": lvl, "special": sp})
 		ev.append({"kind": "fx", "what": "shoot", "at": pos + Vector2.from_angle(dir) * 0.8, "gun": gun, "dir": dir, "heavy": lvl})
 		return true
-	if lvl >= POWER_MAX:
+	if lvl >= POWER_MAX or gun == "rail":
 		mag = 0                       # the beam drinks what is left in the gun
 		_beam_t = 0.12
 		_gun_wait = BEAM_TIME + 0.3
@@ -1529,6 +1718,175 @@ func _heavy_shot(input: Dictionary, ev: Array) -> bool:
 	ev.append({"kind": "shoot", "gun": gun, "at": pos, "dir": dir, "lock": lock, "heavy": lvl})
 	ev.append({"kind": "fx", "what": "shoot", "at": pos + Vector2.from_angle(dir) * 0.8, "gun": gun, "dir": dir, "heavy": lvl})
 	return true
+
+
+# ---- an item's own attack (6.3) ----
+
+## what: "light" or "heavy". False: no breath, no bullets, or it still rests
+func _begin_own(id: String, what: String, input: Dictionary, ev: Array) -> bool:
+	var d := Own.timing(id, what)
+	if _own_rest.has(id + what):
+		ev.append({"kind": "fx", "what": "not_ready", "at": pos, "left": _own_rest[id + what]})
+		return false
+	if d.has("sta"):
+		if not _use_free(id) and not _pay(d.sta, ev):
+			return false
+		reload_left = 0.0
+	else:
+		if mag <= 0:
+			if reload_left <= 0.0:
+				ev.append({"kind": "fx", "what": "dry", "at": pos})
+				_start_reload(input, ev)
+			return false
+		reload_left = 0.0
+		_gun_wait = d.end
+	var aim: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
+	if aim.distance_to(pos) > 0.05:
+		dir = (aim - pos).angle()
+	own_id = id
+	own_what = what
+	_own = d
+	_own_end = -1.0
+	_own_held = 0.0
+	_own_tick = 0.0
+	_own_go_end = 0.0
+	_lvl = level() if what == "heavy" else 0
+	_shape = ""
+	_rolled = 99.0
+	combo = 0
+	_go("own")
+	ev.append({"kind": "fx", "what": "own", "id": id, "own": what, "at": pos})
+	if _lvl > 0:
+		ev.append({"kind": "fx", "what": "power", "at": pos, "lvl": _lvl})
+	return true
+
+
+func _own_say(step: String, input: Dictionary, ev: Array) -> void:
+	var aim: Vector2 = input.get("aim", pos + Vector2.from_angle(dir) * 5.0)
+	var e := {"kind": "own", "id": own_id, "what": own_what, "at": pos, "dir": dir, "to": aim, "lvl": _lvl, "held": _own_held}
+	if step != "":
+		e.step = step
+	elif _own_free:
+		e.free = true
+	ev.append(e)
+	if not Own.is_gun(own_id) and step in ["", "tick"]:      # buildings of a company we have a feud with, as any blow does
+		_struck = {}
+		_wreck({"dmg": 1.0 if own_what == "light" else 2.0, "reach": Gear.WEAPONS[own_id].reach, "half": Gear.WEAPONS[own_id].half}, Gear.WEAPONS[own_id], own_what == "heavy", ev)
+
+
+func _owning(dt: float, input: Dictionary, ev: Array) -> void:
+	var d := _own
+	if act_t < d.w:
+		if _wants_out():                  # before it comes a roll or a guard still gets you out, and you keep your power
+			_go("idle")
+		return
+	if not _done:
+		_done = true
+		if own_what == "heavy":
+			built = 0.0
+		_own_free = Own.magic(own_id) and _count_use(own_id)
+		if d.has("cost"):
+			mag = maxi(0, mag - (0 if _own_free else int(d.cost)))
+			_gun_wait = float(d.wait) + d.end - d.w
+		if d.has("cd"):
+			_own_rest[own_id + own_what] = float(d.cd)
+		if d.has("safe"):
+			iframes = maxf(iframes, d.safe)
+		_own_due = true
+		var from := pos
+		if d.has("dash"):
+			var far: float = d.dash
+			if d.get("leap", false):
+				far = clampf(Vector2(input.get("aim", pos)).distance_to(pos), 0.5, far)
+			_own_go = far / float(d.dash_t)
+			_own_go_end = act_t + float(d.dash_t)
+		if own_id == "stormorb" and own_what == "heavy":
+			for z: Dictionary in _near_zones:
+				if z.kind == "own" and z.id == "stormorb" and z.what == "orb" and int(z.cid) == pid and _open(Vector2(z.x, z.y)):
+					pos = Vector2(z.x, z.y)
+		elif own_id == "watch" and not _past.is_empty():
+			var then: Array = _past[0]
+			if _open(then[1]):
+				pos = then[1]
+			hp = maxf(hp, float(then[2]))
+			_past.clear()
+		elif d.has("warp"):
+			var to: Vector2 = pos + (Vector2(input.get("aim", pos)) - pos).limit_length(d.warp)
+			for i in 20:
+				var q := pos.lerp(to, 1.0 - i * 0.05)
+				if _open(q):
+					pos = q
+					break
+		if from != pos:
+			ev.append({"kind": "fx", "what": "blink", "from": from, "at": pos})
+			var e := {"kind": "own", "id": own_id, "what": own_what, "at": from, "dir": dir, "to": pos, "lvl": _lvl, "held": 0.0}
+			ev.append(e)
+		else:
+			_own_say("", input, ev)
+	if d.has("hold") and _own_end < 0.0:
+		_own_held += dt
+		_own_tick -= dt
+		var spent := false
+		while d.has("tick") and _own_tick <= 0.0 and not spent:
+			_own_tick += float(d.tick)
+			if d.has("tick_sta"):
+				stamina = maxf(0.0, stamina - float(d.tick_sta))
+				_wait = REGEN_WAIT
+				spent = stamina <= 0.0
+			if d.has("tick_cost"):
+				spent = mag <= 0
+				mag = maxi(0, mag - int(d.tick_cost))
+			if not spent:
+				_own_due = _own_due or own_what == "light"
+				_own_say("tick", input, ev)
+		if spent or _own_held >= float(d.hold) or not input.get("heavy" if own_what == "heavy" else "attack", false) or _wants_out():
+			_own_end = act_t
+			if d.has("let"):
+				_own_say("let", input, ev)
+			if d.has("cost"):
+				_gun_wait = float(d.wait)
+		return
+	if d.has("land") and _own_end < 0.0:
+		if act_t < _own_go_end:
+			return
+		_own_end = act_t
+		_own_say("land", input, ev)
+	var since := act_t - (_own_end if _own_end >= 0.0 else float(d.w))
+	if act_t < _own_go_end:
+		return
+	if since >= d.end - d.w or (since >= 0.14 and (_wants_out() or _flash_waits(input) or own_what == "light" and _breaks_off(input))):
+		_next_blow = maxf(0.0, d.end - d.w - since)
+		_go("idle")
+
+
+## The host says something of ours hurt somebody (main passes it on): worth what one blow gives, once for each attack
+func own_landed(n := 0.0) -> void:
+	hit_landed()
+	if _stats.leech > 0.0 and not down:
+		heal(n * _stats.leech)
+	if not _own_due or down:
+		return
+	_own_due = false
+	var heavy := own_what == "heavy"
+	mana = minf(max_mana, mana + mana_for(heavy, 1))
+	_fill(FILL.hit * (2.0 if heavy else 1.0))
+	if not heavy:
+		_gain(POWER_GAIN)
+	stacks += 1
+	chain += 1
+	_chain_left = CHAIN_TIME
+
+
+## Where we were during the last seconds
+func _remember(dt: float) -> void:
+	if gun != "watch":
+		return
+	for p: Array in _past:
+		p[0] += dt
+	if _past.is_empty() or _past[-1][0] >= WATCH_STEP:
+		_past.append([0.0, pos, hp])
+	while _past.size() > 1 and _past[1][0] >= WATCH_BACK:
+		_past.pop_front()
 
 
 # ---- special moves (5.9) ----
@@ -1763,12 +2121,14 @@ func _cast(id: String, input: Dictionary, ev: Array) -> void:
 					pos = q
 					break
 			if pos.distance_to(from) < 0.2:
-				mana = minf(max_mana, mana + Gear.SPELLS.blink.mana * maxf(0.2, 1.0 + _stats.spell_cost))
+				mana = minf(max_mana, mana + Gear.mana_cost(skills, "blink"))
 				ev.append({"kind": "fx", "what": "no_room", "at": pos})
 				return
 			iframes = maxf(iframes, 0.3)
 			ev.append({"kind": "fx", "what": "blink", "from": from, "at": pos})
 			to = pos
+		"bull":
+			bull = Arsenal.Spells.T.bull_time
 		"ward":
 			shield = WARD
 			_shield_left = WARD_TIME
@@ -1890,7 +2250,7 @@ func _mouse(input: Dictionary, far := DRAW_FAR) -> Vector2:
 
 ## Alone the world is slow while we draw, so our own clock is counted up to match real seconds
 func _real_k(input: Dictionary, what: String) -> float:
-	return float(SLOW.get(what, [1.0])[0]) if input.get("solo", false) else 1.0
+	return float(slow_time(what, input.get("solo", false))[0])
 
 
 func _begin_draw(input: Dictionary, ev: Array) -> void:
@@ -2116,15 +2476,21 @@ func _flash_spot(f: Dictionary, gunner: bool) -> Vector2:
 	return Vector2.INF
 
 
+## A flash with a shot is the Gunner's: a hop back. 6.2: the others whose main weapon shoots go in and strike, whatever is in the hand
+func _hops(shot: bool) -> bool:
+	return shot and (klass == "gun" or Gear.main_hand(klass) != "gun")
+
+
 ## A click or a shot is remembered, the flash is open and somebody is in reach: a swing or a roll may end early for it
 func _flash_waits(input: Dictionary) -> bool:
 	if flash_left <= 0.0 or _buf_left <= 0.0 or _buf_hold or not (_buf == "attack" or _buf == "shoot"):
 		return false
-	return int(_flash_plan(input.get("aim", pos + Vector2.from_angle(dir)), _buf == "shoot")[0]) != 0
+	return int(_flash_plan(input.get("aim", pos + Vector2.from_angle(dir)), _hops(_buf == "shoot"))[0]) != 0
 
 
 ## The click in the window. False when nobody is in reach: then it is a normal swing, counter or shot
 func _begin_flash(input: Dictionary, shot: bool, ev: Array) -> bool:
+	shot = _hops(shot)
 	var plan := _flash_plan(input.get("aim", pos + Vector2.from_angle(dir)), shot)
 	var fid := int(plan[0])
 	if fid == 0:
@@ -2439,13 +2805,22 @@ func _incoming(from: Vector2, atk: Dictionary, by: int, extra: Dictionary, ev: A
 		if act == "roll" and traits.has("reciprocal"):
 			_dodged = Gear.TUNE.dodge_time
 		if act == "roll":
+			stamina = minf(max_stamina, stamina + _stats.slip)
 			_slip(by, extra, ev)
 		return false
+	if act == "swing3" and weapon == "sabre" and act_t < _swing().w + _swing().a + 0.05 and not atk.red and absf(angle_difference(dir, (from - pos).angle())) <= FRONT:
+		ev.append({"kind": "fx", "what": "clash", "at": pos + Vector2.from_angle(dir) * 0.7})      # 6.3: its last cut turns a blow aside
+		var turned := {"kind": "parry", "fid": by, "perfect": false}
+		turned.merge(extra)
+		ev.append(turned)
+		return true
 	var front := from.distance_to(pos) < 0.05 or absf(angle_difference(dir, (from - pos).angle())) <= FRONT
 	if (act == "guard" or act == "parry") and front and not atk.red:
 		if guard_t <= _window(_spam):
 			stamina = minf(max_stamina, stamina + 22.0 + float(perks.get("parry_sta", 0.0)))
-			mana = minf(max_mana, mana + MANA_PARRY)
+			mana = minf(max_mana, mana + MANA_PARRY + _stats.parry_mana)
+			if _stats.parry_heal > 0.0:
+				heal(_stats.parry_heal)
 			_spam = 0
 			_press = 99.0             # a clean parry never counts as spam
 			_since_press = 99.0
@@ -2519,9 +2894,17 @@ func _timing(ev: Array) -> void:
 
 
 func _harm(n: float, by: int, extra: Dictionary, ev: Array) -> float:
-	n *= easing.hurt
+	n *= easing.hurt * maxf(0.2, 1.0 + _stats.get("hurt", 0.0))
+	if Own.on(_foes.get(by, {}), "bonesaw") > 50.0:
+		n *= Own.T.limb                   # the Medic took a limb of it
 	if (act == "draw" or act == "call") and not _last_input.get("solo", false):
 		n *= DRAW_GUARD                   # with friends nothing slows for you, so you draw behind a shield
+	if _less_left > 0.0:
+		n *= 1.0 - _less
+	if plates > 0 and n > 0.0:
+		plates -= 1
+		ev.append({"kind": "fx", "what": "ward", "at": pos, "n": n})
+		n = 0.0
 	if shield > 0.0 and n > 0.0:
 		var soak := minf(shield, n)
 		shield -= soak
@@ -2544,6 +2927,12 @@ func _harm(n: float, by: int, extra: Dictionary, ev: Array) -> float:
 		_show("insured", ev)
 	if saved > 0.0 and n >= hp:
 		n = maxf(0.0, hp - 1.0)
+	if n >= hp and _stats.wind > 0.0 and _wind <= 0.0 and not down:
+		_wind = SkillTree.WIND_WAIT
+		hp = minf(max_hp, SkillTree.WIND_HP)
+		n = 0.0
+		iframes = maxf(iframes, 1.5)
+		ev.append({"kind": "fx", "what": "flask", "at": pos})
 	hp = maxf(0.0, hp - n)
 	var e := {"kind": "hurt", "by": by, "n": n}
 	e.merge(extra)
@@ -2571,6 +2960,9 @@ func _zones(dt: float, zones: Array, ev: Array) -> void:
 			fire = true
 		elif z.kind == "frost" and z.get("foe", false):
 			_chill = 0.25
+		elif z.kind == "card" and z.id == "grab" and (_less_left <= 0.05 or _less <= DeckFx.GRAB_PART):
+			_less = DeckFx.GRAB_PART
+			_less_left = 0.1
 	if not fire or iframes > 0.0:
 		return
 	_burn += dt

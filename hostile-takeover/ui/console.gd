@@ -73,6 +73,7 @@ func _slots(c: Control, n: Dictionary) -> void:
 	hud._draw_ult(c, Vector2(x + SLOT * 0.5, y + SLOT * 0.5), SLOT * 0.5 - 1.0, float(n.get("ult", 0.0)))
 	_type(c, x, y, UiSkin.cap("ultimate"), float(n.get("ult", 0.0)) >= 100.0)
 	_attacks(c, n, y - 12.0)
+	hud._row = Rect2(X, y - 32.0, x + SLOT - X, LOW + 32.0)
 
 
 ## Words straight on the world: a soft shadow instead of a box.
@@ -111,7 +112,6 @@ func _attacks(c: Control, n: Dictionary, y: float) -> void:
 
 func _spells(c: Control, n: Dictionary, x0: float, y: float) -> void:
 	var ids: Array = n.get("spells", ui.my().get("spells", Gear.SPELLS.keys().slice(0, 4)))
-	var cheap := 1.0 + Gear.stat(ui.me().get("skills", {}), "spell_cost")
 	var now := UiHud._now()
 	var spent := _mana - float(n["mana"])
 	_mana = float(n["mana"])
@@ -123,7 +123,7 @@ func _spells(c: Control, n: Dictionary, x0: float, y: float) -> void:
 		if not Gear.SPELLS.has(id):
 			_type(c, r.position.x, y, key, false)
 			continue
-		var cost := float(Gear.SPELLS[id]["mana"]) * cheap
+		var cost := Gear.mana_cost(ui.my().get("skills", {}), id)
 		if spent > 1.0 and absf(spent - cost) < 1.5 and Input.is_action_pressed("spell_%d" % (i + 1)):
 			_cast[i] = now
 		var got := clampf(float(n["mana"]) / maxf(cost, 1.0), 0.0, 1.0)
@@ -161,7 +161,8 @@ func _gun(c: Control, n: Dictionary, r: Rect2) -> void:
 	var mag := int(n.get("mag", 0))
 	var full := maxi(int(n.get("mag_max", 1)), 1)
 	var load := float(n.get("reload", 0.0))
-	var stock := SimSiege.ammo_for(ui.state, ui.pid)
+	var free := Gear.free_ammo(ui.my())   # 6.2: a class that shoots first never runs out
+	var stock := full if free else SimSiege.ammo_for(ui.state, ui.pid)
 	c.draw_texture_rect(UiSkin.tex("gear_" + gun), Rect2(r.position + Vector2(6, 1), Vector2(32, 32)), false, Color(0.5, 0.5, 0.53) if mag <= 0 else (Color.WHITE if held else Color(0.8, 0.8, 0.8)))
 	if load > 0.0:
 		UiSkin.pour(c, Rect2(r.position + Vector2(4, SLOT - 6.0), Vector2(SLOT - 8.0, 2)), load, UiSkin.GOLD)
@@ -172,5 +173,5 @@ func _gun(c: Control, n: Dictionary, r: Rect2) -> void:
 		var at := r.position + Vector2((SLOT - w) * 0.5, SLOT - 4.0)
 		var col := UiSkin.BONE.lerp(UiSkin.AMBER, clampf(float(n.get("load_glow", 0.0)) * 1.5, 0.0, 1.0)) if mag > 0 else (UiSkin.RED if stock <= 0 else UiSkin.AMBER)
 		var used := _word(c, at, s, col, 13)
-		_word(c, at + Vector2(used, 0), tail, UiSkin.DIM if stock > full else UiSkin.RED, 10, "")
+		_word(c, at + Vector2(used, 0), tail, UiSkin.DIM if free or stock > full else UiSkin.RED, 10, "")
 	_type(c, r.position.x, r.position.y, UiSkin.cap("swap"), mag > 0)

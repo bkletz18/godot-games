@@ -8,7 +8,7 @@ const MECH := "mech"                    # its kind in Attacks.FOES
 
 
 static func fresh() -> Dictionary:
-	return {"wires": [], "drops": [], "dragons": [], "nobody": {}, "saved": {}, "cover": {}}
+	return {"wires": [], "drops": [], "dragons": [], "nobody": {}, "saved": {}, "cover": {}, "bull": {}}
 
 
 ## The players of one company who stand, and how far they are: [[metres, pid], ...], nearest first. me is left out
@@ -33,9 +33,10 @@ static func turret(h: Foes, pid: int, at: Vector2) -> bool:
 	if int(k.turrets) < 1 or not h._now_and_then("turret%d" % pid, maxf(tune.turret_least, tune.turret_wait + float(k.get("turret_wait", 0.0)))):
 		return false
 	var mine: Array = h.st.zones.filter(func(z: Dictionary) -> bool: return z.kind == "turret" and int(z.cid) == pid)
-	while mine.size() >= int(k.turrets):
+	while mine.size() >= int(k.turrets) + int(Arsenal.stat(h, pid, "turret_more")):
 		h.st.zones.erase(mine.pop_front())
-	h.st.zones.append({"kind": "turret", "x": at.x, "y": at.y, "r": 0.8, "left": tune.turret_left, "life": tune.turret_left, "cid": pid, "tick": 0.35, "dir": 0.0})
+	var life: float = tune.turret_left + Arsenal.stat(h, pid, "turret_left")
+	h.st.zones.append({"kind": "turret", "x": at.x, "y": at.y, "r": 0.8, "left": life, "life": life, "cid": pid, "tick": 0.35, "dir": 0.0})
 	h.emit({"kind": "move", "what": "turret", "cid": pid, "at": at})
 	return true
 
@@ -149,7 +150,7 @@ static func cover(h: Foes, pid: int, whom: int, at: Vector2, must := false) -> v
 	if not must and h.t < float(h.mv.cover.get(whom, -9.0)):
 		return
 	h.mv.cover[whom] = h.t + float(tune.cover_wait)
-	h.emit({"kind": "move", "what": "cover", "cid": pid, "for": whom, "at": at, "n": tune.cover if whom != pid or must else tune.cover_self, "t": tune.cover_time})
+	h.emit({"kind": "move", "what": "cover", "cid": pid, "for": whom, "at": at, "n": (tune.cover if whom != pid or must else tune.cover_self) * (1.0 + Arsenal.stat(h, pid, "cover")), "t": tune.cover_time})
 
 
 ## Heals the Medic and everybody of the company who stands within r
@@ -282,7 +283,7 @@ static func freeze(h: Foes, fid: int, pid: int) -> void:
 static func shatter(h: Foes, fid: int, f: Dictionary, pid: int) -> void:
 	f.ice = 0.0
 	var tune: Dictionary = Gear.KIT_TUNE
-	var n: float = tune.shatter * (1.0 + Arsenal.stat(h, pid, "spell")) * (float(tune.shatter_more) if h.kit(pid).frostbite else 1.0)
+	var n: float = tune.shatter * (1.0 + Arsenal.stat(h, pid, "spell") + Arsenal.stat(h, pid, "shatter")) * (float(tune.shatter_more) if h.kit(pid).frostbite else 1.0)
 	var at := Vector2(f.x, f.y)
 	h.emit({"kind": "kit", "what": "shatter", "fid": fid, "at": at, "cid": pid, "r": tune.shatter_r})
 	for o: int in h.near(at, tune.shatter_r):

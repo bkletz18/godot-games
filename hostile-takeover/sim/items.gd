@@ -1,19 +1,10 @@
 class_name SimItems
 extends RefCounted
-## Weapons with traits: finding them, holding them, breaking them up and changing a trait. What they do is in data/gear.gd.
+## Weapons with traits: finding them, holding them, and breaking them up. The blacksmith (sim/smith.gd) swaps a trait for an ability. What they do is in data/gear.gd.
 ## The plain weapon and gun stay in player.weapon and player.gun; player.item and player.gun_item go in front of them (Gear.held on Sim.look).
 ## The items themselves are the company's, and one can be in one hand at a time.
 
 const ESSENCE := [3, 6, 12, 24]        # what scrapping gives, by tier
-
-
-static func reroll_cost(state: Dictionary, cid: int, it: Dictionary) -> Dictionary:
-	var cheap := 1.0
-	for b: Dictionary in state.builds.values():
-		if b.cid == cid and b.kind == "armory" and b.level > 0:
-			cheap = 0.6
-	var n := ceili((5 + 5 * it.tier) * cheap)
-	return {"essence": n} if it.tier < 2 else {"essence": n, "voidglass": it.tier - 1}
 
 
 ## power: 1 for the first depth of the Rift, about 9 for the deepest anyone goes. least: the lowest tier it may be.
@@ -26,6 +17,8 @@ static func roll(sim: Sim, power: float, least := 0) -> Dictionary:
 		if f != "" and f not in classes:
 			classes.append(f)
 	var it := Gear.roll_item(sim._rng, tier, "", classes)
+	while Sim.together(sim.state) and Town.only_from(it.base) != "":      # those come from the town's quests alone
+		it = Gear.roll_item(sim._rng, tier, "", classes)
 	it.id = sim.new_id()
 	return it
 
@@ -75,24 +68,10 @@ static func command(sim: Sim, pid: int, what: String, args: Dictionary) -> Strin
 			if p[key] == it.id:
 				p[key] = 0
 			c.items.erase(it)
+			Sim.Smith.scrapped(sim, cid, it)
 			sim.add_stock(cid, "essence", ESSENCE[clampi(it.tier, 0, 3)])
 			if it.tier >= 3:
 				sim.add_stock(cid, "voidglass", 2)
-		"item_reroll":
-			var slot := Sim.num(args, "slot")
-			if slot < 0 or slot >= it.traits.size():
-				return "It has no such trait"
-			var cost := reroll_cost(sim.state, cid, it)
-			for g: String in cost:
-				var miss: int = cost[g] - int(c.stock.get(g, 0))
-				if miss > 0:
-					return "You need %d more %s" % [miss, Defs.GOODS[g].title.to_lower()]
-			var fresh := Gear.roll_trait(sim._rng, it.tier, it.base, it.traits)
-			if fresh == "":
-				return "There is nothing else it could be"
-			for g: String in cost:
-				sim.add_stock(cid, g, -cost[g])
-			it.traits[slot] = fresh
 	return ""
 
 

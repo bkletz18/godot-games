@@ -10,13 +10,15 @@ extends Node3D
 ## mouse_ground(screen) / world_to_screen(at, height)
 ## set_mode("play" | "build"), set_ghost(kind, cell, ok, why), zoom_by(steps), allow_zoom
 ## set_help(kind)                      good spots for a building while placing it, "" = off
-## inside                              you are in the Rift: the land is hidden and ViewRift (rift.gd) is shown, and the other way round
+## inside                              you are in the Rift or in the town: the land is hidden and ViewRift (rift.gd) or ViewTown (town.gd) is shown
+## in_town                             ... and it is the town
 ## rift_places()                       metres of the two gates and the chest in the Rift's "choose" moment
 ## lock = fid, cue = Fighter.incoming()   set both every frame
 ## Sounds go out through Audio.cue(), which does nothing when there is no Audio node.
 
 const FOV := 26.0
 const PLAY := {"pitch": 45.0, "dist": 36.0}
+const VISTA := {"pitch": 37.0, "dist": 46.0}      # in the town: flatter and further off, so the clouds and the towers are in the picture
 const BUILD := {"pitch": 58.0, "dist": 74.0}
 const LAMPS := 16                     # the most real lights besides the one that follows you. Settings.LEVELS says how many are used
 const ROW_FADE := 0.35                # how strongly one bomb of a row is drawn
@@ -63,7 +65,11 @@ const Tells := preload("tells.gd")
 const Freight := preload("freight.gd")
 const Siege := preload("siege.gd")
 const RaidView := preload("raid.gd")
+const BoxView := preload("box.gd")
 const Moves := preload("moves.gd")
+const Spells := preload("spells.gd")
+const Forged := preload("forged.gd")
+const Owns := preload("own.gd")
 const Pings := preload("ping.gd")
 const RIM_EDGE := 0.6                   # how bright the thin line in a player's colour round their fighter is
 const RIM_GLOW := 0.3                   # and the pool of that colour on the ground under them
@@ -84,12 +90,22 @@ const TRAIL := {
 	"spear": {"style": 1, "c": Color("fff0c0"), "mix": 0.15}, "hammer": {"style": 2, "c": Color("ff9a3c"), "mix": 0.0}, "ripper": {"style": 3, "c": Color("ff5a2b"), "mix": 0.0},
 	"edge": {"style": 4, "c": Color("c07bff"), "mix": 0.0}, "glaive": {"style": 3, "c": Color("ff4468"), "mix": 0.1},
 	"wrench": {"style": 0, "c": Color("cfc4b4"), "mix": 0.25}, "breaker": {"style": 2, "c": Color("e8b070"), "mix": 0.0}, "drip": {"style": 1, "c": Color("f2e6d0"), "mix": 0.15},
-	"bonesaw": {"style": 1, "c": Color("f2e6d0"), "mix": 0.15}, "cane": {"style": 0, "c": Color("dcebff"), "mix": 0.1}, "scythe": {"style": 3, "c": Color("cfe2ff"), "mix": 0.0}}
+	"bonesaw": {"style": 1, "c": Color("f2e6d0"), "mix": 0.15}, "cane": {"style": 0, "c": Color("dcebff"), "mix": 0.1}, "scythe": {"style": 3, "c": Color("cfe2ff"), "mix": 0.0},
+	"bayonet": {"style": 1, "c": Color("ffc48a"), "mix": 0.0}, "knuckles": {"style": 2, "c": Color("e8a840"), "mix": 0.0}, "bar": {"style": 2, "c": Color("ffc24a"), "mix": 0.0}, "wrecker": {"style": 2, "c": Color("9a9aa4"), "mix": 0.0},
+	"grinder": {"style": 3, "c": Color("ff9a3c"), "mix": 0.0}, "cable": {"style": 1, "c": Color("fff2cc"), "mix": 0.0}, "crutch": {"style": 0, "c": Color("e8d8b4"), "mix": 0.15}, "paddles": {"style": 4, "c": Color("fff2cc"), "mix": 0.0},
+	"fan": {"style": 1, "c": Color("d2defa"), "mix": 0.0}, "mace": {"style": 2, "c": Color("b8d4f4"), "mix": 0.0}}
 ## The flash and the shots of guns that differ from the plain powder of a pistol. By gun, then by its twin
 const POWDER := {"rail": Color(0.35, 1.0, 0.95), "cannon": Color(0.75, 0.4, 1.0), "arc": Color(1.0, 0.96, 0.84), "dart": Color(1.0, 0.9, 0.76), "needle": Color(1.0, 0.92, 0.8),
-	"shard": Color(0.8, 0.9, 1.0), "icicle": Color(0.8, 0.9, 1.0), "returner": Color(1.0, 0.94, 0.82)}
+	"shard": Color(0.8, 0.9, 1.0), "icicle": Color(0.8, 0.9, 1.0), "returner": Color(1.0, 0.94, 0.82), "magnum": Color(1.0, 0.70, 0.24), "flamer": Color(0.95, 0.34, 0.05), "flushot": Color(0.85, 0.66, 0.10),
+	"sprayer": Color(0.6, 0.55, 0.45), "wand": Color(0.70, 0.86, 1.0), "storm": Color(1.0, 0.95, 0.80), "cards": Color(0.94, 0.90, 0.80), "writ": Color(0.93, 0.85, 0.70), "gavel": Color(0.95, 0.62, 0.24)}
+## 6.3: how each of the newer guns goes off: [size of the flash, does an empty case fly, how much it shakes, its sound, the pitch]
+const REPORT := {"returner": [0.3, false, 0.05, "wind", 1.8], "cards": [0.0, false, 0.05, "paper", 1.5], "writ": [0.2, false, 0.12, "paper", 0.8], "gavel": [0.4, false, 0.1, "gavel", 1.4], "ticker": [0.45, true, 0.05, "gun_pistol", 1.45],
+	"magnum": [1.3, true, 0.34, "gun_cannon", 1.5], "launcher": [0.7, false, 0.2, "shell_fire", 1.5], "flamer": [0.0, false, 0.03, "flame", 1.5], "cluster": [0.8, false, 0.25, "shell_fire", 1.8], "rivet": [0.4, false, 0.08, "nail", 1.5],
+	"arc": [0.6, false, 0.12, "zap", 1.0], "spiker": [0.6, false, 0.28, "nail", 0.9], "tube": [1.0, false, 0.35, "shell_fire", 1.1], "dart": [0.1, false, 0.05, "thrust", 1.7], "flushot": [0.1, false, 0.06, "spray", 1.8],
+	"sprayer": [0.0, false, 0.02, "spray", 1.3], "needle": [0.2, false, 0.15, "thrust", 1.3], "wand": [0.35, false, 0.05, "frost", 1.7], "shard": [0.4, false, 0.1, "glass", 1.7], "storm": [0.8, false, 0.2, "thunder", 1.8], "icicle": [0.6, false, 0.3, "frost", 1.2]}
 ## What a hit feels like by "how": number size and colour, seconds of hitstop, shake
 const FEEL := {
+	"spark": [15, Color("c9b6ff"), 0.0, 0.0],
 	"melee": [20, Color(1, 0.97, 0.92), 0.05, 0.1], "heavy": [28, Color(1, 0.9, 0.7), 0.06, 0.3], "gun": [18, Color(1.0, 0.85, 0.45), 0.012, 0.0], "spell": [22, Color(0.72, 0.82, 1.0), 0.02, 0.1],
 	"ult": [26, Color(1.0, 0.72, 0.95), 0.0, 0.0], "tower": [14, Color(0.45, 0.95, 0.85), 0.0, 0.0], "fence": [14, Color(0.5, 0.85, 1.0), 0.0, 0.0], "bleed": [13, Color(0.95, 0.25, 0.28), 0.0, 0.0], "burn": [13, Color(1.0, 0.55, 0.18), 0.0, 0.0]}
 
@@ -224,6 +240,9 @@ class FighterView:
 	var said_at := -9.0                # and when
 	var tail := ""                     # the act he still comes back from while he stands still
 	var tail_t := 0.0
+	var own := ""                      # 6.3: act "own": whose attack,
+	var own_what := ""                 # and which: "light" or "heavy"
+	var high := 0.0                    # metres off the ground in the middle of it
 
 
 class BuildView:
@@ -273,12 +292,21 @@ var fx: ViewFx
 var overlay: ViewOverlay
 var terrain: ViewTerrain
 var rift: ViewRift
-var inside := false                    # you stand in the Rift
+var town: ViewTown
+var inside := false                    # you stand in the Rift, in the town or in the ore depot: the land is hidden
+var in_town := false
+var hall := false                      # and this says it is the ore depot (halls.gd)
+var halls: ViewHalls
 var tells: Tells                       # elites, traits, raids, loot beams
 var freight: Freight                   # trucks and crates
+var deck: RefCounted                   # what the cards on a player's moves look like (view/deck.gd)
+var spells: Spells                     # 6.2: what every spell looks like
 var moves: Moves                       # 5.6: drawn attacks, the class ultimates and caught shots, for every player
+var owns: Owns                         # 6.3: the attacks that belong to one item
+var forged: Forged                     # 6.3: the forge's abilities on the item in the hand, and its hammer
 var siege: Siege                       # the lair, the Warden's hardening, anchors, shells, marks, a mate who is down
 var raid: RaidView                     # 5.12: the ore depot: walls, guns, spawners, the core and the marks on them
+var boxes: BoxView                    # the severance package a beaten boss leaves, and the light that climbs out of it
 var pings: Pings                       # what players point at
 var rim := 1.0                         # 0 = fighters without their colour on them (for a picture of before)
 var foes: Dictionary = {}              # fid -> FoeView
@@ -350,9 +378,6 @@ var _still_key := 0
 var _crop_mm: Dictionary = {}          # crop art -> MultiMesh
 var _crop_t := 0.0
 var _shots: Dictionary = {}            # id -> Mover
-var _coming: Array = []                 # thrown blades on their way back: [where, whose]
-var _blades: Array[MeshInstance3D] = []
-var _blades_n := 0
 var _tractors: Dictionary = {}         # cid -> {"node","at","flip"}
 var _ghost: MeshInstance3D
 var _ghost_model: Node3D
@@ -458,13 +483,19 @@ func _ready() -> void:
 	freight = Freight.new(self)
 	siege = Siege.new(self)
 	raid = RaidView.new(self)
+	boxes = BoxView.new(self)
 	moves = Moves.new(self)
+	deck = preload("deck.gd").new(self)
+	forged = Forged.new(self)
+	owns = Owns.new(self)
 	pings = Pings.new(self)
 	_card.size = Vector2.ONE
 	_card.center_offset = Vector3(0, 0.5, 0)
 	_card.custom_aabb = AABB(Vector3(-0.6, -0.1, -0.6), Vector3(1.2, 2.6, 1.2))
 	fx = ViewFx.new()
 	add_child(fx)
+	spells = Spells.new(self)
+	add_child(spells)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = QuadMesh.new()
@@ -535,7 +566,7 @@ func _dress_up() -> void:
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW if ao < 2 else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
 	var fog: bool = Settings.look("fog") and Settings.plus()
 	env.volumetric_fog_enabled = fog
-	env.volumetric_fog_density = 0.006
+	env.volumetric_fog_density = 0.0 if in_town else 0.006
 	env.volumetric_fog_albedo = Color("8fa4d0")
 	env.volumetric_fog_ambient_inject = 0.0
 	env.volumetric_fog_sky_affect = 0.0
@@ -563,6 +594,7 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 	_home = Node3D.new()
 	_root.add_child(_home)
 	inside = false
+	in_town = false
 	terrain = ViewTerrain.new()
 	_home.add_child(terrain)
 	terrain.build(world, _sprite, _mats)
@@ -571,6 +603,12 @@ func setup(w: Object, my_pid: int, my_cid := 0) -> void:
 	rift = ViewRift.new()
 	_root.add_child(rift)
 	rift.build(self, terrain.noise)
+	town = ViewTown.new()
+	_root.add_child(town)
+	town.build(self, terrain.noise)
+	halls = ViewHalls.new()
+	_root.add_child(halls)
+	halls.build(self)
 	_see_through = [terrain.ground, terrain.cliff]
 	for id: String in _mats:
 		if id.begins_with("rock_") or id.begins_with("tree_") or id.begins_with("deposit_") or id.begins_with("r:rift"):
@@ -633,9 +671,6 @@ func clear() -> void:
 	_flashes.clear()
 	_warm = WARM_FOR
 	_warm_node = null
-	_blades.clear()                        # they went with the root
-	_blades_n = 0
-	_coming.clear()
 	_ghost_model = null
 	_cued.clear()
 	_post_sets.clear()
@@ -644,11 +679,20 @@ func clear() -> void:
 	freight.clear()
 	siege.clear()
 	raid.clear()
+	boxes.clear()
 	moves.clear()
+	deck.clear()
+	spells.clear()
+	forged.clear()
+	owns.clear(true)
 	pings.clear()
 	rift = null
+	town = null
+	halls = null
+	hall = false
 	_home = null
 	inside = false
+	in_town = false
 	lock = 0
 	cue = {}
 	ring = {}
@@ -716,6 +760,8 @@ func _mat(id: String) -> ShaderMaterial:
 			m.set_shader_parameter("lift", 0.75)
 		elif id.begins_with("foe_"):
 			m.set_shader_parameter("lift", 0.5)
+		elif id.begins_with("spirit_"):          # what a card calls up, cut out of its painting
+			m.set_shader_parameter("lift", 0.38)
 		elif id.begins_with("held_"):
 			m.set_shader_parameter("lift", 0.35)
 			m.set_shader_parameter("dip", true)
@@ -789,7 +835,7 @@ func mouse_ground(screen: Vector2) -> Vector2:
 
 ## Metres the ground lies above y = 0 at a place on the map. Only for drawing: the rules are flat.
 func ground_y(at: Vector2) -> float:
-	return 0.0 if terrain == null or World.in_rift(at) else terrain.height_at(at)
+	return 0.0 if terrain == null or World.off_land(at) else terrain.height_at(at)
 
 
 ## The place on the ground at (x, z) in the 3D scene
@@ -1002,7 +1048,7 @@ func _move_camera(delta: float) -> void:
 	build_k = move_toward(build_k, 1.0 if _mode == "build" else 0.0, delta * 3.2)
 	var k := smoothstep(0.0, 1.0, build_k)
 	var want := me_at
-	var far: float = PLAY.dist
+	var far: float = VISTA.dist if in_town else PLAY.dist
 	var close := 0.0
 	if _boss > 0.0 and foes.has(int(_state.get("boss", 0))):
 		var b: FoeView = foes[int(_state.boss)]
@@ -1022,17 +1068,20 @@ func _move_camera(delta: float) -> void:
 	var m := get_viewport().get_mouse_position().clamp(Vector2.ZERO, vp)
 	var lean := (m / vp - Vector2(0.5, 0.5)) * 2.0
 	want += Vector2(lean.x * 2.4, lean.y * 2.0) * lerpf(1.0, 6.0, k)
+	if in_town:
+		want.y -= 2.5
 	var cut := _focus == Vector2.INF
 	_focus = want if cut else _focus.lerp(want, 1.0 - exp(-delta * lerpf(14.0, 5.0, k)))
 	_dist = lerpf(_dist, lerpf(far, BUILD.dist, k) * zoom, 1.0 - exp(-delta * 6.0))
 	_push = lerpf(_push, close, 1.0 - exp(-delta * 1.6))
-	_pitch = lerpf(PLAY.pitch - 4.0 * _push, BUILD.pitch, k)
+	_pitch = lerpf(VISTA.pitch if in_town else PLAY.pitch - 4.0 * _push, BUILD.pitch, k)
 	var s := 1.0 / cos(deg_to_rad(_pitch))
 	if absf(s - _stretch) > 0.002:
 		_stretch = s
 		for id: String in _mats:
 			Body.set_stretch(_mats[id], s)
 		fx.set_stretch(s)
+		spells.set_stretch(s)
 	_shake = maxf(0.0, _shake - delta * 1.9)
 	var q := _shake * _shake * 0.55 * float(Settings.v("shake"))
 	var j := Vector3(_rng.randf_range(-q, q), _rng.randf_range(-q, q), 0)
@@ -1136,6 +1185,7 @@ func show_state(state: Dictionary, delta: float) -> void:
 		if lock != 0:
 			Audio.cue("lock")
 	fx.begin()
+	spells.begin()
 	_wants.clear()
 	world.follow(state)
 	_tick -= real
@@ -1145,15 +1195,19 @@ func show_state(state: Dictionary, delta: float) -> void:
 	elif (_tick <= 0.0 or _scan_i >= 0) and not inside:
 		_scan_builds(state)
 	_draw_fighters(state, delta, real)
-	if World.in_rift(me_at) != inside:
+	if World.side(me_at) != _place():
 		_change_place()
-	elif inside and world.rift_key != rift.key:
+	elif inside and not hall and not in_town and world.rift_key != rift.key:
 		_lay_rift()
 	_move_camera(real)
 	if _pads_key == 0 and not inside:          # just arrived: the camera has only now got here
 		_scan_i = -1
 		_scan_builds(state, true)
-	if inside:
+	if in_town:
+		town.step(state, delta)
+	elif hall:
+		halls.step(Sim.Raid.base(state), delta)
+	elif inside:
 		rift.step(state, delta)
 	else:
 		_draw_builds(delta)
@@ -1169,15 +1223,21 @@ func show_state(state: Dictionary, delta: float) -> void:
 	_draw_foes(state, delta)
 	siege.step(state, delta, real)
 	raid.step(state, delta)
+	boxes.step(state, delta)
 	moves.step(delta)
+	forged.step(delta)
 	pings.step(real)
+	owns.step(state, delta)
 	_draw_shots(state, real)
-	_draw_zones(state)
+	_draw_zones(state, delta)
+	deck.step(delta)
+	owns.finish()
 	_draw_cues(real)
 	tells.step(state, delta, real)
 	_light(real)
 	_show_prints(delta)
 	fx.finish(delta)
+	spells.finish(delta)
 	_mood(real)
 	overlay.step(real)
 	frame_ms = (Time.get_ticks_usec() - t0) / 1000.0
@@ -1185,7 +1245,12 @@ func show_state(state: Dictionary, delta: float) -> void:
 
 ## Is this place on the side of the world you can see, and near enough to matter?
 func here_too(p: Vector2) -> bool:
-	return World.in_rift(p) == inside and (inside or p.distance_squared_to(me_at) < FAR * FAR or _seen.has_point(p))
+	return World.side(p) == _place() and (inside or p.distance_squared_to(me_at) < FAR * FAR or _seen.has_point(p))
+
+
+## World.side of where you are, as it is drawn
+func _place() -> int:
+	return 3 if in_town else 2 if hall else 1 if inside else 0
 
 
 static func rift_places() -> Dictionary:
@@ -1194,24 +1259,35 @@ static func rift_places() -> Dictionary:
 
 ## Through the portal, or back. The flash covers the cut.
 func _change_place() -> void:
-	inside = World.in_rift(me_at)
+	inside = World.off_land(me_at)
+	hall = World.side(me_at) == 2
+	in_town = World.side(me_at) == 3
 	_home.visible = not inside
-	rift.visible = inside
+	rift.visible = inside and not hall and not in_town
+	halls.visible = hall
+	town.visible = in_town
+	env.volumetric_fog_density = 0.0 if in_town else 0.006      # clear air up there
 	RenderingServer.global_shader_parameter_set("height_map", _flat if inside else terrain.height_tex)
 	near_builds.clear()
 	_flashes.clear()
 	fx.calm()
+	spells.clear()
 	overlay.wipe()
 	fx.set_wires([])
 	_shots.clear()
-	_coming.clear()
+	owns.clear()
 	tells.leave()
 	_flash_cut()
 	_scan_i = -1
 	for i in LAMPS:
 		_lamp_of[i] = {}
 		_lamps[i].light_energy = 0.0
-	if inside:
+	if in_town:
+		town.lay()
+		fx.set_still(town.still)
+	elif hall:
+		fx.set_still([])
+	elif inside:
 		_lay_rift()
 	else:
 		_pads_key = 0
@@ -1271,16 +1347,20 @@ func _mood(delta: float) -> void:
 	_grade.set_shader_parameter("white", _white)
 	if v:
 		_grade.set_shader_parameter("tone", v.color)
-	env.adjustment_saturation = lerpf(1.08 if inside else 1.12, 0.0, _down)
+	env.adjustment_saturation = lerpf(0.94 if in_town else 1.08 if inside else 1.12, 0.0, _down)
 	env.adjustment_brightness = lerpf(1.0, 0.85, _down)
 	var heat := _anger * 0.6                # only the old anger turns the air violet: a boss takes the light away instead
 	if inside:
-		var m := rift.mood()
+		var m := town.mood() if in_town else halls.mood() if hall else rift.mood()
 		env.background_color = m.back
 		env.fog_light_color = m.fog
 		env.ambient_light_color = m.air
 		_moon.light_color = m.light
-		_moon.light_energy = 1.7
+		_moon.light_energy = 0.8 if hall else m.get("sun", 1.7)
+		if in_town:
+			_moon.light_energy *= 1.0 if Settings.plus() else 0.85
+			env.fog_depth_begin = m.near
+			env.fog_depth_end = m.far
 	else:
 		_burn += delta
 		_moon.light_energy = MOON_E * lerpf(1.0, WAKE_AIR, wake)
@@ -1299,7 +1379,8 @@ func _mood(delta: float) -> void:
 			_moon.light_color = _moon.light_color.lerp(his[3], _boss)
 		_sky.set_shader_parameter("haze", haze)
 	Audio.ear = me_at
-	Audio.rift = rift.depth if inside else 0
+	Audio.rift = rift.depth if inside and not hall and not in_town else 0
+	Audio.town = in_town
 	Audio.boss = _boss_kind() if _boss > 0.0 else ""
 
 
@@ -1421,6 +1502,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 		if _rng.randf() < delta * 18.0:
 			fx.spark(Vector3(v.at.x + _rng.randf_range(-0.8, 0.8), _rng.randf_range(0.2, top), v.at.y + 0.3), Vector3(0, 1.5, 0), 0.5, 0.09, v.color.lightened(0.3), 0, -1.0)
 		return
+	deck.fighter(v, net)
 	if moves.fighter(v, net, act, delta, cid == me):      # 5.6: in the middle of Thousand Cuts nobody sees him, only the light
 		v.node.visible = false
 		if v.hold:
@@ -1491,6 +1573,11 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 				v.arm = v.dir
 			if v.t < Fighter.FLASH_TIME + 0.08:
 				v.flash = maxf(v.flash, 0.08)      # light on his edges, so he stands out from what he leaves behind
+		"own":                                 # 6.3
+			pose = "swing"
+			v.high = 0.0
+			push = owns.fighter(v, delta)
+			lift = v.high
 		"shoot":
 			pose = "swing"
 			v.arm = v.dir
@@ -1586,7 +1673,7 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 			v.tail = ""
 	if not v.down and past.is_empty():
 		past = Hero.keyed(act, v.t, v.how)
-	var got := past if not past.is_empty() else Hero.move("down", maxf(v.t, 9.0 if act != "down" else 0.0), 0, 0, 0) if v.down else (_ult_move(v) if act == "ult" else (Hero.blow(act, v.t, _swing(act, v.weapon, v.shape)) if Fighter.SWINGS.has(act) else Hero.move(act, v.t, v.steps, v.pace, fx.now + v.pid * 0.37)))
+	var got := past if not past.is_empty() else Hero.move("down", maxf(v.t, 9.0 if act != "down" else 0.0), 0, 0, 0) if v.down else (_ult_move(v) if act == "ult" else owns.clip(v) if act == "own" else (Hero.blow(act, v.t, _swing(act, v.weapon, v.shape)) if Fighter.SWINGS.has(act) else Hero.move(act, v.t, v.steps, v.pace, fx.now + v.pid * 0.37)))
 	var side := "b_" if back else "f_"
 	v.clip = side + String(got[0])
 	v.frame = got[1]
@@ -1605,6 +1692,8 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 		elif act == "walk":                        # his legs go where he goes, as far as his hips allow while he looks at the mouse
 			to += clampf(angle_difference(v.dir, v.going.angle() if on > 0.0 else v.going.angle() + PI), -0.7, 0.7)
 		v.face = to if v.face == INF or v.down else lerp_angle(v.face, to, 1.0 - exp(-real * (50.0 if act == "flash" or v.how == "land" and act == "shoot" else 24.0)))
+		if act == "own" and owns.turn(v) != INF:
+			v.face = owns.turn(v)
 		v.foot = Vector3(q.x, lift, q.y)
 		v.last3 = v.frame3
 		v.frame3 = Body.frame(v.foot, Body.yaw(v.face), Body.size(worn))
@@ -1623,13 +1712,15 @@ func _fighter(state: Dictionary, cid: int, net: Dictionary, delta: float, real: 
 		moves.ghosts(v)
 	_draw_held(v, net, pose, v.foot, tilt, sq, delta)
 	_trace(v, act, side, tilt)
+	spells.fighter(v, net, delta)
 	if float(net.get("shield", 0.0)) > 0.0:                    # the ward
 		var left := clampf(float(net.shield) / 40.0, 0, 1)
-		fx.glow(1, Vector3(q.x, 1.3, q.y + 0.5), 2.7, 2.6, Color(0.45, 0.72, 1.0, 0.65 + 0.35 * left), left)
+		spells.shell(cid, q, left, delta)
 	if float(net.get("ult", 0.0)) >= 100.0 and not v.down and act != "ult":
-		fx.mark(v.at, 1.5, 0.0, 0.07, {"shape": 11, "r": 1.05, "col": Color(1.0, 0.55, 0.95), "fade": 0.7 + 0.3 * sin(fx.now * 5.0)})
+		var full: Color = Moves.COL.get(String(net.get("klass", "")), Moves.COL[""])
+		fx.mark(v.at, 1.5, 0.0, 0.07, {"shape": 11, "r": 1.05, "col": full, "fade": 0.7 + 0.3 * sin(fx.now * 5.0)})
 		if _rng.randf() < delta * 14.0:
-			fx.spark(Vector3(v.at.x + _rng.randf_range(-0.5, 0.5), 0.1, v.at.y + _rng.randf_range(-0.3, 0.3)), Vector3(0, 1.7, 0), 0.8, 0.09, Color(1.0, 0.6, 0.95), 0, -0.5)
+			fx.spark(Vector3(v.at.x + _rng.randf_range(-0.5, 0.5), 0.1, v.at.y + _rng.randf_range(-0.3, 0.3)), Vector3(0, 1.7, 0), 0.8, 0.09, full, 0, -0.5)
 	v.node.set_instance_shader_parameter("i_tint", Vector4(1, 0.12, 0.1, v.red * 0.7) if v.red > 0.02 else Vector4(v.color.r, v.color.g, v.color.b, v.tint))
 	fx.decal(q, Vector2(1.7, 1.0) if not v.down else Vector2(2.4, 1.1), Color(0, 0, 0, 0.75), 0)
 	if not v.down:
@@ -1669,13 +1760,15 @@ func _has(script: Script, method: String) -> bool:
 
 
 func _trail_color(v: FighterView) -> Color:
+	if v.act == "own" and Owns.LOOK.has(v.own):
+		return Owns.col(v.own)
 	var t: Dictionary = TRAIL.get(v.weapon, TRAIL.pipe)
 	return (t.c as Color).lerp(v.color, t.mix)
 
 
 ## The pose for this moment of a blow. Also sets where the weapon points and plays the cut once it lands.
 func _swing_pose(v: FighterView, act: String, delta: float) -> String:
-	var s := _swing(act, v.weapon, v.shape)
+	var s := Fighter.longer(_swing(act, v.weapon, v.shape), Gear.Forge.num(Sim.look(_state, v.pid), v.weapon, "reach"))
 	var w: float = s.w
 	var a: float = s.a
 	var heavy := act in HEAVY
@@ -1805,14 +1898,15 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 		v.hold = _stand("held_pipe")
 	var id := v.weapon
 	var reload := float(net.get("reload", 0.0))
-	var shooting: bool = v.act in ["shoot", "beam"] and v.gun != ""
-	var drawn: bool = (v.hand == "gun" or v.act == "storm" or v.act == "volley" or (v.act == "flash" and v.how == "gun")) and v.gun != "" and not Fighter.SWINGS.has(v.act) and v.act != "ult"      # 5.4: the gun is what he fights with
+	var own: bool = v.act == "own"
+	var shooting: bool = (v.act in ["shoot", "beam"] or own and v.own == v.gun and owns.points(v)) and v.gun != ""
+	var drawn: bool = (v.hand == "gun" or v.act == "storm" or v.act == "volley" or (v.act == "flash" and v.how == "gun")) and v.gun != "" and not Fighter.SWINGS.has(v.act) and v.act != "ult" and not (own and v.own != v.gun)      # 5.4: the gun is what he fights with
 	var gun := shooting or drawn or (reload > 0.0 and v.gun != "" and v.act in ["idle", "walk"])
 	if drawn and reload <= 0.0 and v.act in ["idle", "walk"] and not v.down:
 		v.arm = v.dir                          # it points where he aims
 	if gun:
 		id = v.gun
-	v.hold.visible = v.act != "flask"
+	v.hold.visible = v.act != "flask" and not owns.thrown(v, id)
 	var solid := Body.has("hero")
 	var h := Hero.hand(v.clip, floorf(v.frame))
 	var item := Held.item(id)
@@ -1857,8 +1951,7 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 		if v.gun != "":
 			_fired(v, v.fire, v.hold.transform * Vector3(0.5, 1.0 - float(item.y), 0) if shooting else foot + Vector3(cos(v.fire), 1.1, sin(v.fire)))
 		v.fire = INF
-	var hone := int(Sim.look(_state, v.pid).get("hone", {}).get(id, 0))
-	var shine := clampf((hone - 2) / 3.0, 0, 1)
+	var shine := clampf((Gear.Forge.sharp(Sim.look(_state, v.pid), id) - 1.1) / 0.2, 0, 1)
 	var c := _trail_color(v) if not gun else v.color
 	var lv := clampi(int(v.power), 0, 3)       # built power glows on what he holds
 	if lv > 0:
@@ -1869,6 +1962,10 @@ func _draw_held(v: FighterView, net: Dictionary, pose: String, foot: Vector3, ti
 		shine = maxf(shine, 0.75)
 	v.hold.set_instance_shader_parameter("i_fx", Vector4(v.flash * 0.6 + v.charge * v.charge * (0.12 if solid else 0.35), 0.8 + 0.4 * shine + v.charge, 0.0, 0.3))
 	v.hold.set_instance_shader_parameter("i_edge", Color(c, maxf(maxf(shine * (0.45 + 0.15 * sin(fx.now * 3.0)), v.charge), lv * (0.22 + 0.06 * sin(fx.now * 6.0)))))
+	var made := Gear.Forge.on(Sim.look(_state, v.pid), id)
+	if not made.is_empty() and v.hold.visible and not v.down:
+		var line := 1.0 - float(item.y)
+		forged.draw(made, v.hold.transform * Vector3(float(item.x) - 0.5, line, 0), v.hold.transform * Vector3(0.5, line, 0), foot + Vector3(0, 1.2, 0.1), reload, delta)
 	if shine > 0.0 and _rng.randf() < delta * 5.0 * shine:
 		var p := v.hold.transform * Vector3(_rng.randf_range(-0.2, 0.5), 0.5, 0)
 		fx.spark(p, Vector3(0, 0.6, 0), 0.6, 0.07, c, 0, -0.5)
@@ -1881,7 +1978,7 @@ func _hold_solid(v: FighterView, id: String, gun: bool, shooting: bool, reload: 
 	var d: Vector3 = h[1]
 	var over: Vector3 = h[2]
 	var aimed := v.arm != INF and v.act != "spin"
-	if aimed or gun:
+	if (aimed or gun) and not (v.act == "own" and not owns.points(v)):
 		var turn := angle_difference(v.face, v.arm if aimed else v.face)
 		d = Vector3(-sin(turn), 0, cos(turn))
 		if gun and not shooting and reload > 0.0:      # reloading: muzzle up, rocking with each round
@@ -1898,7 +1995,7 @@ func _hold_solid(v: FighterView, id: String, gun: bool, shooting: bool, reload: 
 			d.y = clampf((0.08 - at.y) / long, -1.0, 1.0)
 			var flat := Vector2(d.x, d.z).normalized() * sqrt(1.0 - d.y * d.y)
 			d = Vector3(flat.x, d.y, flat.y)
-	if Fighter.SWINGS.has(v.act) or v.act in ["roll", "down", "ult", "slash", "flash", "shoot"] or absf(v.point.dot(d) - 0.05) > 0.9499:
+	if Fighter.SWINGS.has(v.act) or v.act in ["roll", "down", "ult", "slash", "flash", "shoot", "own"] or absf(v.point.dot(d) - 0.05) > 0.9499:
 		v.point = d
 	else:
 		v.point = v.point.slerp(d, 1.0 - exp(-delta * 24.0)).normalized()
@@ -1928,7 +2025,8 @@ func _trace(v: FighterView, act: String, side: String, tilt: float) -> void:
 		v.path.pop_front()
 	var ult := act == "ult"
 	var made := act == "slash" or (act == "flash" and v.how != "gun")      # 5.11
-	if v.down or not (ult or made or Fighter.SWINGS.has(act)) or not v.hold:
+	var own := act == "own" and not owns.points(v)
+	if v.down or not (ult or made or own or Fighter.SWINGS.has(act)) or not v.hold:
 		v.cut_t = INF
 		return
 	var t := v.t
@@ -1937,16 +2035,16 @@ func _trace(v: FighterView, act: String, side: String, tilt: float) -> void:
 	if t < v.cut_t:                        # a new blow: a gap in the trail
 		v.cut_t = maxf(0.0, t - 0.02)
 		v.path.append([now, Vector3.INF, Vector3.INF, 0.0])
-	var s := {} if ult or made else _swing(act, v.weapon, v.shape)
-	var item := Held.item(v.weapon)
+	var s := {} if ult or made or own else _swing(act, v.weapon, v.shape)
+	var item := Held.item(v.own if own else v.weapon)
 	var tip: float = float(item.m) * (1.0 - float(item.x)) * (1.12 if act in HEAVY or ult or made else 1.0)
 	var lean := Basis(Vector3.BACK, -tilt)
-	var n := clampi(ceili((t - v.cut_t) * (900.0 if made else 360.0)), 1, 24)
+	var n := clampi(ceili((t - v.cut_t) * (900.0 if made or own else 360.0)), 1, 24)
 	if t <= v.cut_t:
 		return
 	for i in range(1, n + 1):
 		var at := lerpf(v.cut_t, t, float(i) / n)
-		var got: Array = _ult_move(v) if ult else (Hero.keyed(act, at, v.how) if made else Hero.blow(act, at, s))
+		var got: Array = _ult_move(v) if ult else owns.clip(v, at) if own else (Hero.keyed(act, at, v.how) if made else Hero.blow(act, at, s))
 		if not got[2]:
 			if not v.path.is_empty() and v.path[-1][1] != Vector3.INF:
 				v.path.append([now, Vector3.INF, Vector3.INF, 0.0])
@@ -1955,7 +2053,7 @@ func _trace(v: FighterView, act: String, side: String, tilt: float) -> void:
 		var b := Vector3.ZERO
 		if Body.has("hero"):
 			var h := Body.hand(got[0], got[1])
-			var on := v.last3.interpolate_with(v.frame3, float(i) / n) if made else v.frame3      # he spins round in the middle of these
+			var on := v.last3.interpolate_with(v.frame3, float(i) / n) if made or own else v.frame3      # he spins round in the middle of these
 			a = on * (h[0] as Vector3)
 			b = on * (h[0] + h[1] * tip)
 		else:
@@ -2022,13 +2120,27 @@ func _fired(v: FighterView, dir: float, from: Vector3) -> void:
 	from.z += 0.1
 	var big: float = {"pistol": 0.8, "shotgun": 1.5, "rail": 1.3, "cannon": 1.8}.get(like, 1.0)
 	var c: Color = POWDER.get(v.gun, Color(1.0, 0.72, 0.28))
+	if REPORT.has(v.gun):
+		var p: Array = REPORT[v.gun]
+		big = p[0]
+		if big > 0.0:
+			fx.cut(12, from - g * 0.1, from + g * big, 0.4 * big, 0.09, c)
+			fx.spark(from, Vector3.ZERO, 0.08, 1.8 * big, c, 3)
+			fx.burst(Vector2(from.x, from.z), from.y, int(5 * big), 8.0, 0.2, 0.09, c, 2, 5.0, d)
+			flash(Vector2(from.x, from.z), 1.4, c, 4.0 * big, 8.0, 0.12)
+		if p[1]:
+			fx.spark(Vector3(v.at.x, 1.15, v.at.y + 0.1), Vector3(-d.x * 1.6 + _rng.randf_range(-0.5, 0.5), 3.2, 0.6), 0.8, 0.11, Color(1.0, 0.78, 0.3), 0, 11.0)
+		if v.pid == me:
+			shake(p[2])
+		Audio.cue(p[3], v.at, float(p[4]) * _rng.randf_range(0.95, 1.05))
+		return
 	fx.cut(12, from - g * 0.1, from + g * big * 1.1, 0.5 * big, 0.1, c)
 	fx.spark(from, Vector3.ZERO, 0.09, 2.0 * big, c, 3)
 	fx.burst(Vector2(from.x, from.z), from.y, int(6 * big), 9.0, 0.22, 0.09, c, 2, 5.0, d)
 	fx.spark(from, g * 1.4 + Vector3(0, 0.5, 0), 0.7, 0.55 * big, Color(0.35, 0.36, 0.42, 0.35), 1, -0.3, 2.0)
 	if like == "rail":
 		fx.cut(13, from, from + g * float(Defs.GUNS[v.gun].range), 0.5, 0.32, c)
-	elif not v.gun in ["arc", "shard", "icicle", "returner"]:      # the empty case
+	else:                                  # the empty case
 		fx.spark(Vector3(v.at.x, 1.15, v.at.y + 0.1), Vector3(-d.x * 1.6 + _rng.randf_range(-0.5, 0.5), 3.2, 0.6), 0.8, 0.11, Color(1.0, 0.78, 0.3), 0, 11.0)
 	flash(Vector2(from.x, from.z), 1.4, c, 5.0 * big, 9.0, 0.14)
 	if v.pid == me:
@@ -2105,6 +2217,8 @@ func _act_changed(v: FighterView, act: String) -> void:
 			Audio.cue("roll", v.at)
 		"parry":
 			v.flash = 0.7
+		"own":
+			owns.begin(v, _state.get("fighters", {}).get(v.pid, {}) if v.pid != me else _local)
 		"flask":
 			Audio.cue("flask", v.at)
 		"broken":
@@ -2122,7 +2236,7 @@ func _draw_foes(state: Dictionary, delta: float) -> void:
 	for fid: int in all:
 		var f: Dictionary = all[fid]
 		var v: FoeView = foes.get(fid)
-		if not here_too(Vector2(f.x, f.y)) and (World.in_rift(Vector2(f.x, f.y)) != inside or fid != boss) or raid.hides(Vector2(f.x, f.y)):
+		if not here_too(Vector2(f.x, f.y)) and (World.side(Vector2(f.x, f.y)) != _place() or fid != boss) or raid.hides(Vector2(f.x, f.y)):
 			if v:
 				v.node.queue_free()
 				foes.erase(fid)
@@ -2174,6 +2288,8 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 		v.at = v.move.at
 	v.dir = lerp_angle(v.dir, f.dir, 1.0 - exp(-delta * 20.0))
 	v.slow = f.get("slow", 0.0)
+	if float(f.get("halt", 0.0)) > 0.0 and f.act != "dead":
+		spells.held(fid, v, float(f.halt))
 	v.cid = f.cid
 	v.from = int(f.get("from", 0))
 	v.friend = v.cid != 0 and v.from == 0 and v.kind not in PEOPLE
@@ -2187,7 +2303,7 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 	v.flash = maxf(0.0, v.flash - delta * 8.0)
 	if f.act != v.act:
 		if f.act == "held":
-			fx.ring(v.at, v.top + 2.0, 0.5, Color(1.0, 0.6, 0.95))
+			fx.ring(v.at, v.top + 2.0, 0.5, Moves.COL.blade)
 		elif f.act == "roar":
 			Audio.cue("roar", v.at)
 			fx.ring(v.at, 14.0, 1.1, VIOLET)
@@ -2275,12 +2391,12 @@ func _foe(fid: int, v: FoeView, f: Dictionary, delta: float) -> void:
 			lift = 0.18 + 0.05 * sin(v.t * 7.0)
 			push.x = sin(v.t * 53.0) * 0.03
 			sq = Vector2(0.98, 1.02)
-			edge = Color(1.0, 0.6, 0.95, 0.9)
-			fx.mark(v.at, v.top * 0.5 + 1.2, 0.0, 0.08, {"shape": 15, "r": v.top * 0.42 + 0.9, "col": Color(1.0, 0.45, 0.9)})
+			edge = Color(Moves.COL.blade, 0.9)
+			fx.mark(v.at, v.top * 0.5 + 1.2, 0.0, 0.08, {"shape": 15, "r": v.top * 0.42 + 0.9, "col": Spells.WAX})
 			for i in 2:
 				var a := v.t * 2.2 + i * PI
 				var rr := v.top * 0.32 + 0.4
-				fx.line(12, Vector3(v.at.x + cos(a) * rr, 0.05, v.at.y + 0.2), Vector3(v.at.x - cos(a) * rr, v.top * 0.95, v.at.y + 0.2), 0.16, Color(1.0, 0.5, 0.95, 0.8), 0.3)
+				fx.line(12, Vector3(v.at.x + cos(a) * rr, 0.05, v.at.y + 0.2), Vector3(v.at.x - cos(a) * rr, v.top * 0.95, v.at.y + 0.2), 0.16, Color(Moves.COL.blade, 0.8), 0.3)
 		"stagger":
 			pose = "stagger"
 			tilt = sin(v.t * 5.0) * 0.035
@@ -2587,7 +2703,6 @@ func _foe_lands(v: FoeView, a: Dictionary) -> void:
 # ---------------------------------------------------------------- shots and zones
 
 func _draw_shots(state: Dictionary, delta: float) -> void:
-	_blades_n = 0
 	var here := {}
 	for s: Dictionary in state.get("shots", []):
 		if not here_too(Vector2(s.x, s.y)):
@@ -2619,19 +2734,17 @@ func _draw_shots(state: Dictionary, delta: float) -> void:
 		var from: String = m.get_meta("gun", "")
 		if s.kind in ["bullet", "pellet", "rail", "shell"]:
 			c = POWDER.get(from, POWDER.get(Attacks.GUN_SHOT.find_key(s.kind), c))
+		m.set_meta("kind", s.kind)
+		if mine and spells.shot(s, m.at, delta):
+			continue
 		if s.has("heavy"):                     # 5.17: a heavy shot is thick and leaves a trail
 			var hc := c.lerp(Color.WHITE, 0.3)
 			fx.line(11, here3 - g * 3.2, here3 + g * 0.3, 0.55 + 0.12 * int(s.heavy), hc)
 			fx.glow(2, here3, 1.1, 1.1, hc)
 			fx.spark(here3 - g * 0.6, Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0, 1.2), _rng.randf_range(-1, 1)), 0.4, 0.13, c, 0, 3.0)
+		if s.has("id_of") and owns.shot(s, m.at, delta):
+			continue
 		match s.kind:
-			"bullet", "pellet" when from == "returner":      # the blade itself, turning
-				_spin_blade(m.at, int(m.get_meta("pid")), c)
-				continue
-			"bullet", "pellet" when from == "launcher":      # a small grenade
-				moves.bomb(here3, Color(1.0, 0.62, 0.3), 0.6)
-				fx.line(11, here3 - g * 0.9, here3, 0.2, Color(0.8, 0.7, 0.6, 0.6))
-				continue
 			"bullet", "pellet":
 				var long := 1.6 if s.kind == "bullet" else 0.8
 				fx.line(11, here3 - g * long, here3 + g * 0.15, 0.24 if s.kind == "bullet" else 0.17, c)
@@ -2679,11 +2792,6 @@ func _draw_shots(state: Dictionary, delta: float) -> void:
 				fx.line(11, here3 - g * 1.8, here3 + g * 0.2, 0.55, c)
 				fx.spark(here3, Vector3(-d.x * 2.0, _rng.randf_range(0, 2.0), -d.y * 2.0), 0.4, 0.13, c, 0, 6.0)
 				fx.decal(m.at, Vector2(3.0, 2.4), Color(c, 0.6), 1)
-			"lance":
-				c = Color(0.55, 0.88, 1.0)
-				fx.line(11, here3 - g * 2.4, here3 + g * 0.6, 0.7, c)
-				fx.spark(here3, Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0, 1.5), _rng.randf_range(-1, 1)), 0.5, 0.13, c, 0, 5.0)
-				fx.decal(m.at, Vector2(3.4, 2.4), Color(c, 0.6), 1)
 			"shell" when from == "icicle":           # a spear of ice
 				fx.line(11, here3 - g * 2.2, here3 + g * 0.9, 0.8, c)
 				fx.line(12, here3 - g * 0.6, here3 + g * 1.0, 0.3, Color.WHITE)
@@ -2704,53 +2812,25 @@ func _draw_shots(state: Dictionary, delta: float) -> void:
 		_wants.append({"id": "s%d" % s.id, "at": m.at, "h": 1.2, "c": c, "e": 2.2, "r": 6.0, "w": 2.2})
 	for id: int in _shots.keys():
 		if not here.has(id):
-			fx.burst(_shots[id].at, 1.0, 6, 5.0, 0.3, 0.1, Color(1, 0.8, 0.5), 2)
-			if _shots[id].get_meta("gun", "") == "returner":
-				_coming.append([_shots[id].at, _shots[id].get_meta("pid")])
+			if not spells.shot_ends(_shots[id].get_meta("kind", ""), _shots[id].at):
+				fx.burst(_shots[id].at, 1.0, 6, 5.0, 0.3, 0.1, Color(1, 0.8, 0.5), 2)
 			_shots.erase(id)
-	for k: Array in _coming.duplicate():         # the thrown blade flies home. Only to be seen: it does nothing on the way
-		var v: FighterView = fighters.get(k[1])
-		if v == null or k[0].distance_to(v.at) < 0.8 or k[0].distance_to(v.at) > 30.0:
-			_coming.erase(k)
-			continue
-		k[0] = k[0].move_toward(v.at, 34.0 * delta)
-		_spin_blade(k[0], k[1], POWDER.returner)
-	for i in range(_blades_n, _blades.size()):
-		_blades[i].visible = false
-
-
-## The Lawyer's thrown blade: the weapon itself, flat and turning. The cards for it are kept and used again
-func _spin_blade(at: Vector2, pid: int, c: Color) -> void:
-	if _blades_n >= _blades.size():
-		var n := _stand("held_returner")
-		n.mesh = Held.solid("returner")
-		n.scale = Vector3.ONE
-		_blades.append(n)
-	var b: MeshInstance3D = _blades[_blades_n]
-	_blades_n += 1
-	var v: FighterView = fighters.get(pid)
-	var art := Art.info("held_returner")
-	var m := float(Held.item("returner").m)
-	var a := fx.now * 30.0
-	var d := Vector3(cos(a), 0, sin(a))
-	b.material_override = _mat("solid_returner_%d" % (v.look if v else 0))
-	b.visible = true
-	var basis := Basis(d * m, d.cross(Vector3.UP) * m * art.h / art.w, Vector3.UP * m)
-	b.transform = Transform3D(basis, Vector3(at.x, 1.0, at.y) - basis * Vector3(0.0, 0.5, 0))
-	b.set_instance_shader_parameter("i_foot", Vector2(at.x - b.position.x, at.y - b.position.z))
-	fx.line(11, Vector3(at.x, 1.0, at.y) - d.cross(Vector3.UP) * 0.4, Vector3(at.x, 1.0, at.y) + d.cross(Vector3.UP) * 0.4, 0.1, Color(c, 0.35))
-	fx.decal(at, Vector2(1.4, 1.0), Color(0, 0, 0, 0.4), 0)
 
 
 static func k_of(s: Dictionary) -> Dictionary:
 	return Attacks.SHOTS.get(s.kind, Attacks.SHOTS.spit)
 
 
-func _draw_zones(state: Dictionary) -> void:
+func _draw_zones(state: Dictionary, delta: float) -> void:
 	var i := 0
 	for z: Dictionary in state.get("zones", []):
 		var at := Vector2(z.x, z.y)
 		if not here_too(at):
+			continue
+		if z.kind == "card":
+			deck.zone(z, delta)
+			continue
+		if spells.zone(z, delta):
 			continue
 		var c: Color = {"heal": Color(0.15, 1.0, 0.5), "frost": Color(0.3, 0.75, 1.0), "fire": Color(1.0, 0.33, 0.05), "void": Color(0.62, 0.25, 1.0), "meteor": Color(1.0, 0.5, 0.15), "spikes": Color(0.85, 0.75, 0.6)}.get(z.kind, Color.WHITE)
 		if z.kind == "stuck" or z.kind == "charge" and z.get("special", false):      # 5.9: a leader's charge (red: get out) and a player's Sticky charge
@@ -2758,19 +2838,17 @@ func _draw_zones(state: Dictionary) -> void:
 			_wants.append({"id": "z%d" % i, "at": at, "h": 1.5, "c": c, "e": 2.6, "r": z.r + 4.0, "w": 2.0})
 			i += 1
 			continue
+		if z.kind == "charge":                 # 6.5: every other bomb of a Liquidator
+			moves.ults.bomb(z)
+			_wants.append({"id": "z%d" % i, "at": at, "h": 1.5, "c": Moves.COL.blast, "e": 1.4, "r": z.r + 3.0, "w": 1.6})
+			i += 1
+			continue
+		if z.kind == "own":                    # 6.3: laid by one item
+			owns.zone(z, i)
+			i += 1
+			continue
 		if z.kind == "turret":                 # 6.1: an Engineer's
 			moves.six.turret(z, _color_of(int(z.get("cid", 0))))
-			continue
-		if z.kind == "void":
-			fx.mark(at, z.r + 0.4, 0.0, 0.08, {"shape": 13, "r": z.r, "col": c, "fade": clampf(z.left * 3.0, 0, 1)})
-			fx.glow(2, Vector3(at.x, 1.0, at.y), 1.8, 1.8, c)
-			for k in 2:
-				var a := _rng.randf() * TAU
-				var o: Vector2 = Vector2.from_angle(a) * float(z.r)
-				var inward: Vector2 = -o * 1.6 + o.orthogonal() * 0.9
-				fx.spark(Vector3(at.x + o.x, 0.3, at.y + o.y), Vector3(inward.x, 0.6, inward.y), 0.55, 0.14, c.lightened(0.2), 0)
-			_wants.append({"id": "z%d" % i, "at": at, "h": 1.5, "c": c, "e": 2.6, "r": z.r + 4.0, "w": 2.6})
-			i += 1
 			continue
 		if z.kind == "spikes":                 # the ground cracks, then they burst out
 			var key := "%d,%.1f,%.1f" % [int(z.get("n", 0)), z.x, z.y]
@@ -2783,19 +2861,6 @@ func _draw_zones(state: Dictionary) -> void:
 					moves.six.ice(at, Vector2.from_angle(z.get("dir", 0.0)))
 				else:
 					_spike(at, Vector2.from_angle(z.get("dir", 0.0)))
-			continue
-		if z.kind == "meteor":                  # it falls for as long as the zone has left
-			var fall: float = z.get("life", z.get("max", 1.0))
-			var k := clampf(1.0 - z.left / maxf(fall, 0.05), 0, 1)
-			fx.mark(at, z.r * 2.0 + 0.4, 0.0, 0.09, {"shape": 14, "r": z.r, "col": Color(0.45, 0.8, 1.0), "p": k})      # blue: this one is yours
-			var up := (1.0 - k) * 15.0
-			var rock := Vector3(at.x + up * 0.55, up + 0.6, at.y + 0.1)
-			fx.glow(3, rock, 2.6, 2.6, c)
-			fx.line(11, rock + Vector3(3.3, 6.0, 0), rock, 2.6, c)
-			fx.spark(rock, Vector3(_rng.randf_range(0, 2), _rng.randf_range(1, 4), 0), 0.6, 0.22, c, 0)
-			fx.decal(at, Vector2.ONE * (3.0 + 6.0 * k), Color(c, 0.8 * k), 1)
-			_wants.append({"id": "z%d" % i, "at": at, "h": 2.0, "c": c, "e": 3.5 * k, "r": 11.0, "w": 3.0})
-			i += 1
 			continue
 		if z.kind in ["tar", "smoke"]:         # laid by the company's shells, sim/spoils.gd
 			raid.cloud(at, z)
@@ -3465,7 +3530,7 @@ func _flash_lamps(from: int, n: int) -> void:
 func _look_lamps(delta: float, most: int) -> void:
 	# the best few candidates near the camera get the real lights
 	var best: Array[Dictionary] = []
-	for list: Array[Dictionary] in [_wants, _spots]:
+	for list: Array[Dictionary] in [_wants, town.spots if in_town else _spots]:
 		for s: Dictionary in list:
 			var at: Vector2 = s.at
 			if not _seen.grow(6.0).has_point(at):
@@ -3514,7 +3579,7 @@ func _look_lamps(delta: float, most: int) -> void:
 
 # ---------------------------------------------------------------- events
 
-## 5.17: what only a move of yours needs (the storm dragon's ice, the light a flash leaves, the mech) stands for a moment under your feet, too small to see,
+## 5.17: what only a move of yours needs (the light a flash leaves, the mech) stands for a moment under your feet, too small to see,
 ## when a game begins. Otherwise the graphics card gets it ready in the middle of the first ultimate, and the picture hangs
 func _warm_up() -> void:
 	if _warm == 0 or _root == null:
@@ -3522,7 +3587,6 @@ func _warm_up() -> void:
 	_warm -= 1
 	if _warm == WARM_FOR - 1:
 		_warm_node = Node3D.new()
-		_warm_node.add_child(Moves.Six._body_of_ice())
 		for id: String in (["ghost_hero", "body_foreman"] if Body.has("hero") and Body.has("foreman") else []):
 			var n := _stand(id, _warm_node)
 			n.mesh = Body._all[id.trim_prefix("ghost_").trim_prefix("body_")].mesh
@@ -3573,6 +3637,7 @@ func play_event(e: Dictionary) -> void:
 	raid.event(e)
 	siege.event(e)                             # it looks for itself where things are
 	pings.event(e)
+	forged.event(e)
 	if not here_too(at) and e.get("kind", "") not in ["boss", "warp", "takeover", "won", "raid", "chapter", "item"]:
 		return                                 # it happened on the other side of the portal, or far away
 	var near := clampf(1.0 - at.distance_to(me_at) / 24.0, 0, 1)
@@ -3580,6 +3645,8 @@ func play_event(e: Dictionary) -> void:
 	match e.get("kind", ""):
 		"fx":
 			_play_fx(e.get("what", ""), at, e)
+		"own":
+			owns.event(e, at, near)
 		"parry":
 			_clash(at.lerp(me_at, 0.6))
 		"strike":
@@ -3635,14 +3702,39 @@ func play_event(e: Dictionary) -> void:
 				overlay.word("TAKEOVER", rc.lightened(0.3), 0.9)
 		"kit":                                 # 6.1: chilled, frozen, shattered
 			moves.six.kit(e, at, near)
+		"card":
+			deck.event(e, _who(e) == me, near)
 		"move":
 			moves.event(e, at, _color_of(_who(e)), _who(e) == me, near)
+			if e.get("what", "") == "counter":   # the town's Counter-offer: a parry everybody around feels
+				var cr: float = e.get("r", 4.0)
+				fx.ring(at, cr, 0.3, Color(1.0, 0.86, 0.5))
+				fx.burst(at, 0.9, 18, 8.0, 0.4, 0.12, Color(1.0, 0.9, 0.6), 2)
+				flash(at, 1.4, Color(1.0, 0.85, 0.5), 5.0, 9.0, 0.25)
+		"town":
+			if e.get("what", "") == "dose":
+				fx.ring(at, 2.4, 0.4, Color(0.5, 1.0, 0.7))
+				fx.burst(at, 1.0, 18, 3.0, 0.9, 0.11, Color(0.6, 1.0, 0.75), 0, -2.0)
+				Audio.cue("item_1", at)
+			elif e.get("what", "") == "buy":
+				Audio.cue("item_0", at)
+		"quest":
+			if e.get("what", "") == "done":
+				fx.ring(at, 5.0, 0.6, GOLD)
+				fx.burst(at, 1.2, 40, 6.0, 1.2, 0.13, GOLD, 0, 6.0)
+				flash(at, 2.0, GOLD, 6.0, 12.0, 0.5)
+				Audio.cue("item_3", at)
 		"beam":
 			if e.get("what", "") == "start":
 				flash(at, 1.4, BEAM_COL, 8.0, 14.0, 0.5)
 				Audio.cue("gun_rail", at)
 		"boom":
 			var r: float = e.get("r", 2.5)
+			if e.get("how", "") == "gun" and _state.fighters.get(int(e.get("by", 0)), {}).get("klass", "") == "mage":
+				owns.shatter(at, r, near)
+				return
+			if spells.boom(at, r, near) or moves.ults.boom(at, r, near):
+				return
 			fx.ring(at, r + 1.0, 0.4, Color(1.0, 0.6, 0.25))
 			fx.play(at, r + 0.6, _rng.randf() * TAU, 0.06, 1.6, {"shape": 16, "r": r, "col": Color(1.0, 0.4, 0.1)})
 			fx.spark(Vector3(at.x, 0.9, at.y + 0.3), Vector3.ZERO, 0.22, r * 2.6, Color(1.0, 0.8, 0.5), 3)
@@ -3735,6 +3827,15 @@ func play_event(e: Dictionary) -> void:
 			fx.burst(at, 0.9, 26 if not gone or not gone.elite else 50, 6.0, 0.9, 0.13, ash, 0, 8.0)
 			shake(0.25 * near)
 			flash(at, 1.2, ash, 3.0, 7.0, 0.35)
+		"forge":                          # an ability took hold (combat/forged.gd)
+			if foes.has(e.get("fid", -1)):
+				var v: FoeView = foes[e.fid]
+				if e.get("what", "") == "echo":
+					v.flash = 0.5
+					fx.ring(v.at, 0.9, 0.3, Gear.Forge.ABILITIES.echo.color)
+					return
+				v.flash = 0.8             # the stars are in view/forged.gd
+				overlay.number(v.at, v.top + 0.4, "STUNNED" if float(e.get("t", 0.0)) > 0.0 else "SHAKEN", Color("ffe08a"), 20, 0.9)
 		"stagger":
 			if foes.has(e.get("fid", -1)):
 				var v: FoeView = foes[e.fid]
@@ -3745,13 +3846,21 @@ func play_event(e: Dictionary) -> void:
 				hitstop(0.09)
 				shake(0.5)
 		"cast":
-			if not _mine(e) or e.get("spell", "") not in ["blink", "ward"]:      # those two have shown themselves already
-				_cast(e.get("spell", ""), at, e.get("dir", 0.0), e.get("to", at))
+			var id := String(e.get("spell", ""))
+			if not id in ["blink", "ward"]:
+				spells.cast(id, _who(e), at, e.get("dir", 0.0), e.get("to", at), _who(e) == me, near)
+			elif not _mine(e):                 # your own have shown themselves already
+				if id == "ward":
+					spells.ward(_who(e), at)
+				elif e.get("to", at) != at:
+					spells.blink(at, e.to)
 		"chain":
-			var pts: Array = e.pts
-			for i in pts.size() - 1:
-				fx.bolt(pts[i], pts[i + 1], Color(0.75, 0.55, 1.0))
-			flash(at, 1.4, Color(0.75, 0.55, 1.0), 6.0, 11.0, 0.25)
+			if e.get("small", false):         # a Chain spark from the forge: several a second
+				var pts: Array = e.pts
+				for i in pts.size() - 1:
+					fx.bolt(pts[i], pts[i + 1], Color(0.75, 0.55, 1.0))
+				return
+			spells.chain(e.pts)
 			shake(0.3 * near)
 		"tower":
 			for v: BuildView in near_builds:
@@ -3809,14 +3918,12 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 		"ult_go":
 			_ult_till = fx.now + 6.0
 		"ult_ready":
-			fx.ring(at, 4.5, 0.6, Color(1.0, 0.55, 0.95))
-			fx.burst(at, 0.4, 24, 4.0, 1.1, 0.12, Color(1.0, 0.6, 0.95), 0, -2.0)
+			var full: Color = Moves.COL.get(String(_state.get("fighters", {}).get(me, {}).get("klass", "")), Moves.COL[""])
+			fx.ring(at, 4.5, 0.6, full)
+			fx.burst(at, 0.4, 24, 4.0, 1.1, 0.12, full, 0, -2.0)
 		"blink":
 			var from: Vector2 = e.get("from", at)
-			for p: Vector2 in ([from, at] if from != at else [at]):
-				fx.ring(p, 1.8, 0.3, Color(0.6, 0.5, 1.0))
-				fx.burst(p, 0.9, 14, 5.0, 0.4, 0.13, Color(0.7, 0.6, 1.0), 2)
-			fx.cut(11, Vector3(from.x, 1.0, from.y), Vector3(at.x, 1.0, at.y), 1.4, 0.2, Color(0.6, 0.5, 1.0))
+			spells.blink(from, at)
 		"trait":
 			tells.trait_shown(String(e.get("id", "")), at, true)
 		"no_room":
@@ -3834,11 +3941,9 @@ func _play_fx(what: String, at: Vector2, e: Dictionary = {}) -> void:
 			Audio.cue("foe_draw", at)
 		"ward":
 			if e.has("n"):                     # it took a hit
-				fx.burst(at, 1.2, 10, 5.0, 0.35, 0.1, Color(0.6, 0.85, 1.0), 2)
-				fx.ring(at, 1.8, 0.2, Color(0.45, 0.72, 1.0))
+				spells.ward_hit(me, at)
 				return
-			fx.ring(at, 2.6, 0.45, Color(0.45, 0.72, 1.0))
-			fx.burst(at, 1.0, 14, 3.5, 0.6, 0.1, Color(0.6, 0.85, 1.0), 0, -1.0)
+			spells.ward(me, at)
 		"block":
 			fx.burst(at, 1.2, 9, 5.0, 0.35, 0.1, Color(1, 0.7, 0.35), 2)
 			shake(0.24)
@@ -4029,36 +4134,6 @@ func _ult_cut(weapon: String, mid: Vector3, top: float, c: Color, k: float, n: i
 		_:
 			fx.cut(12, mid - d, mid + d, (0.5 if weapon != "edge" else 0.8) * k, 0.2, c, wait)
 	fx.burst(Vector2(mid.x, mid.z), mid.y, int(8 * k), 8.0, 0.4, 0.12, c, 2)
-
-
-func _cast(spell: String, at: Vector2, dir: float, to: Vector2) -> void:
-	match spell:
-		"bolt":
-			fx.burst(at, 1.1, 12, 6.0, 0.35, 0.14, Color(1, 0.55, 0.15), 0, 4.0, Vector2.from_angle(dir))
-			shake(0.15)
-		"frost":
-			fx.ring(at, 5.0, 0.45, Color(0.45, 0.85, 1.0))
-			fx.burst(at, 0.6, 34, 8.0, 0.7, 0.14, Color(0.65, 0.92, 1.0), 0, 6.0)
-			flash(at, 1.4, Color(0.45, 0.8, 1.0), 6.0, 12.0, 0.5)
-			shake(0.25)
-		"chain":
-			fx.burst(at, 1.2, 12, 5.0, 0.3, 0.12, Color(0.75, 0.55, 1.0), 2)
-		"heal":
-			fx.ring(at, 3.2, 0.5, Color(0.2, 1.0, 0.55))
-			flash(at, 1.4, Color(0.25, 1.0, 0.5), 4.0, 9.0, 0.6)
-		"lance":
-			fx.burst(at, 1.1, 12, 7.0, 0.4, 0.13, Color(0.6, 0.9, 1.0), 0, 4.0, Vector2.from_angle(dir))
-			shake(0.15)
-		"spikes":
-			fx.dust(at + Vector2.from_angle(dir), 8, 1.2)
-			shake(0.35)
-		"void":
-			fx.ring(to, 5.0, 0.5, VIOLET)
-		"blink":
-			if to != at:
-				_play_fx("blink", to, {"from": at})
-		"ward":
-			fx.ring(at, 2.6, 0.45, Color(0.45, 0.72, 1.0))
 
 
 func _spike(p: Vector2, d: Vector2) -> void:

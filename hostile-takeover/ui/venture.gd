@@ -365,7 +365,7 @@ func _todo(id: String) -> Dictionary:
 			var armed := have("mortar") > 0
 			var begun: bool = float(depot().get("t0", 0.0)) > 0.0
 			return {"id": id, "line": ("Ore depot: " + depot_line()) if begun else "Raid the ore depot", "more": ("Tap %s on its walls and the guns in its yard and the mortar fires at them. " % UiSkin.key("ping") if armed else "")
-				+ "Hold %s on a target and the cannon at headquarters fires at it: %d shells a shot. " % [UiSkin.key("ping"), SimSiege.CANNON_SHELLS] + "The roof stops shells: go in, break the two power locks, then the core in the vault. Then the way to the lair is open.", "nav": "build", "tab": "siege"}
+				+ "Hold %s on a target and the cannon at headquarters fires at it: %d shells a shot. " % [UiSkin.key("ping"), SimSiege.CANNON_SHELLS] + "Only shells break its front door. Inside, plaques tell you in which order to ring the bells, and that opens the ballroom. Beat the Foreman and break the core.", "nav": "build", "tab": "siege"}
 		"camp":
 			return {"id": id, "line": "Set a camp near the lair", "more": "Open ground in the hills, inside the ring round his lair. Trucks fill it with shells, rations and items.", "nav": "build", "tab": "siege"}
 		"mortar": return {"id": id, "line": "Bring a mortar", "more": "Build it inside the ring round your camp. It lobs a shell every 4 s for as long as the camp has some.", "nav": "build", "tab": "siege"}

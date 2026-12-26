@@ -52,6 +52,8 @@ var _menu: UiPause               # ui/pause_menu.gd
 var _settings: UiSettings
 var _toast: VBoxContainer
 var _cards: UiCards
+var _pips: UiDeckPips            # ui/deck_pips.gd: the cards on your moves while you fight
+var _rip: UiRip                  # ui/rip.gd: a pack in your hands
 var _notes: UiNotes
 var _map: UiMap
 var _mini: UiMapMini
@@ -69,14 +71,16 @@ const TOP := 56.0          # panels start here
 const LOW := 72.0          # and end this far above the bottom
 const BODY_W := 404.0      # the plate with your health, bottom left: the menu buttons stay right of it
 const Wheel := preload("res://ui/wheel.gd")
+const UiForge := preload("res://ui/p_forge.gd")      # 6.3: abilities on weapons, at the forge
 var pad: Control = null               # the controller (ui/pad.gd), put here by main.gd
+var _caught_up := false               # "While you were away" has opened by itself since you sat down
 const MORE := [["chapter", KEY_J], ["mail", KEY_P]]      # menus without a button in the row, and the key each has unless the project gives it one
 ## The five menu buttons: [id, name, the action whose key it shows]. Stocks is a sixth, only in a game against other companies.
 const NAV := [["build", "Build", "build"], ["company", "Company", "company"], ["market", "Market", "market"], ["character", "Character", "gear"], ["map", "Map", "map"], ["stocks", "Stocks", "stocks"]]
 ## The two buttons that hold several pages: [page id, name, the panel it shows, that panel's tab or ""]
 const PAGES := {"company": [["company", "Overview", "company", ""], ["assets", "Buildings", "assets", ""], ["bank", "Bank", "bank", ""]],
-	"character": [["kit", "Class", "gear", "kit"], ["gear", "Gear", "gear", ""], ["skills", "Skills", "skills", ""]]}
-const OLD_KEYS := ["gear", "skills", "bank", "assets"]      # keys from before the five buttons: each still opens its page
+	"character": [["kit", "Class", "gear", "kit"], ["gear", "Gear", "gear", ""], ["skills", "Skills", "skills", ""], ["cards", "Cards", "cards", ""]]}
+const OLD_KEYS := ["cards", "gear", "skills", "bank", "assets"]      # keys from before the five buttons: each still opens its page
 
 
 func _ready() -> void:
@@ -93,6 +97,8 @@ func _ready() -> void:
 	school = UiSchool.new(self)
 	_hud = UiHud.new(self)
 	add_child(_hud)
+	_pips = UiDeckPips.new(self)
+	add_child(_pips)
 	_mini = UiMapMini.new(self)
 	add_child(_mini)
 	_stage = UiStage.new()
@@ -102,8 +108,8 @@ func _ready() -> void:
 	_notes = UiNotes.new(self)
 	add_child(_notes)
 	for p: Array in [["build", UiBuild.new(self, 480)], ["market", UiMarket.new(self, 480)], ["bank", UiBank.new(self, 480)],
-			["stocks", UiStocks.new(self, 480)], ["assets", UiAssets.new(self, 480)], ["company", UiCompany.new(self, 480)], ["gear", UiGear.new(self, 480)], ["skills", UiSkills.new(self, 480)], ["target", UiTarget.new(self, 340)],
-			["chapter", UiChapter.new(self, 480)], ["venture", UiVenturePanel.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)]]:
+			["stocks", UiStocks.new(self, 480)], ["assets", UiAssets.new(self, 480)], ["company", UiCompany.new(self, 480)], ["gear", UiGear.new(self, 480)], ["skills", UiSkills.new(self, 480)], ["cards", UiDeck.new(self, 480)], ["target", UiTarget.new(self, 340)],
+			["chapter", UiChapter.new(self, 480)], ["venture", UiVenturePanel.new(self, 480)], ["mail", UiMail.new(self, 480)], ["portal", UiPortal.new(self, 480)], ["town", UiTown.new(self, 480)], ["forge", UiForge.new(self, 480)], ["catchup", UiCatchup.new(self, 480)]]:
 		var n: UiPanel = p[1]
 		_panels[p[0]] = n
 		add_child(n)
@@ -123,6 +129,8 @@ func _ready() -> void:
 		_nav.add_child(b)
 	_map = UiMap.new(self)
 	add_child(_map)
+	_rip = UiRip.new(self)
+	add_child(_rip)
 	add_child(school)                  # over the map: a lesson goes on while you look at it
 	_toast = UiSkin.col([], 6)
 	add_child(_toast)
@@ -149,10 +157,10 @@ func _layout() -> void:
 		if id == "target":
 			_place(n, 0, 0, 0, 0, 8, TOP, 348, TOP)
 			continue
-		if id == "skills":
-			n.custom_minimum_size.x = size.x - 16.0 if size.x < 1160.0 else minf(size.x - 356.0, 1040.0)      # leaves your health in view when there is room
+		if id == "skills" or id == "cards":
+			n.custom_minimum_size.x = size.x - 16.0 if size.x < 1160.0 or together() and id == "skills" else minf(size.x - 356.0, 1040.0)      # leaves your health in view when there is room
 		n.grow_horizontal = Control.GROW_DIRECTION_BEGIN      # whatever is wider than planned grows into the screen, never off its right edge
-		_place(n, 1, 0, 1, 1, -8 - n.custom_minimum_size.x, TOP, -8, -low())
+		_place(n, 1, 0, 1, 1, -8 - n.custom_minimum_size.x, TOP, -8, -maxf(low(), 106.0) if id == "skills" and together() else -low())      # the tree is as wide as the screen: it ends above your health
 	_nav_rows()
 	_notes.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_notes.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -193,7 +201,7 @@ func _shown_nav() -> int:
 
 ## The chapter, mail and map keys, for as long as the project itself has none for them.
 static func ensure_keys() -> void:
-	for m: Array in MORE + [["map", KEY_X], ["assets", KEY_U], ["orders", KEY_T]]:
+	for m: Array in MORE + [["map", KEY_M], ["assets", KEY_U], ["orders", KEY_T], ["cards", KEY_6]]:
 		if not InputMap.has_action(m[0]):
 			InputMap.add_action(m[0])
 			var e := InputEventKey.new()
@@ -239,7 +247,9 @@ func setup(my_pid: int, my_cid := 0) -> void:
 	goals.reset()
 	ensure_keys()
 	_cards.fresh()
+	_rip.fresh()
 	_notes.fresh()
+	_caught_up = false
 	if hosting:
 		_cards.push({"kind": "invite"})
 	while not _stack.is_empty():
@@ -377,6 +387,8 @@ func show_event(e: Dictionary) -> void:
 				if not e.get("item", {}).is_empty():
 					got.append(facts.title(e["item"]))
 				show_reply("In the crate: %s" % (", ".join(got) if not got.is_empty() else "nothing but dust"), true)
+		"box":
+			_box(e)
 		"raid":
 			_raid(e)
 		"siege":
@@ -394,15 +406,82 @@ func show_event(e: Dictionary) -> void:
 		"travel":
 			if int(e.get("pid", 0)) == pid and e.get("what", "") == "cancel":
 				show_reply({"moved": "Travel stopped: you moved", "hurt": "Travel stopped: you were hit", "fought": "Travel stopped: you are fighting", "gone": "Travel stopped: the warp pad is gone"}.get(String(e.get("why", "")), "Travel stopped"))
+		"deck":
+			if int(e.get("pid", 0)) == pid:
+				_deck(e)
 		"rift":
 			if mine or facts.inside():
 				match String(e.get("what", "")):
 					"open", "deeper": _hud.banner("DEPTH %d" % facts.depth(), UiSkin.BONE, "An elite is waiting at the bottom" if facts.depth() % 3 == 0 else "")
+		"town":
+			_town(e)
+		"quest":
+			_quest(e)
 	_hud.event(e)
 	goals.event(e)
 	school.event(e)
 	_cards.event(e)
+	_rip.event(e)
+	_pips.event(e)
 	_notes.event(e)
+
+
+func _town(e: Dictionary) -> void:
+	var me_ := int(e.get("pid", 0)) == pid
+	match String(e.get("what", "")):
+		"open":
+			_hud.banner("THE PORTAL LEADS TO A TOWN", UiSkin.AMBER, "Shops, a blacksmith and people with work for you. Go to the portal")
+		"enter":
+			if me_:
+				_hud.place(Town.TITLE, Town.ABOUT)
+			elif int(e.get("cid", 0)) == cid:
+				_hud.say("%s went to the town" % UiSkin.pl_name(state, int(e.get("pid", 0))))
+		"dose":
+			if me_:
+				show_reply("%s: %s" % [Town.DOSES[e.id].title, Town.DOSES[e.id].about], true)
+		"meal":
+			if int(e.get("cid", 0)) == cid:
+				show_reply("%s for everybody: %s" % [Town.MEALS[e.id].title, Town.MEALS[e.id].about] if me_ else "%s bought %s for the party: %s" % [UiSkin.pl_name(state, int(e.get("pid", 0))), String(Town.MEALS[e.id].title).to_lower(), Town.MEALS[e.id].about], true)
+		"hungry":
+			if int(e.get("cid", 0)) == cid:
+				show_reply("The party's meal has worn off")
+		"sober":
+			if me_:
+				show_reply("Your dose has worn off")
+
+
+func _quest(e: Dictionary) -> void:
+	if int(e.get("pid", 0)) != pid or not Town.QUESTS.has(e.get("id", "")):
+		return
+	var q: Dictionary = Town.QUESTS[e.id]
+	match String(e.get("what", "")):
+		"accept":
+			show_reply("Quest: %s" % q.title, true)
+		"ready":
+			show_reply("%s is done. Take it to %s in the town" % [q.title, Town.PEOPLE[q.to].title], true)
+		"done":
+			var got: Dictionary = e.get("got", {})
+			var what := String(q.title)
+			if got.has("ability"):
+				what = Town.ABILITIES[got.ability].title
+			elif got.has("item"):
+				what = facts.title(got.item)
+			elif got.has("spell"):
+				what = Gear.SPELLS[got.spell].title
+			elif got.has("boon"):
+				what = Boons.TOWN[got.boon].title
+			_hud.banner(what.to_upper(), UiSkin.AMBER, Town.reward_text(e.id, Gear.klass_of(my())) if not got.has("ability") else Town.ABILITIES[got.ability].about)
+			show_reply("%s: \"%s\"" % [Town.PEOPLE[q.to].title, q.done], true)
+
+
+## Something happened to my cards
+func _deck(e: Dictionary) -> void:
+	var who := UiSkin.pl_name(state, int(e.get("by", 0)))
+	match String(e.get("what", "")):
+		"merge": show_reply("%s is level %d now" % [Deck.title(e.id), int(e.get("lv", 2))], true)
+		"scrap": show_reply("%s became %d essence" % [Deck.title(e.id), int(e.get("n", 0))], true)
+		"traded": show_reply("You and %s traded cards" % who, true)
+		"refused": show_reply("%s does not want to trade" % who)
 
 
 ## A team mate (or you) pointed at something: a mark on the small map and the big one in their colour with their name, and a short line.
@@ -461,17 +540,36 @@ func _siege(e: Dictionary) -> void:
 		"pack", "anchors_back": show_reply(String(e.get("text", "")))
 
 
+## The box a boss leaves (sim/box.gd). What I got is put into my hands by the pack screen; a friend's pack is one short line.
+func _box(e: Dictionary) -> void:
+	var text := String(e.get("text", ""))
+	match String(e.get("what", "")):
+		"drop":
+			if Sim.Box.waits(Sim.Box.all(state).get(int(e.get("id", 0)), {}), pid):
+				show_reply("The boss left a severance package. There is a pack of cards in it for each of you", true)
+		"got":
+			if int(e.get("pid", 0)) != pid:      # mine is put into my hands (ui/rip.gd)
+				show_reply("%s took a %s" % [UiSkin.pl_name(state, int(e.get("pid", 0))), text], true)
+		"home":
+			if pid in e.get("who", []):
+				show_reply(text, true)
+
+
 ## 5.12: the raid on the ore depot. Taking it gets a card of its own (UiCards).
 func _base(e: Dictionary) -> void:
 	var text := String(e.get("text", ""))
 	match String(e.get("what", "")):
 		"wake":
-			_hud.banner("THE ORE DEPOT", UiSkin.RED, "Break in. Two power locks hold the vault with the core shut")
+			_hud.banner("THE ORE DEPOT", UiSkin.RED, "Break into the yard, then shell the front door")
 		"broken":
 			if text != "" and (String(e.get("of", "")) != "wall" or e.get("how", "") != "shell"):
 				show_reply(text, true)
 		"room": show_reply(text)         # 5.17: what is in the room somebody has just opened
-		"wave", "shrug", "sortie": show_reply(text)
+		"shrug", "sortie", "ward": show_reply(text)
+		"clue", "unward", "beaten": show_reply(text, true)
+		"ring":
+			if text != "":
+				show_reply(text)
 		"mark":
 			if int(e.get("pid", 0)) == pid:
 				show_reply(text, e.get("fires", false))
@@ -565,7 +663,7 @@ func mouse_over_ui() -> bool:
 		return true
 	if not _hud.visible:
 		return false
-	if _map.visible:
+	if _map.visible or _rip.visible:
 		return true
 	var m := get_global_mouse_position()
 	if _cards.visible or _notes.over(m) or _nav.get_global_rect().has_point(m) or _hud.over(m):
@@ -586,7 +684,7 @@ func holding() -> bool:
 
 
 func panel_open() -> bool:
-	return not _stack.is_empty() or _menu.visible or _settings.visible or _map.visible
+	return not _stack.is_empty() or _menu.visible or _settings.visible or _map.visible or _rip.visible
 
 
 ## Is something open that the "what E does here" prompt (main.gd) would be drawn over? Any page (also Skills and the target page,
@@ -612,6 +710,9 @@ func right_click() -> bool:
 	if _menu.visible:
 		_menu.visible = false
 		_changed()
+		return true
+	if _rip.visible:
+		_rip.close()
 		return true
 	if _map.visible:
 		close_map()
@@ -775,6 +876,16 @@ func _page(group: String, id: String) -> Array:
 	return PAGES[group][0]
 
 
+## A pack in your hands: this one, or the best one you have. Says why when it can't be opened here.
+func open_pack(id := 0) -> void:
+	var why := SimPacks.can_open(state, pid)
+	if why != "":
+		show_reply(why)
+		return
+	_rip.open(id)
+	_changed()
+
+
 ## The page of a big menu that is on screen now, "" when the menu is shut.
 func page_open(group: String) -> String:
 	for pg: Array in PAGES[group]:
@@ -802,6 +913,8 @@ func pages_of(p: UiPanel) -> Array:
 	var out := []
 	var now := page_open(g)
 	for pg: Array in PAGES[g]:
+		if pg[0] == "cards" and not together():
+			continue
 		out.append([pg[0], pg[1], pg[0] == now, pg[3], g])
 	return out
 
@@ -827,20 +940,23 @@ func open_item(id: int) -> void:
 	_panels["gear"].redo()
 
 
-## What E does where you stand, when it is something the menus take care of: [key action, text] or []. The portal, for now.
+## What E does where you stand, when it is something the menus take care of: [key action, text] or []. The portal, and people in the town.
 func prompt() -> Array:
+	var who := facts.folk()
+	if who != "":
+		return ["use", "Go home" if who == "gate" else "Talk to %s, %s" % [Town.PEOPLE[who].title, String(Town.PEOPLE[who].job).to_lower()]]
 	if not facts.at_portal() or facts.rift().get("phase", "") == "boss" and rules.boss_awake():
 		return []
-	return ["use", "The portal: the Rift and the bosses"]
+	return ["use", "The portal: %sthe Rift and the bosses" % ("the town, " if SimTown.open(state) else "")]
 
 
-## Opens a panel by name: build market bank stocks company gear skills chapter mail portal, or the map.
+## Opens a panel by name: build market bank stocks company gear skills chapter mail portal town forge, or the map.
 func open(id: String, tab := "") -> void:
 	if id == "map":
 		open_map()
 		return
 	id = _panel_id(id)
-	if id == "stocks" and together():
+	if id == "stocks" and together() or id == "cards" and not together():
 		return
 	open_panel(_panels[id])
 	if tab != "":
@@ -902,7 +1018,7 @@ func _changed() -> void:
 		_nav_btns[id].on = nav_on(id)
 		_nav_btns[id].queue_redraw()
 	_dirty = true
-	panel_changed.emit(not _stack.is_empty() or _map.visible)
+	panel_changed.emit(not _stack.is_empty() or _map.visible or _rip.visible)
 
 
 func nav_on(id: String) -> bool:
@@ -926,7 +1042,7 @@ func free_right() -> float:
 
 
 func left_taken() -> bool:
-	return _panels["target"].visible or _panels["skills"].visible
+	return _panels["target"].visible or _panels["skills"].visible or _panels["cards"].visible
 
 
 func tip() -> Array:
@@ -956,12 +1072,19 @@ func _process(dt: float) -> void:
 			set_target(0)
 		if _panels["portal"].visible and not facts.at_portal():
 			close_panel(_panels["portal"])      # you walked away, or went in
+		if _panels["forge"].visible and Sim.Smith.at_forge(state, pid, practice) != "":
+			close_panel(_panels["forge"])
+		if _panels["town"].visible and facts.folk() != _panels["town"].who:
+			close_panel(_panels["town"])
 		goals.tick()
 		_cards.tick()
 		_walk()
 		_mini.slow()
 		_nav.visible = _stage_clear() and not (_cards.visible and size.y < 600.0)      # big menus on a small screen: the card needs the room
 		_nav_rows()
+		if not _caught_up and not practice and _stack.is_empty() and _stage_clear() and not _cards.visible and UiCatchup.waiting(my()):
+			_caught_up = true             # once each time you sit down: the host clears the page when it hears it was seen
+			open("catchup")
 		_notes.tick(not _cards.visible and not practice and facts.calm())
 		for p in _stack:
 			p.tick()
@@ -978,7 +1101,7 @@ func _process(dt: float) -> void:
 ## About five times a second: the marker goes when you reach it, and a new region says its name once you are well inside.
 func _walk() -> void:
 	var at := facts.me_at()
-	if at.x < 0.0 or World.in_rift(at):
+	if at.x < 0.0 or World.off_land(at):
 		return
 	if mark is Vector2 and at.distance_to(mark) < 5.0:
 		set_mark(null)
@@ -1003,12 +1126,12 @@ func _walk() -> void:
 func _badges() -> void:
 	var m := me()
 	var vote: Dictionary = state.get("vote", {})
-	var n := {"character": int(m.get("points", 0)), "company": rules.offers().size() + (1 if not together() and not vote.is_empty() and not vote.get("yes", {}).has(cid) else 0)}
+	var n := {"character": int(my().get("points", m.get("points", 0))) + (Packs.of(my()).size() + SimDeck.asked(state, pid).size() if together() else 0), "company": rules.offers().size() + (1 if not together() and not vote.is_empty() and not vote.get("yes", {}).has(cid) else 0)}
 	var want := goals.want()
 	for id: String in _nav_btns:
 		var b: UiW.Nav = _nav_btns[id]
 		var hint: bool = nav_for(String(want.get("nav", ""))) == id and not nav_on(id)
-		b.visible = (not practice or id == "character") and not (id == "build" and facts.inside()) and not (id == "stocks" and together())
+		b.visible = (not practice or id == "character") and not (id == "build" and (facts.inside() or facts.in_town())) and not (id == "stocks" and together())
 		if b.badge != int(n.get(id, 0)) or b.hint != hint:
 			b.badge = int(n.get(id, 0))
 			b.hint = hint
@@ -1041,6 +1164,13 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e.is_action("use") and (_panels["portal"].visible or facts.at_portal() and not is_building()):
 		toggle("portal")
+		accept_event()
+		return
+	if e.is_action("use") and facts.folk() != "" and not is_building():
+		if facts.folk() == "gate":
+			cmd("town", {"do": "leave"})
+		else:
+			toggle("town")
 		accept_event()
 		return
 	if e.is_action("map") and not practice:

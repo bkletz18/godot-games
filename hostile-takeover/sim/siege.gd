@@ -855,7 +855,8 @@ static func _downs(sim: Sim, cid: int, dt: float) -> void:
 ## Seconds this player has to hold the use key beside somebody to get them up. 6.1: a Medic needs one
 static func revive_hold(state: Dictionary, by: int) -> float:
 	var p: Variant = state.get("players", {}).get(by)
-	return float(Gear.KIT_TUNE.revive) if p is Dictionary and Gear.perks(p).triage else REVIVE_HOLD
+	var meal: Dictionary = state.get("companies", {}).get(Sim.firm(state, by), {}).get("meal", {})      # the caterer's cake
+	return (float(Gear.KIT_TUNE.revive) if p is Dictionary and Gear.perks(p).triage else REVIVE_HOLD) * float(Town.MEALS.get(meal.get("id", ""), {}).get("revive", 1.0))
 
 
 ## Gets somebody up where they lie. Their own machine does the standing up. by: who helped
@@ -1074,7 +1075,10 @@ static func ammo_camp(state: Dictionary, pid: int) -> Variant:
 
 
 ## The rounds a player can reload from: the company's storage, and in the hills what the trucks brought to the camp. Works on a guest's state.
+const FREE_AMMO := 999                # 6.2: what a class whose main weapon shoots always has
 static func ammo_for(state: Dictionary, pid: int) -> int:
+	if Gear.free_ammo(Sim.look(state, pid)):
+		return FREE_AMMO
 	var n := int(Sim.look(state, pid).get("stock", {}).get("ammo", 0))
 	var camp = ammo_camp(state, pid)
 	return n + (int(camp.get("store", {}).get("ammo", 0)) if camp != null else 0)
@@ -1395,9 +1399,10 @@ static func kit_take(sim: Sim, pid: int, id: String) -> String:
 		return "Nobody makes that"
 	var p: Dictionary = s.players[pid]
 	var cid := Sim.firm(s, pid)
-	if p.kit.size() >= KIT_SLOTS:
+	var lent := SimCatchup.lent(p)        # a real item takes the place of a lent one
+	if p.kit.size() >= KIT_SLOTS and lent.is_empty():
 		return "Your kit is full: %d items" % KIT_SLOTS
-	if p.kit.count(id) >= KIT_SAME:
+	if p.kit.count(id) >= KIT_SAME and not id in lent:
 		return "Two of a kind is the most you can carry"
 	var place := _kit_place(sim, pid, cid)
 	if place == "":
@@ -1407,6 +1412,7 @@ static func kit_take(sim: Sim, pid: int, id: String) -> String:
 	if int(from.get(good, 0)) < 1:
 		return "The camp has none. Trucks bring what the factory makes" if place == "camp" else "There is none in storage. The factory makes it"
 	from[good] -= 1
+	SimCatchup.make_room(p, id)
 	p.kit.append(id)
 	if String(p.get(Gear.KLASS, "")) == "" and p.has(Gear.KLASS):      # a seat without a class: what the kit now makes them is stored, once
 		p[Gear.KLASS] = String(Gear.playing(p.kit).id)
@@ -1438,7 +1444,7 @@ static func kit_drop(sim: Sim, pid: int, slot: int) -> String:
 	var to: Dictionary = s.companies[cid].stock
 	if place == "camp" and int(s.builds[sim._camps[cid]].store.get(good, 0)) < KIT_CAP:
 		to = s.builds[sim._camps[cid]].store
-	if Defs.GOODS.has(good):
+	if Defs.GOODS.has(good) and not SimCatchup.gave_back(p, id):
 		to[good] = int(to.get(good, 0)) + 1
 	sim.emit_event({"kind": "kit", "what": "drop", "pid": pid, "cid": cid, "id": id, "at": sim.where(pid)})
 	return ""
@@ -1471,9 +1477,13 @@ static func klass_change(sim: Sim, pid: int, id: String) -> String:
 	if why != "":
 		return why
 	var was := Gear.klass_of(p)
+	if was == id and String(p.get(Gear.KLASS, "")) == id:
+		return "You are %s already" % Gear.a_klass(id)
+	var had := SimCatchup.unlend(p)       # lent items follow the class
 	var no := Gear.change(p, s.companies[cid], id)
 	if no != "":
 		return no
+	SimCatchup._lend(p, had)
 	sim.change_character(pid, id)
 	sim.emit_event({"kind": "klass", "what": "change", "pid": pid, "cid": cid, "id": id, "was": was, "at": sim.where(pid),
 		"text": "%s is now %s" % [sim.who(pid), Gear.a_klass(id)]})
@@ -1658,7 +1668,11 @@ static func _spot(v: Variant) -> Vector2:
 	elif v is Array and v.size() == 2 and (v[0] is float or v[0] is int) and (v[1] is float or v[1] is int):
 		at = Vector2(float(v[0]), float(v[1]))
 	var land := Vector2(Defs.LAND) * Defs.CELL
-	if not is_finite(at.x) or not is_finite(at.y) or at.x < 0.0 or at.y < 0.0 or at.x > land.x or at.y > land.y:
+	if not is_finite(at.x) or not is_finite(at.y):
+		return Vector2.INF
+	if World.Halls.room_at(at) >= 0:      # 6.2: inside the ore depot, where can_hit has the last word
+		return at
+	if at.x < 0.0 or at.y < 0.0 or at.x > land.x or at.y > land.y:
 		return Vector2.INF
 	return at
 
@@ -1694,6 +1708,8 @@ static func hq_at(state: Dictionary, cid: int) -> Variant:
 ## Does the cannon reach this spot: near enough to headquarters, or to the siege camp or a captured base? Works on a guest's state.
 static func in_reach(state: Dictionary, cid: int, at: Vector2) -> bool:
 	var home: Variant = hq_at(state, cid)
+	if World.off_land(at):                # 6.2: into the ore depot, through the glass over its ballroom
+		return home != null and Sim.Raid.glass(state, at)
 	var camp := Checks.camp_at(state, cid)
 	return home != null and at.distance_to(home) <= CANNON_FAR or camp != Vector2.INF and at.distance_to(camp) <= CANNON_CAMP \
 		or Sim.Raid.ours(state) and not Sim.Spoils.shut(state) and at.distance_to(Sim.Raid.middle(state)) <= CANNON_CAMP
@@ -1714,6 +1730,8 @@ static func seen(state: Dictionary, cid: int, at: Vector2) -> bool:
 
 ## "" = the cannon may fire at this spot. Works on a guest's state.
 static func can_hit(state: Dictionary, cid: int, at: Vector2) -> String:
+	if World.off_land(at) and not in_reach(state, cid, at):
+		return "The roof stops shells. Only the ballroom has a glass one"
 	if not in_reach(state, cid, at):
 		return "Too far for the cannon. It reaches %d m from headquarters and %d m round your camp" % [int(CANNON_FAR), int(CANNON_CAMP)]
 	return "" if seen(state, cid, at) else "Nobody sees that spot. Somebody has to stand within %d m of it" % int(CANNON_EYES)
@@ -1802,6 +1820,8 @@ static func call_target(state: Dictionary, at: Vector2, fid := 0) -> Dictionary:
 			if a.hp > 0.0 and Vector2(a.x, a.y).distance_to(at) <= CALL_SNAP:
 				out = {"of": "anchor", "tid": int(a.id), "name": "Anchor"}
 		var b := Sim.Raid.base(state)
+		if Sim.Raid.boss_of(state).has("ward") and Sim.Raid.glass(state, at):      # 6.2: a shot into the ballroom means its boss while he is armoured
+			out = {"of": "foe", "tid": int(b.bfid), "name": String(Sim.Raid.boss_of(state).kind).capitalize()}
 		var i := Sim.Raid.part_at(b, at) if out.is_empty() and Sim.Raid.stands(state) else -1
 		if i >= 0:
 			out = {"of": "part", "tid": i, "name": Sim.Raid.NAMES[Sim.Raid.kind(i)]}
@@ -1916,7 +1936,7 @@ static func _cannon(sim: Sim) -> void:
 				if Vector2(o.x, o.y).distance_to(at) <= r + float(SimAnger.SIZE.get(o.kind, 0.5)):
 					_blast(sim, fid, CANNON_DMG, who)
 					hit = true
-		hit = Sim.Raid.shell(sim, at, r, CANNON_DMG, cid) or hit
+		hit = Sim.Raid.shell(sim, at, r, CANNON_DMG, cid, true) or hit
 		Sim.Spoils.landed(sim, at, r, true)
 		sim.emit_event({"kind": "cannon", "what": "land", "id": int(x.get("id", 0)), "at": at, "r": r, "hit": hit, "pid": pid, "cid": cid})
 		if hit:

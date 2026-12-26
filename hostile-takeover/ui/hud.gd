@@ -32,11 +32,14 @@ var _ult_at := -99.0
 var _ult_was := 0.0
 var _ready_was: Array[bool] = [true, true, true, true]
 var _ready_at: Array[float] = [-9.0, -9.0, -9.0, -9.0]
+var _row := Rect2()                 # your spells, the ultimate and its two signs: no pointer lies on them
 var _flags: Array[Rect2] = []       # pointers drawn this frame, so they never cover each other
 var siege: UiSiege
 var console: Console                  # orbs and sockets, on a wide screen
 var _lv_at := -99.0                  # a level was gained: a small note by the level number
 var _lv := 0
+var _later := {}                     # what later_step() last found, and when it looked
+var _later_at := -9.0
 var _guide_was: Variant = null       # state.guide_done as last seen, null before the first look
 var _hills_at := -99.0               # the hills goal just appeared: it glows for a while
 var _feed: Array = []                # short lines about the team: [text, colour, when, key, cost, n]
@@ -118,8 +121,10 @@ func _ready() -> void:
 		sg.connect(_chap.queue_redraw)
 	_chap.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			if not klass_step().is_empty():      # the class step opens the Class page
+			if not klass_step().is_empty() and (klass_step()["fix"] != "wait" or later_step().is_empty()):      # the class step opens the Class page
 				ui.open("gear", "kit")
+			elif not later_step().is_empty():
+				ui.open("build", String(later_step()["tab"]))
 			else:
 				ui.toggle("chapter"))
 	add_child(_chap)
@@ -546,7 +551,7 @@ func _draw_top() -> void:
 	var tools := 140.0 if _map_x.visible else 100.0
 	_map_x.position = Vector2(w - 122, 7)
 	_map_x.tooltip_text = "Map (%s)" % UiSkin.key("map")
-	_chap.visible = not ui.practice and not ui.left_taken() and not ui.facts.inside() and not ui.on_stage() and hills_shown()
+	_chap.visible = not ui.practice and not ui.left_taken() and not ui.facts.inside() and not ui.facts.in_town() and not ui.on_stage() and hills_shown()
 	if ui.practice:             # no company to run here
 		_goal_x.visible = false
 		_goals_end = BAR + 8.0
@@ -583,7 +588,7 @@ func _draw_top() -> void:
 	_mail_x.badge = new_
 	_mail_x.tooltip_text = "Mail (%s)%s" % [UiSkin.key("mail"), ". %d unread" % new_ if new_ > 0 else ""]
 	if not race:
-		_draw_goals(c)
+		_draw_left(c)
 		return
 	# anger
 	x += 26.0
@@ -619,7 +624,7 @@ func _draw_top() -> void:
 		from = gx - 62.0
 		_t(c, Vector2(from, 34), rt, UiSkin.AMBER if rank == 1 else UiSkin.TEXT, 22, "t")
 	_hover(3, from, w - tools + 8.0, "What your company is worth, and what it needs %s.\nYou are number %d of %d." % ["for this chapter" if story > 0.0 else "to win", rank, st["companies"].size()])
-	_draw_goals(c)
+	_draw_left(c)
 
 
 func _hover(i: int, from: float, to: float, text: String) -> void:
@@ -674,13 +679,26 @@ func klass_step() -> Dictionary:
 	return Guide.klass_step(ui.state, ui.pid)
 
 
+## A tower and a tractor, once the factory stands and there is cash for them (Guide.later_step). Looked up once a second: it reads all your land.
+func later_step() -> Dictionary:
+	if not ui.together() or ui.practice or ui.goals.active() or ui.venture.raiding() or not ui.venture.step()["id"] in ["depot", "camp"]:
+		return {}
+	if absf(_now() - _later_at) > 1.0:
+		_later_at = _now()
+		_later = Guide.later_step(ui.state, ui.rules.sim().world, ui.cid)
+	return _later
+
+
 ## Together: the next step for the hills, always in sight. A click opens the Venture panel.
 func _draw_venture(c: Control, hot: bool) -> void:
 	var st := ui.venture.step()
 	if ui.goals.active() and not ui.goals.to_hills() and st["id"] in UiVenture.STEPS:      # one piece of advice at a time: the first steps come first
 		st = {"id": "later", "line": "The Warden holds them. Later"}
 	var ks := klass_step()                # 5.7: after the factory, one class item comes before the camp
-	if not ks.is_empty():
+	var later := later_step()
+	if not later.is_empty() and (ks.is_empty() or ks["fix"] == "wait"):      # while the class item is being made too
+		st = {"id": "base", "line": String(later["short"])}
+	elif not ks.is_empty():
 		st = {"id": "klass", "line": String(ks["text"])}
 	var raid := ui.venture.raiding()      # 5.12: at its walls what is left of the depot comes before all of that
 	if raid:
@@ -695,7 +713,7 @@ func _draw_venture(c: Control, hot: bool) -> void:
 	if glow > 0.0:
 		c.queue_redraw()
 	var x := UiW.Key.paint(c, Vector2(8, 5), UiSkin.cap("chapter"), 13, UiSkin.BONE) + 16.0
-	x += _t(c, Vector2(x, 22), "Class" if st["id"] == "klass" else "Depot" if raid or not call.is_empty() else "Hills", UiSkin.DIM.lerp(UiSkin.PAPER_RED, glow), 14, "b") + 8.0
+	x += _t(c, Vector2(x, 22), "Class" if st["id"] == "klass" else "Base" if st["id"] == "base" else "Depot" if raid or not call.is_empty() else "Hills", UiSkin.DIM.lerp(UiSkin.PAPER_RED, glow), 14, "b") + 8.0
 	_t(c, Vector2(x, 22), _fit(String(st["line"]), c.size.x - x - 10.0, 14, "b"), hotc, 14, "b")
 
 
@@ -735,6 +753,29 @@ func _draw_rift(c: Control) -> void:
 	_goals_end = r.end.y + 8.0
 
 
+func _draw_left(c: Control) -> void:
+	_draw_goals(c)
+	_draw_quests(c)
+
+
+## The quests you carry, under the goals: what is left to do, or who waits for it
+func _draw_quests(c: Control) -> void:
+	if ui.practice or ui.left_taken() or ui.on_stage() or ui.school.shown() or ui.rules.boss_awake() or ui.venture.fighting() or ui.facts.inside():
+		return
+	var list := ui.facts.quests()
+	if list.is_empty():
+		return
+	var r := Rect2(8, _goals_end, 326, 10.0 + 38.0 * list.size())
+	UiSkin.plate(c, r, Color(UiSkin.PANEL, 0.88), Color.TRANSPARENT, 8)
+	for i in list.size():
+		var q: Dictionary = list[i]
+		var y := r.position.y + 6.0 + 38.0 * i
+		_g(c, "ok" if q.ready else "todo", Vector2(r.position.x + 9, y + 8), 18, UiSkin.AMBER if q.ready else UiSkin.DIM)
+		_t(c, Vector2(r.position.x + 36, y + 15), q.title, UiSkin.TEXT, 14, "b")
+		_t(c, Vector2(r.position.x + 36, y + 32), _fit(q.line, 280.0, 13), UiSkin.AMBER if q.ready else UiSkin.DIM, 13)
+	_goals_end = r.end.y + 8.0
+
+
 func _draw_goals(c: Control) -> void:
 	_goals_end = BAR + 8.0
 	if ui.facts.inside():
@@ -746,7 +787,7 @@ func _draw_goals(c: Control) -> void:
 		return
 	if _chap.visible:
 		_goals_end = BAR + 50.0
-	_goal_x.visible = ui.goals.active() and not ui.left_taken() and not ui.rules.boss_awake() and not ui.on_stage()
+	_goal_x.visible = ui.goals.active() and not ui.facts.in_town() and not ui.left_taken() and not ui.rules.boss_awake() and not ui.on_stage()
 	if not _goal_x.visible:
 		if ui.school.shown():
 			_goals_end = ui.school.bottom()
@@ -854,12 +895,18 @@ func _draw_middle(c: Control) -> void:
 		var age := float(ui.state["t"]) - float(news[-1]["t"])
 		if age < 7.0:
 			var al := clampf((7.0 - age) * 1.5, 0.0, 1.0) * minf(age * 5.0 + 0.3, 1.0)
-			var txt := _fit(news[-1]["text"], minf(span.y - span.x, 610.0) - 90.0)
-			var nw := _wide(txt) + 76.0
-			var r := Rect2((span.x + span.y - nw) * 0.5, y, nw, 28)
+			var room := minf(span.y - span.x, 610.0) - 90.0
+			var rows := lines_of(String(news[-1]["text"]), room)      # with big menus the middle is narrow: a second row before anything is cut
+			if rows.size() > 2:
+				rows = [rows[0], _fit(" ".join(rows.slice(1)), room)]
+			var nw := 0.0
+			for row: String in rows:
+				nw = maxf(nw, _wide(row) + 76.0)
+			var r := Rect2((span.x + span.y - nw) * 0.5, y, nw, 10.0 + 18.0 * rows.size())
 			UiSkin.plate(c, r, Color(UiSkin.BG, 0.88 * al), Color(UiSkin.LINE, al), 6)
 			_t(c, r.position + Vector2(12, 19), "NEWS", Color(UiSkin.AMBER, al), 13, "b")
-			_t(c, r.position + Vector2(62, 19), txt, Color(UiSkin.TEXT, al))
+			for i in rows.size():
+				_t(c, r.position + Vector2(62, 19 + 18 * i), rows[i], Color(UiSkin.TEXT, al))
 
 
 ## Thugs on their way: who sends them, what they are after and how long you have.
@@ -889,7 +936,7 @@ func _draw_team(c: Control) -> void:
 	if size.x < 1160.0 and not asked().is_empty():      # a low screen: the host's card takes the list's place while it is up
 		return
 	var r := Rect2(8, _goals_end, 326, 10.0 + 22.0 * team.size())      # wide enough for "Explosives expert"
-	UiSkin.plate(c, r, Color(UiSkin.PANEL, 0.88), Color("54403a"), 8)
+	UiSkin.plate(c, r, Color(UiSkin.PANEL, 0.88), Color.TRANSPARENT, 8)
 	for i in team.size():
 		var m: Dictionary = team[i]
 		var y := r.position.y + 8.0 + 22.0 * i
@@ -1038,8 +1085,11 @@ func _draw_place_name(c: Control) -> void:
 		y += 30.0
 	var px := 48 if span.y - span.x > 520.0 else 36
 	var tw := _wide(_place, px, "n")
+	if ui.facts.in_town():                # white marble behind it
+		var wide := maxf(tw, _wide(_place_sub, 15)) + 60.0
+		c.draw_rect(Rect2(w * 0.5 - wide * 0.5, y - px, wide, px + 50.0), Color(0.05, 0.045, 0.06, 0.74 * al))
 	UiSkin.on_map(c, Vector2(w * 0.5, y), _place, Color(UiSkin.BONE, al), px, "n")
-	c.draw_rect(Rect2(w * 0.5 - tw * 0.5 * minf(age * 2.0, 1.0), y + 11, tw * minf(age * 2.0, 1.0), 2), Color(UiSkin.BLOOD, al * 0.9))
+	c.draw_rect(Rect2(w * 0.5 - tw * 0.5 * minf(age * 2.0, 1.0), y + 11, tw * minf(age * 2.0, 1.0), 2), Color(UiSkin.GOLD, al * 0.8))
 	for s in UiMap._wrap(_place_sub, minf(span.y - span.x - 20.0, 620.0)):
 		UiSkin.on_map(c, Vector2(w * 0.5, y + 34), s, Color(UiSkin.TEXT, al), 15)
 		y += 20.0
@@ -1187,6 +1237,11 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 	var wave := ui.rules.wave()
 	if not wave.is_empty() and wave["mine"] and wave["at"] != null:
 		_pointer(c, wave["at"], me, "warn", "Attack", "from here", UiSkin.RED)
+	if ui.facts.in_town():
+		for q: Dictionary in ui.facts.quests():
+			if q.ready and Town.spot(q.to).distance_to(me) > Town.NEAR:
+				_pointer(c, Town.spot(q.to), me, "ok", String(Town.PEOPLE[q.to].title), "Waits for you", UiSkin.AMBER)
+		return
 	if ui.facts.inside():
 		var box: Variant = ui.facts.chest()
 		if box != null and ui.facts.rift().get("phase", "") == "choose":
@@ -1221,7 +1276,9 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 			_pointer(c, raid["at"], me, "people", "Raid", "from here", UiSkin.RED)
 		if not b.is_empty():
 			_pointer(c, (Vector2(b["x"], b["y"]) + Vector2(Defs.BUILDS[b["kind"]]["size"]) * 0.5) * Defs.CELL, me, "defend", String(Defs.BUILDS[b["kind"]]["title"]), "they want this", UiSkin.AMBER)
-	if ui.goals.to_portal():
+	if ui.facts.quests().any(func(q: Dictionary) -> bool: return q.ready) and not ui.facts.at_portal() and not ui.venture.fighting() and not ui.school.on():
+		_pointer(c, UiFacts.portal(), me, "portal", "Quest done", "To the town, %d m" % roundi(UiFacts.portal().distance_to(me)), UiSkin.AMBER)
+	elif ui.goals.to_portal():
 		_pointer(c, UiFacts.portal(), me, "portal", "The portal", "%d m" % roundi(UiFacts.portal().distance_to(me)), UiSkin.VIOLET)
 	var call := ui.venture.depot_call()
 	if not call.is_empty() and not ui.school.on():
@@ -1233,7 +1290,7 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 			_pointer(c, from, me, "people", "They come from here", String(call["low"]).to_lower(), UiSkin.RED)
 	elif ui.together() and not ui.school.on() and (ui.goals.to_hills() or ui.venture.step()["id"] in ["depot", "camp"]) and not ui.venture.on() and not ui.venture.depot().is_empty() and not ui.venture.depot().get("free", false) and ui.venture.camp_id() == 0:
 		var to := Sim.Raid.middle(ui.state)      # 5.12: the depot comes before the lair
-		if to.distance_to(me) > 24.0 and not (ui.mark is Vector2 and to.distance_to(ui.mark) < 4.0):
+		if World.side(me) != 2 and to.distance_to(me) > 24.0 and not (ui.mark is Vector2 and to.distance_to(ui.mark) < 4.0):
 			_pointer(c, to, me, "defend", "The ore depot", "%d m, %s" % [roundi(to.distance_to(me)), UiFacts.walk(to.distance_to(me))], UiSkin.AMBER)
 	elif ui.together() and not ui.school.on() and (ui.goals.to_hills() or ui.venture.step()["id"] in ["camp", "mortar", "start"]) and not ui.venture.on():
 		var hills := ui.venture.hills_at()
@@ -1280,6 +1337,14 @@ func _pointer(c: Control, at: Vector2, me: Vector2, icon: String, top: String, l
 		if f.grow(6.0).intersects(r):
 			q.y = f.end.y + 34.0
 			r.position.y = q.y - 22.0
+	if _row.grow(4.0).intersects(r):      # up and over the row, and over whatever stands there already
+		q.y = _row.position.y - 40.0
+		r.position.y = q.y - 22.0
+		for i in _flags.size():
+			for f in _flags:
+				if f.grow(6.0).intersects(r):
+					q.y = f.position.y - 34.0
+					r.position.y = q.y - 22.0
 	_flags.append(r)
 	UiSkin.plate(c, r, Color(UiSkin.PANEL, 0.94), col, 8, 2.0)
 	_label(c, r, icon, top, low, col)

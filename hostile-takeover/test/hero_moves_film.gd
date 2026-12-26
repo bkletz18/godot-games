@@ -17,7 +17,7 @@ func _initialize() -> void:
 	view.set_mode("play")
 	view.zoom = float(OS.get_environment("ZOOM")) if OS.has_environment("ZOOM") else 0.3
 	view.overlay.visible = false
-	var co := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 1, "robots": false, "hone": {}, "cash": 0.0, "research": [], "weapon": "sabre", "armor": "suit", "hq_level": 0, "policy": {}, "stock": {}, "chapter": 4, "feud": {}, "items": [], "item": 0, "gun_item": 0}
+	var co := {"name": "Acme", "color": 0, "ceo": "mage", "machine": 1, "robots": false, "cash": 0.0, "research": [], "weapon": "sabre", "armor": "suit", "hq_level": 0, "policy": {}, "stock": {}, "chapter": 4, "feud": {}, "items": [], "item": 0, "gun_item": 0}
 	for move: String in (a[1] if a.size() > 1 else MOVES).split(","):
 		var gun: bool = move in ["gun", "light", "heavy", "ricochet"]
 		var home := Vector2(float(OS.get_environment("X")) if OS.has_environment("X") else 60.0, float(OS.get_environment("Y")) if OS.has_environment("Y") else 60.0)

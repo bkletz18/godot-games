@@ -5,7 +5,7 @@ extends RefCounted
 
 const PATH := "user://settings.cfg"
 const DEFAULTS := {"volume": 0.8, "music": 0.7, "sounds": 1.0, "shake": 1.0, "hitstop": true, "numbers": true, "ui_scale": 1.0, "fullscreen": false,
-	"parry_ring": true, "parry_words": true, "place_help": true, "minimap": true, "menu_motion": true, "fights": "normal", "guard_on": "key", "hold_attack": true, "blade_moves": false, "pad_slow": true,
+	"parry_ring": true, "parry_words": true, "place_help": true, "minimap": true, "menu_motion": true, "fights": "normal", "guard_on": "key", "guard_asked": true, "hold_attack": true, "blade_moves": false, "pad_slow": true,
 	"quality": "", "render_scale": 0.0, "upscaler": "auto", "shadows": "auto", "fps_limit": 0, "vsync": true, "window": "window", "resolution": "", "show_fps": false}
 ## quality "" = not chosen yet: the first start picks one for this computer. render_scale 0 = auto, else 0.5..1. upscaler auto | plain | fsr1 | fsr2.
 ## shadows auto | off | low | high. fps_limit 0 = none. window: window | full | exclusive. resolution "" = as it comes, else "1920x1080", for a window.
@@ -18,6 +18,7 @@ const LEVELS := [
 	{"lines": 1620, "lamps": 12, "cast": 2, "moon": 4096, "aa": 2, "ao": 1, "fog": false, "motes": 170},
 	{"lines": 4320, "lamps": 16, "cast": 4, "moon": 4096, "aa": 4, "ao": 2, "fog": true, "motes": 170}]
 ## guard_on: "key" = guard on F and the heavy attack on right click, "click" = guard on right click and the heavy attack on F (see guard_on()).
+## guard_asked: false from the very first start until the title page got an answer to what right click should do (ui/title.gd).
 ## pad_slow: with a controller the aim turns slower while an enemy is under it (ui/pad.gd).
 ## hold_attack: holding the attack button keeps swinging. blade_moves: a moving mouse shapes a basic blow
 ## (5.8: off until the player switches it on; a letter offers it after the first siege, SimSiege.BLADE_LETTER).
@@ -63,6 +64,9 @@ static func load_all() -> void:
 			if k is Array and k.size() == 2:
 				_keys[a] = k
 				_bind(a, _event(k))
+		_old_places()
+	else:
+		_all["guard_asked"] = false
 	if _all.quality not in QUALITY:
 		_all.quality = pick_quality(RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_type(), _screen_lines(), plus())
 		print("Graphics: %s for %s" % [_all.quality, RenderingServer.get_video_adapter_name()])
@@ -71,6 +75,20 @@ static func load_all() -> void:
 	if _all.fullscreen and _all.window == "window":      # set by an older version
 		_all.window = "full"
 	_apply()
+
+
+## The map moved to M and the market to X. Somebody who put another action on one of those keys keeps both where they were.
+static func _old_places() -> void:
+	var used := {}
+	for a: String in _keys:
+		if _keys[a][0] == "key":
+			used[int(_keys[a][1])] = true
+	var was := {"map": KEY_X, "market": KEY_M}
+	var now := {"map": KEY_M, "market": KEY_X}
+	var free: Array = was.keys().filter(func(a: String) -> bool: return not _keys.has(a))
+	if free.any(func(a: String) -> bool: return used.has(now[a])):
+		for a: String in free:
+			_bind(a, _event(["key", was[a]]))
 
 
 static func save_all() -> void:

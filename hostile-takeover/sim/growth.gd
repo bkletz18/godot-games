@@ -1,6 +1,6 @@
 class_name SimGrowth
 extends RefCounted
-## What a company's boss learns and owns as a fighter: experience, levels, skills, honed gear, spells, and the cash dropped on death.
+## What a company's boss learns and owns as a fighter: experience, levels, skills, forged gear, spells, and the cash dropped on death.
 
 const SPELLS_FIRST := ["bolt", "frost", "chain", "heal"]
 const KILLS := {"crawler": 9, "spitter": 14, "brute": 34, "bulwark": 38, "stalker": 24, "needler": 24, "warden": 420, "foreman": 850, "repo": 220, "board": 1600, "thug": 16, "enforcer": 34}
@@ -14,7 +14,7 @@ const GRAVE_NEAR := 2.0
 
 ## Every field version 2 added to a company, with what it is worth on day one. Together, Sim moves gun, spells, item and gun_item to the players.
 static func fields() -> Dictionary:
-	return {"gun": "", "spells": SPELLS_FIRST.duplicate(), "known_spells": SPELLS_FIRST.duplicate(), "hone": {}, "skills": {}, "points": 0, "xp": 0.0, "level": 1, "bosses": 0,
+	return {"gun": "", "spells": SPELLS_FIRST.duplicate(), "known_spells": SPELLS_FIRST.duplicate(), "forged": {}, "skills": {}, "points": 0, "xp": 0.0, "level": 1, "bosses": 0,
 		"sell_rate": 1.0, "overdrive": false,
 		"feud": {}, "grudge": {}, "items": [], "item": 0, "gun_item": 0, "chapter": 1, "beaten": [], "jobs": 0, "depth": 0, "rift_trips": 0, "trucks": 2, "truck_level": 0, "raid_rest": 0.0, "boost": {}, "mail": [], "outpost": ""}
 
@@ -42,7 +42,12 @@ static func add_xp(sim: Sim, cid: int, n: float, why: String) -> void:
 	while c.xp >= Gear.xp_for(c.level):
 		c.xp -= Gear.xp_for(c.level)
 		c.level += 1
-		c.points += 1
+		if Sim.together(sim.state):       # 6.3: everybody has their own tree, so everybody gets the point
+			for p: Dictionary in sim.state.players.values():
+				if int(p.cid) == cid:
+					p.points = int(p.get("points", 0)) + 1
+		else:
+			c.points += 1
 		sim.emit_event({"kind": "level", "cid": cid, "level": c.level})
 		SimMail.on(sim, cid, "level_%d" % c.level)
 
@@ -67,7 +72,7 @@ static func milestones(sim: Sim, cid: int) -> void:
 		SimMail.on(sim, cid, "worth_%d" % (b.mark * 10))
 
 
-# ---------------------------------------------------------------- skills, honing, spells
+# ---------------------------------------------------------------- skills, spells
 
 static func respec_cost(c: Dictionary) -> int:
 	return 2000 + 500 * int(c.level)
@@ -89,21 +94,6 @@ static func _buy(sim: Sim, cid: int, title: String, cash: int, needs: Dictionary
 	return ""
 
 
-## "" = this can be honed one more step now, money and goods aside. Works on a guest's state too.
-static func can_hone(state: Dictionary, cid: int, id: String) -> String:
-	var c: Dictionary = state.companies[cid]
-	if not Gear.WEAPONS.has(id) and not Gear.GUNS.has(id):
-		return "Only weapons and guns can be honed"
-	if id not in c.owned_gear and not c.items.any(func(it: Dictionary) -> bool: return it.base == id):
-		return "You don't own that"
-	var step := int(c.hone.get(id, 0))
-	if step >= Gear.HONE_MOST:
-		return "It can't get any sharper"
-	if step >= 2 and not has_build(state, cid, "armory"):
-		return "Steps past the second need an armory"
-	return ""
-
-
 static func has_build(state: Dictionary, cid: int, kind: String) -> bool:
 	for b: Dictionary in state.builds.values():
 		if b.cid == cid and b.kind == kind:
@@ -111,26 +101,21 @@ static func has_build(state: Dictionary, cid: int, kind: String) -> bool:
 	return false
 
 
-## pid: who asks. Only spell_set is theirs alone; the rest is the company's.
+## pid: who asks. spell_set is theirs alone, and together so are learn and respec; the rest is the company's.
 static func command(sim: Sim, pid: int, what: String, args: Dictionary) -> String:
 	var cid := Sim.firm(sim.state, pid)
 	var c: Dictionary = sim.state.companies[cid]
 	var p: Dictionary = sim.state.players[pid]
 	var id := Sim.word(args, "id")
 	match what:
-		"hone":
-			var no := can_hone(sim.state, cid, id)
-			if no != "":
-				return no
-			var step := int(c.hone.get(id, 0))
-			var cost := Gear.hone_cost(id, step)
-			no = _buy(sim, cid, "Honing", cost.cash, cost.needs)
-			if no == "":
-				c.hone[id] = step + 1
-			return no
 		"learn":
-			if Sim.together(sim.state) and id in Gear.NOT_TOGETHER:
-				return "Not in this mode"
+			if Sim.together(sim.state):
+				var not_yet := SkillTree.can_learn(Gear.klass_of(p), p.skills, int(p.points), id)
+				if not_yet == "":
+					p.points -= int(SkillTree.node(id).cost)
+					p.skills[id] = 1
+					sim._refresh(cid)
+				return not_yet
 			var no := Gear.can_learn(c, id)
 			if no == "":
 				c.points -= 1
@@ -138,32 +123,43 @@ static func command(sim: Sim, pid: int, what: String, args: Dictionary) -> Strin
 				sim._refresh(cid)
 			return no
 		"respec":
-			var n := 0
-			for r in c.skills.values():
-				n += int(r)
+			var whose := p if Sim.together(sim.state) else c
+			var n := SkillTree.spent(p.skills) if Sim.together(sim.state) else 0
+			if not Sim.together(sim.state):
+				for r in c.skills.values():
+					n += int(r)
 			if n == 0:
 				return "You haven't learned anything yet"
 			var no := Checks.afford(sim.state, cid, respec_cost(c))
 			if no == "":
 				sim.pay(cid, -respec_cost(c), "Retraining", false)
-				c.points += n
-				c.skills = {}
+				whose.points += n
+				whose.skills = {}
 				sim._refresh(cid)
 			return no
 		"spell_learn":
 			if not Gear.SPELLS.has(id):
 				return "No such spell"
-			if id in c.known_spells:
+			if Gear.knows(c, id):
 				return "You already know it"
+			var k := Gear.klass_of(p)
+			if not Gear.can_cast(k, id):
+				return "That spell belongs to another class"
+			if Sim.together(sim.state) and Town.only_from(id) != "":
+				return Town.ONLY
 			var no := _buy(sim, cid, Gear.SPELLS[id].title, Gear.SPELLS[id].cost, Gear.SPELLS[id].needs)
 			if no == "":
 				c.known_spells.append(id)
+				if p.spells.has(""):          # a free key takes it at once
+					p.spells[p.spells.find("")] = id
 			return no
 		"spell_set":
 			var slot := Sim.num(args, "slot")
 			if slot < 0 or slot > 3:
 				return "Pick one of the four slots"
-			if id not in c.known_spells:
+			if not Gear.can_cast(Gear.klass_of(p), id):
+				return "That spell belongs to another class"
+			if not Gear.knows(c, id):
 				return "You don't know that spell"
 			var old: int = p.spells.find(id)
 			if old >= 0:

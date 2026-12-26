@@ -243,7 +243,7 @@ func begin(main_: Node, id_: String, klass_ := SKILL, pick_ := "") -> void:
 	_clock = 0.0
 	_act = ""
 	Rules.begin(sim(), id)
-	fighter().hand = "blade"
+	fighter().hand = "blade" if id != "klass" else Gear.main_hand(klass)
 	if free:
 		_begin_free()
 		return
@@ -278,7 +278,7 @@ func _begin_free() -> void:
 	have({"ammo": 200})
 	company().orders["sell"] = false      # what is handed out stays in storage
 	Rules.cash(sim(), ui.cid)
-	if klass == "gun":
+	if Gear.main_hand(klass) == "gun":
 		fighter().hand = "gun"
 	_news = Fresh.new()
 	_news.s = self
@@ -313,14 +313,19 @@ func _fill_switches() -> void:
 		rows.append(["Class", Gear.STARTERS.keys().map(func(k: String) -> Array: return [k, "Explosives" if k == "blast" else String(Gear.FAMILIES[k].title)]), klass, set_klass, "klass"])
 	if _step.has("picks"):
 		rows.append([_step.pick_name, _picks(_step), pick, set_pick, "pick"])
+	var many: bool = rows.any(func(r: Array) -> bool: return r[1].size() > 8)      # a long list: smaller buttons, or the card runs into the bars at the bottom
 	for r: Array in rows:
-		_switches.add_child(UiSkin.lab(r[0], UiSkin.PAPER_INK, 14, true))
+		if not many:
+			_switches.add_child(UiSkin.lab(r[0], UiSkin.PAPER_INK, 14, true))
 		var flow := HFlowContainer.new()
 		flow.add_theme_constant_override("h_separation", 5)
 		flow.add_theme_constant_override("v_separation", 5)
 		for x: Array in r[1]:
 			var b := UiW.Btn.new(x[1], (r[3] as Callable).bind(x[0]), "on" if x[0] == r[2] else "")
 			b.set_meta(r[4], x[0])
+			if many:
+				b.custom_minimum_size.y = 24.0
+				b.add_theme_font_size_override("font_size", 12)
 			flow.add_child(b)
 		_switches.add_child(flow)
 
@@ -342,7 +347,7 @@ func set_klass(to: String) -> void:
 	klass = to
 	sim().change_character(ui.pid, to)
 	fighter().set_gear(Sim.look(sim().state, ui.pid))
-	fighter().hand = "gun" if to == "gun" else "blade"
+	fighter().hand = Gear.main_hand(to)
 	if _step.get("picks") is Callable:
 		_fit_pick(_step)
 		_start(0)
@@ -521,6 +526,9 @@ func _own(e: Dictionary) -> void:
 		"shoot", "beam":
 			if what == "beam" or int(e.get("heavy", 0)) >= 1:
 				note("power_shot")
+		"own":                            # 6.3: an item's own attack
+			if e.get("own", "") == "heavy":
+				note("power_shot" if Gear.GUNS.has(e.get("id", "")) else "act:heavy")
 		"power":
 			note("power" if int(e.get("lvl", 0)) >= 1 else "weak_heavy")
 		"swap":
@@ -540,7 +548,7 @@ func _watch() -> void:
 	if f.act != _act:
 		_act = f.act
 		note("act:" + _act)
-		if _act == "heavy" and f._lvl == 0:
+		if (_act == "heavy" or _act == "own" and f.own_what == "heavy") and f._lvl == 0:
 			note("weak_heavy")
 	if int(main._lock) != _was_lock:
 		_was_lock = int(main._lock)
@@ -738,7 +746,10 @@ func have(goods: Dictionary) -> void:
 func arm(gun: String, hand := "") -> void:
 	if not Gear.can_hold(Gear.klass_of(me()), gun):
 		gun = String(Gear.STARTERS[Gear.klass_of(me())].gun)
-	if String(me().get("gun", "")) == "":
+		if Gear.GUNS[gun].get("magic", false):      # 6.3: a lesson about guns needs one that fires bullets
+			gun = {"blade": "returner", "engineer": "rivet"}.get(Gear.klass_of(me()), gun)
+	var held := String(me().get("gun", ""))
+	if held == "" or Gear.GUNS.get(held, {}).get("magic", false):
 		if not gun in company().owned_gear:
 			company().owned_gear.append(gun)
 		me()["gun"] = gun
@@ -859,7 +870,7 @@ func contract() -> void:
 
 
 func points(least: int) -> void:
-	company().points = maxi(int(company().points), least)
+	me().points = maxi(int(me().get("points", 0)), least)
 
 
 func letter() -> void:
@@ -870,6 +881,8 @@ func letter() -> void:
 ## Takes you near the closest crate or nest. A nest for a lesson falls quickly.
 func near_place(what: String, d: float) -> Dictionary:
 	var x := Rules.nearest(sim(), what, pos(), 1 if what == "nest" else 0)
+	if x.is_empty():                      # the depot can stand where the only easy nest would be
+		x = Rules.nearest(sim(), what, pos())
 	if x.is_empty():
 		return {}
 	go(Rules.open(sim(), x.at, d, d + 8.0, 3.0))
@@ -935,7 +948,7 @@ func hard_line() -> String:
 	var fam := ui.venture.hard()
 	if fam == "":
 		fam = String(ui.venture.warn().get("family", "blade"))
-	return "He shrugs off %s now. %s" % [SimSiege.SHRUGS.get(fam, "blades"), {"blade": "Swap to the gun with {swap}, or cast {spell_1} and {spell_3}.", "gun": "Swap to your blade with {swap}, or cast {spell_1} and {spell_3}.",
+	return "He shrugs off %s now. %s" % [SimSiege.SHRUGS.get(fam, "blades"), {"blade": "Swap to the gun with {swap}, or cast your spells.", "gun": "Swap to your blade with {swap}, or cast your spells.",
 		"blast": "The mortar does little, so go in with your blade, or shoot: {swap} swaps.", "spell": "Leave the spells and use your blade or gun: {swap} swaps."}[fam]]
 
 
@@ -1123,7 +1136,7 @@ func how_line() -> String:
 	if now != want:
 		return "Choose %s at the top" % ui._page(group, want)[1]
 	if g.has("tab") and want == "gear" and ui._panels["gear"].tab != g.tab:
-		for x: Array in UiGear.TABS_TOGETHER:
+		for x: Array in UiGear.weapon_tabs(UiGear.TABS_TOGETHER, Gear.klass_of(ui.my())):
 			if x[0] == g.tab:
 				return "Choose the %s tab" % x[1]
 	return String(g.get("in", ""))

@@ -55,6 +55,10 @@ func choosing() -> bool:
 		return false
 	if _since == 0:
 		_since = Time.get_ticks_msec()
+	var box: bool = Sim.Box.pending(ui.state, ui.pid, true)      # the elite left a box: time to walk up to it. It isn't lost, Pam brings it home
+	box = box or ui._rip.visible or ui._rip.due > 0.0             # or its pack is in my hands
+	if box and Time.get_ticks_msec() - _since < 25000:
+		return false
 	return ui.facts.chest() == null or Time.get_ticks_msec() - _since > 15000      # the chest first, but nobody has to
 
 

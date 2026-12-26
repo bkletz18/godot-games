@@ -90,12 +90,12 @@ func _mending() -> void:
 		sim.state.foes.erase(fid)
 	seen = _run(sim, 70.0)
 	ok(_of(seen, "mended").size() == 1 and Raid.alive(b, 5), "the wall comes next")
-	for i: int in [18, 19, 20]:
+	for i: int in [Raid.FRONT]:
 		Raid._lose(sim, b, i, 9999.0, 1, "shell")
 	Raid._lose(sim, b, 5, 9999.0, 1, "shell")
 	for fid: int in sim.state.foes.keys():
 		sim.state.foes.erase(fid)
-	ok(_of(_run(sim, 120.0), "mend").is_empty(), "no spawner, no crews")
+	ok(_of(_run(sim, 120.0), "mend").is_empty(), "with the front door gone no crew comes out")
 
 
 func _stopped() -> void:

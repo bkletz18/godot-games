@@ -19,6 +19,7 @@ static func fresh() -> Dictionary:
 		"waves": [], "tosses": [], "stuck": 0,      # 5.9: Flying slashes and Sticky charges in the air, how many charges leaders have dropped
 		"flash": {}, "flashes": [], "mute": {}}      # 5.8: pid -> [open until, opened by], the flashes on their way, pid -> no window opens before this time
 	out.merge(Six.fresh())
+	out["own"] = {"used": {}, "queue": [], "owe": {}, "n": {}}      # 6.3: see combat/own.gd
 	return out
 
 
@@ -218,6 +219,7 @@ static func _no(h: Foes, pid: int, what: String) -> void:
 
 static func step(h: Foes, dt: float) -> void:
 	var mv: Dictionary = h.mv
+	Arsenal.Own.step(h, dt)
 	# the Swordsman's dash: the cut runs along the line at the speed he does
 	for i in range(mv.dash.size() - 1, -1, -1):
 		var d: Dictionary = mv.dash[i]

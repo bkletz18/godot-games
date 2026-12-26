@@ -212,7 +212,7 @@ func game_pages() -> void:
 	c.cash = 27102.0
 	c.steady = 1198.0
 	c.level = 3
-	c.points = 3
+	p.points = 3
 	p.kit = ["edge", "guard"]
 	c.stock.merge({"steel": 40, "fuel": 3, "parts": 0, "shell": 12, "ration": 9, "k_edge": 2, "k_guard": 1, "k_drum": 2, "k_fuse": 1, "k_satchel": 1, "ammo": 48}, true)
 	fake("refinery", home + Vector2i(5, 0), {"make": "steel"})
@@ -295,11 +295,11 @@ func game_pages() -> void:
 	ok(bank.visible, "the Company button comes back to the page it was left on")
 	ui.right_click()
 
-	# Character: Class, Gear with its tabs, Skills
+	# Character: Class, Gear with its tabs, Skills, Cards
 	ui.open("gear", "kit")
 	await frames(8)
 	var gear: UiPanel = ui._panels["gear"]
-	ok(gear.title.text == "Character" and pages_of(gear).map(func(b: Node) -> String: return b.text) == ["Class", "Gear", "Skills"], "Character has the pages %s" % [pages_of(gear).map(func(b: Node) -> String: return b.text)])
+	ok(gear.title.text == "Character" and pages_of(gear).map(func(b: Node) -> String: return b.text) == ["Class", "Gear", "Skills", "Cards"], "Character has the pages %s" % [pages_of(gear).map(func(b: Node) -> String: return b.text)])
 	ok(ui.page_open("character") == "kit" and tabs_of(gear).is_empty(), "Class is a page of its own")
 	whole("Character, Class", gear)
 	await shot("p1_class")
@@ -318,6 +318,11 @@ func game_pages() -> void:
 	ok(skills.visible and not gear.visible and skills.title.text == "Character", "Skills is a page of Character")
 	whole("Character, Skills", skills)
 	await shot("p3_skills")
+	for tb: String in ["build", "all", "trade"]:
+		ui.open("cards", tb)
+		await frames(8)
+		whole("Character, Cards, %s" % tb, ui._panels["cards"])
+		await shot("p4_cards_%s" % tb)
 	ui.right_click()
 
 	# the old keys still open their pages
@@ -332,7 +337,7 @@ func game_pages() -> void:
 	await key(KEY_U)
 	ok(assets.visible and not bank.visible, "%s opens Company on Buildings" % UiSkin.key("assets"))
 	ui.right_click()
-	await key(KEY_X)
+	await key(KEY_M)
 	ok(ui.map_open(), "%s opens the map" % UiSkin.key("map"))
 	await shot("m1_map")
 	ui.right_click()
@@ -351,7 +356,15 @@ func game_pages() -> void:
 	if ui._cards.visible:
 		ok(ui.right_click() != false and not ui._cards.visible, "the work orders can be put off")
 		await frames(6)
-	await click(hud._chap.get_global_rect().get_center())
+	if not hud.later_step().is_empty():   # 5.18: a building that is still to come has the line first, and it opens Build on its tab
+		await click(hud._chap.get_global_rect().get_center())
+		await frames(6)
+		ok(ui._panels["build"].visible and not venture.visible, "with a building on it, a click on the goal line opens Build")
+		ui.right_click()
+		await frames(6)
+		ui.toggle("chapter")
+	else:
+		await click(hud._chap.get_global_rect().get_center())
 	await frames(6)
 	ok(venture.visible, "a click on the goal line opens the Venture")
 	whole("Venture", venture)

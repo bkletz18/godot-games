@@ -5,21 +5,23 @@ extends RefCounted
 ## `state` is what everybody sees. `hid` is the host's private bookkeeping (saved, never sent).
 
 const Crew := preload("res://sim/crew.gd")      # SimCrew: shared money, pings, the end of the tutorial
+const Smith := preload("res://sim/smith.gd")    # the forge: abilities on weapons
 const Work := preload("res://sim/work.gd")      # the work order: a harder siege for a better reward
 const Raid := preload("res://sim/raid.gd")      # 5.12: the ore depot, an enemy base to be raided before the siege
 const Mend := preload("res://sim/mend.gd")      # its repair crews
 const Diary := preload("res://sim/diary.gd")    # when each step of a run was reached, for the summary at its end
+const Box := preload("res://sim/box.gd")        # what a beaten boss leaves for everybody
 const Spoils := preload("res://sim/spoils.gd")  # the prize for taking it, and the counterattack
 const Warp := preload("res://sim/warp.gd")      # the warp pad: fast travel between headquarters and the front
 const VERSION := 5                    # of saved games. Older ones had no players apart from their companies
 const MOST_PLAYERS := 6               # at the table of one shared company
 ## What belongs to a player. In "versus" a company and its one player are the same Dictionary, so these sit beside the company's own fields
-const HELD := ["weapon", "armor", "gun", "item", "gun_item", "spells"]
+const HELD := ["weapon", "armor", "gun", "item", "gun_item", "spells", "skills", "points"]
 const SCRAP := 0.4                       # part of its price a building pays back when you knock it down, SCRAP_MORE with a Liquidator
 const SCRAP_MORE := 0.8
 const BANKER_CASH := 500.0               # what a Banker who joins a company brings, once (the founder's is in add_company)
 ## What the company lends every one of its fighters (see look)
-const SHARED := ["hone", "skills", "items", "research", "stock", "known_spells"]
+const SHARED := ["forged", "items", "research", "stock", "known_spells", "meal"]
 const SLOTS := 6                      # buildings take turns: each one is worked out every 6th step
 const YIELD := {"wheat": 4, "tomato": 3, "emberroot": 2}
 const WORK := 4.0                     # seconds a tractor needs for one ripe field
@@ -87,7 +89,7 @@ func _init(world_seed: int = 1) -> void:
 	state = {"mode": "versus", "players": {}, "t": 0.0, "seed": world_seed, "land": World.LAND, "anger": 0.0, "goal": Defs.GOAL, "companies": {}, "claims": {}, "left": {}, "builds": {},
 		"market": {}, "news": [], "contracts": [], "vote": {}, "auctions": [], "foes": {}, "shots": [], "zones": [], "fighters": {},
 		"boss": 0, "boss_kind": "warden", "wake_at": 0.0, "graves": {}, "policy": {}, "wave": {},
-		"rift": {}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "board",
+		"rift": {}, "town": {"open": false, "goods": [], "next": 0.0}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "board",
 		"nests": {}, "caches": {}, "seen": {}, "regions": {}, "siege": {}}
 	hid = {"next": 1, "rng": 0, "paid": {}, "led": {}, "fair": {}, "mood": {}, "brain": {}, "won": false,
 		"shocks": [], "news_at": 100.0, "deal_at": 45.0, "vote_at": 0.0, "wave_at": 170.0, "calm": 0.0, "wake_at": 0.0,
@@ -255,6 +257,7 @@ func add_player(cid: int, name: String, ceo: String, klass := "") -> int:
 				p.color = _free_color(taken)
 			Gear.seat(p, state.companies[cid], klass, false)
 			_perks_changed(cid, p.ceo)
+			SimCatchup.seat(self, pid, false)
 			return pid
 	if crew(state, cid).size() >= MOST_PLAYERS:
 		return 0
@@ -263,9 +266,11 @@ func add_player(cid: int, name: String, ceo: String, klass := "") -> int:
 		name = name.left(21) + " II"
 	var pid: int = state.players.size() + 1
 	state.players[pid] = {"name": name, "color": _free_color(taken), "ceo": ceo, "cid": cid, "on": true,
-		"weapon": "pipe", "armor": "suit", "gun": "", "item": 0, "gun_item": 0, "spells": SimGrowth.SPELLS_FIRST.duplicate(), "kit": [], "stats": {}, "moves": [], "move_on": {}}
+		"weapon": "pipe", "armor": "suit", "gun": "", "item": 0, "gun_item": 0, "spells": SimGrowth.SPELLS_FIRST.duplicate(), "kit": [], "stats": {}, "moves": [], "move_on": {},
+		"skills": {}, "points": int(state.companies[cid].level) - 1}      # 6.3: whoever joins late has the points of every level so far
 	Gear.seat(state.players[pid], state.companies[cid], klass, true)      # the class's weapon and two of its items
 	_perks_changed(cid, ceo)
+	SimCatchup.seat(self, pid, true)
 	return pid
 
 
@@ -317,6 +322,7 @@ func drop_player(pid: int) -> void:
 		state.fighters.erase(pid)
 		return
 	state.players[pid].on = false
+	SimCatchup.left(self, pid)
 	state.fighters.erase(pid)
 	_perks_changed(int(state.players[pid].cid))
 	news("%s has left. %s carries on" % [state.players[pid].name, state.companies[state.players[pid].cid].name])
@@ -959,6 +965,7 @@ func step(dt: float) -> void:
 		SimTrucks.danger(self)
 		SimNests.crates(self)
 		SimRift.step(self, 15.0 * dt)
+		SimTown.step(self)
 	if _tick % 30 == 12:
 		SimFeud.step(self, 30.0 * dt)
 	if _tick % 15 == 0:
@@ -978,9 +985,12 @@ func step(dt: float) -> void:
 	need_foes()
 	if together(state):
 		SimSiege.step(self, dt)
+		if _tick % 3 == 1:
+			Box.step(self, 3.0 * dt)
 		if _tick % 15 == 9:
 			Crew.step(self)
 			Diary.step(self)
+			SimPacks.step(self)
 	for pid in state.fighters.keys():
 		if not _sane(state.fighters[pid]) or not state.players.has(pid) or not state.players[pid].get("on", true):
 			state.fighters.erase(pid)
@@ -1408,6 +1418,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return Gear.pick_command(p, c, word(args, "id"), together(state))
 		"klass_change":                      # 5.7: another class, only at headquarters (or anywhere in a practice fight)
 			return SimSiege.klass_change(self, pid, word(args, "id"))
+		"catchup":                           # the page "While you were away" has been seen
+			return SimCatchup.command(self, pid, args)
 		"special_set":                       # 5.9: which special move is on a weapon or gun
 			return SimHunt.slot(self, pid, word(args, "on"), word(args, "id"))
 		"klass_make":                        # 5.7: set a factory to the next item of my class
@@ -1510,18 +1522,28 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 				return _not_yours(id)
 			_hold_gear(p, id)
 			return ""
-		"hone", "learn", "respec", "spell_learn", "spell_set":
+		"learn", "respec", "spell_learn", "spell_set":
 			return SimGrowth.command(self, pid, what, args)
-		"item_equip", "item_scrap", "item_reroll":
+		"forge", "forge_off":
+			return Smith.command(self, pid, what, args)
+		"item_equip", "item_scrap":
 			return SimItems.command(self, pid, what, args)
 		"mail_read", "mail_choose":
 			return SimMail.command(self, cid, what, args)
 		"rift":
 			return SimRift.command(self, pid, args)
+		"town":
+			return SimTown.command(self, pid, args)
 		"raid", "truce":
 			return SimFeud.command(self, cid, what, args)
 		"trucks":
 			return SimTrucks.command(self, cid, args)
+		"box":
+			return Box.command(self, pid, args)
+		"pack":
+			return SimPacks.command(self, pid, args)
+		"deck":
+			return SimDeck.command(self, pid, args)
 		"orders":
 			var key := word(args, "key")
 			if key == "rush":                 # the emergency delivery is given like an order (the wheel), and is the "rush" command
@@ -1561,6 +1583,8 @@ func _gear(pid: int, id: String) -> String:
 		return "You already own it"
 	if not Gear.can_hold(Gear.klass_of(p), id):
 		return _not_yours(id)
+	if together(state) and Town.only_from(id) != "":
+		return Town.ONLY
 	if c.relics < def.relic:
 		return "It needs %d more boss relic%s" % [def.relic - c.relics, "" if def.relic - c.relics == 1 else "s"]
 	var no := SimGrowth._buy(self, cid, def.title, def.cost, def.needs)
@@ -1604,11 +1628,14 @@ func fighter_event(pid: int, event: Dictionary) -> void:
 func emit_event(e: Dictionary) -> void:
 	_events.append(e)
 	SimAnger.saw(self, e)
+	SimTown.saw(self, e)
 	if together(state):
 		SimHunt.saw(self, e)
 		SimSiege.saw(self, e)
 		Warp.saw(self, e)
+		Box.saw(self, e)
 		Diary.saw(self, e)
+		SimPacks.saw(self, e)
 
 
 func news(text: String) -> void:
@@ -1697,12 +1724,26 @@ func from_save(d: Dictionary) -> bool:
 		Raid.loaded(self)
 		SimSiege.loaded(self)
 		Warp.loaded(self)
+		SimCatchup.loaded(self)
 	return true
+
+
+## 6.2: spells belong to a class. What an older save paid for a spell that every class now has or nobody has comes back as cash, once
+func _own_spells() -> void:
+	const PAID := {"lance": 1200, "blink": 1500, "ward": 2200, "spikes": 2600}
+	for c: Dictionary in state.companies.values():
+		for id: String in PAID:
+			if id in c.get("known_spells", []):
+				c.known_spells.erase(id)
+				c.cash += PAID[id]
+	for p: Variant in state.players.values():
+		if p is Dictionary and p.has(Gear.KLASS) and state.companies.has(p.get("cid")):
+			Gear.own_spells(p, state.companies[p.cid], String(p[Gear.KLASS]))
 
 
 ## Fills in whatever a save from an older version doesn't have.
 func _catch_up() -> void:
-	var fresh := {"boss_kind": "warden", "wake_at": float(hid.get("wake_at", 0.0)), "graves": {}, "policy": {}, "wave": {}, "goal": 100000, "rift": {}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "worth", "regions": {}, "siege": {}}
+	var fresh := {"boss_kind": "warden", "wake_at": float(hid.get("wake_at", 0.0)), "graves": {}, "policy": {}, "wave": {}, "goal": 100000, "rift": {}, "town": {"open": false, "goods": [], "next": 0.0}, "trucks": {}, "crates": [], "raids": [], "hunt": {}, "win": "worth", "regions": {}, "siege": {}}
 	state.merge(fresh)
 	if together(state) and state.regions.is_empty():
 		state.regions = SimSiege.regions()
@@ -1712,6 +1753,7 @@ func _catch_up() -> void:
 				Gear.settle(state.players[pid])
 			if state.players[pid] is Dictionary:      # 5.9: old saves have the first moves only
 				SimHunt.Specials.settle(state.players[pid])
+		_own_spells()
 	if together(state):
 		if not state.has("guide_done"):       # a save from before the tutorial had an end: a company with a factory or a camp is past it
 			var past: bool = not state.siege.is_empty() or state.regions.get(SimSiege.REGION, {}).get("held", "boss") != "boss"
@@ -1742,6 +1784,9 @@ func _catch_up() -> void:
 			c.bosses = bosses + (1 if c.hq_level >= 3 else 0)
 		var old: bool = not c.has("chapter")
 		c.merge(SimGrowth.fields())
+		var paid := Smith.unhone(c)           # 6.3: the forge took the place of honing
+		if paid > 0 and not c.ai:
+			news("The blacksmith now does all weapon work. %s got everything it spent on honing back: %s and the materials" % [c.name, Defs.fmt(paid)])
 		if together(state):
 			for k: String in HELD:
 				c.erase(k)
@@ -1760,3 +1805,9 @@ func _catch_up() -> void:
 			for x: Dictionary in state.builds.values():
 				if x.cid == cid and x.kind not in b.firsts:
 					b.firsts.append(x.kind)
+	if together(state):                   # 6.3: skills were the company's once. Everybody gets a point for every level back, to spend in their own class's tree
+		for p: Variant in state.players.values():
+			if p is Dictionary:           # nobody has fewer than one point a level, spent or not
+				if not p.get("skills") is Dictionary:
+					p.skills = {}
+				p.points = maxi(int(p.get("points", 0)), int(state.companies.get(int(p.get("cid", 0)), {}).get("level", 1)) - 1 - SkillTree.spent(p.skills))

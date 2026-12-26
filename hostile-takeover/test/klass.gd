@@ -84,9 +84,9 @@ func _data() -> void:
 		fine = fine and s.kit.size() == 2 and s.kit.all(func(id: String) -> bool: return Gear.KIT[id].family == f) and (Gear.WEAPONS.has(s.weapon) or Gear.GUNS.has(s.gun))
 		fine = fine and s.play != "" and s.start != "" and s.four != ""
 	ok(fine, "each has a weapon or a gun, two items of its own family and its lines for the card")
-	ok(Gear.starter_line("blade") == "Steel sabre, Returning Customer and ammo, Whetted edge, Parrying guard" and Gear.starter_line("gun") == "%s, Severance pistol and ammo, Long sight, Quick spring" % Gear.WEAPONS.daggers.title
-		and Gear.starter_line("blast") == "Lead pipe, Severance Package and ammo, Short fuse, Satchel", "the sets are the ones ben agreed to (6.1: a blade and a gun of its own for every class)")
-	ok(Gear.STARTERS.values().all(func(s: Dictionary) -> bool: return Gear.WEAPONS[s.weapon].dmg * (1.0 + Gear.own_part(Gear.WEAPONS[s.weapon].klass, s.weapon)) * Gear.WEAPONS[s.weapon].speed >= Gear.WEAPONS.sabre.dmg * Gear.WEAPONS.sabre.speed * 0.85), "no class starts with a much weaker blade than the Steel sabre")
+	ok(Gear.starter_line("blade") == "Steel sabre, Scales of justice, Whetted edge, Parrying guard" and Gear.starter_line("gun") == "Severance pistol, %s, Long sight, Quick spring" % Gear.WEAPONS.ball.title
+		and Gear.starter_line("blast") == "Severance Package, Cursed briefcase, Short fuse, Satchel", "the main weapon first, and ammo only with a gun that needs it")
+	ok(Gear.STARTERS.values().all(func(s: Dictionary) -> bool: return Gear.WEAPONS[s.weapon].get("magic", false) or Gear.WEAPONS[s.weapon].dmg * (1.0 + Gear.own_part(Gear.WEAPONS[s.weapon].klass, s.weapon)) * Gear.WEAPONS[s.weapon].speed >= Gear.WEAPONS.sabre.dmg * Gear.WEAPONS.sabre.speed * 0.85), "no class starts with a much weaker blade than the Steel sabre")
 	ok(Gear.KIT_MOST == SimSiege.KIT_SLOTS and Gear.KIT_SAME_MOST == SimSiege.KIT_SAME, "the kit limits are the siege's")
 
 
@@ -316,7 +316,10 @@ func _own_tricks() -> void:
 			fine = fine and float(d.get(own[f][0], 0.0)) > 0.0 and plain > 0.0 and is_equal_approx((before - d.hp) / plain, 1.0 + Gear.KIT_TUNE.bonus)
 			said.append("%s %.0f -> %.0f" % [how, plain, before - d.hp])
 		ok(fine, "%s: the %s raises their own damage by a quarter: %s" % [Gear.FAMILIES[f].title, own[f][0], ", ".join(said)])
-	ok("melee" in Gear.HELPS.mark and "heavy" in Gear.HELPS.mark and "ult" in Gear.HELPS.mark and "gun" in Gear.HELPS.mark and "blast" in Gear.HELPS.mark and "gun" in Gear.HELPS.pin, "the mark helps blades as well as bullets and blasts, the pin helps bullets")
+	var same := true
+	for m: String in Gear.EXPOSES:
+		same = same and is_equal_approx(Gear.marked({m: 1.0}), 1.0 + Gear.KIT_TUNE.bonus) and is_equal_approx(Gear.marked({m: 1.0, "pin": 1.0, "cold": 2.0}), 1.0 + Gear.KIT_TUNE.bonus)
+	ok(same and Gear.EXPOSES.size() == 6 and Gear.marked({"slow": 3.0}) == 1.0, "exposed is one thing, whichever class did it, and two of them do no more than one")
 	# the pin slows a boss too, by a share
 	var sim := _fresh("mage", "gun")
 	_fighter(sim, 1)
@@ -370,7 +373,7 @@ func _change() -> void:
 	sim.drain_events()
 	ok(SimSiege.can_change(sim.state, 1) == "" and sim.command(1, "klass_change", {"id": "blade"}) == "" and p.klass == "blade" and p.kit == ["edge", "guard"] and int(c.stock.get("k_sight", 0)) == 1 and int(c.stock.get("k_spring", 0)) == 1,
 		"at headquarters a Gunner becomes a Swordsman: the gun items go into storage, the two blade items come: %s" % [p.kit])
-	ok(c.cash == cash and "sabre" in c.owned_gear and p.weapon == "sabre" and p.gun == "returner" and p.pick == "gun", "it is free, and the weapons of the new class come into their hands")
+	ok(c.cash == cash and "sabre" in c.owned_gear and p.weapon == "sabre" and p.gun == "scales" and p.pick == "gun", "it is free, and the weapons of the new class come into their hands")
 	ok(sim.drain_events().any(func(e: Dictionary) -> bool: return e.kind == "klass" and e.what == "change" and e.id == "blade" and e.was == "gun" and int(e.pid) == 1), "and everybody is told")
 	ok(sim.command(1, "klass_change", {"id": "gun"}) == "" and p.klass == "gun" and p.kit == ["sight", "spring"] and int(c.stock.get("k_edge", 0)) == 1 and int(c.stock.get("k_guard", 0)) == 1,
 		"changing back picks the old items up from storage: %s" % [p.kit])
@@ -474,8 +477,8 @@ func _hand() -> void:
 	var sim := _fresh("mage", "gun")
 	var f := _fighter(sim, 1)
 	ok(f.hand == "gun" and f.to_net().hand == "gun", "a new Gunner has the pistol up, not the pipe")
-	for k: String in ["blade", "blast"]:
-		ok(_fighter(_fresh("mage", k), 1).hand == "blade", "%s: the blade" % Gear.FAMILIES[k].title)
+	for k: String in Gear.FAMILIES:
+		ok(_fighter(_fresh("mage", k), 1).hand == Gear.main_hand(k), "%s: the %s" % [Gear.FAMILIES[k].title, Gear.main_hand(k)])
 	f.hand = "blade"
 	sim.state.fighters[1] = f.to_net()
 	var back := _again(sim)
@@ -520,7 +523,7 @@ func _old_save() -> void:
 	ok(p.has("pick") and Gear.pick_open(p), "after the next load it is not brought up again, but can still be answered")
 	ok(sim.command(1, "klass_pick", {"id": "wizard"}) != "" and Gear.pick_open(p), "a class that does not exist is refused")
 	ok(sim.command(1, "klass_pick", {"id": "gun"}) == "" and _holds(sim.state, 1, "gun") and int(sim.state.companies[1].stock.get("ammo", 0)) >= Gear.START_AMMO, "picking gives the same set a new player gets")
-	ok(sim.command(1, "klass_pick", {"id": "blade"}) != "" and sim.state.players[1].weapon == "daggers" and sim.state.players[1].kit.size() == 2, "only once")
+	ok(sim.command(1, "klass_pick", {"id": "blade"}) != "" and sim.state.players[1].weapon == "ball" and sim.state.players[1].kit.size() == 2, "only once")
 	sim = _again(sim)
 	ok(not Gear.pick_open(sim.state.players[1]) and sim.command(1, "klass_pick", {"id": "blade"}) != "", "and never again after a load")
 	# keep what I have

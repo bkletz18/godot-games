@@ -1,5 +1,5 @@
 extends Node
-## Pictures of the goal card in a real game alone: the first second (no mark lit), the last step ("Build a second generator", ten marks lit),
+## Pictures of the goal card in a real game alone: the first second (no mark lit), the last step ("Build a second generator", eight marks lit),
 ## and the moment after it (the tutorial is over, the hills line says to place the free factory). Money is handed over so it takes a minute.
 ## xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 --resolution 1600x900 --fixed-fps 60 res://test/guide_card.tscn -- <folder for pictures>
 var main
@@ -48,7 +48,7 @@ func _ready() -> void:
 	var pid: int = S.my_pid
 	var cid: int = S.my_cid
 	var goals: UiGoals = main.ui.goals
-	check(goals.active() and goals.now().get("id", "") == "farm" and goals.done.is_empty() and goals.list.size() == 11, "the first second: the farm step, no mark lit (%s)" % [goals.done.keys()])
+	check(goals.active() and goals.now().get("id", "") == "farm" and goals.done.is_empty() and goals.list.size() == 9, "the first second: the farm step, no mark lit (%s)" % [goals.done.keys()])
 	await shot("1_start")
 	var c: Dictionary = st.companies[cid]
 	var seen := []
@@ -68,8 +68,9 @@ func _ready() -> void:
 			"claim": sim.command(pid, "claim", {"cx": g.plot.x, "cy": g.plot.y})
 			"tractor": sim.command(pid, "machine", {})
 			"skill":
-				c.points = maxi(1, int(c.points))
-				sim.command(pid, "learn", {"id": "stamina"})
+				var p: Dictionary = sim.state.players[pid]
+				p.points = maxi(1, int(p.points))
+				sim.command(pid, "learn", {"id": Gear.klass_of(p) + "_v1"})
 			"weapon":
 				c.stock["steel"] = 20
 				sim.command(pid, "gear", {"id": "sabre"})
@@ -88,7 +89,7 @@ func _ready() -> void:
 		var p := best(Checks.help_cells(st, sim.world, cid, "kitchen"))
 		sim.command(pid, "build", {"kind": "kitchen", "x": p.x, "y": p.y})
 		await wait(1.5)
-	check(goals.active() and goals.now().get("id", "") == "power" and goals.done.size() == 10 and not st.guide_done, "the last step is the generator, ten marks lit: %s, %s" % [goals.now().get("text", ""), goals.done.keys()])
+	check(goals.active() and goals.now().get("id", "") == "power" and goals.done.size() == 8 and not st.guide_done, "the last step is the generator, eight marks lit: %s, %s" % [goals.now().get("text", ""), goals.done.keys()])
 	await shot("2_generator_step")
 	var p2 := best(Checks.help_cells(st, sim.world, cid, "generator"))
 	var built := 0

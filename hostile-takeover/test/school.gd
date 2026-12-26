@@ -793,7 +793,7 @@ func klass_step(id: String, x: Dictionary) -> void:
 			else:
 				hit(x)
 				if every(90) and where(x).distance_to(f.pos) < 3.5:
-					press("spell_2")
+					press("spell_1")
 		_:
 			if f.hand == "gun" and every(20):
 				press("swap")

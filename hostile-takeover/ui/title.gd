@@ -217,8 +217,26 @@ func _main() -> void:
 		_box.add_child(learn)
 	_box.add_child(_choice("chapter", "What's new", "Try the new things of version %s at once" % Fresh.LIST[0].version, func() -> void: page("fresh")))
 	_box.add_child(_choice("boss", "Fight a boss", "Practice for free, straight away", func() -> void: page("practice")))
+	if not saved and not Settings.v("guard_asked"):
+		_box.add_child(_ask_guard())
 	_box.add_child(gap(2))
 	_box.add_child(UiSkin.row([_small("settings", "Settings", func() -> void: ui.open_settings("play")), _small("gear", "Keys", func() -> void: ui.open_settings("keys")), _small("quit", "Quit", func() -> void: choose("quit"))], 8))
+
+
+## The very first start: what should right click do? An answer sets the same thing as Settings, Guard and parry. Nobody has to answer to play.
+func _ask_guard() -> Control:
+	var way := Settings.guard_way()
+	var r := UiSkin.row([], 8)
+	for e: Array in [["key", "Hits hard", "melee"], ["click", "Guards", "defend"]]:
+		var b := UiW.Btn.new(e[1], func() -> void:
+			Settings.put("guard_on", e[0])
+			Settings.put("guard_asked", true)
+			_fill.call_deferred(), "on" if way == e[0] else "").big(150, 40)
+		b.set_meta("ask_guard", e[0])
+		r.add_child(b)
+	var c := UiSkin.col([gap(2), UiSkin.lab("What should right click do in a fight?", UiSkin.BONE, 15, true), r, UiSkin.lab("The other one goes on F. Settings can change it later.", UiSkin.DIM, 13)], 6)
+	c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	return c
 
 
 ## The name as the title page prints it: only the first letters are capitals.
@@ -541,7 +559,7 @@ func _klass_card(id: String) -> Control:
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	art.modulate = Color.WHITE if on else Color(0.8, 0.8, 0.8)
-	var tool := UiSkin.icon("gear_" + String(s.gun if s.gun != "" else s.weapon), KLASS_GEAR_PX)      # the weapon, big, beside the hero
+	var tool := UiSkin.icon("gear_" + String(s.gun if Gear.main_hand(id) == "gun" else s.weapon), KLASS_GEAR_PX)      # the weapon, big, beside the hero
 	tool.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tool.modulate = art.modulate
 	var top := UiSkin.row([art, tool], 10)

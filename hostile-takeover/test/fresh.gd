@@ -310,6 +310,8 @@ func _depot() -> void:
 		var at := Sim.build_pos(st.builds[m])
 		var far := 0.0
 		for i in Raid.PARTS.size():
+			if Raid.inner(i):
+				continue
 			far = maxf(far, at.distance_to(Raid.at_of(b, i)))
 		ok(far <= SimSiege.MORTAR_RANGE, "every part of the depot is in its range, the furthest %d m" % far)
 		ok(at.distance_to(f.pos) < 14.0, "and it is %d m from you" % at.distance_to(f.pos))
@@ -353,7 +355,8 @@ func _depot() -> void:
 	b.hp[14] = 0.0
 	b.hp[Raid.VAULT] = 0.0
 	b.v = int(b.v) + 1
-	f.pos = Raid.at_of(b, Raid.CORE) + Raid.out_way(b) * 3.6
+	b.boss = "dead"
+	f.pos = Raid.at_of(b, Raid.CORE) + Vector2(0, 3.6)
 	await until(func() -> bool: return b.hp[Raid.CORE] < core, 10.0, func() -> void:
 		f.hp = f.max_hp
 		point(Raid.at_of(b, Raid.CORE))
@@ -461,32 +464,18 @@ func awake() -> Array:
 
 
 func _chains() -> void:
+	await switch("klass", "engineer")
 	await until(func() -> bool: return foes().size() == 6, 8.0, func() -> void: f.hp = f.max_hp)
 	ok(foes().size() == 6 and foes().all(func(x: Dictionary) -> bool: return x.max >= 45.0), "six whole crawlers")
 	ok(await until(func() -> bool: return school.n("ev:chain") >= 1, 12.0, func() -> void:
 		point(spot(near(foes())))
 		if every(30):
-			press("spell_3")), "Chain lightning jumps")
+			press("spell_1")), "Chain lightning jumps")
 	ok(await until(func() -> bool: return school.n("me:move:flash") >= 1, 40.0, func() -> void:
 		f.hp = f.max_hp
 		f.stamina = f.max_stamina
 		hit(near(foes()))), "and a kill still opens the flash")
 	card("chains")
-
-
-func _heavies() -> void:
-	for k: String in Gear.STARTERS:
-		if school.klass != k:
-			await switch("klass", k)
-		await wait(0.3)
-		await until(func() -> bool: return foes().size() >= 3 and awake(), 8.0)
-		ok(Gear.made_for(f.gun) == k and f.hand == "gun", "%s holds %s" % [k, f.gun])
-		var before: int = school.n("ev:shot")
-		ok(await until(func() -> bool: return school.n("ev:shot") > before, 8.0, func() -> void:
-			point(spot(near(foes())))
-			if every(40):
-				press("heavy")), "and a heavy shot leaves it")
-	card("heavies")
 
 
 func _signs() -> void:
@@ -496,6 +485,52 @@ func _signs() -> void:
 	ok(await until(func() -> bool: return f.ult < 50.0, 3.0), "the ultimate goes off")
 	ok(Engine.time_scale == 1.0, "at full speed")
 	card("signs")
+
+
+func _spells() -> void:
+	for k: String in Gear.STARTERS:
+		if school.klass != k:
+			await switch("klass", k)
+		await wait(0.3)
+		var mine: Array = ui.state.players[ui.pid].spells
+		ok(mine.size() == 4 and mine.all(func(id: String) -> bool: return Gear.can_cast(k, id)), "%s casts %s" % [k, mine])
+		for i in 4:
+			press("spell_%d" % (i + 1))
+			await wait(1.0)
+			ok(f.mana >= f.max_mana - 1.0, "%s: and the mana is back" % mine[i])
+		card("spells")
+
+
+func _alts() -> void:
+	for k: String in Gear.STARTERS:
+		if school.klass != k:
+			await switch("klass", k)
+		ok(await until(func() -> bool: return f.ult >= 100.0, 12.0, func() -> void: f.hp = f.max_hp), "%s: the meter fills" % k)
+		press("ultimate")
+		ok(await until(func() -> bool: return f.ult < 60.0, 3.0), "%s: the ultimate goes off" % k)
+		await wait(1.5)
+	card("alts")
+
+
+func _tree() -> void:
+	ok(ui._panels["skills"].visible and int(ui.state.players[ui.pid].points) == 12, "the tree is open, with 12 points")
+	card("tree")
+
+
+func _easier() -> void:
+	ok(UiSkin.key("map") == "M" and UiSkin.key("market") == "X", "M is the map, X the market")
+	_type(KEY_M)
+	ok(await until(func() -> bool: return ui.map_open(), 2.0), "and the map key opens it")
+	_type(KEY_M)
+	ok(await until(func() -> bool: return not ui.map_open(), 2.0), "and closes it")
+	card("easier")
+
+
+func _type(code: int) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.pressed = true
+	ui.get_viewport().push_input(e)
 
 
 func _helpup() -> void:

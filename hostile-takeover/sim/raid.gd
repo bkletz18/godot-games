@@ -1,57 +1,61 @@
 extends RefCounted
 ## No class_name on purpose, like sim/crew.gd: the others load this as Sim.Raid.
-## Together, version 5.12: enemy bases that are raided. There is one so far, the ore depot in the Iron Hills: a yard behind walls and a gate, and a building with six rooms (5.17).
-## Shells (the mortar, the headquarters cannon) break what stands under the open sky: walls, gate, front door and the guns of the yard. What is under the roof
-## only falls to fighters. When the core falls the depot is the company's for good:
+## Together, version 5.12: enemy bases that are raided. There is one so far, the ore depot in the Iron Hills: a yard behind walls and a gate, and a building.
+## Since 6.2 the building is a place of its own inside, much bigger than it looks (sim/halls.gd): nine rooms, a puzzle, and a boss in the ballroom.
+## What the artillery is for: only shells break the front door of the building, and only a cannon shell through the ballroom's glass roof breaks the boss's armour.
+## When the core falls the depot is the company's for good:
 ## the way to a siege camp is open, the mortar moves in until there is one, and the cannon reaches 70 m round it.
 ## state.bases {} or {"depot": {"held": "them"|"ours","x","y": its corner cell,"flip": the gate looks north,"free": an old save where the camp doesn't need it,
 ##   "hp": [one number for each of PARTS, -1 = only rock there],"v": goes up when something falls,"marks": [{"i": part or -1,"at","pid","until"}],
-##   "t0": when the raid began or 0,"took": seconds it lasted,"plan": PLAN}}
+##   "t0": when the raid began or 0,"took": seconds it lasted,"plan": PLAN,
+##   "order": [the bell that is first, second ..],"rung": how many are right so far,"clues": [places whose plaque was read],
+##   "boss": "" | "up" | "dead","bfid": who he is while he is up,"got": the phase he starts in on the next try,"ward": his armour falls by itself then, or 0,"out": once it is yours, when whoever is inside is put out}}
 ## The plan itself is in PARTS, so the state stays small and a guest can work out everything. hid.raid is the host's own. All numbers are first guesses.
 
+const Halls := preload("res://sim/halls.gd")
 const ID := "depot"
 const REGION := "hills"
-const PLAN := 2                       # goes up when PARTS changes: loaded turns the depots of older saves into this one
+const PLAN := 3                       # goes up when PARTS changes: loaded turns the depots of older saves into this one
 const SIZE := Vector2i(18, 14)        # cells
 const GATE := Vector2(9, 14)          # the middle of the gate, for spot()
-## What stands where, from the corner, with the gate looking south. [kind, cells]. A yard behind the gate, and a building with six rooms behind the yard:
-##   hatchery  | vault | power room
-##   barracks  | hall  | stores        "steel" never breaks. A "door" only falls to a fighter, and its own people walk through it.
-##   the yard, with two of the guns    The "vault" door opens by itself when both "lock"s are broken
+## What stands where: [kind, cells]. Outside (see inner) from the corner, with the gate looking south: a yard with two guns, and the building, all of it "steel" but for the front door.
+## Inside from the corner of Halls.AREA. "steel" never breaks. A "door" falls to any blow, and its own people walk through it. The "vault" door is the ballroom's
 const PARTS := [
 	["wall", Rect2i(0, 13, 2, 1)], ["wall", Rect2i(5, 13, 3, 1)], ["wall", Rect2i(10, 13, 3, 1)], ["wall", Rect2i(16, 13, 2, 1)],
-	["wall", Rect2i(0, 10, 1, 3)], ["wall", Rect2i(0, 6, 1, 4)], ["wall", Rect2i(0, 1, 1, 5)],
-	["wall", Rect2i(17, 10, 1, 3)], ["wall", Rect2i(17, 6, 1, 4)], ["wall", Rect2i(17, 1, 1, 5)],
-	["wall", Rect2i(0, 0, 3, 1)], ["wall", Rect2i(3, 0, 3, 1)], ["wall", Rect2i(12, 0, 3, 1)], ["wall", Rect2i(15, 0, 3, 1)],
+	["wall", Rect2i(0, 10, 1, 3)], ["wall", Rect2i(17, 10, 1, 3)], ["wall", Rect2i(2, 13, 3, 1)], ["wall", Rect2i(13, 13, 3, 1)],
+	["steel", Rect2i(0, 0, 18, 9)], ["steel", Rect2i(0, 9, 8, 1)], ["steel", Rect2i(10, 9, 8, 1)],
+	["door", Rect2i(31, 44, 2, 1)], ["door", Rect2i(23, 49, 1, 2)], ["door", Rect2i(40, 49, 1, 2)],
 	["gate", Rect2i(8, 13, 2, 1)],
-	["gun", Rect2i(4, 11, 1, 1)], ["gun", Rect2i(13, 11, 1, 1)], ["gun", Rect2i(11, 6, 1, 1)],
-	["spawner", Rect2i(2, 2, 1, 1)], ["spawner", Rect2i(15, 2, 1, 1)], ["spawner", Rect2i(1, 7, 1, 1)],
-	["core", Rect2i(8, 1, 2, 2)],
-	["wall", Rect2i(2, 13, 3, 1)], ["wall", Rect2i(13, 13, 3, 1)],
-	["wall", Rect2i(1, 9, 4, 1)], ["wall", Rect2i(5, 9, 3, 1)], ["wall", Rect2i(10, 9, 3, 1)], ["wall", Rect2i(13, 9, 4, 1)],
-	["door", Rect2i(8, 9, 2, 1)], ["door", Rect2i(5, 7, 1, 2)], ["door", Rect2i(12, 7, 1, 2)], ["door", Rect2i(2, 5, 2, 1)], ["door", Rect2i(14, 5, 2, 1)],
-	["vault", Rect2i(8, 5, 2, 1)],
-	["lock", Rect2i(4, 1, 1, 1)], ["lock", Rect2i(13, 1, 1, 1)],
-	["crate", Rect2i(16, 6, 1, 1)],
-	["steel", Rect2i(6, 0, 6, 1)], ["steel", Rect2i(5, 1, 1, 6)], ["steel", Rect2i(12, 1, 1, 6)],
-	["steel", Rect2i(1, 5, 1, 1)], ["steel", Rect2i(4, 5, 1, 1)], ["steel", Rect2i(6, 5, 2, 1)], ["steel", Rect2i(10, 5, 2, 1)], ["steel", Rect2i(13, 5, 1, 1)], ["steel", Rect2i(16, 5, 1, 1)]]
+	["gun", Rect2i(4, 11, 1, 1)], ["gun", Rect2i(13, 11, 1, 1)], ["gun", Rect2i(55, 35, 1, 1)],
+	["spawner", Rect2i(11, 35, 1, 1)], ["spawner", Rect2i(59, 32, 1, 1)], ["spawner", Rect2i(20, 46, 1, 1)],
+	["core", Rect2i(31, 4, 2, 2)],
+	["bell", Rect2i(25, 34, 1, 1)], ["bell", Rect2i(29, 32, 1, 1)], ["bell", Rect2i(34, 32, 1, 1)], ["bell", Rect2i(38, 34, 1, 1)],
+	["door", Rect2i(10, 44, 2, 1)], ["door", Rect2i(51, 44, 2, 1)],
+	["blast", Rect2i(8, 9, 2, 1)],
+	["door", Rect2i(6, 29, 2, 1)], ["door", Rect2i(56, 29, 2, 1)], ["door", Rect2i(21, 36, 1, 2)], ["door", Rect2i(42, 36, 1, 2)],
+	["vault", Rect2i(30, 29, 4, 1)],
+	["gun", Rect2i(56, 17, 1, 1)],
+	["crate", Rect2i(56, 9, 1, 1)]]
 const CORE := 21                      # places in PARTS
+const BELL := 22                      # the first of the four
 const FRONT := 28                     # the building's front door
 const VAULT := 33
-const HP := {"wall": 900.0, "gate": 900.0, "gun": 480.0, "spawner": 720.0, "core": 3600.0, "door": 260.0, "vault": 1.0, "lock": 420.0, "crate": 200.0, "steel": 1.0}
-const NAMES := {"wall": "Wall", "gate": "Gate", "gun": "Gun", "spawner": "Spawner", "core": "Core", "door": "Door", "vault": "Vault door", "lock": "Power lock", "crate": "Strongbox", "steel": "Steel wall"}
-## The rooms: the cells inside, the doors that open them, and what is said the first time. A hole in a wall opens one too
-const HALL := 0
-const ROOMS := [
-	{"name": "Guard hall", "in": Rect2i(6, 6, 6, 3), "doors": [28, 29, 30], "says": "The guard hall. The vault is locked: find both power locks"},
-	{"name": "Barracks", "in": Rect2i(1, 6, 4, 3), "doors": [29, 31], "says": "The barracks. The hatchery is behind them"},
-	{"name": "Hatchery", "in": Rect2i(1, 1, 4, 4), "doors": [31], "says": "The hatchery. A power lock is in here"},
-	{"name": "Stores", "in": Rect2i(13, 6, 4, 3), "doors": [30, 32], "says": "The stores. Break the strongbox"},
-	{"name": "Power room", "in": Rect2i(13, 1, 4, 4), "doors": [32], "says": "The power room. A power lock is in here"},
-	{"name": "Vault", "in": Rect2i(6, 1, 6, 4), "doors": [33], "says": "The vault. Break the core"}]
-const WALL_BY_HAND := 0.4             # what a fighter's blow does to a thick wall. Shells do all of it
+const CRATE := 35
+const HP := {"wall": 900.0, "gate": 900.0, "gun": 480.0, "spawner": 720.0, "core": 600.0, "door": 260.0, "vault": 1.0, "bell": 1.0, "crate": 200.0, "steel": 1.0, "blast": 480.0}
+const NAMES := {"wall": "Wall", "gate": "Gate", "gun": "Gun", "spawner": "Spawner", "core": "Core", "door": "Door", "vault": "Ballroom door", "bell": "Bell", "crate": "Strongbox", "steel": "Building", "blast": "Front door"}
+const ROOMS := Halls.ROOMS
+const BY_HAND := {"wall": 0.4, "blast": 0.06}      # what a fighter's blow does to what is made for shells. The front door gives in at last, so nobody without shells is stuck
+## The ballroom's boss
+const BOSS := "foreman"
+const BOSS_TOUGH := 0.75              # of the health he has elsewhere
+const BOSS_XP := 0.3
+const BOSS_AT := Vector2(32.0, 13.0)
+const WARD := 30.0                    # seconds his armour lasts when no shell comes
+const WARD_STUN := 6.0                # seconds he staggers when a shell breaks it
+const WARDS := [2, 3]                 # the phases that begin with it
+const RING := 0.7                     # seconds before the same bell rings again
+const OUT := 25.0                     # seconds after the core falls until whoever is still inside stands in the yard
 const MORE_CORE := 0.5                # the core and the gate take this much more for each fighter past the first
-const MEND := 0.004                   # of the core's health a second for each spawner that stands
 ## Where it may stand
 const NEAR := 30.0                    # metres from the lair to its middle at least. It likes to be as near as the cannon's reach lets it (5.14)
 const CORNER := 18.0                  # and from the lair to its nearest corner
@@ -65,17 +69,33 @@ const RESTS := 60.0                   # nobody nearer than this for RESTS_AFTER 
 const RESTS_AFTER := 15.0
 ## [kind, spot, room it waits in or -1 for the yard, a tougher one]. Those in a room are met when it opens
 const GARRISON := [["thug", Vector2(6.5, 11.5), -1, false], ["thug", Vector2(11.5, 11.5), -1, false], ["enforcer", Vector2(9.0, 10.8), -1, false],
-	["enforcer", Vector2(7.5, 7.0), 0, false], ["thug", Vector2(10.0, 7.0), 0, false],
-	["thug", Vector2(2.5, 7.0), 1, false], ["thug", Vector2(3.5, 8.2), 1, false], ["spitter", Vector2(2.0, 3.8), 2, false], ["stalker", Vector2(3.5, 2.5), 2, false],
-	["enforcer", Vector2(14.5, 7.5), 3, false], ["spitter", Vector2(15.5, 3.8), 4, false], ["thug", Vector2(14.2, 2.8), 4, false],
-	["enforcer", Vector2(9.0, 3.8), 5, true]]
+	["thug", Vector2(29.0, 47.0), 0, false], ["thug", Vector2(35.0, 47.0), 0, false],
+	["thug", Vector2(8.0, 49.5), 1, false], ["thug", Vector2(13.0, 49.5), 1, false], ["enforcer", Vector2(11.0, 48.5), 1, false],
+	["spitter", Vector2(7.0, 36.0), 2, false], ["stalker", Vector2(13.0, 38.0), 2, false], ["crawler", Vector2(9.0, 33.0), 2, false],
+	["thug", Vector2(50.0, 48.0), 3, false], ["enforcer", Vector2(54.0, 49.5), 3, false],
+	["spitter", Vector2(50.0, 38.0), 4, false], ["thug", Vector2(56.0, 38.0), 4, false],
+	["enforcer", Vector2(28.0, 37.0), 5, false], ["thug", Vector2(36.0, 37.0), 5, false],
+	["stalker", Vector2(7.0, 17.0), 6, false], ["spitter", Vector2(8.0, 12.5), 6, false],
+	["enforcer", Vector2(56.5, 13.0), 7, true],
+	# the crowd (a fifth entry): a blow or two each, and they walk about until they see somebody. The rest come at once
+	["thug", Vector2(27.0, 50.3), 0, false, true], ["thug", Vector2(37.0, 50.3), 0, false, true], ["crawler", Vector2(26.5, 47.4), 0, false, true], ["crawler", Vector2(37.5, 47.4), 0, false, true],
+	["thug", Vector2(7.5, 50.0), 1, false, true], ["thug", Vector2(10.5, 50.2), 1, false, true], ["thug", Vector2(16.5, 50.6), 1, false, true], ["thug", Vector2(19.5, 48.5), 1, false, true], ["thug", Vector2(5.5, 50.0), 1, false, true], ["thug", Vector2(14.5, 47.4), 1, false, true],
+	["crawler", Vector2(5.0, 37.0), 2, false, true], ["crawler", Vector2(11.5, 37.5), 2, false, true], ["crawler", Vector2(15.5, 39.0), 2, false, true], ["crawler", Vector2(8.5, 36.0), 2, false, true], ["crawler", Vector2(18.5, 36.5), 2, false, true], ["crawler", Vector2(7.5, 41.0), 2, false, true], ["needler", Vector2(13.5, 35.5), 2, false, true], ["crawler", Vector2(17.0, 33.0), 2, false, true],
+	["thug", Vector2(47.0, 49.0), 3, false, true], ["thug", Vector2(52.0, 48.5), 3, false, true], ["thug", Vector2(56.0, 50.5), 3, false, true], ["crawler", Vector2(44.0, 49.5), 3, false, true], ["crawler", Vector2(52.0, 51.0), 3, false, true],
+	["thug", Vector2(45.5, 38.0), 4, false, true], ["thug", Vector2(51.0, 35.5), 4, false, true], ["thug", Vector2(59.0, 36.0), 4, false, true], ["needler", Vector2(53.0, 38.5), 4, false, true], ["crawler", Vector2(49.0, 40.5), 4, false, true], ["crawler", Vector2(58.0, 40.5), 4, false, true], ["thug", Vector2(47.5, 42.5), 4, false, true],
+	["thug", Vector2(27.0, 35.5), 5, false, true], ["thug", Vector2(37.0, 34.5), 5, false, true], ["needler", Vector2(25.0, 38.0), 5, false, true], ["needler", Vector2(38.5, 38.3), 5, false, true], ["thug", Vector2(29.5, 38.2), 5, false, true], ["thug", Vector2(34.5, 38.2), 5, false, true],
+	["needler", Vector2(10.5, 17.5), 6, false, true], ["crawler", Vector2(4.5, 13.5), 6, false, true], ["crawler", Vector2(10.5, 25.0), 6, false, true], ["needler", Vector2(5.0, 25.0), 6, false, true], ["crawler", Vector2(4.5, 21.3), 6, false, true],
+	["thug", Vector2(53.0, 13.5), 7, false, true], ["thug", Vector2(58.5, 21.5), 7, false, true], ["thug", Vector2(56.5, 24.5), 7, false, true], ["needler", Vector2(56.5, 20.0), 7, false, true],
+	["thug", Vector2(24.5, 8.3), 8, false, true], ["thug", Vector2(39.5, 8.3), 8, false, true], ["thug", Vector2(24.5, 18.5), 8, false, true], ["thug", Vector2(39.5, 18.5), 8, false, true], ["thug", Vector2(28.0, 25.0), 8, false, true], ["thug", Vector2(36.0, 25.0), 8, false, true], ["thug", Vector2(21.5, 24.0), 8, false, true], ["thug", Vector2(42.5, 24.0), 8, false, true],
+	["thug", Vector2(2.6, 11.6), -1, false, true], ["thug", Vector2(15.4, 11.6), -1, false, true], ["thug", Vector2(5.6, 11.9), -1, false, true], ["thug", Vector2(12.6, 11.9), -1, false, true]]
+const CROWD_HP := 0.3
+const CROWD_XP := 0.25                # so many of them are no farm
 const SENDS := ["crawler", "thug", "crawler", "spitter", "crawler", "stalker"]      # what the spawners send, in turn
 const SEND_EVERY := 13.0              # seconds for each spawner
 const SEND_FIRST := 3.0               # after it woke
 const SENT_MOST := 4                  # sent ones on their feet at once
 const SENT_MORE := 2                  # more for each fighter past the first
-const WAVES := [0.66, 0.33]           # of the core's health: a last guard comes out
-const WAVE := ["enforcer", "thug"]
+const WAVE := ["thug", "thug"]         # come with his armour
 const XP_FIRST := 24                  # sent creatures that pay whole experience. The rest pay LATER: nobody farms the depot
 const LATER := 0.1
 const SORTIE_EVERY := 45.0            # shelled while nobody is at the walls: some come out for the mortar
@@ -96,15 +116,14 @@ const MORTAR_SAFE := 30.0             # metres from its walls: a mortar stands n
 const MORTAR_REACH := 8.0             # from the mortar, to man it
 ## What it is worth
 const GROUND := 16.0                  # metres from its middle: the mortar's ground once it is yours, until there is a camp
-const BOX_PAY := 1200                 # the strongbox in the stores: this, a weapon with traits for a class that plays, and shells
-const BOX_SHELLS := 6
+const BOX_PAY := 1200                 # the strongbox in the treasury: this, a weapon with traits for a class that plays, and shells
+const BOX_SHELLS := 12
 const PAY := 3000
 const XP := 150.0
 const GOODS := {"steel": 20, "shell": 12, "ration": 6}
 
 static var _found := {}               # seed -> the place in a new game
 static var _at := {}                  # cell of the plan -> its part
-static var _touch := []               # room -> the breakable walls round it
 
 
 # ---------------------------------------------------------------- reading it. Everything here works on a guest's state
@@ -141,13 +160,22 @@ static func ground(b: Dictionary) -> Rect2:
 
 ## Metres from its walls, 0 inside.
 static func off(b: Dictionary, at: Vector2) -> float:
+	if Halls.has(at):
+		return 0.0
 	var r := ground(b)
 	return at.distance_to(at.clamp(r.position, r.end))
 
 
-## The cells of one part on the land.
+## Is this part inside the building?
+static func inner(i: int) -> bool:
+	return i >= 11 and i <= 13 or i >= 17 and i != FRONT
+
+
+## The cells of one part on the land, or in the place that is the inside.
 static func cells(b: Dictionary, i: int) -> Rect2i:
 	var r: Rect2i = PARTS[i][1]
+	if inner(i):
+		return Rect2i(Halls.AREA.position + r.position, r.size)
 	return Rect2i(int(b.x) + r.position.x, int(b.y) + (SIZE.y - r.end.y if b.get("flip", false) else r.position.y), r.size.x, r.size.y)
 
 
@@ -192,16 +220,20 @@ static func left(b: Dictionary) -> Dictionary:
 ## The part standing on this cell that nobody can walk through, or -1. Spawners can be walked over like nests.
 static func solid(state: Dictionary, c: Vector2i) -> int:
 	var b := base(state)
-	if b.get("held", "") != "them" or not Rect2i(Vector2i(b.x, b.y), SIZE).has_point(c):
+	if b.get("held", "") != "them":
 		return -1
 	var p := c - Vector2i(b.x, b.y)
-	if b.get("flip", false):
+	if Halls.AREA.has_point(c):
+		p = c - Halls.AREA.position + INSIDE
+	elif not Rect2i(Vector2i.ZERO, SIZE).has_point(p):
+		return -1
+	elif b.get("flip", false):
 		p.y = SIZE.y - 1 - p.y
 	var i: int = _plan().get(p, -1)
-	if i < 0 and alive(b, VAULT) and ROOMS[-1].in.has_point(p):      # nobody blinks or leaps into the shut vault
-		return VAULT
 	return i if i >= 0 and PARTS[i][0] != "spawner" and alive(b, i) else -1
 
+
+const INSIDE := Vector2i(1000, 0)      # keeps the cells inside apart from those outside in _at
 
 static func _plan() -> Dictionary:
 	if _at.is_empty():
@@ -209,7 +241,7 @@ static func _plan() -> Dictionary:
 			var r: Rect2i = PARTS[i][1]
 			for y in range(r.position.y, r.end.y):
 				for x in range(r.position.x, r.end.x):
-					_at[Vector2i(x, y)] = i
+					_at[Vector2i(x, y) + (INSIDE if inner(i) else Vector2i.ZERO)] = i
 	return _at
 
 
@@ -220,42 +252,38 @@ static func stops(k: String) -> bool:
 
 ## Under the roof, or never to be broken: shells do nothing to it.
 static func roofed(i: int) -> bool:
-	var r: Rect2i = PARTS[i][1]
-	return PARTS[i][0] in ["steel", "vault"] or PARTS[i][0] == "door" and i != FRONT or ROOMS.any(func(o: Dictionary) -> bool: return o.in.encloses(r))
+	return inner(i) or PARTS[i][0] == "steel"
 
 
 ## What the player is told who wants a shell on it.
 static func roof_says(i: int) -> String:
-	return "Shells can't hurt the core. Break it by hand" if i == CORE else "The roof stops shells. Break in and do it by hand"
+	return "Shells can't hurt the core. Break it by hand" if i == CORE else "The roof stops shells. Break in and do it by hand" if inner(i) else "Aim at the front door. The building is too thick"
+
+
+## May a cannon shell come down on this spot inside? Only through the glass roof of the ballroom, once somebody has opened it.
+static func glass(state: Dictionary, at: Vector2) -> bool:
+	var b := base(state)
+	return b.get("held", "") == "them" and Halls.room_at(at) == Halls.BALL and not alive(b, VAULT)
 
 
 ## A room's floor in metres.
-static func room(b: Dictionary, n: int) -> Rect2:
-	var r: Rect2i = ROOMS[n].in
-	return Rect2(Vector2(int(b.x) + r.position.x, int(b.y) + (SIZE.y - r.end.y if b.get("flip", false) else r.position.y)) * Defs.CELL, Vector2(r.size) * Defs.CELL)
+static func room(_b: Dictionary, n: int) -> Rect2:
+	return Halls.room(n)
 
 
 ## The room a spot in metres is in, -1 = none.
-static func room_at(b: Dictionary, at: Vector2) -> int:
-	for n in ROOMS.size():
-		if room(b, n).has_point(at):
-			return n
-	return -1
+static func room_at(_b: Dictionary, at: Vector2) -> int:
+	return Halls.room_at(at) if Halls.has(at) else -1
 
 
-## Is one of its doors gone, or is there a hole in its outer wall?
+## Is one of its doors gone?
 static func opened(b: Dictionary, n: int) -> bool:
-	if _touch.is_empty():
-		for o: Dictionary in ROOMS:
-			var round_: Rect2i = o.in.grow(1)
-			var list := []
-			for i in PARTS.size():
-				# a wall that only shares the corner is none of its own
-				var on: Rect2i = round_.intersection(PARTS[i][1])
-				if PARTS[i][0] == "wall" and on.has_area() and (Rect2i(o.in.position.x, round_.position.y, o.in.size.x, round_.size.y).intersects(on) or Rect2i(round_.position.x, o.in.position.y, round_.size.x, o.in.size.y).intersects(on)):
-					list.append(i)
-			_touch.append(list)
-	return ROOMS[n].doors.any(func(i: int) -> bool: return float(b.hp[i]) == 0.0) or _touch[n].any(func(i: int) -> bool: return float(b.hp[i]) == 0.0)
+	return b.get("hp", []).size() > CORE and (n == Halls.FOYER and float(b.hp[FRONT]) == 0.0 or ROOMS[n].doors.any(func(i: int) -> bool: return float(b.hp[i]) == 0.0))
+
+
+## The step in front of the building's door, where you come out.
+static func porch(b: Dictionary) -> Vector2:
+	return at_of(b, FRONT) + out_way(b) * 3.2
 
 
 ## The part at or near a spot, or -1. Guns, spawners and the core win over the walls round them.
@@ -287,24 +315,32 @@ static func stones(state: Dictionary) -> Dictionary:
 	return out
 
 
-## One short line on how it stands, for the screen and the venture panel.
+## One short line on how it stands and what comes next, for the screen and the venture panel.
 static func line(state: Dictionary) -> String:
 	var b := base(state)
 	if b.is_empty():
 		return ""
 	if b.held == "ours":
 		return "The ore depot is yours"
-	var n := left(b)
+	if alive(b, FRONT):
+		var n := left(b)
+		if n.gate > 0 and n.wall >= _walls(b):
+			return "Break in through the gate or a wall"
+		return "Shell the front door, %d%% left" % ceili(float(b.hp[FRONT]) / HP.blast * 100.0)
+	if b.get("boss", "") == "dead":
+		return "Break the core, %d%% left" % ceili(float(b.hp[CORE]) / HP.core * 100.0)
+	if float(b.get("ward", 0.0)) > 0.0:
+		return "Call the cannon on the Foreman"
+	if not alive(b, VAULT):
+		return "Beat the Foreman in the ballroom"
+	return "Bells: " + order_line(b)
+
+
+## The order of the bells as far as anybody has read it: "Crown, ?, Key, ?"
+static func order_line(b: Dictionary) -> String:
 	var out := []
-	if n.gate > 0 and n.wall >= _walls(b):
-		out.append("Walls whole")
-	for k: String in ["gun", "spawner", "lock"]:
-		if n[k] > 0:
-			out.append("%d %s%s" % [n[k], k, "" if n[k] == 1 else "s"])
-	if out.is_empty() or out[0] == "Walls whole":      # nobody has been near it yet, and the line stays short
-		out.resize(mini(out.size(), 3))
-	elif n.lock == 0:                     # before that nobody gets to the core
-		out.append("core %d%%" % ceili(float(b.hp[CORE]) / HP.core * 100.0))
+	for k in Halls.PLACES.size():
+		out.append(String(Halls.SIGNS[int(b.order[k])]).capitalize() if k in b.clues else "?")
 	return ", ".join(out)
 
 
@@ -385,7 +421,7 @@ static func shells(state: Dictionary, cid: int) -> int:
 ## Is every part of a depot here in reach of the headquarters cannon?
 static func reached(b: Dictionary, home: Vector2) -> bool:
 	for i in PARTS.size():
-		if at_of(b, i).distance_to(home) > SimSiege.CANNON_FAR:
+		if not inner(i) and at_of(b, i).distance_to(home) > SimSiege.CANNON_FAR:
 			return false
 	return true
 
@@ -432,11 +468,6 @@ static func find(world: World, state := {}) -> Dictionary:
 			if rocks < 0 or rocks > ROCKS or mine.call(r):
 				continue
 			var score := float(rocks) + d * 0.3 + (NORTH if flip else 0.0)
-			for o: Dictionary in ROOMS:    # rock inside a room is the last thing it wants
-				var in_: Rect2i = o.in
-				for cy in range(in_.position.y, in_.end.y):
-					for cx in range(in_.position.x, in_.end.x):
-						score += 12.0 if world.blocked(x + cx, y + (SIZE.y - 1 - cy if flip else cy)) else 0.0
 			for n: Dictionary in world.nests:
 				score += 8.0 if Rect2(Vector2(r.position), Vector2(SIZE)).grow(3.0).has_point(n.at / Defs.CELL) else 0.0
 			score -= absf(mid.y - lair.y) * 0.5             # as near the cliff as it goes, out of the way
@@ -463,12 +494,14 @@ static func _rocks(world: World, r: Rect2i) -> int:
 static func _fits(world: World, b: Dictionary, hills: Rect2i) -> bool:
 	var solids := {}
 	for i in PARTS.size():
+		if inner(i):
+			continue
 		var r := cells(b, i)
 		for y in range(r.position.y, r.end.y):
 			for x in range(r.position.x, r.end.x):
 				if not PARTS[i][0] in ["wall", "steel"] and world.blocked(x, y):
 					return false
-				if PARTS[i][0] in ["wall", "gate", "steel", "vault"]:
+				if PARTS[i][0] in ["wall", "gate", "steel", "blast"]:
 					solids[Vector2i(x, y)] = true
 	# the way from the Lowlands as it is, and with the depot in it
 	var from := Vector2i(hills.position.x, World.lair_claim(REGION).y * Defs.CLAIM + 4)
@@ -491,14 +524,14 @@ static func _fits(world: World, b: Dictionary, hills: Rect2i) -> bool:
 		return false
 	var steel := {}
 	for i in PARTS.size():
-		if PARTS[i][0] in ["wall", "steel"]:
+		if not inner(i) and PARTS[i][0] in ["wall", "steel"]:
 			var r := cells(b, i)
 			for y in range(r.position.y, r.end.y):
 				for x in range(r.position.x, r.end.x):
 					steel[Vector2i(x, y)] = true
 	var inside := _walk(world, box, Vector2i((spot(b, GATE + Vector2(-0.5, -1.5)) / Defs.CELL).floor()), steel)      # and everything in it from the gate, through the doors alone
 	for i in PARTS.size():
-		if not PARTS[i][0] in ["wall", "steel"] and not inside.has(cells(b, i).position):
+		if not inner(i) and not PARTS[i][0] in ["wall", "steel"] and not inside.has(cells(b, i).position):
 			return false
 	return true
 
@@ -532,7 +565,8 @@ static func begin(sim: Sim, free := false) -> void:
 		place = find(sim.world, s)
 	if place.is_empty():                  # no room anywhere: this game goes on without one, and camps as before
 		return
-	var b := {"held": "them", "x": place.x, "y": place.y, "flip": place.flip, "free": free, "hp": [], "v": 1, "marks": [], "t0": 0.0, "took": 0.0, "plan": PLAN}
+	var b := {"held": "them", "x": place.x, "y": place.y, "flip": place.flip, "free": free, "hp": [], "v": 1, "marks": [], "t0": 0.0, "took": 0.0, "plan": PLAN,
+		"order": _shuffled(int(s.seed)), "rung": 0, "clues": [], "boss": "", "bfid": 0, "ward": 0.0}
 	for i in PARTS.size():
 		var r := cells(b, i)
 		var open := false
@@ -548,6 +582,17 @@ static func begin(sim: Sim, free := false) -> void:
 			n.merge({"hp": 0.0, "left": 0, "again": 1.0e12, "gone": true}, true)
 	sim.hid.erase("raid")
 	sim._road_new = true
+
+
+## The four bells in the order they have to ring, another one for every seed.
+static func _shuffled(from: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([from, "bells"])
+	var left_ := range(Halls.SIGNS.size())
+	var out := []
+	while not left_.is_empty():
+		out.append(left_.pop_at(rng.randi_range(0, left_.size() - 1)))
+	return out if out != range(Halls.SIGNS.size()) else [2, 0, 3, 1]      # never simply from left to right
 
 
 ## After a load, before SimSiege.loaded. A game from before the depot gets one: a company that ever had a siege camp keeps the old rule for it
@@ -568,12 +613,13 @@ static func loaded(sim: Sim) -> void:
 		if held == "ours" and s.bases.has(ID):
 			s.bases[ID].held = "ours"
 	var old := base(s)
-	if not old.is_empty() and int(old.get("plan", 1)) != PLAN:      # 5.17: a depot from before the rooms
+	if not old.is_empty() and int(old.get("plan", 1)) != PLAN:      # one from before the rooms (5.17), or before the inside was a place of its own (6.2)
 		if old.held == "them":            # the new one is bigger, so it looks for a place of its own, and a raid that had begun starts over
 			begin(sim, old.get("free", false))
 		else:                             # its middle stays where it was
-			old.x = int(old.x) - (SIZE.x - 12) / 2
-			old.y = int(old.y) - (SIZE.y - 9) / 2
+			if int(old.get("plan", 1)) < 2:
+				old.x = int(old.x) - (SIZE.x - 12) / 2
+				old.y = int(old.y) - (SIZE.y - 9) / 2
 			old["plan"] = PLAN
 	if stands(s) and s.bases[ID].t0 <= 0.0 and not reached(s.bases[ID], home_of(s)) and not s.companies.keys().any(func(cid: int) -> bool: return mortar_of(s, cid) != 0):
 		var was: Dictionary = s.bases      # 5.14: one from before that nobody has touched yet comes into the cannon's reach
@@ -582,6 +628,11 @@ static func loaded(sim: Sim) -> void:
 			s.bases = was
 	if s.bases.has(ID):
 		s.bases[ID].marks = []
+		s.bases[ID].erase("out")
+		s.bases[ID]["ward"] = 0.0
+		s.bases[ID]["bfid"] = 0
+		if s.bases[ID].get("boss", "") == "up":      # nobody is in there in a game that was just opened: he waits again
+			s.bases[ID].boss = ""
 	Sim.Spoils.loaded(sim)
 	for k: String in ["jobs", "fix", "fell"]:
 		sim.hid.get("raid", {}).erase(k)
@@ -603,7 +654,7 @@ static func moved(sim: Sim) -> void:
 
 static func _h(sim: Sim) -> Dictionary:
 	var h: Dictionary = sim.hid.get_or_add("raid", {})
-	h.merge({"fids": [], "dead": [], "send": {}, "guns": {}, "n": 0, "alone": 0.0, "awake": false, "shelled": -999.0, "sortie": 0.0, "wave": 0, "jobs": [], "by": {}, "shells": 0, "told": -99.0, "open": {}, "met": {}, "said": {}})
+	h.merge({"fids": [], "dead": [], "send": {}, "guns": {}, "n": 0, "alone": 0.0, "awake": false, "shelled": -999.0, "sortie": 0.0, "warp": {}, "rang": {}, "jobs": [], "by": {}, "shells": 0, "told": -99.0, "open": {}, "met": {}, "said": {}})
 	return h
 
 
@@ -623,6 +674,7 @@ static func _more(sim: Sim, b: Dictionary) -> int:
 static func step(sim: Sim, dt: float) -> void:
 	var s := sim.state
 	var b := base(s)
+	_doorway(sim, b)
 	if b.get("held", "") != "them" or sim.foes == null:
 		return
 	if s.regions.get(REGION, {}).get("held", "") != "boss":      # the Warden fell first: nobody is left to hold it
@@ -649,7 +701,10 @@ static func step(sim: Sim, dt: float) -> void:
 		if h.alone >= RESTS_AFTER and (h.awake or b.hp[CORE] < HP.core):
 			h.awake = false
 			b.hp[CORE] = HP.core          # what else is broken stays broken
-			h.wave = 0
+			b.bfid = 0
+			b.ward = 0.0
+			if b.boss == "up":
+				b.boss = ""          # he waits for the next try
 			h.open = {}
 			h.met = {}
 			for x: Array in h.fids:
@@ -674,11 +729,10 @@ static func step(sim: Sim, dt: float) -> void:
 				k += 1
 	if h.awake:
 		_rooms(sim, b, h, people)
+		_clues(sim, b, people)
+		_boss(sim, b, h)
 	if h.awake and near <= RESTS:
 		Sim.Mend.step(sim, b, h, dt)
-		var spawners: int = left(b).spawner
-		if b.hp[CORE] < HP.core and spawners > 0:
-			b.hp[CORE] = minf(HP.core, b.hp[CORE] + HP.core * MEND * spawners * dt)
 		if near <= WAKES:
 			_spawners(sim, b, h, who)
 	if h.awake:
@@ -687,28 +741,164 @@ static func step(sim: Sim, dt: float) -> void:
 		_sortie(sim, b, h)
 
 
-## A room that somebody has broken into: whoever waits in it comes at them.
+## Whoever stands in the broken front door is inside, and whoever steps on the way out is in the yard. Their own machine moves them when it hears "warp".
+static func _doorway(sim: Sim, b: Dictionary) -> void:
+	var s := sim.state
+	if b.is_empty() or not Sim.together(s):
+		return
+	var theirs: bool = b.held == "them"
+	var late: bool = not theirs and s.t >= float(b.get("out", INF))
+	if not theirs and not b.has("out"):
+		return
+	var warp: Dictionary = _h(sim).warp if theirs else sim.hid.get_or_add("raid_out", {})
+	for pid: int in s.players:
+		var at := sim.where(pid)
+		if at == Vector2.INF or s.t < float(warp.get(pid, -9.0)):
+			continue
+		var to := Vector2.INF
+		if Halls.has(at):
+			if late or Rect2(Halls.spot(Halls.DOOR.position), Halls.DOOR.size * 2.0).has_point(at):
+				to = porch(b) + Vector2(posmod(pid, 3) - 1, 0) * 1.4
+		elif theirs and not alive(b, FRONT) and not sim.is_down(pid) and rect(b, FRONT).has_point(at):
+			to = Halls.door() + Vector2(posmod(pid, 3) - 1, 0) * 1.6
+		if to == Vector2.INF:
+			continue
+		warp[pid] = s.t + 1.5
+		SimRift._warp(sim, pid, to)
+	if late and s.t > float(b.out) + 6.0:
+		b.erase("out")
+		sim.hid.erase("raid_out")
+
+
+## A room that somebody has walked into, or broken a door of while they stand near: whoever waits in it comes at them.
 static func _rooms(sim: Sim, b: Dictionary, h: Dictionary, people: Dictionary) -> void:
 	for n in ROOMS.size():
-		if h.open.has(n):
+		if h.open.has(n) or not opened(b, n):
 			continue
 		var r := room(b, n)
 		var who := 0
 		var least := INF
 		var inside := false
 		for pid: int in people:
-			var d: float = people[pid].distance_to(r.get_center())
-			inside = inside or r.has_point(people[pid])
+			var at: Vector2 = people[pid]
+			if not Halls.has(at):
+				continue
+			var d := at.distance_to(at.clamp(r.position, r.end))
+			inside = inside or d <= 0.0
 			if d < least:
 				least = d
 				who = pid
-		if who == 0 or not inside and (not opened(b, n) or least > WAKES):
+		if who == 0 or not inside and (n == Halls.BALL or least > 7.0):
 			continue
 		h.open[n] = true
 		_meet(sim, b, h, n, who)
+		if n == Halls.BALL:
+			_boss_up(sim, b, h, who)
 		if not h.said.has(n):
 			h.said[n] = true
 			sim.emit_event({"kind": "base", "what": "room", "room": n, "at": r.get_center(), "pid": who, "name": ROOMS[n].name, "text": ROOMS[n].says})
+
+
+# ---- the puzzle: plaques in four rooms say which bell of the music room is first, second, third and fourth
+
+static func _clues(sim: Sim, b: Dictionary, people: Dictionary) -> void:
+	for k in Halls.PLAQUES.size():
+		if k in b.clues:
+			continue
+		var at := Halls.spot(Halls.PLAQUES[k][1])
+		for pid: int in people:
+			if people[pid].distance_to(at) <= Halls.READS and Halls.room_at(people[pid]) == Halls.PLAQUES[k][0]:
+				b.clues.append(k)
+				sim.emit_event({"kind": "base", "what": "clue", "at": at, "pid": pid, "place": k, "sign": int(b.order[k]), "left": Halls.PLAQUES.size() - b.clues.size(),
+					"text": "%s: the %s. %s" % [Halls.PLACES[k], String(Halls.SIGNS[int(b.order[k])]).to_lower(), "%d plaque%s left" % [Halls.PLAQUES.size() - b.clues.size(), "" if b.clues.size() == Halls.PLAQUES.size() - 1 else "s"] if b.clues.size() < Halls.PLAQUES.size() else "Ring the bells"]})
+				break
+
+
+## Somebody strikes a bell.
+static func _ring(sim: Sim, b: Dictionary, h: Dictionary, i: int, pid: int) -> void:
+	var t: float = sim.state.t
+	if t < float(h.rang.get(i, -9.0)) + RING or not alive(b, VAULT):
+		return
+	h.rang[i] = t
+	var sign_ := i - BELL
+	var right: bool = int(b.order[int(b.rung)]) == sign_
+	var at := at_of(b, i)
+	if right:
+		b.rung = int(b.rung) + 1
+	elif int(b.order[0]) == sign_:       # a wrong one starts over, and may be the first of the next try
+		b.rung = 1
+	else:
+		b.rung = 0
+	b.v = int(b.v) + 1
+	sim.emit_event({"kind": "base", "what": "ring", "part": i, "at": at, "pid": pid, "sign": sign_, "right": right, "n": int(b.rung), "text": "" if right else "Wrong bell. Start again"})
+	if not right:
+		return                            # nothing worse: whoever has read no plaque may try them out
+	if int(b.rung) >= Halls.SIGNS.size():
+		b.hp[VAULT] = 0.0
+		b.v = int(b.v) + 1
+		sim.emit_event({"kind": "base", "what": "broken", "part": VAULT, "of": "vault", "at": at_of(b, VAULT), "pid": pid, "how": "bell", "left": 0, "text": "The ballroom is open"})
+
+
+# ---- the ballroom
+
+static func _boss_up(sim: Sim, b: Dictionary, h: Dictionary, who: int) -> void:
+	if b.get("boss", "") != "":
+		return
+	var fid: int = sim.foes.sleep_boss(BOSS, Halls.spot(BOSS_AT), BOSS_TOUGH)
+	var f: Dictionary = sim.state.foes[fid]
+	f.lair = false                        # that word belongs to the Warden's
+	f["base"] = true
+	f["xp"] = BOSS_XP
+	h.fids.append([fid, "boss"])
+	var got := int(b.get("got", 1))       # the phase somebody has fought him down to stays his first, so nobody is stuck on him
+	if got > 1:
+		f.phase = got
+		f.hp = f.max * float(sim.foes._phases(f)[got - 1])
+	h["phase"] = got
+	b.boss = "up"
+	b.bfid = fid
+	sim.foes._wake(fid, f)
+	sim.emit_event({"kind": "base", "what": "boss", "at": Vector2(f.x, f.y), "pid": who, "fid": fid})
+
+
+## His armour comes with his second and third phase. A cannon shell through the glass roof breaks it (shell), or it falls by itself after a while.
+static func _boss(sim: Sim, b: Dictionary, h: Dictionary) -> void:
+	if b.get("boss", "") != "up":
+		return
+	var s := sim.state
+	var f = s.foes.get(int(b.bfid))
+	if f == null or f.act == "dead":
+		b.boss = "dead"
+		b.ward = 0.0
+		b.v = int(b.v) + 1
+		sim.emit_event({"kind": "base", "what": "beaten", "at": at_of(b, CORE), "text": "The Foreman is down. Break the core"})
+		return
+	h["phase"] = mini(int(h.get("phase", 1)), int(f.phase))      # everybody fell and he is whole again: his armour comes back too
+	if int(f.phase) > int(h.phase):
+		h["phase"] = int(f.phase)
+		b["got"] = maxi(int(b.get("got", 1)), int(f.phase))
+		if int(f.phase) in WARDS:
+			f["ward"] = 1.0
+			b.ward = s.t + WARD
+			for k in WAVE.size():
+				_send(sim, h, WAVE[k], Halls.spot(Vector2(24.0 + k * 16.0, 7.0)), "w", 0)
+			sim.emit_event({"kind": "base", "what": "ward", "at": Vector2(f.x, f.y), "fid": int(b.bfid), "t": WARD, "text": "Only shells break his armor. Hold the ping key on him: the cannon fires through the glass roof"})
+	elif float(b.ward) > 0.0 and s.t >= float(b.ward):
+		_unward(sim, b, f, false)
+
+
+static func _unward(sim: Sim, b: Dictionary, f: Dictionary, shelled: bool) -> void:
+	f.erase("ward")
+	b.ward = 0.0
+	if shelled:
+		sim.foes.stagger(int(b.bfid), WARD_STUN)
+	sim.emit_event({"kind": "base", "what": "unward", "at": Vector2(f.x, f.y), "fid": int(b.bfid), "shelled": shelled, "text": "His armor is broken. Hit him now" if shelled else "His armor has worn off"})
+
+
+## The boss of the ballroom while he is up, else {}.
+static func boss_of(state: Dictionary) -> Dictionary:
+	var b := base(state)
+	return state.get("foes", {}).get(int(b.get("bfid", 0)), {}) if b.get("boss", "") == "up" else {}
 
 
 static func _meet(sim: Sim, b: Dictionary, h: Dictionary, n: int, who: int) -> void:
@@ -717,7 +907,12 @@ static func _meet(sim: Sim, b: Dictionary, h: Dictionary, n: int, who: int) -> v
 		if g[2] != n or i in h.dead or h.met.has(i):
 			continue
 		h.met[i] = true
-		var fid := _send(sim, h, g[0], spot(b, g[1]), "g%d" % i, who)
+		var fid := _send(sim, h, g[0], spot(b, g[1]) if n < 0 else Halls.spot(g[1]), "g%d" % i, 0 if g.size() > 4 else who)
+		if fid != 0 and g.size() > 4:
+			var f: Dictionary = sim.state.foes[fid]
+			f.max *= CROWD_HP
+			f.hp = f.max
+			f["xp"] = CROWD_XP
 		if fid != 0 and g[3]:
 			sim.foes.make_elite(fid, 1)
 
@@ -749,17 +944,23 @@ static func _send(sim: Sim, h: Dictionary, what: String, at: Vector2, from: Stri
 static func _spawners(sim: Sim, b: Dictionary, h: Dictionary, who: int) -> void:
 	var s := sim.state
 	var more := _more(sim, b)
+	var there := sim.where(who)
+	if there == Vector2.INF:
+		return
+	var inside := Halls.has(there)
 	for i in PARTS.size():
 		if PARTS[i][0] != "spawner" or not alive(b, i) or s.t < float(h.send.get(i, 0.0)):
+			continue
+		if not h.open.has(room_at(b, at_of(b, i))) if inside else i != 18 or not alive(b, FRONT):      # outside only one of them sends, and only out of the front door
 			continue
 		h.send[i] = s.t + SEND_EVERY / (1.0 + 0.35 * more)
 		var on := 0
 		for x: Array in h.fids:
-			on += 1 if x[1] == "s" else 0
-		if on >= SENT_MOST + SENT_MORE * more or s.foes.size() > 60:
+			on += 1 if x[1] == "s" and Halls.has(Vector2(s.foes[x[0]].x, s.foes[x[0]].y)) == inside else 0
+		if on >= (SENT_MOST if inside else 2) + SENT_MORE * more or s.foes.size() > 60:
 			continue
-		var at := at_of(b, i)
-		var fid := _send(sim, h, SENDS[int(h.n) % SENDS.size()], beside(b, i), "s", who)
+		var at := at_of(b, i) if inside else porch(b)
+		var fid := _send(sim, h, SENDS[int(h.n) % SENDS.size()], beside(b, i) if inside else at, "s", who)
 		h.n = int(h.n) + 1
 		if fid != 0:
 			if int(h.n) > XP_FIRST:
@@ -771,7 +972,7 @@ static func _spawners(sim: Sim, b: Dictionary, h: Dictionary, who: int) -> void:
 static func beside(b: Dictionary, i: int) -> Vector2:
 	var at := at_of(b, i)
 	var n := room_at(b, at)
-	return at.move_toward(room(b, n).get_center() if n >= 0 else spot(b, SIZE * 0.5), 2.2)
+	return at.move_toward(room(b, n).get_center() if n >= 0 else spot(b, GATE), 2.2)
 
 
 static func _guns(sim: Sim, b: Dictionary, h: Dictionary, people: Dictionary) -> void:
@@ -781,21 +982,22 @@ static func _guns(sim: Sim, b: Dictionary, h: Dictionary, people: Dictionary) ->
 			continue
 		var g: Dictionary = h.guns.get_or_add(i, {"next": t + 1.0, "fire": 0.0, "to": Vector2.ZERO})
 		var at := at_of(b, i)
+		if inner(i) and not _h(sim).open.has(room_at(b, at)):
+			continue
 		if g.fire > 0.0:
 			if t >= g.fire:
 				g.fire = 0.0
 				g.next = t + GUN_EVERY * sim.rnd(0.85, 1.15)
 				var way := at.direction_to(g.to)
-				Arsenal.add_shot(sim.foes, GUN_SHOT, at + way * 1.4, way.angle(), 0, 0, {"over": true} if room_at(b, at) < 0 else {})
+				Arsenal.add_shot(sim.foes, GUN_SHOT, at + way * 1.4, way.angle(), 0, 0, {} if inner(i) else {"over": true})
 				sim.emit_event({"kind": "base", "what": "shot", "part": i, "at": at, "to": g.to})
 			continue
 		if t < g.next:
 			continue
 		var best := INF
-		var mine := room_at(b, at)
 		for p: Vector2 in people.values():
-			# one in the yard fires over the walls but not through a roof, one in a room only at what it sees
-			if (room_at(b, p) >= 0 if mine < 0 else not _clear(sim.state, at, p, i)):
+			# one in the yard fires over the walls, one inside only at what it sees
+			if Halls.has(p) != inner(i) or inner(i) and not _clear(sim.state, at, p, i):
 				continue
 			if p.distance_to(at) < minf(best, GUN_FAR):
 				best = p.distance_to(at)
@@ -835,13 +1037,21 @@ static func hurt(sim: Sim, i: int, n: float, pid: int, how: String) -> void:
 	var k := kind(i)
 	if k == "steel":
 		return
-	if k != "wall" and (k in ["core", "vault"] or room_at(b, at_of(b, i)) >= 0 or how in ["melee", "heavy"]) and not _open_way(sim, b, i, pid):
+	if k != "wall" and (inner(i) or how in ["melee", "heavy"]) and not _open_way(sim, b, i, pid):
 		return                            # nobody strikes through a wall
-	if k == "vault":                      # it opens by itself, see _lose
-		_shrug(sim, i, "Locked. Break both power locks" if left(b).lock > 1 else "Locked. Break the last power lock")
+	if k == "vault":                      # it opens by itself, see _ring
+		_shrug(sim, i, "Locked. Ring the four bells in the right order")
 		return
-	if k == "wall":
-		n *= WALL_BY_HAND
+	if k == "bell":
+		_ring(sim, b, _h(sim), i, pid)
+		return
+	if k == "core" and b.get("boss", "") != "dead":
+		_shrug(sim, i, "The Foreman guards the core. Beat him first")
+		return
+	if k == "blast":
+		_shrug(sim, i, "Only shells break this. Hold the ping key on it to call the cannon")
+	if BY_HAND.has(k):
+		n *= BY_HAND[k]
 	elif k in ["core", "gate"]:
 		n /= 1.0 + MORE_CORE * _more(sim, b)
 	var h := _h(sim)
@@ -861,6 +1071,8 @@ static func _open_way(sim: Sim, b: Dictionary, i: int, pid: int) -> bool:
 
 ## Nothing solid of the depot's between two spots, apart from this part.
 static func _clear(state: Dictionary, from: Vector2, to: Vector2, but: int) -> bool:
+	if Halls.has(from) != Halls.has(to) or Halls.has(from) and Halls.between(from, to):
+		return false
 	var n := ceili(from.distance_to(to) / 0.5)
 	for j in range(1, n):
 		var hit := solid(state, Vector2i((from.lerp(to, float(j) / n) / Defs.CELL).floor()))
@@ -878,29 +1090,39 @@ static func _shrug(sim: Sim, i: int, text: String) -> void:
 
 
 ## A shell came down here. Returns whether it hit anything of the depot's. What is under the roof shrugs it off.
-static func shell(sim: Sim, at: Vector2, r: float, n: float, cid: int) -> bool:
+## big: it came from the cannon, so it goes through the armour of the ballroom's boss.
+static func shell(sim: Sim, at: Vector2, r: float, n: float, _cid: int, big := false) -> bool:
 	var b := base(sim.state)
-	if b.get("held", "") != "them" or off(b, at) > r:
+	if b.get("held", "") != "them":
+		return false
+	if Halls.has(at):
+		var f := boss_of(sim.state)
+		if big and f.has("ward") and Vector2(f.x, f.y).distance_to(at) <= r + 2.0:
+			_unward(sim, b, f, true)
+			_h(sim).shells = int(_h(sim).shells) + 1
+			return true
+		return false
+	if off(b, at) > r:
 		return false
 	var h := _h(sim)
 	h.shelled = sim.state.t
 	var hit := false
 	var under := -1
 	for i in PARTS.size():
-		if not alive(b, i):
+		if inner(i) or not alive(b, i):
 			continue
 		var box := rect(b, i)
 		if at.distance_to(at.clamp(box.position, box.end)) > r:
 			continue
 		if roofed(i):
-			under = i if under < 0 or i == CORE else under
+			under = i
 			continue
 		hit = true
 		_lose(sim, b, i, minf(n, b.hp[i]), 0, "shell")
 	if hit:
 		h.shells = int(h.shells) + 1
 	elif under >= 0:
-		_shrug(sim, under, "Shells can't hurt the core" if under == CORE else "The roof stops shells")
+		_shrug(sim, under, roof_says(under))
 	return hit
 
 
@@ -911,12 +1133,6 @@ static func _lose(sim: Sim, b: Dictionary, i: int, n: float, pid: int, how: Stri
 	var k := kind(i)
 	b.hp[i] = maxf(0.0, b.hp[i] - n)
 	sim.emit_event({"kind": "base", "what": "hit", "part": i, "at": at, "n": n, "pid": pid, "cid": Sim.firm(s, pid), "how": how, "hp": b.hp[i], "max": HP[k]})
-	if k == "core" and b.hp[i] > 0.0:
-		if h.wave < WAVES.size() and b.hp[i] <= HP.core * WAVES[h.wave]:
-			h.wave += 1
-			for j in WAVE.size():
-				_send(sim, h, WAVE[j], spot(b, Vector2(7.0 + j * 4.0, 4.3)), "w", pid)
-			sim.emit_event({"kind": "base", "what": "wave", "at": at, "text": "The core calls its last guards"})
 	if b.hp[i] > 0.0:
 		return
 	b.v = int(b.v) + 1
@@ -924,18 +1140,15 @@ static func _lose(sim: Sim, b: Dictionary, i: int, n: float, pid: int, how: Stri
 	if k == "core":
 		_taken(sim, b, pid)
 		return
-	if k in ["wall", "gun"]:
+	if k in ["wall", "gun"] and not inner(i):
 		Sim.Mend.fell(sim, h, i)
 	var n_left := left(b)
 	var text: String = {"wall": "A wall is down", "gate": "The gate is open", "gun": "A gun is gone. %d left" % n_left.gun if n_left.gun > 0 else "All the guns are gone",
 		"spawner": "A spawner is gone. %d left" % n_left.spawner if n_left.spawner > 0 else "The last spawner is gone",
-		"door": "", "lock": "One power lock left" if n_left.lock > 0 else "Both power locks are gone", "crate": "The strongbox is open"}[k]
+		"door": "", "blast": "The front door is down. Go in", "crate": "The strongbox is open"}[k]
 	sim.emit_event({"kind": "base", "what": "broken", "part": i, "of": k, "at": at, "pid": pid, "how": how, "left": n_left[k], "text": text})
 	if k == "crate":
 		_box(sim, pid, at)
-	if k == "lock" and n_left.lock == 0 and alive(b, VAULT):
-		b.hp[VAULT] = 0.0
-		sim.emit_event({"kind": "base", "what": "broken", "part": VAULT, "of": "vault", "at": at_of(b, VAULT), "pid": pid, "how": how, "left": 0, "text": "The vault is open. Break the core"})
 
 
 ## What was in the strongbox.
@@ -960,13 +1173,14 @@ static func _taken(sim: Sim, b: Dictionary, pid: int) -> void:
 		if s.foes.has(x[0]):
 			sim.foes.damage(x[0], 9999.0, 0, 0.0, "blast")
 	_yours(sim, b)
+	b["out"] = s.t + OUT                  # whoever is inside has that long to walk out
 	Sim.Spoils.taken(sim, b)
 	sim.pay(cid, PAY, "Ore depot taken", true, at)
 	SimGrowth.add_xp(sim, cid, XP, "Ore depot taken")
 	for g: String in GOODS:
 		sim.add_stock(cid, g, mini(GOODS[g], sim.room(cid, g)) if Defs.trades(g) else GOODS[g])
 	sim.news("%s has taken the ore depot in the Iron Hills" % s.companies[cid].name)
-	sim.emit_event({"kind": "base", "what": "won", "at": at, "pid": pid, "cid": cid, "took": b.took, "by": by, "shells": fired, "n": PAY, "goods": GOODS.duplicate(), "text": "The ore depot is yours"})
+	sim.emit_event({"kind": "base", "what": "won", "at": at, "pid": pid, "cid": cid, "took": b.took, "by": by, "shells": fired, "n": PAY, "goods": GOODS.duplicate(), "text": "The ore depot is yours. The way out is open"})
 
 
 ## Everything that stood there is cleared away: the ground is free for the camp, and the mortar moves in.
