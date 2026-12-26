@@ -49,7 +49,7 @@ const BOSS_AIR := {
 	"board": [Color("6a6455"), Color("0f0d08"), Color(0.36, 0.33, 0.25, 0.20), Color("efe4cc")]}        # bone gold
 ## Lamps are warm amber or cold white: teal is the player's colour and violet the Land's
 const LAMP := {"hq": Color(1.0, 0.83, 0.58), "farm": Color(1.0, 0.80, 0.52), "drill": Color(0.85, 0.92, 1.0), "generator": Color(1.0, 0.62, 0.25), "kitchen": Color(0.85, 0.92, 1.0),
-	"camp": Color(1.0, 0.72, 0.4), "mortar": Color(1.0, 0.6, 0.25),
+	"camp": Color(1.0, 0.72, 0.4), "mortar": Color(1.0, 0.6, 0.25), "warp_pad": Color(0.35, 0.65, 1.0),
 	"refinery": Color(1.0, 0.5, 0.16), "factory": Color(1.0, 0.66, 0.3), "tower": ICE, "barracks": Color(0.8, 0.9, 1.0), "warehouse": Color(0.8, 0.9, 1.0),
 	"armory": Color(1.0, 0.55, 0.22), "shield": Color(0.35, 0.65, 1.0), "reactor": ICE, "exchange": Color(1.0, 0.80, 0.50)}
 ## Where smoke or sparks leave a building, in metres from its middle and up
@@ -326,6 +326,7 @@ var _pitch := 45.0
 var _push := 0.0                       # 1 = the low, close picture of a boss fight
 var _stretch := 1.414
 var _shake := 0.0
+var _held_at := -9.0                   # and when it last stood still in it
 var _ult_till := -9.0                  # until then my own ultimate is on, on the clock of fx
 const WARM_FOR := 20                       # pictures it stands there
 var _warm := WARM_FOR
@@ -2141,7 +2142,7 @@ func _draw_foes(state: Dictionary, delta: float) -> void:
 	for fid: int in all:
 		var f: Dictionary = all[fid]
 		var v: FoeView = foes.get(fid)
-		if not here_too(Vector2(f.x, f.y)) and (World.in_rift(Vector2(f.x, f.y)) != inside or fid != boss):
+		if not here_too(Vector2(f.x, f.y)) and (World.in_rift(Vector2(f.x, f.y)) != inside or fid != boss) or raid.hides(Vector2(f.x, f.y)):
 			if v:
 				v.node.queue_free()
 				foes.erase(fid)
@@ -3536,6 +3537,9 @@ func hitstop(seconds: float) -> void:
 	if not Settings.v("hitstop"):
 		return
 	if fx.now < _ult_till:                # 5.17: an ultimate hits so much that the picture would stand still again and again
+		if fx.now - _held_at < 0.2:
+			return
+		_held_at = fx.now
 		seconds = minf(seconds, 0.03)
 	_stop = maxf(_stop, seconds)
 
@@ -3608,7 +3612,19 @@ func play_event(e: Dictionary) -> void:
 						hitstop(0.07)
 						shake(0.45)
 						overlay.number(at, 2.6, "CRASH" if e.what == "crash" else "WALL", Color(1.0, 0.9, 0.7), 20, 0.8)
-		"ride" when e.has("fid"):              # 5.4: a player takes a brute over, or leaves it. Fast travel says "ride" too, without a creature
+		"travel":                              # the warp pad: the light gathers while it charges, and stays behind
+			var tc := _color_of(_who(e))
+			match e.get("what", ""):
+				"start":
+					fx.ring(at, 2.2, float(e.get("t", 3.0)), tc)
+					fx.cut(13, Vector3(at.x, 0.0, at.y + 0.1), Vector3(at.x, 5.0, at.y + 0.1), 0.7, float(e.get("t", 3.0)), tc)
+				"done":
+					var left: Variant = e.get("from")
+					for p: Vector2 in ([left, at] if left is Vector2 else [at]):
+						fx.ring(p, 3.5, 0.5, tc)
+						fx.burst(p, 0.6, 20, 6.0, 0.6, 0.12, tc.lightened(0.3), 2)
+						fx.cut(13, Vector3(p.x, 0.0, p.y + 0.1), Vector3(p.x, 8.0, p.y + 0.1), 1.4, 0.4, tc)
+		"ride" when e.has("fid"):              # 5.4: a player takes a brute over, or leaves it
 			var rc := _color_of(_who(e))
 			fx.ring(at, 4.5, 0.5, rc)
 			fx.burst(at, 1.4, 26, 7.0, 0.7, 0.13, rc.lightened(0.3), 2)

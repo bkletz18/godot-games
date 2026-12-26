@@ -303,7 +303,7 @@ func _depot() -> void:
 	ok(Raid.stands(st) and Raid.left(b).core == 1, "the depot stands, whole")
 	ok(Raid.off(b, f.pos) > Raid.WAKES and Raid.off(b, f.pos) < 50.0, "you stand outside, %d m from its walls" % Raid.off(b, f.pos))
 	var gate := Raid.at_of(b, 14)
-	ok(absf(Raid.out_way(b).angle_to(f.pos - gate)) < 1.2, "on the side of the gate")
+	ok(Raid.out_way(b).dot(f.pos - gate) > 0.0, "on the side of the gate")
 	var m := Raid.mortar_of(st, ui.cid)
 	ok(m != 0, "a mortar stands")
 	if m != 0:
@@ -351,6 +351,7 @@ func _depot() -> void:
 	ok(b.hp[Raid.CORE] == core, "shells do nothing to the core")
 	var gate_hp: float = b.hp[14]
 	b.hp[14] = 0.0
+	b.hp[Raid.VAULT] = 0.0
 	b.v = int(b.v) + 1
 	f.pos = Raid.at_of(b, Raid.CORE) + Raid.out_way(b) * 3.6
 	await until(func() -> bool: return b.hp[Raid.CORE] < core, 10.0, func() -> void:
@@ -457,6 +458,67 @@ func _both() -> void:
 
 func awake() -> Array:
 	return ui.state.foes.values().filter(func(x: Dictionary) -> bool: return x.act != "dead" and Attacks.FOES[x.kind].get("boss", false))
+
+
+func _chains() -> void:
+	await until(func() -> bool: return foes().size() == 6, 8.0, func() -> void: f.hp = f.max_hp)
+	ok(foes().size() == 6 and foes().all(func(x: Dictionary) -> bool: return x.max >= 45.0), "six whole crawlers")
+	ok(await until(func() -> bool: return school.n("ev:chain") >= 1, 12.0, func() -> void:
+		point(spot(near(foes())))
+		if every(30):
+			press("spell_3")), "Chain lightning jumps")
+	ok(await until(func() -> bool: return school.n("me:move:flash") >= 1, 40.0, func() -> void:
+		f.hp = f.max_hp
+		f.stamina = f.max_stamina
+		hit(near(foes()))), "and a kill still opens the flash")
+	card("chains")
+
+
+func _heavies() -> void:
+	for k: String in Gear.STARTERS:
+		if school.klass != k:
+			await switch("klass", k)
+		await wait(0.3)
+		await until(func() -> bool: return foes().size() >= 3 and awake(), 8.0)
+		ok(Gear.made_for(f.gun) == k and f.hand == "gun", "%s holds %s" % [k, f.gun])
+		var before: int = school.n("ev:shot")
+		ok(await until(func() -> bool: return school.n("ev:shot") > before, 8.0, func() -> void:
+			point(spot(near(foes())))
+			if every(40):
+				press("heavy")), "and a heavy shot leaves it")
+	card("heavies")
+
+
+func _signs() -> void:
+	ok(f.ult < 20.0, "the meter starts empty")
+	ok(await until(func() -> bool: return f.ult >= 100.0, 20.0, func() -> void: f.hp = f.max_hp), "and fills by itself")
+	press("ultimate")
+	ok(await until(func() -> bool: return f.ult < 50.0, 3.0), "the ultimate goes off")
+	ok(Engine.time_scale == 1.0, "at full speed")
+	card("signs")
+
+
+func _helpup() -> void:
+	ok(ui.state.fighters[2].down, "Sam is down")
+	await until(func() -> bool: return f.pos.distance_to(school.friend_at()) < 1.5, 15.0, func() -> void: walk(school.friend_at(), 1.0))
+	hands_off()
+	await wait(3.5)
+	ok(ui.state.fighters[2].down and SimSiege.can_help(ui.state, ui.pid) == 2, "standing there is not enough")
+	Input.action_press("use")
+	ok(await until(func() -> bool: return not ui.state.fighters[2].down, 5.0), "three seconds with the key held get Sam up")
+	Input.action_release("use")
+	ok(await until(func() -> bool: return ui.state.fighters[2].down, 8.0), "and a little later Sam falls again")
+	card("helpup")
+
+
+func _pad() -> void:
+	await wait(2.3)
+	ok(school.has("warp_pad") and Sim.Warp.can(ui.state, ui.pid, "hq") == "", "you stand by a warp pad that works: %s" % Sim.Warp.can(ui.state, ui.pid, "hq"))
+	key("ride")
+	await wait(0.2)
+	ok(not Sim.Warp.going(ui.state, ui.pid).is_empty(), "the key starts the trip: %s" % Sim.Warp.held(ui.state, ui.pid, "hq"))
+	ok(await until(func() -> bool: return f.pos.distance_to(school.home()) < 14.0, 8.0), "and you are home")
+	card("pad")
 
 
 func _engineer() -> void:

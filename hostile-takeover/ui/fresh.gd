@@ -14,6 +14,13 @@ extends RefCounted
 ##   "foes": as in a lesson, or a function that gives them ("apart": metres between them), "point", "hint": as in a lesson}
 
 const LIST := [
+	{"version": "5.17", "things": [
+		{"id": "chains", "title": "Weaker chains", "icon": "melee", "about": "Flash strikes and Chain lightning"},
+		{"id": "heavies", "title": "Light and heavy shots", "icon": "wave", "about": "Heavy shots pierce, throw and kick"},
+		{"id": "signs", "title": "What is ready", "icon": "people", "about": "Shift and V, and a smoother ultimate"},
+		{"id": "helpup", "title": "Help a friend up", "icon": "people", "about": "Hold a key within 20 seconds"},
+		{"id": "pad", "title": "Warp pad", "icon": "map", "about": "The new way home and back"},
+		{"id": "depot", "title": "Break into the ore depot", "icon": "defend", "about": "Six rooms, two locks and a vault"}]},
 	{"version": "5.16", "things": [
 		{"id": "engineer", "title": "The Engineer", "icon": "people", "about": "Turrets, live wire, a mech"},
 		{"id": "medic", "title": "The Medic", "icon": "people", "about": "Shields, doses, nobody dies"},
@@ -24,7 +31,6 @@ const LIST := [
 		{"id": "ink", "title": "The land in black ink", "icon": "map", "about": "Home, the Iron Hills, the lair"},
 		{"id": "arms", "title": "Twelve weapon looks", "icon": "melee", "about": "Pick any one and swing it"}]},
 	{"version": "5.14", "things": [
-		{"id": "depot", "title": "Raid the ore depot", "icon": "defend", "about": "Mortar in place, 40 shells"},
 		{"id": "storm", "title": "Hold the depot", "icon": "people", "about": "Pick a prize, then they come back"},
 		{"id": "flash", "title": "Flash strikes", "icon": "melee", "about": "New moves, one for each class"},
 		{"id": "special", "title": "Special moves", "icon": "wave", "about": "All three are yours, power fills up"},
@@ -45,6 +51,7 @@ const COMES := 25                      # seconds until the counterattack here
 
 var s                                  # the runner, ui/school.gd
 var _spent := 0.0
+var _ups := 0                         # how often Sam was helped up
 var _empty := 0.0                      # seconds the round meter has not been full
 var _gone := 0.0                       # seconds without the boss
 var _opened := false                   # the map has been up
@@ -78,6 +85,69 @@ func step(id: String) -> Dictionary:
 	out["id"] = id
 	out["title"] = info(id).title
 	return out
+
+
+# ---------------------------------------------------------------- 5.17
+
+func _chains() -> Dictionary:
+	return {"klass": true, "start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"foes": [["crawler", {"apart": 2.6}, 6, 7.0]],
+		"tick": func() -> void:
+			s.have({"ammo": 60})
+			var f: Fighter = s.fighter()
+			f.mana = f.max_mana
+			if not f.down and f.hp < f.max_hp * 0.6:
+				f.hp = f.max_hp,
+		"lines": func() -> Array: return ["A kill still lets you flash to the next one with {attack}. That strike does half of what it did: it finishes the hurt ones.",
+			"{spell_3} is Chain lightning. It takes a third less from the first enemy, and less with every jump.", "Too weak now, or still too strong?"]}
+
+
+func _heavies() -> Dictionary:
+	return {"klass": true, "pick_name": "Gun",
+		"picks": func() -> Array: return Gear.GUNS.keys().filter(func(id: String) -> bool: return Gear.made_for(id) == s.klass).map(func(id: String) -> Array: return [id, _name(id)]),
+		"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"foes": [["crawler", {"hp": 4.0, "still": true, "apart": 2.2}, 4, 7.0]],
+		"enter": func() -> void: s.hold(s.pick),
+		"tick": func() -> void: s.have({"ammo": 60}),
+		"lines": func() -> Array: return ["{attack} is the light shot: quick, one bullet, one enemy.",
+			"{heavy} is the heavy shot: two bullets, twice the damage. It goes through, throws them back and kicks you too."]}
+
+
+func _signs() -> Dictionary:
+	return {"klass": true, "start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"foes": [["crawler", {"hp": 3.0, "still": true, "apart": 2.4}, 5, 6.0]],
+		"enter": func() -> void: s.fighter().ult = 0.0,
+		"tick": func() -> void:
+			var f: Fighter = s.fighter()
+			if f._free() and f.ult < 100.0:
+				f.ult = minf(100.0, f.ult + 9.0 * s.get_physics_process_delta_time()),
+		"lines": func() -> Array: return ["Two signs over the round meter: {draw} lights up at one bar, {ultimate} at three. Here the meter fills by itself.",
+			"The ultimate no longer slows time or freezes the picture. Does it still hang for you?"]}
+
+
+func _helpup() -> Dictionary:
+	return {"enter": func() -> void: s.friend_down(true),
+		"point": func() -> Array: return s.marker(s.friend_at(), "people", "Sam is down") if s.sim().state.fighters[2].down else [],
+		"tick": func() -> void:
+			if s.sim().state.fighters[2].down:
+				if s.n("ev:revive") > _ups:
+					_ups = s.n("ev:revive")
+					s.friend_down(false)
+			elif s.ago("ev:revive") > 5.0:
+				s.friend_down(true),
+		"lines": func() -> Array: return ["A friend who falls waits 20 seconds for you, in a siege and everywhere else.",
+			"Stand beside Sam and hold {use} for 3 seconds. A Medic needs one second. Sam falls again a little later."]}
+
+
+func _pad() -> Dictionary:
+	return {"start": func() -> Vector2:
+			s.siege_ready()
+			s.put("warp_pad")
+			var b: Dictionary = s._own_build("warp_pad")
+			return Sim.build_pos(b) + Vector2(0, 2.5) if not b.is_empty() else s.camp_at() + Vector2(0, 5),
+		"tick": func() -> void: s.warm_pad(),
+		"lines": func() -> Array: return ["You build a warp pad beside the siege camp to travel home and back. The camp alone no longer does it.",
+			"Press {ride} here and stand still for 5 seconds. Beside headquarters the same key takes you back.", "It doesn't work in a fight, and after a trip home you wait 90 seconds before the next."]}
 
 
 # ---------------------------------------------------------------- 5.16
@@ -191,10 +261,10 @@ func _depot() -> Dictionary:
 		"lines": func() -> Array:
 			if Sim.Raid.ours(s.ui.state):
 				return ["The ore depot is yours, and the mortar has moved in. In a real game the siege camp goes here now.", "Start over puts it all back up."]
-			return ["Point at a wall, a gun or a spawner and press {ping}. The mortar fires 4 shells at it.",
-				"Hold {ping} on it instead and the big cannon at home fires. You have %d shells for both." % SHELLS,
-				"The core only falls to you. Go in and break it.",
-				"Guns draw a red line before they shoot. Two workers rebuild what you broke, so stop them."],
+			return ["Break the gate, cross the yard and break the door of the building. Guards wait in every room.",
+				"Point at an outer wall or a yard gun. {ping} fires the mortar, hold {ping} for the big cannon. %d shells for both." % SHELLS,
+				"The vault is locked. Break both power locks in the back rooms, left and right, then the core.",
+				"A strongbox stands in the stores. Guns draw a red line before they shoot."],
 		"point": func() -> Array:
 			var b: Dictionary = Sim.Raid.base(s.ui.state)
 			if b.get("held", "") != "them" or Sim.Raid.off(b, s.pos()) < 14.0:

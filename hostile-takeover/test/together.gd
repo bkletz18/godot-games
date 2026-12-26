@@ -440,10 +440,23 @@ func _net() -> void:
 	ok(guest.state.get("cannon", {}).get("shells", []).size() == 1 and guest.state.cannon.shells[0].at.is_equal_approx(mark), "the guest's copy shows the shell in flight")
 	ok(heard.host.size() == 1 and heard.guest.size() == 1 and heard.guest[0].what == "fire" and heard.guest[0].to.is_equal_approx(mark) and int(heard.guest[0].pid) == 2, "both machines are told where it will land")
 	guest.command("cannon", {"at": mark})
-	guest.command("ride", {"to": "camp"})
+	guest.command("travel", {"to": "camp"})
 	await _wait(SimSiege.CANNON_FLIGHT)
 	ok(heard.host.size() == 2 and heard.guest.size() == 2 and heard.guest[1].what == "land", "and both see it land")
 	ok(guest.state.cannon.shells.is_empty() and host.state.cannon.shells.is_empty(), "the shell is gone on both")
+	# and travels: the pad, the trip and what holds them back are on the guest's machine too
+	var pad: int = hs._place(1, Sim.Warp.KIND, int(hs.hq_pos(1).x / Defs.CELL) + 12, int(hs.hq_pos(1).y / Defs.CELL))
+	var went := []
+	guest.events.connect(func(list: Array) -> void: went.append_array(list.filter(func(e: Dictionary) -> bool: return e.kind == "warp" and int(e.pid) == 2)))
+	for f: Dictionary in hs.state.foes.values():
+		f.hp = 0.0
+	await _wait(Sim.Warp.QUIET + 0.5)
+	ok(Sim.Warp.pad_of(guest.state, 1) == pad and Sim.Warp.way(guest.state, 2) == "camp" and Sim.Warp.held(guest.state, 2, "camp") == "", "the guest is offered the trip: %s" % Sim.Warp.can(guest.state, 2, "camp"))
+	guest.command("travel", {"to": "camp"})
+	await _wait(1.0)
+	ok(not Sim.Warp.going(guest.state, 2).is_empty(), "and sees it charge")
+	await _wait(Sim.Warp.TIME.camp)
+	ok(went.size() == 1 and went[0].at.distance_to(Sim.build_pos(hs.state.builds[pad])) <= Sim.Warp.REACH, "then the guest's own machine moves them")
 	# the guest's class ultimate: the host answers it and both machines are told (version 5.6)
 	var moved := {"host": [], "guest": []}
 	host.events.connect(func(list: Array) -> void: moved.host.append_array(list.filter(func(e: Dictionary) -> bool: return e.kind == "move")))
@@ -482,7 +495,7 @@ func _net() -> void:
 	var fed: Array = moved.guest.filter(func(e: Dictionary) -> bool: return e.what == "load")
 	ok(host.sim.foes.mags[2].n == 3 and fed.size() == 1 and int(fed[0].pid) == 2 and fed[0].gun == "pistol", "the guest's blade hit loads one bullet on the host, and the guest hears of it: %d in the gun, %d word" % [host.sim.foes.mags[2].n, fed.size()])
 	host.state.foes.erase(hog)
-	ok(heard.said.any(func(t: String) -> bool: return t.begins_with("The cannon is reloading")) and heard.said.any(func(t: String) -> bool: return t.contains("Set a camp")), "refusals reach the guest in words: %s" % [heard.said.filter(func(t: String) -> bool: return t != "")])
+	ok(heard.said.any(func(t: String) -> bool: return t.begins_with("The cannon is reloading")) and heard.said.any(func(t: String) -> bool: return t == Sim.Warp.NO_PAD), "refusals reach the guest in words: %s" % [heard.said.filter(func(t: String) -> bool: return t != "")])
 	# shared money over the wire: the rule, the request, the answer and a ping reach both machines
 	var crew := {"host": [], "guest": []}
 	host.events.connect(func(list: Array) -> void: crew.host.append_array(list.filter(func(e: Dictionary) -> bool: return e.kind in ["spend", "ask_spend", "ask_spend_done", "ping", "rule"])))

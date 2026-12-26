@@ -7,7 +7,8 @@ const Kit := preload("model_kit.gd")
 const TILES := "res://assets/models/tiles.json"
 const TURNED := {"hq": 35.0, "farm": 35.0, "drill": 32.0, "generator": 35.0, "refinery": 24.0, "kitchen": 33.0, "tower": 45.0, "factory": 33.0, "warehouse": 28.0,
 	"barracks": 32.0, "armory": 30.0, "forge": 30.0, "shield": 45.0, "reactor": 45.0, "exchange": 38.0, "fence": 45.0,
-	"camp": 30.0, "camp_store": 30.0, "mortar": 30.0, "mortar_tube": 30.0, "rampart": 0.0, "rampart_gate": 0.0}
+	"camp": 30.0, "camp_store": 30.0, "mortar": 30.0, "mortar_tube": 30.0, "warp_pad": 30.0, "rampart": 0.0, "rampart_gate": 0.0,
+	"base_steel": 0.0, "base_roof": 0.0, "base_door": 0.0, "base_vault": 0.0, "base_lock": 0.0, "base_box": 0.0}
 const WARM := Color(1.0, 0.50, 0.14)
 const COLD := Color(0.72, 0.84, 1.0)
 const ICE := Color(0.80, 0.92, 1.0)      # cold white: was teal, which is the player's colour now
@@ -41,8 +42,15 @@ static func build(kind: String, level: int = 0) -> ArrayMesh:
 		"camp_store": _camp_store(k, level)
 		"mortar": _mortar(k, real)
 		"mortar_tube": _mortar_tube(k)
+		"warp_pad": _warp_pad(k, real)
 		"rampart": _rampart(k)
 		"rampart_gate": _rampart_gate(k, real)
+		"base_steel": _base_steel(k)
+		"base_roof": _base_roof(k, level)
+		"base_door": _base_door(k, level, real)
+		"base_vault": _base_vault(k, real)
+		"base_lock": _base_lock(k, real)
+		"base_box": _base_box(k, real)
 	var mesh := k.bake()
 	var lamps := []
 	for l: Array in real:
@@ -1345,6 +1353,83 @@ static func _rampart_gate(k: Kit, real: Array) -> void:
 	real.append([Vector3(0, 1.6, 1.4), Color(1.0, 0.45, 0.2), 1.4, 7.0])
 
 
+## One cell of a wall between two rooms (5.17): smooth steel with a flat top, so it reads as another thing than the thick outer walls
+static func _base_steel(k: Kit) -> void:
+	k.box(Vector3.ZERO, Vector3(2.04, 0.2, 2.04), "slab", "", {"noshade": 1})
+	k.box(Vector3(0, 0.2, 0), Vector3(2.02, 0.95, 2.02), "platefine", "ribdark", {"smooth": 1})
+	k.box(Vector3(0, 1.15, 0), Vector3(1.3, 0.1, 1.3), "plate", "plate", {"noshade": 1})
+	k.box(Vector3(0, 0.92, 0), Vector3(2.03, 0.1, 2.03), "red", "", {"noshade": 1, "smooth": 1})
+
+
+## One cell of the roof over a room nobody has broken into
+static func _base_roof(k: Kit, level: int) -> void:
+	k.box(Vector3(0, 1.0, 0), Vector3(2.02, 0.2, 2.02), "steelflat", "roofrib", {"noshade": 1, "smooth": 1})
+	if level == 1:
+		k.box(Vector3(0, 1.2, 0), Vector3(1.3, 0.16, 1.0), "beamrust", "roofwin", {"noshade": 1})
+		k.halo(Vector3(0, 1.45, 0.1), 0.8, Color(WARM, 0.35))
+	elif level == 2:
+		k.box(Vector3(0, 1.2, 0), Vector3(0.9, 0.3, 0.9), "platefine", "vent", {"in": Vector2(0.05, 0.05), "noshade": 1})
+
+
+## A steel door between two posts, two cells wide
+static func _base_door(k: Kit, level: int, real: Array) -> void:
+	var keep := k.at
+	if level == 1:
+		k.at = k.on(Vector3.ZERO, PI * 0.5)
+	for x: float in [-1.8, 1.8]:
+		k.box(Vector3(x, 0, 0), Vector3(0.4, 1.3, 1.5), "platefine", "steelflat", {"in": Vector2(0.03, 0.03)})
+	k.box(Vector3.ZERO, Vector3(3.2, 1.0, 0.36), "shutter", "hazard", {})
+	k.box(Vector3(0, 1.0, 0), Vector3(3.2, 0.14, 0.5), "hazard", "hazard", {"noshade": 1})
+	for z: float in [-0.3, 0.3]:
+		k.amber(Vector3(0, 1.2, z), 0.8)
+	k.at = keep
+	k.halo(Vector3(0, 0.9, 0.7), 0.7, Color(WARM, 0.35))
+	k.lamp(Vector3(0, 1.3, 1.0), WARM, 0.8, 2.0)
+	real.append([Vector3(0, 1.4, 1.2), Color(1.0, 0.55, 0.22), 1.1, 6.0])
+
+
+## The vault door: thick, barred and red. It sinks away when both locks are gone
+static func _base_vault(k: Kit, real: Array) -> void:
+	for x: float in [-1.7, 1.7]:
+		k.box(Vector3(x, 0, 0), Vector3(0.6, 1.6, 1.9), "bunker", "plateroof", {"in": Vector2(0.04, 0.04)})
+		k.amber(Vector3(x, 1.65, 0.6), 1.3, Color(1.0, 0.16, 0.1), "redlamp")
+	k.box(Vector3.ZERO, Vector3(2.8, 1.35, 1.1), "plate", "steelflat", {})
+	k.box(Vector3(0, 1.35, 0), Vector3(2.8, 0.12, 1.2), "hazard", "hazard", {"noshade": 1})
+	for y: float in [0.3, 0.85]:
+		k.box(Vector3(0, y, 0.58), Vector3(2.7, 0.18, 0.12), "beamrust", "beamrust", {"noshade": 1})
+	k.box(Vector3(0, 0.45, 0.62), Vector3(0.6, 0.5, 0.16), "ribred", "steelflat", {"noshade": 1})
+	k.box(Vector3(0, 0.6, 0.71), Vector3(0.24, 0.2, 0.05), "redlamp", "redlamp", {"noshade": 1, "smooth": 1})
+	k.halo(Vector3(0, 0.75, 0.95), 1.0, Color(1.0, 0.12, 0.08, 0.5))
+	k.lamp(Vector3(0, 0.9, 1.4), Color(1.0, 0.16, 0.1), 1.0, 2.4)
+	real.append([Vector3(0, 1.2, 1.6), Color(1.0, 0.16, 0.1), 1.6, 7.0])
+
+
+## A power lock: a switch cabinet with a live crystal on top
+static func _base_lock(k: Kit, real: Array) -> void:
+	k.box(Vector3.ZERO, Vector3(1.7, 0.18, 1.7), "hazard", "platefine", {})
+	k.box(Vector3(0, 0.18, -0.15), Vector3(1.2, 0.95, 0.8), "ribdark", "platefine", {"front": "controls"})
+	for x: float in [-0.7, 0.7]:
+		k.can(Vector3(x, 0.18, 0.35), 0.17, 0.85, "tankband", "platefine", 8)
+		k.pipe([Vector3(x, 1.0, 0.35), Vector3(x * 0.8, 1.35, 0.1), Vector3(x * 0.3, 1.35, -0.15)], 0.05, "pipe")
+	_crystal(k, Vector3(0, 1.1, -0.15), 0.3, 0.95, 6)
+	k.halo(Vector3(0, 1.5, 0.2), 1.0, Color(ICE, 0.5))
+	k.lamp(Vector3(0, 1.4, 0.6), ICE, 1.0, 2.2)
+	real.append([Vector3(0, 1.6, 0.8), ICE, 1.5, 6.0])
+
+
+## The strongbox in the stores
+static func _base_box(k: Kit, real: Array) -> void:
+	k.box(Vector3.ZERO, Vector3(1.5, 0.14, 1.3), "wood", "wood", {"noshade": 1})
+	k.box(Vector3(0, 0.14, 0), Vector3(1.3, 0.6, 1.0), "contdoor", "cratetop", {})
+	k.box(Vector3(0, 0.74, 0), Vector3(1.34, 0.16, 1.04), "beamrust", "hazard", {"in": Vector2(0.06, 0.06)})
+	for x: float in [-0.45, 0.45]:
+		k.box(Vector3(x, 0.14, 0), Vector3(0.1, 0.78, 1.08), "beamrust", "beamrust", {"noshade": 1})
+	k.box(Vector3(0, 0.4, 0.53), Vector3(0.24, 0.24, 0.08), "amber", "amber", {"noshade": 1, "smooth": 1})
+	k.halo(Vector3(0, 0.7, 0.7), 0.7, Color(GOLD, 0.5))
+	k.lamp(Vector3(0, 0.8, 0.9), GOLD, 0.8, 1.6)
+	real.append([Vector3(0, 1.0, 1.0), GOLD, 1.0, 4.5])
+
+
 # ---------------------------------------------------------------- the siege camp and its mortar
 
 ## A ridge tent standing on p, its way in at the front. s = width, height of the ridge, depth; wall = height of the low side walls
@@ -1451,6 +1536,29 @@ static func _mortar(k: Kit, real: Array) -> void:
 	k.can(Vector3(1.3, 0, 0.55), 0.035, 1.1, "stack", "", 5)
 	k.amber(Vector3(1.3, 1.14, 0.55), 1.3)
 	real.append([Vector3(1.2, 1.2, 0.8), Color(1.0, 0.6, 0.25), 1.2, 6.0])
+
+
+## A round plate with a blue ring let into it and four posts that lean over it
+static func _warp_pad(k: Kit, real: Array) -> void:
+	k.can(Vector3.ZERO, 1.62, 0.16, "slab", "concrete", 12)
+	k.can(Vector3(0, 0.16, 0), 1.36, 0.14, "stack", "platefine", 12, 1.3)
+	k.can(Vector3(0, 0.3, 0), 1.08, 0.05, "blue", "blue", 12)
+	k.can(Vector3(0, 0.3, 0), 0.86, 0.08, "steelflat", "plateroof", 12)
+	k.can(Vector3(0, 0.38, 0), 0.34, 0.05, "neon", "blue", 8)
+	for i in 4:
+		var a := PI * 0.5 * i + PI * 0.25
+		var d := Vector3(sin(a), 0, cos(a))
+		var keep := k.at
+		k.at = k.on(d * 1.36, a)
+		k.box(Vector3.ZERO, Vector3(0.4, 0.5, 0.36), "bunker", "platefine", {"front": "hazard", "in": Vector2(0.04, 0.04)})
+		k.at = keep
+		k.bar(d * 1.36 + Vector3(0, 0.45, 0), d * 1.12 + Vector3(0, 1.5, 0), 0.1, "beam")
+		k.can(d * 1.12 + Vector3(0, 1.46, 0), 0.11, 0.2, "blue", "blue", 6)
+		k.halo(d * 1.12 + Vector3(0, 1.58, 0), 0.5, Color(BLUE, 0.85))
+	k.pool(Vector3(0, 0.45, 0), Vector2(2.4, 2.4), Color(BLUE, 0.6))
+	k.lamp(Vector3(0, 0.9, 0.3), BLUE, 1.2, 2.4)
+	_crate(k, Vector3(-1.45, 0, 1.2), 0.36, 0.4)
+	real.append([Vector3(0, 1.0, 0.4), Color(0.35, 0.65, 1.0), 1.4, 7.0])
 
 
 ## The part of the mortar that turns: its table, legs and barrel. Points along +x of the map until i_aim turns it

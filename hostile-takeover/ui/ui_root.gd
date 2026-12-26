@@ -390,9 +390,9 @@ func show_event(e: Dictionary) -> void:
 					show_reply("%s calls a shot on the %s%s" % [UiSkin.pl_name(state, int(e.get("pid", 0))), String(e.get("name", "target")).to_lower(), "" if _map.visible else ". %s: man the cannon" % UiSkin.key("cannon")], true)
 			elif e.get("what", "") == "shrug" and int(e.get("pid", 0)) == pid:
 				show_reply(String(e.get("text", "")))
-		"ride":
+		"travel":
 			if int(e.get("pid", 0)) == pid and e.get("what", "") == "cancel":
-				show_reply({"moved": "The ride is off: you moved", "hurt": "The ride is off: you were hit", "gone": "The ride is off: the camp is gone"}.get(String(e.get("why", "")), "The ride is off"))
+				show_reply({"moved": "Travel stopped: you moved", "hurt": "Travel stopped: you were hit", "fought": "Travel stopped: you are fighting", "gone": "Travel stopped: the warp pad is gone"}.get(String(e.get("why", "")), "Travel stopped"))
 		"rift":
 			if mine or facts.inside():
 				match String(e.get("what", "")):
@@ -465,10 +465,11 @@ func _base(e: Dictionary) -> void:
 	var text := String(e.get("text", ""))
 	match String(e.get("what", "")):
 		"wake":
-			_hud.banner("THE ORE DEPOT", UiSkin.RED, "Break the gate or shell the walls. The core only falls by hand")
+			_hud.banner("THE ORE DEPOT", UiSkin.RED, "Break in. Two power locks hold the vault with the core shut")
 		"broken":
-			if String(e.get("of", "")) != "wall" or e.get("how", "") != "shell":
+			if text != "" and (String(e.get("of", "")) != "wall" or e.get("how", "") != "shell"):
 				show_reply(text, true)
+		"room": show_reply(text)         # 5.17: what is in the room somebody has just opened
 		"wave", "shrug", "sortie": show_reply(text)
 		"mark":
 			if int(e.get("pid", 0)) == pid:

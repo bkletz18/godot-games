@@ -17,15 +17,17 @@ extends RefCounted
 ## top(kind, level) -> float                  height in real metres of the highest solid point
 ## mesh(kind, level)                          for many at once (fences in a MultiMesh). Its materials are already on it: don't set material_override
 
-const KINDS: Array[String] = ["hq", "farm", "drill", "generator", "refinery", "kitchen", "tower", "factory", "warehouse", "barracks", "armory", "forge", "shield", "reactor", "exchange", "fence", "camp", "mortar",
+const KINDS: Array[String] = ["hq", "farm", "drill", "generator", "refinery", "kitchen", "tower", "factory", "warehouse", "barracks", "armory", "forge", "shield", "reactor", "exchange", "fence", "camp", "mortar", "warp_pad",
 	"rampart", "rampart_gate",           # 5.12: an enemy base's wall, a cell at a time, and its gate, two cells wide
+	"base_steel", "base_roof", "base_door", "base_vault", "base_lock", "base_box",      # 5.17: its rooms. A roof is one cell (0 plain, 1 a skylight, 2 a vent), a door runs left to right (0) or away from you (1)
 	"camp_store", "mortar_tube"]      # the last two are parts: what a camp holds, and the half of a mortar that turns
 const PARTS := {"camp": "camp_store", "mortar": "mortar_tube"}
-const MOST := {"hq": 3, "armory": 1, "forge": 1, "shield": 1, "reactor": 1, "exchange": 0, "fence": 0, "camp": 0, "mortar": 0, "camp_store": 3, "mortar_tube": 0, "rampart": 0, "rampart_gate": 0}      # how often it can be upgraded; every other kind 2
+const MOST := {"hq": 3, "armory": 1, "forge": 1, "shield": 1, "reactor": 1, "exchange": 0, "fence": 0, "camp": 0, "mortar": 0, "warp_pad": 0, "camp_store": 3, "mortar_tube": 0, "rampart": 0, "rampart_gate": 0,
+	"base_steel": 0, "base_roof": 2, "base_door": 1, "base_vault": 0, "base_lock": 0, "base_box": 0}      # how often it can be upgraded; every other kind 2
 const DIR := "res://assets/models/"
 ## Heights in real metres where a fence post holds its wires
 const WIRES := [1.4, 2.4]
-const RUNS := ["hq", "warehouse", "barracks", "armory", "forge", "exchange", "tower", "camp", "mortar", "rampart_gate"]      # lit even when they have nothing to do
+const RUNS := ["hq", "warehouse", "barracks", "armory", "forge", "exchange", "tower", "camp", "mortar", "warp_pad", "rampart_gate", "base_door", "base_roof", "base_vault"]      # lit even when they have nothing to do
 const Shapes := preload("model_shapes.gd")
 
 static var _mesh: Dictionary = {}

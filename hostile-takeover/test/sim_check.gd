@@ -870,7 +870,7 @@ func _help() -> void:
 ## help_cells takes shortcuts. They must give what asking about every cell gives.
 func _same_help(sim: Sim, a: int) -> void:
 	for kind: String in Defs.BUILDS:
-		if kind == "hq":
+		if kind == "hq" or kind == Sim.Warp.KIND:      # the pad goes on the camp's open ground only: test/warp.gd
 			continue
 		var f := Checks._facts(sim.state, sim.world, a, kind)
 		var slow := {}
