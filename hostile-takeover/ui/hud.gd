@@ -36,6 +36,8 @@ var _flags: Array[Rect2] = []       # pointers drawn this frame, so they never c
 var siege: UiSiege
 var _lv_at := -99.0                  # a level was gained: a small note by the level number
 var _lv := 0
+var _later := {}                     # what later_step() last found, and when it looked
+var _later_at := -9.0
 var _guide_was: Variant = null       # state.guide_done as last seen, null before the first look
 var _hills_at := -99.0               # the hills goal just appeared: it glows for a while
 var _feed: Array = []                # short lines about the team: [text, colour, when, key, cost, n]
@@ -117,8 +119,10 @@ func _ready() -> void:
 		sg.connect(_chap.queue_redraw)
 	_chap.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			if not klass_step().is_empty():      # the class step opens the Class page
+			if not klass_step().is_empty() and (klass_step()["fix"] != "wait" or later_step().is_empty()):      # the class step opens the Class page
 				ui.open("gear", "kit")
+			elif not later_step().is_empty():
+				ui.open("build", String(later_step()["tab"]))
 			else:
 				ui.toggle("chapter"))
 	add_child(_chap)
@@ -675,13 +679,26 @@ func klass_step() -> Dictionary:
 	return Guide.klass_step(ui.state, ui.pid)
 
 
+## A tower and a tractor, once the factory stands and there is cash for them (Guide.later_step). Looked up once a second: it reads all your land.
+func later_step() -> Dictionary:
+	if not ui.together() or ui.practice or ui.goals.active() or ui.venture.raiding() or not ui.venture.step()["id"] in ["depot", "camp"]:
+		return {}
+	if absf(_now() - _later_at) > 1.0:
+		_later_at = _now()
+		_later = Guide.later_step(ui.state, ui.rules.sim().world, ui.cid)
+	return _later
+
+
 ## Together: the next step for the hills, always in sight. A click opens the Venture panel.
 func _draw_venture(c: Control, hot: bool) -> void:
 	var st := ui.venture.step()
 	if ui.goals.active() and not ui.goals.to_hills() and st["id"] in UiVenture.STEPS:      # one piece of advice at a time: the first steps come first
 		st = {"id": "later", "line": "The Warden holds them. Later"}
 	var ks := klass_step()                # 5.7: after the factory, one class item comes before the camp
-	if not ks.is_empty():
+	var later := later_step()
+	if not later.is_empty() and (ks.is_empty() or ks["fix"] == "wait"):      # while the class item is being made too
+		st = {"id": "base", "line": String(later["short"])}
+	elif not ks.is_empty():
 		st = {"id": "klass", "line": String(ks["text"])}
 	var raid := ui.venture.raiding()      # 5.12: at its walls what is left of the depot comes before all of that
 	if raid:
@@ -696,7 +713,7 @@ func _draw_venture(c: Control, hot: bool) -> void:
 	if glow > 0.0:
 		c.queue_redraw()
 	var x := UiW.Key.paint(c, Vector2(8, 5), UiSkin.cap("chapter"), 13, UiSkin.BONE) + 16.0
-	x += _t(c, Vector2(x, 22), "Class" if st["id"] == "klass" else "Depot" if raid or not call.is_empty() else "Hills", Color("5c4636").lerp(UiSkin.PAPER_RED, glow), 14, "b") + 8.0
+	x += _t(c, Vector2(x, 22), "Class" if st["id"] == "klass" else "Base" if st["id"] == "base" else "Depot" if raid or not call.is_empty() else "Hills", Color("5c4636").lerp(UiSkin.PAPER_RED, glow), 14, "b") + 8.0
 	_t(c, Vector2(x, 22), _fit(String(st["line"]), c.size.x - x - 10.0, 14, "b"), hotc, 14, "b")
 
 
@@ -1224,7 +1241,10 @@ func _draw_body(c: Control, n: Dictionary) -> void:
 		_t(c, Vector2(gx, y + 82), "No ammo" if dry else "%s reload" % UiSkin.cap("reload"), UiSkin.RED if dry else UiSkin.AMBER, 14, "b")
 	else:
 		var t := _t(c, Vector2(gx, y + 83), str(mag), UiSkin.TEXT.lerp(UiSkin.AMBER, clampf(float(n.get("load_glow", 0.0)) * 1.5, 0.0, 1.0)), 19, "b")      # it lights up when a blade hit loads a bullet
-		_t(c, Vector2(gx + t + 5, y + 83), "/ %d" % stock, UiSkin.DIM if stock > full else UiSkin.RED)
+		if not Gear.free_ammo(ui.my()):      # 6.2: a class that shoots first never runs out
+			_t(c, Vector2(gx + t + 5, y + 83), "/ %d" % stock, UiSkin.DIM if stock > full else UiSkin.RED)
+		else:
+			_t(c, Vector2(gx + t + 5, y + 83), "/ %d" % full, UiSkin.DIM)
 
 
 func _draw_spells(c: Control, n: Dictionary) -> void:
@@ -1240,7 +1260,6 @@ func _draw_spells(c: Control, n: Dictionary) -> void:
 	else:
 		cx = minf(cx, size.x - 8.0 - maxf(ui.nav_wide(), 300.0) - 10.0 - w * 0.5)
 	var ids: Array = n.get("spells", ui.my().get("spells", Gear.SPELLS.keys().slice(0, 4)))
-	var cheap := 1.0 + Gear.stat(ui.me().get("skills", {}), "spell_cost")
 	for i in 4:
 		var x := cx - w * 0.5 + i * (px + 8.0) + (96.0 if i > 1 else 0.0) - (4.0 if i > 1 else 0.0)
 		var r := Rect2(x, y, px, px)
@@ -1249,7 +1268,7 @@ func _draw_spells(c: Control, n: Dictionary) -> void:
 			UiSkin.draw_art(c, r, "slot", Color(1, 1, 1, 0.85))
 			_t(c, Vector2(x, y + px * 0.5 + 5), UiSkin.cap("spell_%d" % (i + 1)), UiSkin.DEAD, 14, "b", px, HORIZONTAL_ALIGNMENT_CENTER)
 			continue
-		var cost := float(Gear.SPELLS[id]["mana"]) * cheap
+		var cost := Gear.mana_cost(ui.my().get("skills", {}), id)
 		var got := clampf(float(n["mana"]) / maxf(cost, 1.0), 0.0, 1.0)
 		var ok := got >= 1.0
 		if ok and not _ready_was[i]:
@@ -1282,8 +1301,9 @@ func _draw_chain(c: Control, n: int) -> void:
 	_t(c, at + Vector2(0, 20), "hits in a row", UiSkin.DIM, 13)
 
 
-## 5.6: the meter has three bars. One buys a drawn attack (the draw key under it lights up), all three the ultimate of your class
+## 5.6: the meter has three bars. One buys a drawn attack, all three the ultimate of your class
 const ULT_NAMES := {"blade": "Thousand Cuts", "gun": "Bullet Storm", "blast": "Carpet Bomb", "engineer": "Mech Drop", "medic": "Nobody Dies", "mage": "Storm Dragon"}
+const DRAW_NAMES := {"blade": "Dash cut", "gun": "Marked shots", "blast": "Bomb line", "engineer": "Live wire", "medic": "Rounds", "mage": "Ice wall"}
 const ULT_GAP := 0.09                  # radians between two bars
 
 func _draw_ult(c: Control, at: Vector2, rad: float, ult: float, klass := "") -> void:
@@ -1298,7 +1318,6 @@ func _draw_ult(c: Control, at: Vector2, rad: float, ult: float, klass := "") -> 
 			seen.set_value("hud", "ult_full", true)
 			seen.save(SEEN)
 	_ult_was = ult
-	var key := UiSkin.cap("ultimate")
 	var pulse := 0.5 + 0.5 * sin(now * 6.0)
 	if full:
 		for i in 12:
@@ -1319,25 +1338,30 @@ func _draw_ult(c: Control, at: Vector2, rad: float, ult: float, klass := "") -> 
 			c.draw_arc(at, rad - 3.0, from - ULT_GAP, from, 6, Color("1d1614"), 7.0, true)
 		if part > 0.0 and not full:
 			c.draw_arc(at, rad - 3.0, from, from + (TAU / bars - ULT_GAP) * part, 20, UiSkin.BONE if part >= 1.0 else UiSkin.TAN, 6.0, true)
-	if klass != "" and InputMap.has_action("draw"):      # the draw key, lit once a bar is full
-		var can := ult >= Fighter.DRAW_COST - 0.01
-		var dk := UiSkin.cap("draw")
-		UiW.Key.paint(c, at + Vector2(-UiW.Key.cap_width(dk, 11) * 0.5, 13.0), dk, 11, UiSkin.BONE if can else UiSkin.DEAD)
-	if full:
-		_t(c, at + Vector2(-rad, 10), key, UiSkin.BONE, 30 if key.length() < 2 else 16, "t", rad * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
-		var s := "%s ready" % ULT_NAMES.get(klass, "Ultimate")
-		var w := _wide(s, 17, "t") + 24.0
-		var y := at.y - rad - 46.0 - 3.0 * pulse
-		UiSkin.plate(c, Rect2(at.x - w * 0.5, y, w, 27), UiSkin.WAX.lerp(UiSkin.BLOOD, pulse), UiSkin.BONE, 6)
-		_t(c, Vector2(at.x - w * 0.5, y + 20), s, UiSkin.BONE, 17, "t", w, HORIZONTAL_ALIGNMENT_CENTER)
-	else:
-		_t(c, at + Vector2(-rad, 7), "%d%%" % int(ult), UiSkin.DIM, 16, "b", rad * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
-		UiW.Key.paint(c, at + Vector2(-UiW.Key.cap_width(key, 12) * 0.5, -rad - 11.0), key, 12, UiSkin.DIM)
-		if not _ult_known:              # said until it has been full once, on this computer
-			var s := "Ultimate: hit things to fill" if klass == "" else "Hit things: 1 bar to draw, 3 for the ultimate"
-			var w := _wide(s, 13) + 16.0
-			UiSkin.plate(c, Rect2(at.x - w * 0.5, at.y - rad - 35.0, w, 21), Color(UiSkin.BG, 0.86), Color("3a2c28"), 5)
-			_t(c, Vector2(at.x - w * 0.5, at.y - rad - 20.0), s, UiSkin.DIM, 13, "", w, HORIZONTAL_ALIGNMENT_CENTER)
+	_t(c, at + Vector2(-rad, 8), "%d%%" % int(ult), UiSkin.BONE if full else UiSkin.DIM, 18 if full else 16, "b", rad * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
+	if klass == "":
+		_sign(c, at + Vector2(0, -rad - 40.0), "ultimate", "Ultimate", full, false, pulse)
+		return
+	# 5.17: the two attacks stand above the ring, each with its key, and light up on their own
+	var can := ult >= Fighter.DRAW_COST - 0.01
+	_sign(c, at + Vector2(0, -rad - 72.0), "ultimate", ULT_NAMES.get(klass, "Ultimate"), full, true, pulse, "%d of %d bars" % [floori(ult / Fighter.DRAW_COST + 0.01), bars])
+	_sign(c, at + Vector2(0, -rad - 42.0), "draw", DRAW_NAMES.get(klass, "Drawn attack"), can, true, pulse, "needs 1 bar")
+
+
+## One attack of the meter: its key, its name, and READY or what is missing. Bright only when a press does something
+func _sign(c: Control, at: Vector2, action: String, title: String, ready: bool, short: bool, pulse: float, lack := "") -> void:
+	var key := UiSkin.cap(action)
+	var held := action == "draw"
+	var said := ("%s   %s" % [title, "hold and draw" if held else "READY"]) if ready else ("%s   %s" % [title, lack] if short else title)
+	var kw := UiW.Key.cap_width(key, 13)
+	var w := kw + _wide(said, 14, "b") + 28.0
+	var r := Rect2(at.x - w * 0.5, at.y, w, 26.0)
+	var back := Color(UiSkin.BG, 0.8)
+	if ready:
+		back = Color("5b4a1c") if held else UiSkin.WAX.lerp(UiSkin.BLOOD, pulse)
+	UiSkin.plate(c, r, back, UiSkin.BONE if ready else Color("3a2c28"), 5)
+	UiW.Key.paint(c, r.position + Vector2(7, 4), key, 13, UiSkin.BONE if ready else UiSkin.DEAD)
+	_t(c, r.position + Vector2(kw + 16.0, 18), said, UiSkin.BONE if ready else UiSkin.DIM, 14, "b")
 
 
 # ---- where things are ----

@@ -188,7 +188,7 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "",
 	sim.state.builds[camp].store["shell"] = CAMP_SHELLS
 	sim.state.builds[camp].store["ration"] = camp_rations
 	c.stock["shell"] = STORE_SHELLS
-	if klass == "gun":
+	if klass != "" and Gear.main_hand(klass) == "gun":
 		c.stock["ammo"] = int(c.stock.get("ammo", 0)) + STORE_AMMO + (0 if CAMP_HOLDS_AMMO else CAMP_AMMO)
 		if CAMP_HOLDS_AMMO:
 			sim.state.builds[camp].store["ammo"] = CAMP_AMMO
@@ -233,10 +233,12 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "",
 		sim.step(DT)
 		for e: Dictionary in sim.drain_events():
 			if heavy != "" and int(e.get("pid", 0)) == pid:      # as main.gd passes them on
-				if e.kind == "foe_hit" and e.get("how", "") == "gun" and not e.has("lvl") and not e.has("beam"):
+				if e.kind == "foe_hit" and (e.get("how", "") == "gun" or e.has("fired")) and not e.has("lvl") and not e.has("beam"):
 					f.shot_landed()
 				elif e.kind == "foe_hit" and e.has("special") or e.kind == "move" and e.get("what", "") == "stick_burst" and int(e.get("hit", 0)) > 0:
 					f.special_landed()
+			if e.kind == "foe_hit" and f.own_id != "" and e.get("item", "") == f.own_id and int(e.get("pid", 0)) == pid and not e.has("plain"):
+				f.own_landed()               # 6.3
 			if e.kind == "move" and e.get("what", "") == "load" and int(e.get("pid", 0)) == pid:
 				f.loaded(String(e.gun))      # 5.10
 			elif e.kind == "move" and e.has("for"):
@@ -283,7 +285,7 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "",
 		for sub in 2:
 			var h := DT * 0.5
 			beat -= h
-			var inp := _drive(sim, f, bot, lair, camp_at, t < rest_until, h, klass == "gun")
+			var inp := _drive(sim, f, bot, lair, camp_at, t < rest_until, h, klass != "" and Gear.main_hand(klass) == "gun")
 			if inp.has("walk"):               # nothing to fight on the way: just get there
 				f.pos = f.pos.move_toward(inp.walk, WALK * h)
 			elif inp.has("anchor") and beat <= 0.0 and f.stamina > 30.0:

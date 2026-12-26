@@ -105,7 +105,7 @@ func _go() -> void:
 	ok(through == n0 + 1 and not ui.mouse_over_ui(), "a click on the world reaches the game")
 	await press("market")
 	await create_timer(0.3).timeout
-	ok(ui.panel_open(), "M opens the market")
+	ok(ui.panel_open(), "X opens the market")
 	n0 = through
 	var cash: float = c.cash
 	var want := ui.rules.sell_total("steel", 10)
@@ -428,7 +428,7 @@ func _keys() -> void:
 	await create_timer(0.1).timeout
 	await hit("Reset all keys", ui._settings)
 	await create_timer(0.1).timeout
-	ok(UiSkin.key("market") == "M" and UiSkin.key("flask") == "Q" and UiSkin.key("roll") == "Space" and UiSkin.key("guard") == "F" and UiSkin.key("heavy") == "Right click", "reset brings every key back (guard %s, heavy %s)" % [UiSkin.key("guard"), UiSkin.key("heavy")])
+	ok(UiSkin.key("market") == "X" and UiSkin.key("map") == "M" and UiSkin.key("flask") == "Q" and UiSkin.key("roll") == "Space" and UiSkin.key("guard") == "F" and UiSkin.key("heavy") == "Right click", "reset brings every key back (guard %s, heavy %s)" % [UiSkin.key("guard"), UiSkin.key("heavy")])
 	await hit("Game", ui._settings)
 	await create_timer(0.1).timeout
 	var was: bool = Settings.v("numbers")
@@ -471,7 +471,7 @@ func _every_button() -> void:
 				ui._panels.stocks.pick = 2
 				c.shares = {1: 55, 0: 40, 2: 5}
 				sim.state.companies[2].shares[1] = 8
-				ui._panels.gear.pick = {"melee": "sabre", "guns": "pistol", "armor": "vest", "spells": "lance"}
+				ui._panels.gear.pick = {"melee": "sabre", "guns": "pistol", "armor": "vest", "spells": "void"}
 				ui._panels.skills.pick = "stamina"
 				ui.show_state(sim.state)
 				while ui.panel_open():
@@ -564,7 +564,7 @@ func _rest() -> void:
 		c.stock[g] = 90
 	ui.show_state(sim.state)
 	var gear: UiPanel = ui._panels.gear
-	gear.pick = {"melee": "sabre", "guns": "pistol", "armor": "vest", "spells": "lance"}
+	gear.pick = {"melee": "sabre", "guns": "pistol", "armor": "vest", "spells": "void"}
 	var t := func(got: Array, what: String) -> void: ok(got == [what, ""], "%s %s" % [what, got])
 	t.call(await _one("gear", "melee", "Make it"), "gear")
 	if c.weapon != "sabre":
@@ -581,7 +581,7 @@ func _rest() -> void:
 	t.call(await _one("gear", "spells", "Learn it"), "spell_learn")
 	gear.slot = 2
 	t.call(await _one("gear", "spells", "Put on key"), "spell_set")
-	ok(c.spells[2] == "lance", "ice lance is on the third key")
+	ok(c.spells[2] == "void", "the bought spell is on the third key")
 	t.call(await _one("skills", "", "Learn"), "learn")
 	await _one("skills", "", "Start over")
 	var cash: float = c.cash

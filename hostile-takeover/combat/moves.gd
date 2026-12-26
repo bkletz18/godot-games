@@ -19,6 +19,7 @@ static func fresh() -> Dictionary:
 		"waves": [], "tosses": [], "stuck": 0,      # 5.9: Flying slashes and Sticky charges in the air, how many charges leaders have dropped
 		"flash": {}, "flashes": [], "mute": {}}      # 5.8: pid -> [open until, opened by], the flashes on their way, pid -> no window opens before this time
 	out.merge(Six.fresh())
+	out["own"] = {"used": {}, "queue": [], "owe": {}, "n": {}}      # 6.3: see combat/own.gd
 	return out
 
 
@@ -218,6 +219,7 @@ static func _no(h: Foes, pid: int, what: String) -> void:
 
 static func step(h: Foes, dt: float) -> void:
 	var mv: Dictionary = h.mv
+	Arsenal.Own.step(h, dt)
 	# the Swordsman's dash: the cut runs along the line at the speed he does
 	for i in range(mv.dash.size() - 1, -1, -1):
 		var d: Dictionary = mv.dash[i]
@@ -645,12 +647,12 @@ static func _flash(h: Foes, pid: int, me: Dictionary, at: Vector2, e: Dictionary
 	if gun:
 		var g: Dictionary = Gear.GUNS[id]
 		d.id = id
-		d.n = g.dmg * Fighter.FLASH_DMG * (1.0 + Arsenal.stat(h, pid, "gun")) * Arsenal.hone(h, pid, id)
+		d.n = g.dmg * (Fighter.FLASH_KILL if String(w[1]) == "kill" else Fighter.FLASH_DMG) * (1.0 + Arsenal.stat(h, pid, "gun")) * Arsenal.hone(h, pid, id)
 	else:
 		var weapon := h.owned(pid, "weapon", me.get("weapon", "pipe"))
 		var wp: Dictionary = Defs.WEAPONS.get(weapon, Defs.WEAPONS.pipe)
 		var counter := String(w[1]) == "parry"
-		d.n = wp.dmg * (Fighter.FLASH_COUNTER if counter else Fighter.FLASH_DMG) * (1.0 + Arsenal.stat(h, pid, "melee")) * Arsenal.hone(h, pid, weapon)
+		d.n = wp.dmg * (Fighter.FLASH_COUNTER if counter else (Fighter.FLASH_KILL if String(w[1]) == "kill" else Fighter.FLASH_DMG)) * (1.0 + Arsenal.stat(h, pid, "melee")) * Arsenal.hone(h, pid, weapon)
 		d.posture = wp.posture * (Fighter.FLASH_COUNTER_POSTURE if counter else Fighter.FLASH_POSTURE)
 	h.mv.flashes.append(d)
 	var said := {"kind": "move", "what": "flash", "cid": pid, "at": from, "to": to, "fid": fid, "gun": gun, "by": String(w[1])}

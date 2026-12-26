@@ -463,6 +463,99 @@ func awake() -> Array:
 	return ui.state.foes.values().filter(func(x: Dictionary) -> bool: return x.act != "dead" and Attacks.FOES[x.kind].get("boss", false))
 
 
+func _chains() -> void:
+	await switch("klass", "engineer")
+	await until(func() -> bool: return foes().size() == 6, 8.0, func() -> void: f.hp = f.max_hp)
+	ok(foes().size() == 6 and foes().all(func(x: Dictionary) -> bool: return x.max >= 45.0), "six whole crawlers")
+	ok(await until(func() -> bool: return school.n("ev:chain") >= 1, 12.0, func() -> void:
+		point(spot(near(foes())))
+		if every(30):
+			press("spell_1")), "Chain lightning jumps")
+	ok(await until(func() -> bool: return school.n("me:move:flash") >= 1, 40.0, func() -> void:
+		f.hp = f.max_hp
+		f.stamina = f.max_stamina
+		hit(near(foes()))), "and a kill still opens the flash")
+	card("chains")
+
+
+func _signs() -> void:
+	ok(f.ult < 20.0, "the meter starts empty")
+	ok(await until(func() -> bool: return f.ult >= 100.0, 20.0, func() -> void: f.hp = f.max_hp), "and fills by itself")
+	press("ultimate")
+	ok(await until(func() -> bool: return f.ult < 50.0, 3.0), "the ultimate goes off")
+	ok(Engine.time_scale == 1.0, "at full speed")
+	card("signs")
+
+
+func _spells() -> void:
+	for k: String in Gear.STARTERS:
+		if school.klass != k:
+			await switch("klass", k)
+		await wait(0.3)
+		var mine: Array = ui.state.players[ui.pid].spells
+		ok(mine.size() == 4 and mine.all(func(id: String) -> bool: return Gear.can_cast(k, id)), "%s casts %s" % [k, mine])
+		for i in 4:
+			press("spell_%d" % (i + 1))
+			await wait(1.0)
+			ok(f.mana >= f.max_mana - 1.0, "%s: and the mana is back" % mine[i])
+		card("spells")
+
+
+func _alts() -> void:
+	for k: String in Gear.STARTERS:
+		if school.klass != k:
+			await switch("klass", k)
+		ok(await until(func() -> bool: return f.ult >= 100.0, 12.0, func() -> void: f.hp = f.max_hp), "%s: the meter fills" % k)
+		press("ultimate")
+		ok(await until(func() -> bool: return f.ult < 60.0, 3.0), "%s: the ultimate goes off" % k)
+		await wait(1.5)
+	card("alts")
+
+
+func _tree() -> void:
+	ok(ui._panels["skills"].visible and int(ui.state.players[ui.pid].points) == 12, "the tree is open, with 12 points")
+	card("tree")
+
+
+func _easier() -> void:
+	ok(UiSkin.key("map") == "M" and UiSkin.key("market") == "X", "M is the map, X the market")
+	_type(KEY_M)
+	ok(await until(func() -> bool: return ui.map_open(), 2.0), "and the map key opens it")
+	_type(KEY_M)
+	ok(await until(func() -> bool: return not ui.map_open(), 2.0), "and closes it")
+	card("easier")
+
+
+func _type(code: int) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.pressed = true
+	ui.get_viewport().push_input(e)
+
+
+func _helpup() -> void:
+	ok(ui.state.fighters[2].down, "Sam is down")
+	await until(func() -> bool: return f.pos.distance_to(school.friend_at()) < 1.5, 15.0, func() -> void: walk(school.friend_at(), 1.0))
+	hands_off()
+	await wait(3.5)
+	ok(ui.state.fighters[2].down and SimSiege.can_help(ui.state, ui.pid) == 2, "standing there is not enough")
+	Input.action_press("use")
+	ok(await until(func() -> bool: return not ui.state.fighters[2].down, 5.0), "three seconds with the key held get Sam up")
+	Input.action_release("use")
+	ok(await until(func() -> bool: return ui.state.fighters[2].down, 8.0), "and a little later Sam falls again")
+	card("helpup")
+
+
+func _pad() -> void:
+	await wait(2.3)
+	ok(school.has("warp_pad") and Sim.Warp.can(ui.state, ui.pid, "hq") == "", "you stand by a warp pad that works: %s" % Sim.Warp.can(ui.state, ui.pid, "hq"))
+	key("ride")
+	await wait(0.2)
+	ok(not Sim.Warp.going(ui.state, ui.pid).is_empty(), "the key starts the trip: %s" % Sim.Warp.held(ui.state, ui.pid, "hq"))
+	ok(await until(func() -> bool: return f.pos.distance_to(school.home()) < 14.0, 8.0), "and you are home")
+	card("pad")
+
+
 func _engineer() -> void:
 	await klass_card("engineer", func() -> bool: return ui.state.zones.any(func(z: Dictionary) -> bool: return z.kind == "turret"), func() -> void:
 		if every(40):

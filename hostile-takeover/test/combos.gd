@@ -29,7 +29,7 @@ func play(plan: Array, parried := false) -> Array:
 					i.erase(k)
 			f.step(1.0 / 60.0, i, foes, func(_p: Vector2) -> bool: return false)
 			first = false
-			if Fighter.SWINGS.has(f.act) and (out.is_empty() or out[-1] != f.act):
+			if (Fighter.SWINGS.has(f.act) or f.act == "own") and (out.is_empty() or out[-1] != f.act):
 				out.append(f.act)
 			left -= 1.0 / 60.0
 			t += 1.0 / 60.0
@@ -42,11 +42,12 @@ func _init() -> void:
 	var keep := [1.5, {"attack": true, "attack_hit": true}]
 	var gap := [0.36, {}]
 	ok(play([tap, gap, tap, gap, tap, gap]).slice(0, 3) == ["swing1", "swing2", "swing3"], "three clicks")
-	ok("heavy" in play([hold]), "heavy key: the weapon's heavy")
+	# 6.3: the heavy key gives the weapon's own attack, also in the middle of a combo (it was an uppercut or a finisher there)
+	ok(play([hold]).slice(0, -1) == ["own"], "heavy key: the weapon's own heavy")
 	var r := play([tap, gap, hold])
-	ok("rise" in r and not "heavy" in r, "click, heavy: uppercut %s" % [r.slice(0, -1)])
+	ok(r.slice(0, -1) == ["swing1", "own"], "click, heavy: the same %s" % [r.slice(0, -1)])
 	r = play([tap, gap, tap, gap, hold])
-	ok("crush" in r, "click, click, heavy: finisher %s" % [r.slice(0, -1)])
+	ok(r.slice(0, -1) == ["swing1", "swing2", "own"], "click, click, heavy: the same %s" % [r.slice(0, -1)])
 	r = play([keep])
 	ok(r.slice(0, 3) == ["swing1", "swing2", "swing3"] and not "heavy" in r, "hold the click: the combo goes on by itself %s" % [r.slice(0, -1)])
 	r = play([[0.6, {"roll_hit": true, "move": Vector2.RIGHT}], tap, gap, tap, gap])

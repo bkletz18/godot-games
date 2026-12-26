@@ -62,9 +62,9 @@ func weapons() -> void:
 		fine = fine and all.has(t) and Gear.twin(t) == t and (Gear.made_for(id) in Gear.FAMILIES or Gear.made_for(id) == "")
 		fine = fine and Gear.WEAPONS.has(id) == Gear.WEAPONS.has(t)
 	ok(fine, "every weapon is held like one of the first twelve, and belongs to a class or to everybody")
-	for f: String in ["engineer", "medic", "mage"]:
+	for f: String in Gear.FAMILIES:
 		var mine := all.keys().filter(func(id: String) -> bool: return Gear.made_for(id) == f)
-		ok(mine.size() == 4 and Gear.STARTERS[f].weapon in mine and Gear.STARTERS[f].gun in mine, "%s: %s, and starts with two of them" % [Gear.FAMILIES[f].title, mine])
+		ok(mine.filter(func(id: String) -> bool: return Gear.WEAPONS.has(id)).size() >= 4 and mine.filter(func(id: String) -> bool: return Gear.GUNS.has(id)).size() >= 4 and Gear.STARTERS[f].weapon in mine and Gear.STARTERS[f].gun in mine, "%s: %s, and starts with two of them" % [Gear.FAMILIES[f].title, mine])
 		for id: String in mine:
 			var gear := {"weapon": id if Gear.WEAPONS.has(id) else Gear.STARTERS[f].weapon, "gun": id if Gear.GUNS.has(id) else ""}
 			var g := game(f, gear)
@@ -266,7 +266,7 @@ func hands() -> void:
 	var c: Dictionary = sim.state.companies[cid]
 	c.cash = 99999.0
 	c.owned_gear.append("wrench")         # a teammate's
-	ok(p.weapon == "cane" and p.gun == "shard" and p.ceo == "consultant", "a new Mage holds the cane and the caster")
+	ok(p.weapon == "globe" and p.gun == "wand" and p.ceo == "consultant", "a new Mage holds the wand, and the globe in the second hand")
 	ok(sim.command(pid, "equip", {"id": "wrench"}).begins_with("Only an Engineer"), "cannot take an Engineer's wrench: %s" % sim.command(pid, "equip", {"id": "wrench"}))
 	ok(sim.command(pid, "equip", {"id": "sabre"}) == "" or c.owned_gear.has("sabre") or sim.command(pid, "equip", {"id": "sabre"}).find("Only") < 0, "today's weapons are still for everybody")
 	p.weapon = "cane"

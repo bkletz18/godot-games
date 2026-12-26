@@ -387,8 +387,9 @@ func table(most := 12, only := "", guns_only := false) -> void:
 					low = minf(low, r.boss)
 					time += r.time
 				line += " | %s %d/%d %3.0fs %3.0f%%" % ["keeps away" if dodge == 1.0 else "and rolls", wins, n, time / n, low * 100]
-				if boss == "warden" and dodge < 1.0:      # 5.8: a gun-only player may win, up close and slowly
-					ok(wins == 0 or time / n > 200.0, "%s: only shooting the %s and rolling is slow, %.0f s" % [boss, gun, time / n])
+				var main_gun: bool = String(Gear.GUNS[gun].klass) != "" and Gear.main_hand(Gear.GUNS[gun].klass) == "gun"
+				if main_gun or dodge < 1.0 and boss == "warden":      # 5.8: a gun-only player may win, up close and slowly. 6.3: quicker with a gun that is somebody's main weapon
+					ok(wins == 0 or time / n > (120.0 if main_gun else 200.0), "%s: only shooting the %s and rolling is slow, %.0f s" % [boss, gun, time / n])
 				else:
 					ok(wins == 0, "%s: only shooting the %s never wins" % [boss, gun])
 			print(line)
@@ -489,8 +490,8 @@ func units() -> void:
 	var heavy := []
 	for k in 80:
 		for e: Dictionary in c.step(1.0 / 60, {"aim": Vector2(5, 0), "heavy": true, "heavy_hit": k == 0}, {1: dummy}, none):
-			if e.kind == "strike":
-				heavy.append(e.heavy)
+			if e.kind == "own":
+				heavy.append(e.what == "heavy")
 	ok(heavy == [true], "the heavy key gives one heavy: %s" % [heavy])
 	# flasks
 	c.hp = 10.0
@@ -883,8 +884,8 @@ func weapons() -> void:
 		for k in 90:
 			tick(g, {"heavy": k < 75, "heavy_hit": k == 0})
 			acts[g.f.act] = true
-		var cuts: int = g.ev.filter(func(e: Dictionary) -> bool: return e.kind == "strike" and e.heavy).size()
-		var want: String = Fighter.HEAVY_ACT[Gear.WEAPONS[id].heavy]
+		# 6.3: one attack of its own (test/own.gd looks at what each does)
+		var cuts: int = g.ev.filter(func(e: Dictionary) -> bool: return e.kind == "own" and e.what == "heavy" and not e.has("step")).size()
 		# damage a second from three combos in a row
 		g = ring({"weapon": id})
 		g.deaf = true
@@ -898,7 +899,7 @@ func weapons() -> void:
 		var sta := 0.0
 		for a: String in ["swing1", "swing2", "swing3"]:
 			sta += Fighter.swing_of(a, id).sta / Gear.WEAPONS[id].speed
-		ok(acts.has(want) and cuts == {"flurry": 3, "saw": cuts}.get(want, 1) and (want != "saw" or cuts > 3), "%s: the heavy key gives %s with %d cuts, clicks %.0f damage a second, combo costs %.0f stamina, ult %.0f" % [id, want, cuts, dps, sta, Ult.whole(id)])
+		ok(acts.has("own") and cuts == 1, "%s: the heavy key gives its own attack, %d times, clicks %.0f damage a second, combo costs %.0f stamina, ult %.0f" % [id, cuts, dps, sta, Ult.whole(id)])
 	# shapes
 	for c: Array in [["spear", "swing1", Vector2(4.2, 0), true], ["sabre", "swing1", Vector2(4.2, 0), false], ["spear", "swing1", Vector2(2.0, 1.9), false], ["glaive", "spin", Vector2(-2.5, 0), true], ["hammer", "slam", Vector2(-2.5, 0), false], ["hammer", "slam", Vector2(2.6, 1.2), true]]:
 		ok(Fighter.reaches(Fighter.swing_of(c[1], c[0]), Vector2.ZERO, 0.0, c[2], 0.5) == c[3], "%s %s at %s: %s" % [c[0], c[1], c[2], c[3]])
@@ -961,7 +962,7 @@ func guns() -> void:
 				first = foe.max - foe.hp
 		var shot: int = g.ev.filter(func(e: Dictionary) -> bool: return e.kind == "shoot").size()
 		var loads: int = g.ev.filter(func(e: Dictionary) -> bool: return e.kind == "reload").size()
-		ok(loads > 1 and shot + g.f.mag == d.mag + (100 - g.c.stock.ammo) and g.sim.log.get("shot", 0) == shot and kinds.has(Attacks.gun_shot(id)), "%s: %d shots in 30 s, %d reloads, ammo %d, %s, %.0f damage a second to something staggered" % [id, shot, loads, g.c.stock.ammo, kinds.keys(), (foe.max - foe.hp) / 30.0])
+		ok(loads > 1 and (d.get("magic", false) or shot + g.f.mag == d.mag + (100 - g.c.stock.ammo)) and (d.get("magic", false) or g.sim.log.get("shot", 0) == shot and kinds.has(Attacks.gun_shot(id))) and foe.hp < foe.max, "%s: %d shots in 30 s, %d reloads, ammo %d, %s, %.0f damage a second to something staggered" % [id, shot, loads, g.c.stock.ammo, kinds.keys(), (foe.max - foe.hp) / 30.0])
 		ok(g.sim.foes.mags[1].n == g.f.mag, "%s: host and fighter agree on the magazine" % id)
 	# no gun, no ammo, old callers
 	var g := ring()
@@ -1661,6 +1662,7 @@ func trait_units() -> void:
 	hit_for(g)
 	said.contagious = [other.get("burn", 0.0), 20.0]
 	# guns: one pull at a staggered brute 6 m away, then what's left in the magazine
+	var one := float(Gear.GUNS.pistol.dmg)
 	for c: Array in [["", "pistol", 0], ["final", "rail", 0], ["frozen", "pistol", 0], ["burnout", "pistol", 0], ["networking", "pistol", 0], ["punctual", "pistol", 0], ["facetoface", "shotgun", 0], ["predatory", "pistol", 0], ["weighty", "rail", 0], ["overdrawn", "pistol", 0], ["targeted", "pistol", 0], ["justintime", "pistol", 0]]:
 		var id: String = c[0]
 		g = bout([], "brute", "sabre", c[1], [id] if id != "" else [], 53.2 if id == "facetoface" else 56.0)
@@ -1697,18 +1699,18 @@ func trait_units() -> void:
 			pass_time(g, 24, {"shoot_hit": true, "aim": g.f.pos + Vector2(6, 2.4 if id == "targeted" else 0.0), "lock": 1})
 		var lost: float = 5000.0 - g.d.hp
 		match id:
-			"": said.plain_gun = [lost, 13.0]
+			"": said.plain_gun = [lost, one]
 			"final": said.final = [lost, 78 * 1.6]
 			"frozen": said.frozen = [1.0 if g.d.slow > 1.0 else 0.0, 1.0]
 			"burnout": said.burnout = [1.0 if g.d.get("burn", 0.0) > 5.0 else 0.0, 1.0]
-			"networking": said.networking = [5000.0 - other.hp, 13 * 0.6]
-			"punctual": said.punctual = [lost, 13 * 1.6]
+			"networking": said.networking = [5000.0 - other.hp, one * 0.6]
+			"punctual": said.punctual = [lost, one * 1.6]
 			"facetoface": said.facetoface = [lost, 63 * 1.3]
 			"predatory": said.predatory = [g.f.mag + g.sim.foes.mags[1].n * 10.0, 88.0]
 			"weighty": said.weighty = [g.d.x, 57.2]
-			"overdrawn": said.overdrawn = [lost * 100 + hp - g.f.hp, 1300 + Fighter.blood_price("pistol")]
-			"targeted": said.targeted = [lost, 13.0]
-			"justintime": said.justintime = [lost + g.f.mag, 13 * 1.3 + 7]
+			"overdrawn": said.overdrawn = [lost * 100 + hp - g.f.hp, one * 100 + Fighter.blood_price("pistol")]
+			"targeted": said.targeted = [lost, one]
+			"justintime": said.justintime = [lost + g.f.mag, one * 1.3 + 7]
 	for id: String in said:
 		ok(absf(said[id][0] - said[id][1]) < maxf(0.35, absf(said[id][1]) * 0.012), "%s: %.2f, expected %.2f" % [id, said[id][0], said[id][1]])
 	ok(Gear.TRAITS.keys().all(func(id: String) -> bool: return said.has(id)), "every trait has a check")

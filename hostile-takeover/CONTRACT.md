@@ -200,7 +200,7 @@ Owners as before: business agent = sim/, data/defs.gd, test/sim_*.gd. Combat age
 
 ## A. Players are no longer companies
 - `state.mode`: "together" (every new game: Session sets it right after Sim.new) or "versus" (what a bare Sim.new() gives, so the old tests and a later Last Company Standing mode keep working: several companies, rivals, anger, as before). Everything in sections B to E applies only when mode == "together".
-- `state.players {pid:int -> {"name","color":int 0..3 (the ring and name tag, Defs.COLORS), "ceo": look, "cid": the company they work for, "on":bool at the table now, "weapon","armor","gun","item","gun_item","spells":[4 ids],"kit":[up to 6 Gear.KIT ids], "stats": {} see D}}`. What a player HOLDS is theirs; what can be held is the company's: `owned_gear`, `items`, `known_spells`, `hone`, and for now also `skills`, `points`, `xp`, `level` (shared; the skill tree is to be replaced by kits later, do not extend it). An item (company.items) can be in one player's hand at a time.
+- `state.players {pid:int -> {"name","color":int 0..3 (the ring and name tag, Defs.COLORS), "ceo": look, "cid": the company they work for, "on":bool at the table now, "weapon","armor","gun","item","gun_item","spells":[4 ids],"kit":[up to 6 Gear.KIT ids], "stats": {} see D}}`. What a player HOLDS is theirs; what can be held is the company's: `owned_gear`, `items`, `known_spells`, `hone`, and for now also `skills`, `points`, `xp`, `level` (shared then; since 6.3 skills and points are the player's, see Skill trees). An item (company.items) can be in one player's hand at a time.
 - `sim.add_player(cid, name, ceo) -> pid` (0 = full; at most 4 in together). pid 1 is always the host. In versus every company gets one player with pid == cid, made by add_company, so old code that passes a cid where a pid is meant keeps working there.
 - `static Sim.firm(state, pid) -> int` = state.players[pid].cid (0 if unknown). Works on a guest's copy.
 - `state.fighters` is keyed by pid. `sim.command(pid, what, args)` and `sim.fighter_event(pid, e)` take a pid. Inside, gear commands (equip, item_equip, spell_set, kit_take, kit_drop) change the player; everything else acts for Sim.firm(pid). Anybody in the company may give any company command.
@@ -782,6 +782,70 @@ A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", nex
 - **Strength.** `test/sim_wins.gd`, class start and one mortar, of 24: Swordsman 14, Gunner 10, Explosives 8, Engineer 16, Medic 16, Mage 12. The scripted player hardly uses the second weapon and is alone, so this says little about help for others. `test/sim_party.gd` with 3 and 6 mixed players won 6 of 6.
 - **Tests.** `test/new_classes.gd` (headless), `test/new_shots.tscn` (pictures), `test/school.tscn -- <folder> klass:medic` and so on.
 
+## Skill trees (6.3)
+Together, every class has its own tree: `data/skill_tree.gd` (class SkillTree), 24 skills in the branches Spells, Weapons and Survival, 39 points in all. This replaces "do not extend it" above. Versus keeps `Gear.SKILLS` and its four columns.
+- **Whose.** `players[pid].skills {node id: 1}` and `players[pid].points`; both are in `Sim.HELD`, no longer in `SHARED`. A level gives a point to every seat of the company, away or not; a new seat gets level - 1. Loading makes sure that points + `SkillTree.spent(skills)` is at least level - 1, so old saves get everything back to spend again. `respec` is per player. Changing class keeps the places (`SkillTree.swap`).
+- **Numbers.** `Gear.stat(skills, what)` reads old and new skills. Host: `Arsenal.stat`; fighter: `_stats` in `set_gear`. Numbers that only kits had (`SkillTree.BY_KIT`) go through `Gear.perks`. A spell's price is `Gear.mana_cost(skills, id)`. Per spell: `sp_<id>` more power, `less_<id>` less mana, `long_<id>` seconds longer. Per weak spot: `<mark>_long` seconds. Business numbers (`SkillTree.COMPANY`): `Checks.skill` takes the best player at the table, never the sum.
+- **Limits.** At most 9 of 24 skills may be plain numbers (`SkillTree.PLAIN`), and a whole tree gives no more than +28% melee and +40% gun or spell. test/skill_tree.gd checks both.
+- **Page.** ui/tree.gd (UiTree) draws the fan and its signs (strokes in `SIGNS`, no picture files); ui/p_skills.gd holds the words, the points and the buttons. A click picks, a double click learns.
+- Tests: test/skill_tree.gd (headless), test/skill_tree_shots.tscn (clicks and pictures).
+
+## Spell looks notes
+- **Files.** `view/spells.gd` (`view.spells`, a node of its own) draws every spell of 6.2 for every player: from the `cast`, `chain`, `boom` and `move` (`zap`, `barrier`) events, from zones and shots, and from `f.halt`, `shield` and `bull` in the state. `view/spell_shapes.gd` makes the solid shapes, `spell_chrome`, `spell_ink` and `spell_ground.gdshader` paint them. Rules are in `combat/spells.gd`; nothing here changes them.
+- **Parts for others.** For this frame only, between `begin()` and `finish()` of the frame: `card` (upright), `line` (a to b), `flat` (on the ground), `solid` (sword, shard, splinter, coin, rock, mine, coil, magnet, bullet, horns, canopy, stamp, plate, ball). That play by themselves, from an event: `puff`, `streak`, `leave`, `chunk`, `grow`, `blast`, each with a `wait`. The kinds are the enums at the top.
+- **Colours.** `OF_CLASS`: bone and wax red Lawyer, gold Banker, fire Liquidator, lime Engineer, green Medic (blood red for Transfusion), ice Mage. Solid orange on the ground stays the creatures' warning, so no spell of a player marks its place with it.
+- **Cost.** One draw for the ground, one for the air, one for each shape in use; fixed pools (`INKS`, `FLATS`, `SOLIDS`, `MOST`), what does not fit is left out. Nothing is loaded or made while playing. `test/spells_cost.gd` measures script time and fails above 4 ms in a frame for one spell, 16 for all 24 together.
+- **Two renderers.** Forward+ mixes light and Compatibility mixes screen colours; the last lines of the shaders even that out. Look at both when you change a colour.
+- **Looking.** `test/spells_film.tscn -- <folder> <ids or all>` casts them by the real rules and saves pictures. Icons: `tools/spell_icons.py`.
+
+## Ultimate looks notes (6.5)
+- **Files.** `view/ults.gd` (`view.moves.ults`) draws the six ultimates, the six drawn attacks and what goes with them (flash, Flying slash, charges, the live wire, shields, ice on creatures) out of the parts of `view/spells.gd`. `view/moves.gd` and `view/six.gd` still read the state and the host's "move" events and call it. No rule, event or key changed.
+- **What each is.** Lawyer: ink strokes, court seals, chrome swords. Banker: a fan of gilt guns, coins over whoever is marked. Liquidator: a chrome bomber, bombs that lie nose down, real blasts. Engineer: a drop pod, coils and lightning. Medic: a great cross, a ring of light, helixes. Mage: an ice dragon, crystals out of the ground.
+- **Blasts.** `Ults.boom` takes the host's "boom" where a player's bomb lay, a mech landed or Nobody Dies began, so `world_view.gd` does not draw it a second time.
+- **New shapes** in `spell_shapes.gd`: gun, bomb, plane, pod, cross, crescent, head, rib, wing. Those with a nose look along y with their back to z: use `Ults._nose(way, size, roll)`. The dragon is drawn from the pools now, `Six._body_of_ice` is gone.
+- **Looking and cost.** `test/ults_film.tscn -- <folder> <ids or all>` presses the real keys and saves pictures; `test/ults_cost.gd` measures script time, `test/ults_gpu.tscn` what a real graphics card needs.
+- **More detail (6.6).** `Spells.blast(at, r, colour, stones, how, wait)`: `how` is "ball", "tower", "burn", "air", "crackle" or "cap" (the mushroom); left out, the place picks one, so neighbours differ. `Ults._row_blast` lets a row go off one after the other and ends a carpet with the mushroom. New cards: ROLL (fire that turns to smoke; use it, not BLAST), JET, CAP, SPRAY, MUZZLE, WINGS, CUT. New plays: "comet", "burn", "wings".
+- **What a face is made of** is UV.x of the mesh: 0 metal, 0.5 dark grip, 1 the class colour, 2 wing skin, 3 horn, 4 light, 5 riveted hull, 6 scales; `spell_chrome.gdshader` draws the detail. The dragon is head, jaw, rib, wing, wingtip, leg and fluke, moved by `Ults.dragon`.
+
+## Items of one class notes (6.2, 6.3)
+- **Main and second hand.** `Gear.main_hand(klass)` is "gun" for gun, blast, medic, mage and "blade" for blade, engineer. `Gear.STARTERS[klass]` holds what a new player gets: the main weapon and a magic item. `Gear.free_ammo(p)`: the held gun fills up again out of nothing (main guns, and every magic item in the gun slot). `Gear.spells_of(klass)`: the four spells of a class, `data/spells`/`combat/spells.gd` does the newer ones.
+- **Magic items** are ordinary rows of `WEAPONS` / `GUNS` with `"magic": true`. They never swing and send no bullet of their own: `combat/own.gd` holds what they do. Hits of a magic item are `how` "spell", of a gun "gun", of a blade "melee" / "heavy". `Foes.damage(..., more)` has `more.item` = the item's id for every blow, bullet and own attack, and `more.plain` = true for damage that must not set off more (a tie, a poison, a trail).
+- **Own attacks.** `combat/own.gd`: `HEAVY[id]` and `LIGHT[id]` = seconds and costs, `use()` = what a fighter asked for, `_light` / `_heavy` = what it does, `struck()` = what an ordinary swing adds, `shot_info()` / `shot_hit()` / `shot_over()` = what a bullet adds. A new item needs a row in gear.gd, a row in `HEAVY` and its case in `_heavy`.
+- **What the picture gets.**
+  - The fighter: `act` "own", `act_t`, `own` = item id, `own_what` = "light" / "heavy". The blow comes at `Own.timing(own, own_what).w`, it ends at `.end`. With `hold` it goes on while the key is down, with `dash` they travel for `dash_t` seconds from `w` on.
+  - fx (only for yourself): {"kind":"fx","what":"own","id","own":"light"|"heavy","at"} when it starts.
+  - Event of the host: {"kind":"own","id","what","cid","at", ...}. `what` "light" / "heavy" with "dir","to","lvl" = the attack itself. The rest, with what else they carry:
+    - sabre: only "heavy" (4 m dash along dir). spear: "heavy". edge: "cut" (dir). glaive: "turn". scales: "weigh" (fid, n), "knees" (fid). contract: "tie" (to), "yank". returner: "turn". cards: "back" (to, n). writ: "pin" (fid), "rip" (to). gavel: "knock" (r, n 0..2).
+    - magnum: "coins" (n). ball: "mark" (fid), "crit" (fid). ledger: "burst" (n). bar: "land" (r). bayonet: "round" (dir).
+    - launcher: "bounce", "burst" (r). cluster: "land". cannon: "through" (to). case: "grab" (fid), "swallow" (fid, to). hammer: "crater" (r). pipe: "back".
+    - wrench: "mend" (a turret), "clamp" (fid). breaker: "split" (to). grinder: "bounce". cable: "crack", "wrap" (fid). magnet: "back". watch: "stop" (fid), "kept" (fid, n), "lands" (fid, n). rivet: "current" (fid, n). spiker: "nail" (fid). tube: "lob" (to, t), "land" (r).
+    - dart: "overdose" (fid, n). flushot: "sneeze" (fid, r). needle: "thread" (to). vials: "acid", "ice", "fire" (from), "bang" (from, r). heart: "pulse", "beat" (r). bonesaw: "limb" (fid). crutch: "trip". paddles: "jolt", "clear" (r), "up" (up = pid).
+    - shard: "break" (fid, n). storm: "bolt" (r). icicle: "stopped". globe: "trap" (fid). stormorb: "zap" (to, fid), "thunder" (r). cane: "ring" (r). mace: "smash" (r).
+  - Shots of kind "own" carry `id_of` = item, `what`, `rad`, and `size` 0..1 for the big icicle: glaive "saw", contract "light", pistol "hip", ticker "stream", magnum "gold", ledger "light" (three pages), bayonet "round", flamer "ball", skull "light" (a ghost), wrecker "loose", magnet "light" (scrap), grinder "disc", wand "spark", fan "wind", icicle "huge", writ "light". Ordinary bullets of a gun carry `id_of` and `what` "light" too.
+  - Zones of kind "own": {"id","what","x","y","r","left","life","dir","cid"}. Round: spear "flag", returner "circle", bar "drop" (it lands when `left` is 0), launcher "parcel", flamer "patch", cannon "gate" and "foot", magnet "poles" (on you), tube "post", sprayer "cloud", heart "link" (on you, `to` = the friend's pid), drip "stand", wand "rune", globe "storm" (on you), stormorb "orb", mace "crystal", edge "rift" (`dir` = the cut), contract "tie" (`fids` = the two). Lines, `r` = half their length along `dir`: edge "tear", arc "fence", spiker "row", scythe "trail". icicle "wall" stands across `dir`, `r` to each side.
+  - What sticks to a creature: `foe.own` = {item: number}: scales 1, cards n, writ 1, ball 1, ledger n, wrench 1, watch (stopped, the damage kept so far), rivet n, dart n, flushot 1, vials 1 (acid), bonesaw 1..8 cuts or 99 (a limb gone), shard n.
+
+- **Heavy key (6.3).** Every item answers with its own heavy at every power level and inside a combo: no shared heavy blow, uppercut, finisher or thrown line of light any more. The Rail rifle's is still the beam. A won special move still goes first from power 2. Built power is spent: `lvl` 0..3 in the event, up to half again as hard.
+- **Exposed.** Players read one word for the six class marks. `Gear.EXPOSES` = mark, pin, crack, short, dose, cold (seconds left on a creature, as before); `Gear.exposed(f)`, `Gear.marked(f)` = 1.25 for every kind of damage by anybody, and two marks are no more than one. `HELPS` is gone, whatever older notes here say. One sign: `mark()` in view/siege.gd, a cracked shield in the colour of the class.
+- **Things that stand still.** Nests, anchors and the parts of a base: `Own.area`, `line`, `stone` (aimed magic with nobody there) and shots reach them; `Fighter._wreck` does a rival's buildings in a feud. test/own.gd checks it for every item.
+- **Bosses.** `MAIN_GUN` lets the gun of a class that shoots for a living through more armour, `T.far_off` halves a magic item in the gun slot until its owner has parried.
+- **Saves.** Nobody loses a weapon they hold. Old weapons stay as they are, starters only go to new players and to whoever changes class.
+
+### How the attacks look (view/own.gd)
+
+- `Owns.LOOK[id]` = colour, spark that gathers in the wind-up, body move of the light and of the heavy attack ("" = the ordinary swing or shot). `HEARD["id/light"]` = its sound. A new item needs a row in `LOOK` and a case in `event()`, `shot()` or `zone()`, by the names above.
+- `begin` / `fighter` draw what a player does while `act` is "own" (`turn()` = the whole body goes round), `event` what the host tells, `shot` and `zone` what flies and lies there, `_marks` what sticks to a creature.
+- **Colours.** No teal and no bright red: teal is the players', red is the warning to roll. Violet only for the Warden's edge and the Portal cannon. Hot things orange, the mage pale ice. A blast (`boom`) carries `by` and `how`; the mage's gun bursts in ice (`shatter`).
+- **Ordinary shots** of the newer guns: `REPORT` in view/world_view.gd (flash, case, shake, sound, pitch).
+- **Look at them.** `test/own_film.gd` films light and heavy of any items, one sheet each, with the real rules.
+
+### 6.3 The forge, as you see it (view/forged.gd, forge model)
+
+- **The building.** Model kind `forge` (levels 0 and 1, 2 x 2 cells), `BuildModels.make("forge", level)`. The armory keeps its own look. It is no building kind of the rules: only a model for the town.
+- **On the item in the hand.** `Forged.on(company, weapon id)` reads `company.forged = {weapon id: {ability id: level}}`; `Forged.draw` shows each ability on it. Only a look.
+- **Events.** `forged` {ability, level, at}: the hammer falls once for every level. `forge` / `stun` {fid, at, t}: stars go round the creature.
+- `FORGED=bleed,burn` before test/bodies_film.gd films abilities on a weapon.
+
 ## Base inside notes
 6.2. The ore depot is a yard and a building on the land, and an inside that is a place of its own: nine rooms, 128 x 112 m, against 36 x 28 m outside. It replaces the rooms of 5.17.
 - **The place.** `sim/halls.gd` (`Sim.Raid.Halls`, `World.Halls`; no class_name): `AREA` in map cells east of the Rift, `ROOMS`, `PROPS`, `GAPS`, `PLAQUES`. The same for every seed. **Positions in there lie beyond `Defs.LAND`** (y above 432 m), so code that asks where something is on the land checks `World.off_land(at)` first. `World.side(at)`: 0 land, 1 Rift, 2 the inside. `Halls.has(at)`, `room_at`, `spot(cells)` to metres, `between(a, b)` (a wall between).
@@ -807,6 +871,12 @@ Chosen by the owner so the land fits the inked black, silver and rust characters
 - **Violet is the Land's.** No violet pool under guards, thugs and enforcers. A sprite's `tone` leaves violet pixels alone, so the seams of the lair's stones stay lit.
 - **Test.** `test/colour_shots.tscn -- <folder> <scenes> [quality]`: frozen pictures of every boss, the hired people, the depot and the first base.
 
+## 5.17: a fallen friend, outside a siege too
+- `state.fallen` `{pid: {"hold" 0..1, "by", "until"}}`: who still waits for a friend. Missing when nobody does. In a siege `state.siege.down` does this.
+- `fighters[pid].help` (bool): the use key is held for a fallen friend. Without it nobody is helped up, however near.
+- `SimSiege.can_help(state, pid)`: whom this player could help from where they stand, 0 for nobody. Works on a guest's state.
+- `state.shots[].heavy` (0 to 2): a heavy shot, drawn thick. Missing on every other shot.
+
 ## Warp pad notes
 - **Rules** in `sim/warp.gd` (`Sim.Warp`, no class_name on purpose). Together only. A building `warp_pad` ($450, 260 health, no levels) goes on the open ground within 16 m of the siege camp. One at a time; one beside a new camp takes the place of the old one. Headquarters is the other end. It works `WARMS` 20 s after it went up (`b.warm`).
 - **Command** `travel {to: "hq"|"camp"}`: "hq" within `REACH` 6 m of the pad, "camp" within 12 m of headquarters. Standing still for `TIME` 5 s (home) or 3 s (to the camp). Moving, a hit, striking somebody, going down or losing the pad call it off.
@@ -815,3 +885,9 @@ Chosen by the owner so the land fits the inked black, silver and rust characters
 - **Events** `{"kind": "travel", "what": "start"|"cancel" ("why": "moved"|"hurt"|"fought"|"gone")|"done", "pid","cid","to","at"}`, then the usual "warp". Never "ride": that kind is the Takeover's, and the view draws the word TAKEOVER for it. That is what players saw when they pressed G.
 - The key's action is still called `ride`, so that changed keys are kept.
 - **Tests.** `test/warp.gd` (headless), the guest's side in `test/together.gd`, a trip home in the middle of a siege in `test/together_play.tscn`.
+
+## Easier to learn notes (5.18)
+- **Words.** What hits build for the heavy blow is "charge" wherever a player reads it. In the code it is still `power` (`Fighter.built`, `net.power`). "Power" on screen is electricity only.
+- **Start guide** (`ui/guide.gd`). Together: farm, fields, hunt, drill, kitchen, refinery, skill, weapon, power, then the free factory. The tower and the tractor come after it, on the line at the top left (`Guide.later_step`, `UiHud.later_step`), each only once there is cash for it. `Guide.meanwhile` offers the skill point and a look at the Class page while the refinery or a later step waits.
+- **Keys.** M opens the map, X the market. `Settings._old_places` keeps the old two for somebody who put another action on M or X.
+- **First start.** `Settings.guard_asked` is false until the title page got an answer to what right click does. It is only asked while there is no settings file and no saved game yet, and nobody has to answer.
