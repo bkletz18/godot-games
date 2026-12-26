@@ -364,11 +364,11 @@ static var _shapes := {}
 static func _ice_shape(id: String) -> Mesh:
 	if _shapes.is_empty():
 		_ice_mat = StandardMaterial3D.new()
-		_ice_mat.albedo_color = Color(0.24, 0.33, 0.45)
+		_ice_mat.albedo_color = Color(0.36, 0.41, 0.47)
 		_ice_mat.metallic = 0.35
-		_ice_mat.roughness = 0.22
+		_ice_mat.roughness = 0.4
 		_ice_mat.emission_enabled = true
-		_ice_mat.emission = Color(0.10, 0.16, 0.25)
+		_ice_mat.emission = Color(0.09, 0.13, 0.18)
 		_ice_mat.emission_energy_multiplier = 0.7
 		_ice_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		var ball := SphereMesh.new()
