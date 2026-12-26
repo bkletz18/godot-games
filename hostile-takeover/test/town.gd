@@ -90,7 +90,7 @@ func _tables() -> void:
 		var d: Dictionary = Boons.TOWN[id]
 		fine = fine and not Boons.BOX.has(id) and d.add.keys().all(func(k: String) -> bool: return Boons.MOST.has(k)) and ResourceLoader.exists("res://assets/art/%s.png" % d.icon)
 	ok(fine, "every boon of the town counts, has a picture and an id of its own")
-	fine = Town.TONICS.all(func(t: Dictionary) -> bool: return Boons.TOWN.has(t.boon) and (not t.has("after") or Boons.TOWN.has(t.after)))
+	fine = Town.DOSES.values().all(func(d: Dictionary) -> bool: return d.add.keys().all(func(k: String) -> bool: return Boons.MOST.has(k)) and d.goods.keys().all(func(g: String) -> bool: return Defs.GOODS.has(g)) and ResourceLoader.exists("res://assets/art/%s.png" % d.icon))
 	for id: String in Town.ABILITIES:
 		fine = fine and ResourceLoader.exists("res://assets/art/spell_%s.png" % Town.ABILITIES[id].icon)
 	for id: String in Town.QUESTS:
@@ -99,7 +99,7 @@ func _tables() -> void:
 		fine = fine and q.need.get("goods", {}).keys().all(func(g: String) -> bool: return Defs.GOODS.has(g)) and (not q.reward.has("boon") or Boons.TOWN.has(q.reward.boon)) and (not q.reward.has("ability") or Town.ABILITIES.has(q.reward.ability))
 		for f: String in Town.WEAPON:
 			fine = fine and Town.reward_text(id, f) != "" and Town.progress(id, 0, {}) != ""
-	ok(fine, "quests, tonics and abilities name things that exist")
+	ok(fine, "quests, doses and abilities name things that exist")
 	fine = true
 	for f: String in Gear.FAMILIES:
 		var start: Dictionary = Gear.STARTERS[f]
@@ -111,10 +111,13 @@ func _way() -> void:
 	var a := _fresh(false)
 	var sim: Sim = a[0]
 	var ann: int = a[2]
-	ok(sim.command(ann, "town", {"do": "enter"}).begins_with("Destroy a nest"), "shut until a nest falls")
-	var nest: int = sim.state.nests.keys()[0]
-	sim.hurt_nest(nest, 1e6, ann, "melee")
-	ok(SimTown.open(sim.state) and sim.drain_events().any(func(e: Dictionary) -> bool: return e.kind == "town" and e.what == "open"), "the first nest opens the town")
+	ok(sim.command(ann, "town", {"do": "enter"}).begins_with("Take the ore depot"), "shut until the ore depot is taken")
+	sim.hurt_nest(sim.state.nests.keys()[0], 1e6, ann, "melee")
+	SimTown.step(sim)
+	ok(not SimTown.open(sim.state), "a nest is not enough")
+	sim.state.bases.depot.held = "ours"
+	SimTown.step(sim)
+	ok(SimTown.open(sim.state) and sim.drain_events().any(func(e: Dictionary) -> bool: return e.kind == "town" and e.what == "open"), "taking it opens the town")
 	var fid: int = sim.foes.spawn("crawler", SimRift.gate() + Vector2(8, 6), 0)
 	ok(sim.command(ann, "town", {"do": "enter"}) == "Not with enemies this close", "it is no way out of a fight")
 	sim.state.foes.erase(fid)
@@ -144,12 +147,13 @@ func _shops() -> void:
 	var c: Dictionary = sim.state.companies[a[1]]
 	sim.command(ann, "town", {"do": "enter"})
 	var goods: Array = sim.state.town.goods
-	ok(goods.size() == 6 and goods.all(func(o: Dictionary) -> bool: return o.price > 0), "six things on the table")
+	ok(goods.size() == 5 and goods.all(func(o: Dictionary) -> bool: return o.price > 0), "five things on the table")
 	_in(sim, ann, "merchant")
 	var o: Dictionary = goods[0]
 	var cash: float = c.cash
 	ok(sim.command(ann, "town", {"do": "buy", "id": o.id}) == "" and is_equal_approx(c.cash, cash - o.price) and c.items.any(func(it: Dictionary) -> bool: return it.id == o.item.id), "a weapon for %d" % o.price)
 	ok(sim.command(ann, "town", {"do": "buy", "id": o.id}) == "Somebody bought it already", "sold is sold")
+	ok(goods.all(func(x: Dictionary) -> bool: return x.kind == "item" and x.item.traits.size() > 0 and Town.only_from(x.item.base) == "" or x.kind == "good" and Defs.GOODS[x.good].kind != "kit"), "nothing a workshop makes, and nothing that is a quest's")
 	var g: Dictionary = goods[-1]
 	var had := int(c.stock.get(g.good, 0))
 	ok(sim.command(ann, "town", {"do": "buy", "id": g.id}) == "" and int(c.stock[g.good]) == had + g.n, "%d %s" % [g.n, g.good])
@@ -160,12 +164,17 @@ func _shops() -> void:
 	_in(sim, ann, "merchant")
 	sim.state.town.next = sim.state.t
 	_run(sim, 1.0)
-	ok(sim.state.town.goods.size() == 6 and sim.state.town.next > sim.state.t, "the table fills again")
+	ok(sim.state.town.goods.size() == 5 and sim.state.town.next > sim.state.t, "the table fills again")
 	_in(sim, ann, "doctor")
-	ok(sim.command(ann, "town", {"do": "tonic", "id": "blood_2"}) == "Take the weaker one first" and sim.command(ann, "town", {"do": "tonic", "id": "edge"}) != "", "tonics go in order, and quest rewards aren't for sale")
+	c.stock.essence = 3
 	var before := Fighter.new(ann, Sim.look(sim.state, ann)).max_hp
-	ok(sim.command(ann, "town", {"do": "tonic", "id": "blood_1"}) == "" and is_equal_approx(Fighter.new(ann, Sim.look(sim.state, ann)).max_hp, before + 8.0) and sim.command(ann, "town", {"do": "tonic", "id": "blood_1"}) == "You had this one", "a tonic is 8 health for good, once")
+	cash = c.cash
+	ok(sim.command(ann, "town", {"do": "dose", "id": "blood"}) == "" and is_equal_approx(Fighter.new(ann, Sim.look(sim.state, ann)).max_hp, before + 30.0) and c.stock.essence == 1 and is_equal_approx(c.cash, cash - 500.0), "a dose is 30 health, for money and essence")
+	ok(sim.command(ann, "town", {"do": "dose", "id": "blood"}) == "You had one just now" and sim.command(ann, "town", {"do": "dose", "id": "mind"}) == "It takes 2 essence" and sim.command(ann, "town", {"do": "dose", "id": "edge"}) != "", "not twice, and not without the goods")
 	ok(is_equal_approx(Fighter.new(a[3], Sim.look(sim.state, a[3])).max_hp, Fighter.new(9, {"klass": "gun"}).max_hp), "and only for who drank it")
+	sim.state.players[ann].town.till = sim.state.t + 0.2
+	_run(sim, 1.5)
+	ok(is_equal_approx(Fighter.new(ann, Sim.look(sim.state, ann)).max_hp, before), "it wears off")
 	_in(sim, ann, "pawn")
 	var it: Dictionary = c.items[0]
 	sim.state.players[ann]["gun_item" if Gear.is_gun(it.base) else "item"] = it.id
@@ -174,10 +183,11 @@ func _shops() -> void:
 	sim.state.players[ann].gun_item = 0
 	cash = c.cash
 	ok(sim.command(ann, "town", {"do": "pawn", "id": it.id}) == "" and c.cash > cash and c.cash - cash < o.price and not c.items.has(it), "pawning pays, but less than the shop asks")
-	sim.state.rules = {"ask_spend": true, "ask_over": 1000}
+	sim.state.rules = {"ask_spend": true, "ask_over": 300}
 	_in(sim, a[3], "doctor")
-	sim.command(a[3], "town", {"do": "tonic", "id": "breath_1"})
-	ok(not Boons.has(sim.state.players[a[3]], "breath_1") and not sim.state.asks.is_empty(), "big spending asks the host, as everywhere")
+	c.stock.bread = 20
+	sim.command(a[3], "town", {"do": "dose", "id": "breath"})
+	ok(SimTown.left(sim.state, a[3]) == 0.0 and not sim.state.asks.is_empty(), "big spending asks the host, as everywhere")
 
 
 func _quests() -> void:
@@ -280,7 +290,7 @@ func _saves() -> void:
 	sim.command(a[2], "town", {"do": "accept", "id": "steel"})
 	var two := Sim.new(1)
 	var kept: Dictionary = JSON.parse_string(JSON.stringify(sim.to_save()))
-	ok(two.from_save(kept) and two.state.town.open and two.state.town.goods.size() == 6 and two.state.players[a[2]].town.on.has("steel"), "saved and loaded")
+	ok(two.from_save(kept) and two.state.town.open and two.state.town.goods.size() == 5 and two.state.players[a[2]].town.on.has("steel"), "saved and loaded")
 	sim.state.erase("town")
 	sim.state.players[a[2]].erase("town")
 	kept = JSON.parse_string(JSON.stringify(sim.to_save()))

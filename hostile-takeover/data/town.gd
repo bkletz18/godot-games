@@ -10,7 +10,7 @@ const MOST := 3                        # quests a player may carry at once
 
 ## Places are metres from the middle of the town. at: where they stand, house: what stands behind them, room: cells of it that can't be walked on.
 const PEOPLE := {
-	"smith": {"title": "Ingot", "job": "Blacksmith", "at": Vector2(-13.0, -5.5), "house": "forge", "house_at": Vector2(-14.0, -11.0), "room": Vector2i(3, 2), "body": "enforcer",
+	"smith": {"title": "Ingot", "job": "Blacksmith", "at": Vector2(-13.0, -5.5), "house": "armory", "house_at": Vector2(-14.0, -11.0), "room": Vector2i(3, 2), "body": "enforcer",
 		"line": "Bring me a weapon and I'll teach it manners."},
 	"merchant": {"title": "Miss Margin", "job": "Merchant", "at": Vector2(13.0, -5.5), "house": "warehouse", "house_at": Vector2(14.0, -11.0), "room": Vector2i(3, 2), "body": "hero-gun",
 		"line": "Everything is for sale. Nothing is returnable."},
@@ -42,11 +42,15 @@ const COUNTER_DMG := 18.0
 const TIPS_HP := 4.0
 const TIPS_MANA := 6.0
 
-## What the apothecary sells: each once a player, the next step only after the one before. boon: a row of Boons.TOWN
-const TONICS := [
-	{"boon": "blood_1", "cost": 1800}, {"boon": "blood_2", "cost": 4500, "after": "blood_1"}, {"boon": "blood_3", "cost": 10000, "after": "blood_2"},
-	{"boon": "breath_1", "cost": 1500}, {"boon": "breath_2", "cost": 3800, "after": "breath_1"},
-	{"boon": "mind_1", "cost": 1500}, {"boon": "mind_2", "cost": 3800, "after": "mind_1"}]
+## What the apothecary mixes: help for the next fight, never for good. One at a time, for DOSE_TIME seconds or until you fall. It costs money and goods.
+## add: the stat names of Boons.MOST. They count on top of what the mystery box and quests gave, in the same one sum.
+const DOSES := {
+	"blood": {"title": "Blood draught", "icon": "skill_health", "cost": 500, "goods": {"essence": 2}, "add": {"hp": 30.0, "leech": 0.02}, "about": "+30 health, and you heal 2% of the melee damage you deal"},
+	"breath": {"title": "Second breath", "icon": "skill_stamina", "cost": 400, "goods": {"bread": 6}, "add": {"stamina": 30.0, "regen": 0.15}, "about": "+30 stamina, and it returns 15% faster"},
+	"mind": {"title": "Clear head", "icon": "skill_mana", "cost": 500, "goods": {"essence": 2}, "add": {"mana": 30.0, "mana_regen": 0.6}, "about": "+30 mana, +0.6 mana a second"},
+	"numb": {"title": "Numbing agent", "icon": "skill_hardhat", "cost": 900, "goods": {"essence": 4}, "add": {"hurt": -0.15}, "about": "You take 15% less damage"},
+	"nerve": {"title": "Nerve oil", "icon": "skill_roll", "cost": 600, "goods": {"fuel": 6}, "add": {"speed": 0.08, "roll_cost": -0.2}, "about": "You move 8% faster and rolls cost 20% less"}}
+const DOSE_TIME := 600.0
 
 ## need: "kill" {foe, n}, "bring" {goods}, "rift" {n: depth to clear}, "nest" {n}, "parry" {n}. from: who asks, to: who gets it. after: quests that come first.
 ## reward: "boon" (Boons.TOWN), "ability" (ABILITIES), "weapon" or "spell" (your class's own), "cash" on top.
@@ -75,6 +79,12 @@ const QUESTS := {
 static func has(p: Dictionary, id: String) -> bool:
 	var t: Variant = p.get("town")
 	return t is Dictionary and id in t.get("has", [])
+
+
+## What the running dose adds to one stat of this player (a players entry or Sim.look). SimTown takes it away when its time is up
+static func dose(p: Dictionary, what: String) -> float:
+	var t: Variant = p.get("town")
+	return float(DOSES.get(String(t.get("dose", "")), {}).get("add", {}).get(what, 0.0)) if t is Dictionary else 0.0
 
 
 static func mid() -> Vector2:

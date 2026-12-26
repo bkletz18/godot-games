@@ -2,7 +2,8 @@ class_name SimTown
 extends RefCounted
 ## The town behind the portal: when it opens, who may go, what its shops sell, and quests. Who lives there is in data/town.gd.
 ## state.town {"open": bool, "goods": [offer], "next": when Miss Margin restocks}. The goods are the same for the whole table, and what is sold is gone.
-## players[pid].town {"on": {quest: progress}, "done": [quest], "has": [ability], "first": bool}. Quests, abilities and boons are each player's own.
+## players[pid].town {"on": {quest: progress}, "done": [quest], "has": [ability], "first": bool, "dose": "", "till": state.t}. Quests, abilities, boons and doses are each player's own.
+## Together it opens when the ore depot is yours: by then a company has money to spare. In a world without a depot, or against other companies, see step().
 ## Money and goods are the company's, as everywhere. Most checks are static and work on a guest's state.
 
 const REACH := 12.0                    # from the portal, to go in. A little more than the menus ask, for a guest's late position
@@ -13,8 +14,7 @@ const RESTOCK := 480.0
 const SLACK := 2.0                     # metres more than the menus ask
 const MARKUP := 1.5
 const PAWN := 0.45                     # of what an item is worth
-const GOODS := [["essence", 10, 550], ["voidglass", 3, 850], ["heartstone", 1, 1900], ["shell", 12, 420], ["ration", 10, 260]]
-const KIT_PRICE := 850
+const GOODS := [["essence", 10, 550], ["voidglass", 3, 850], ["heartstone", 1, 1900]]      # nothing a factory or a workshop makes: those keep their use
 
 
 # ---------------------------------------------------------------- where somebody is
@@ -48,10 +48,17 @@ static func open(state: Dictionary) -> bool:
 	return state.get("town", {}).get("open", false)
 
 
+## What opens it, in words
+static func how(state: Dictionary) -> String:
+	if not Sim.together(state):
+		return "The way opens with chapter 2"
+	return "Take the ore depot. The key hangs in its office" if not Sim.Raid.base(state).is_empty() else "Destroy a nest in the Iron Hills. One of them hides the key"
+
+
 ## "" = this player may go to the town now
 static func can_enter(state: Dictionary, pid: int) -> String:
 	if not open(state):
-		return "Destroy a nest in the Iron Hills. One of them hides the key"
+		return how(state)
 	if inside(state, pid) or SimRift.inside(state, pid):
 		return "You are already on the other side"
 	if int(state.get("boss", 0)) != 0:
@@ -95,23 +102,23 @@ static func due(p: Dictionary, who: String) -> Array:
 	return book(p).on.keys().filter(func(id: String) -> bool: return Town.QUESTS.has(id) and Town.QUESTS[id].to == who)
 
 
-## "" = this tonic can be bought, money aside
-static func can_tonic(p: Dictionary, id: String) -> String:
-	for t: Dictionary in Town.TONICS:
-		if t.boon == id:
-			if Boons.has(p, id):
-				return "You had this one"
-			if t.has("after") and not Boons.has(p, t.after):
-				return "Take the weaker one first"
-			return "" if Boons.gains(p, Boons.TOWN[id].add) else "Your body can't take more of this"
-	return "Nobody makes that"
+## "" = this dose can be had, money aside
+static func can_dose(state: Dictionary, pid: int, id: String) -> String:
+	if not Town.DOSES.has(id):
+		return "Nobody makes that"
+	if book(state.players[pid]).get("dose", "") == id and left(state, pid) > Town.DOSE_TIME * 0.5:
+		return "You had one just now"
+	var stock: Dictionary = state.companies[Sim.firm(state, pid)].stock
+	for g: String in Town.DOSES[id].goods:
+		if int(stock.get(g, 0)) < int(Town.DOSES[id].goods[g]):
+			return "It takes %d %s" % [Town.DOSES[id].goods[g], String(Defs.GOODS[g].title).to_lower()]
+	return ""
 
 
-static func tonic_cost(id: String) -> int:
-	for t: Dictionary in Town.TONICS:
-		if t.boon == id:
-			return t.cost
-	return 0
+## Seconds until this player's dose wears off
+static func left(state: Dictionary, pid: int) -> float:
+	var b := book(state.players.get(pid, {}))
+	return maxf(0.0, float(b.get("till", 0.0)) - float(state.get("t", 0.0))) if b.get("dose", "") != "" else 0.0
 
 
 static func offer(state: Dictionary, id: int) -> Dictionary:
@@ -129,7 +136,7 @@ static func pawn_price(it: Dictionary) -> int:
 static func cost_of(state: Dictionary, args: Dictionary) -> int:
 	match Sim.word(args, "do"):
 		"buy": return int(offer(state, Sim.num(args, "id")).get("price", 0))
-		"tonic": return tonic_cost(Sim.word(args, "id"))
+		"dose": return int(Town.DOSES.get(Sim.word(args, "id"), {}).get("cost", 0))
 	return 0
 
 
@@ -173,17 +180,20 @@ static func command(sim: Sim, pid: int, args: Dictionary) -> String:
 			return _deliver(sim, pid, id)
 		"buy":
 			return _buy(sim, pid, Sim.num(args, "id"))
-		"tonic":
+		"dose":
 			if not at(s, pid, "doctor", SLACK):
 				return "Talk to %s first" % Town.PEOPLE.doctor.title
-			var no := can_tonic(p, id)
+			var no := can_dose(s, pid, id)
 			if no == "":
-				no = Checks.afford(s, cid, tonic_cost(id))
+				no = Checks.afford(s, cid, Town.DOSES[id].cost)
 			if no != "":
 				return no
-			sim.pay(cid, -tonic_cost(id), Boons.TOWN[id].title, false)
-			Boons.give(p, "town", id, Boons.TOWN[id].tier)
-			sim.emit_event({"kind": "town", "what": "tonic", "id": id, "pid": pid, "cid": cid, "at": sim.where(pid)})
+			sim.pay(cid, -Town.DOSES[id].cost, Town.DOSES[id].title, false)
+			for g: String in Town.DOSES[id].goods:
+				sim.add_stock(cid, g, -int(Town.DOSES[id].goods[g]))
+			_edit(p).dose = id
+			p.town.till = s.t + Town.DOSE_TIME
+			sim.emit_event({"kind": "town", "what": "dose", "id": id, "pid": pid, "cid": cid, "at": sim.where(pid)})
 			return ""
 		"pawn":
 			return _pawn(sim, pid, Sim.num(args, "id"))
@@ -207,7 +217,7 @@ static func _enter(sim: Sim, pid: int) -> String:
 	if s.town.goods.is_empty():
 		_restock(sim)
 	var others := Sim.crew(s, Sim.firm(s, pid)).filter(func(o: int) -> bool: return inside(s, o)).size()
-	_warp(sim, pid, Town.spot("door") + Vector2((others % 3 - 1) * 1.6 if others > 0 else 0.0, 1.4 * (others / 3)))
+	_warp(sim, pid, Town.spot("door") + Vector2([0.0, 1.6, -1.6][others % 3], 1.4 * (others / 3)))
 	var p: Dictionary = s.players[pid]
 	var first: bool = book(p).first
 	if first:
@@ -265,23 +275,14 @@ static func _deliver(sim: Sim, pid: int, id: String) -> String:
 
 # ---------------------------------------------------------------- shops
 
-## Miss Margin's table: two weapons with traits, one class item (shared games) and three kinds of goods.
+## Miss Margin's table: two weapons with traits, and what comes out of the Rift. Never something a workshop makes.
 static func _restock(sim: Sim) -> void:
 	var s := sim.state
 	var out := []
 	for least: int in [1, 2]:
 		var it := SimItems.roll(sim, 3.0, least)
 		out.append({"id": sim.new_id(), "kind": "item", "item": it, "price": roundi(Gear.item_value(it) * MARKUP / 50.0) * 50})
-	if Sim.together(s):
-		var families := []
-		for p: Dictionary in s.players.values():
-			if p.get("on", true) and Gear.klass_of(p) != "" and not Gear.klass_of(p) in families:
-				families.append(Gear.klass_of(p))
-		var kits := Gear.KIT.keys().filter(func(k: String) -> bool: return families.is_empty() or Gear.KIT[k].family in families)
-		out.append({"id": sim.new_id(), "kind": "good", "good": Defs.kit_good(kits[int(sim.rnd(0, kits.size() - 0.001))]), "n": 1, "price": KIT_PRICE})
-	var pool := GOODS.filter(func(g: Array) -> bool: return Sim.together(s) or not Defs.for_siege(g[0]))
-	for i in 3:
-		var g: Array = pool.pop_at(int(sim.rnd(0, pool.size() - 0.001)))
+	for g: Array in GOODS:
 		out.append({"id": sim.new_id(), "kind": "good", "good": g[0], "n": g[1], "price": g[2]})
 	s.town.goods = out
 	s.town.next = s.t + RESTOCK
@@ -332,8 +333,13 @@ static func _pawn(sim: Sim, pid: int, id: int) -> String:
 static func step(sim: Sim) -> void:
 	var s := sim.state
 	var t: Dictionary = s.town
-	if not t.open and s.companies.values().any(func(c: Dictionary) -> bool: return not c.ai and not Sim.together(s) and int(c.get("chapter", 1)) >= 2):
+	if not t.open and (Sim.Raid.ours(s) if Sim.together(s) else s.companies.values().any(func(c: Dictionary) -> bool: return not c.ai and int(c.get("chapter", 1)) >= 2)):
 		unlock(sim)
+	for pid: int in s.players:
+		var p: Dictionary = s.players[pid]
+		if book(p).get("dose", "") != "" and (left(s, pid) <= 0.0 or s.fighters.get(pid, {}).get("down", false)):
+			_edit(p).dose = ""
+			sim.emit_event({"kind": "town", "what": "sober", "pid": pid, "cid": Sim.firm(s, pid)})
 	if t.open and not t.goods.is_empty() and s.t >= float(t.next):
 		_restock(sim)
 
@@ -354,7 +360,8 @@ static func saw(sim: Sim, e: Dictionary) -> void:
 	match String(e.get("kind", "")):
 		"nest":
 			if e.what == "dead":
-				unlock(sim)
+				if Sim.together(s) and Sim.Raid.base(s).is_empty():
+					unlock(sim)
 				_count(sim, _helped(sim, e.get("by", {})), "nest", "")
 		"foe_dead":
 			if int(e.get("cid", 0)) == 0:

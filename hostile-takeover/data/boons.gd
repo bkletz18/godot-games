@@ -45,19 +45,12 @@ const BOX := {
 	"parachute": {"tier": 5, "title": "Golden parachute", "icon": "trait_insured", "add": {"second": 1.0, "hp": 30.0}, "about": "A killing blow leaves you at half health instead, once every 4 minutes. +30 health"},
 	"signet": {"tier": 5, "title": "The Founder's signet", "icon": "trait_theatrical", "add": {"melee": 0.22, "gun": 0.22, "spell": 0.22, "ult": 0.15}, "about": "+22% melee, gun and spell damage. Ultimate charges and hits 15% harder"}}
 
-## What the town's quests and shops give, in the same shape. The last seven are the apothecary's (Town.TONICS).
+## What the town's quests give, in the same shape.
 const TOWN := {
-	"edge": {"tier": 1, "title": "Collector's edge", "icon": "skill_blade", "add": {"melee": 0.08, "gun": 0.08, "spell": 0.08}, "about": "+8% melee, gun and spell damage"},
-	"grip": {"tier": 1, "title": "Smith's grip", "icon": "skill_riposte", "add": {"parry_posture": 0.15, "melee": 0.05}, "about": "Parries break posture 15% faster, +5% melee damage"},
+	"edge": {"tier": 1, "title": "Collector's edge", "icon": "skill_blade", "add": {"melee": 0.04, "gun": 0.04, "spell": 0.04}, "about": "+4% melee, gun and spell damage"},
+	"grip": {"tier": 1, "title": "Smith's grip", "icon": "skill_riposte", "add": {"parry_posture": 0.2}, "about": "Parries break posture 20% faster"},
 	"marrow": {"tier": 1, "title": "Marrow graft", "icon": "skill_health", "add": {"hp": 20.0, "heal": 0.1}, "about": "+20 health, and you heal 10% more"},
-	"stride": {"tier": 2, "title": "Process server's stride", "icon": "skill_roll", "add": {"speed": 0.04, "roll_cost": -0.1, "regen": 0.08}, "about": "You move 4% faster, rolls cost 10% less and stamina returns 8% faster"},
-	"blood_1": {"tier": 0, "title": "Blood tonic", "icon": "skill_health", "add": {"hp": 8.0}, "about": "+8 health"},
-	"blood_2": {"tier": 1, "title": "Strong blood tonic", "icon": "skill_health", "add": {"hp": 12.0}, "about": "+12 health"},
-	"blood_3": {"tier": 2, "title": "Unlicensed blood tonic", "icon": "skill_leech", "add": {"hp": 16.0, "leech": 0.01}, "about": "+16 health. Heal 1% of the melee damage you deal"},
-	"breath_1": {"tier": 0, "title": "Breath tonic", "icon": "skill_stamina", "add": {"stamina": 10.0}, "about": "+10 stamina"},
-	"breath_2": {"tier": 1, "title": "Strong breath tonic", "icon": "skill_stamina", "add": {"stamina": 14.0, "regen": 0.05}, "about": "+14 stamina, and it returns 5% faster"},
-	"mind_1": {"tier": 0, "title": "Mind tonic", "icon": "skill_mana", "add": {"mana": 10.0}, "about": "+10 mana"},
-	"mind_2": {"tier": 1, "title": "Strong mind tonic", "icon": "skill_flow", "add": {"mana": 14.0, "mana_regen": 0.2}, "about": "+14 mana, +0.2 mana a second"}}
+	"stride": {"tier": 2, "title": "Process server's stride", "icon": "skill_roll", "add": {"speed": 0.04, "roll_cost": -0.1, "regen": 0.08}, "about": "You move 4% faster, rolls cost 10% less and stamina returns 8% faster"}}
 
 
 static func table(from: String) -> Dictionary:
