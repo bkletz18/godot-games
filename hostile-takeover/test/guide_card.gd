@@ -41,7 +41,7 @@ func _ready() -> void:
 	add_child(main)
 	await wait(0.4)
 	var S: Session = main.session
-	main._on_menu("solo", {"name": "Test & Sons", "me": "Dana", "ceo": "mage", "seed": 5})
+	main._on_menu("solo", {"name": "Test & Sons", "me": "Dana", "ceo": "mage", "klass": "blade", "seed": 5})
 	await wait(2.5)
 	var sim: Sim = S.sim
 	var st: Dictionary = S.state
