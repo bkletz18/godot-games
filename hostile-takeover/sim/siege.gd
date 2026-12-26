@@ -622,13 +622,14 @@ static func _raise(sim: Sim) -> void:
 	var s := sim.state
 	var g: Dictionary = s.siege
 	var spots := World.anchor_spots()     # each at the head of its own ramp out of the arena: seen from below, and a straight walk away
-	for i in ANCHORS:
+	var many := Sim.Files.ANCHORS_LEFT if Sim.Files.has(s, "anchors") else ANCHORS
+	for i in many:
 		var at: Vector2 = spots[i]
 		if sim.build_at(int(at.x / Defs.CELL), int(at.y / Defs.CELL)) != 0:
 			at = SimAnger._free(sim, at)
 		g.anchors.append({"id": i + 1, "x": at.x, "y": at.y, "hp": ANCHOR_HP, "max": ANCHOR_HP})
 		sim.emit_event({"kind": "siege", "what": "anchor", "id": i + 1, "up": true, "left": i + 1, "stage": 2, "family": g.hard, "at": at,
-			"text": ("Split up: break 3 anchors within %d s" % int(ANCHOR_WITHIN) if big_team(sim) else "Break 3 anchors or he regrows") if i == 0 else ""})
+			"text": ("Break the anchor or he regrows" if many == 1 else "Split up: break 3 anchors within %d s" % int(ANCHOR_WITHIN) if big_team(sim) else "Break 3 anchors or he regrows") if i == 0 else ""})
 
 
 ## Five or six at the table: they can be in several places at once
@@ -695,7 +696,7 @@ static func _packs(sim: Sim, cid: int) -> void:
 	var s := sim.state
 	var g: Dictionary = s.siege
 	var h := _h(sim)
-	if s.t < h.pack_at or sim.foes == null:
+	if s.t < h.pack_at or sim.foes == null or Sim.Files.has(s, "packs"):      # four company files: nobody comes to help him
 		return
 	h.pack_at = s.t + PACK_EVERY[g.stage] * sim.rnd(0.85, 1.15)
 	h.pack = h.pack.filter(func(fid: int) -> bool: return s.foes.has(fid) and s.foes[fid].act != "dead")
@@ -971,7 +972,7 @@ static func _won(sim: Sim, e: Dictionary) -> void:
 	s.siege = {}
 	sim.news("The Iron Hills are %s's" % s.companies[cid].name)
 	Sim.Work.pay(sim, cid)
-	sim.emit_event({"kind": "siege", "what": "won", "stage": int(g.stage), "family": "", "at": e.get("at", World.lair(REGION)), "stats": stats, "time": s.t - float(g.t0),
+	sim.emit_event({"kind": "siege", "what": "won", "stage": int(g.stage), "family": "", "at": e.get("at", World.lair(REGION)), "stats": stats, "time": s.t - float(g.t0), "files": Sim.Files.found(s).size(),
 		"text": "The Warden fell. The hills are yours"})
 
 

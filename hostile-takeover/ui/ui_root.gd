@@ -451,7 +451,7 @@ func _siege(e: Dictionary) -> void:
 				_hud.warn_hard(fam, float(e.get("in", e.get("left", UiVenture.rule("WARN", 4.0)))))
 		"stage":
 			if int(e.get("stage", 0)) >= 2:       # a note, not a banner: the middle of the fight stays free
-				show_reply("He takes root. Split up and break all three anchors within %d s" % int(SimSiege.ANCHOR_WITHIN) if _state_fighters() >= SimSiege.BIG_TEAM else "He takes root. Break the three anchors: he regrows while one stands")
+				show_reply("He takes root. Break his only anchor: he regrows while it stands" if Sim.Files.has(state, "anchors") else "He takes root. Split up and break all three anchors within %d s" % int(SimSiege.ANCHOR_WITHIN) if _state_fighters() >= SimSiege.BIG_TEAM else "He takes root. Break the three anchors: he regrows while one stands")
 		"anchor":
 			if not e.get("up", false):          # one fell. Rising ones come with the stage
 				var left := int(e.get("left", venture.anchors().size()))

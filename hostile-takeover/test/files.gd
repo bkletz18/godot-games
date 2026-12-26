@@ -17,6 +17,7 @@ func ok(yes: bool, what: String) -> void:
 func _init() -> void:
 	_found()
 	_sealed()
+	_edges()
 	_never_stuck()
 	_saves()
 	_elsewhere()
@@ -154,6 +155,53 @@ func _sealed() -> void:
 	sim.foes.damage(int(sim.state.regions.hills.fid), 5.0, g[2], 0.0, "melee")
 	_run(sim, 0.2)
 	ok(SimSiege.on(sim.state), "the first blow starts it too, as before")
+
+
+## The files past the third: the Warden loses a strength for each, and drops a Legendary weapon.
+func _edges() -> void:
+	for n in [3, 4, 5]:
+		var g := _fresh()
+		var sim: Sim = g[0]
+		var s := sim.state
+		Raid.take(sim)
+		s.files = {"found": [], "free": false}
+		sim.drain_events()
+		for id: String in Files.ALL.keys().slice(0, n):
+			Files.find(sim, id, g[2], Vector2.ZERO)
+		var told := _of(sim.drain_events(), "found").map(func(e: Dictionary) -> String: return e.edge)
+		ok(told == ["", "", "", "packs", "anchors"].slice(0, n), "%d files: what each one takes from him: %s" % [n, told])
+		for h: Dictionary in Checks.help_cells(s, sim.world, g[1], "camp"):
+			if not h.has("land") and sim.command(g[2], "build", {"kind": "camp", "x": h.x, "y": h.y}) == "":
+				break
+		_run(sim, 1.0)
+		var f := _warden(sim)
+		_stand(sim, g[2], Vector2(f.x, f.y) + Vector2(8, 0))
+		sim.command(g[2], "siege", {"do": "start"})
+		for i in 40:                      # nobody falls, and nobody waits a minute for the first pack
+			sim.state.fighters[g[2]].hp = 100.0
+			SimSiege._h(sim).pack_at = minf(SimSiege._h(sim).pack_at, s.t + 1.0)
+			_run(sim, 0.2)
+		var packs: int = s.foes.values().filter(func(o: Dictionary) -> bool: return o.has("pack")).size()
+		ok(SimSiege.on(s) and (packs > 0) == (n < 4), "%d files: %d creatures come to help him" % [n, packs])
+		SimSiege._raise(sim)
+		ok(s.siege.anchors.size() == (1 if n == 5 else 3), "%d files: %d anchors rise" % [n, s.siege.anchors.size()])
+		if n == 5:
+			SimSiege.hurt_anchor(sim, 1, 9999.0, g[2], "melee")
+			_run(sim, 0.1)
+			ok(s.siege.anchors.is_empty(), "one anchor to break and it is over")
+		sim.drain_events()
+		var seen := []
+		for i in 60:                      # his phases stop a single blow
+			if SimSiege.on(s) and s.foes.has(int(s.siege.fid)):
+				sim.foes.damage(int(s.siege.fid), 5000.0, g[2], 0.0, "melee")
+			s.fighters[g[2]].hp = 100.0
+			seen.append_array(_run(sim, 0.5))
+		var won := seen.filter(func(e: Dictionary) -> bool: return e.kind == "siege" and e.what == "won")
+		var item := seen.filter(func(e: Dictionary) -> bool: return e.kind == "item")
+		ok(won.size() == 1 and won[0].files == n and item.size() == 1, "%d files: he falls, and the event says how many files there were" % n)
+		if n == 5 and item.size() == 1:
+			ok(int(item[0].item.tier) == 3, "all five: his weapon is %s" % Gear.TIERS[int(item[0].item.tier)])
+		ok(Files.edge_line(s).begins_with("You have the whole" if n == 5 else "The Warden is gone"), "afterwards the page says: %s" % Files.edge_line(s))
 
 
 func _never_stuck() -> void:

@@ -380,7 +380,7 @@ func _todo(id: String) -> Dictionary:
 		"mortar": return {"id": id, "line": "Bring a mortar", "more": "Build it inside the ring round your camp. It lobs a shell every 4 s for as long as the camp has some.", "nav": "build", "tab": "siege"}
 		"files":
 			return {"id": id, "line": Sim.Files.count(ui.state), "more": "The lair is sealed, and %d of our files open it. They lie in the ore depot, in nests in the hills and with pack leaders. The marker shows the nearest." % Sim.Files.NEED}
-	return {"id": "start", "line": "Start the siege", "more": "Walk to the lair. Within %d m, start it here, or just hit him. It costs nothing, and losing only pushes you back." % int(rule("START_REACH", 20.0))}
+	return {"id": "start", "line": "Start the siege", "more": "Walk to the lair. Within %d m, start it here, or just hit him. It costs nothing, and losing only pushes you back.%s" % [int(rule("START_REACH", 20.0)), " More company files make him weaker." if Sim.Files.on(ui.state) and Sim.Files.found(ui.state).size() < Sim.Files.MOST else ""]}
 
 
 ## Why the siege can't be started from here, "" when it can.

@@ -26,7 +26,7 @@ func build() -> void:
 	if Sim.Files.locked(ui.state):
 		body.add_child(note("locked", "The Warden's lair is sealed. Any %d of the %d files open it: %d to go." % [Sim.Files.NEED, Sim.Files.MOST, need], UiSkin.AMBER))
 	else:
-		body.add_child(note("ok", "You have the whole story." if got.size() >= Sim.Files.MOST else "The way to the Warden is open. The other files are only for the story.", UiSkin.BONE))
+		body.add_child(note("ok", Sim.Files.edge_line(ui.state), UiSkin.BONE))
 	for id: String in Sim.Files.ALL:
 		_line(id, id in got)
 	if pick in got:

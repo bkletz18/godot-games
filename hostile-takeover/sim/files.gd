@@ -1,6 +1,6 @@
 extends RefCounted
 ## Company files: pages of the story that are also keys. MOST are hidden in a run and NEED of them open the Warden's siege, the last fight there is today.
-## They belong to the whole company, can't be lost or sold, and give nothing else. No class_name, use Sim.Files. Shared games only.
+## They belong to the whole company, can't be lost or sold. The ones past NEED each take a strength from the Warden (EDGES). No class_name, use Sim.Files. Shared games only.
 ## state.files {} (no lock: a lesson, versus) or {"found": [ids, oldest first], "free": an old save that had already come this far}
 ## Where they are: SOURCES. Nothing here knows the plan of a base, only its events, so a base can be rebuilt without touching this.
 ## A file whose place is gone (the strongbox of a depot that is taken) turns up at the next nest or with the next pack leader. Nests grow back and packs
@@ -20,6 +20,12 @@ const ALL := {
 	"nest2": {"title": "A message never sent", "sort": "Recording", "from": "Pam", "where": "In a creature nest in the Iron Hills. Destroy another",
 		"text": "It's Pam. I was at the desk when he shut the portal on Harrow Mining. I had booked the room for it. He told me it was a drill, and I wrote down that it was a drill.\nIf you hear this, it is happening again. Take the hills. Then he has to open it, because then you own the side it opens from."}}
 const MOST := 5                       # how many there are, for the words on the screen
+## What the files past NEED do to the Warden: how many files -> which of his strengths is gone. Each is asked for in one place with has().
+## "packs": nobody comes to help him (SimSiege._packs). "anchors": ANCHORS_LEFT anchors rise in his last third instead of three (SimSiege._raise)
+const EDGES := {4: "packs", 5: "anchors"}
+const EDGE_SAYS := {"packs": "No creatures will come to help the Warden", "anchors": "He raises one anchor now, not three"}
+const ANCHORS_LEFT := 1
+const BEST := 3                       # with all of them: the lowest tier of the weapon he drops, 3 = Legendary (SimAnger._loot)
 const NESTS := ["nest", "nest2"]
 const DEPOT := ["vault", "box"]
 const SPOTS := {"depot": "in the ore depot", "nest": "in a nest", "leader": "with a pack leader"}
@@ -55,6 +61,27 @@ static func why(state: Dictionary, pid := 0) -> String:
 		if not x.is_empty():
 			line += ". The nearest is %s, %d m away" % [SPOTS[x.what], roundi(me.distance_to(x.at))]
 	return line
+
+
+## Has the company taken this strength from the Warden? Asked while the siege runs, so a file found in the middle of one counts at once.
+static func has(state: Dictionary, edge: String) -> bool:
+	return on(state) and EDGES.values().has(edge) and found(state).size() >= int(EDGES.find_key(edge))
+
+
+static func whole(state: Dictionary) -> bool:
+	return on(state) and found(state).size() >= MOST
+
+
+## What the team has gained and what the next file would add, once the lair is open. For the files page.
+static func edge_line(state: Dictionary) -> String:
+	var n := found(state).size()
+	if state.get("regions", {}).get(SimSiege.REGION, {}).get("held", "") != "boss":
+		return "You have the whole story." if n >= MOST else "The Warden is gone. The other files are only for the story."
+	if n >= MOST:
+		return "You have them all. No creatures help the Warden, he raises one anchor, and he drops a Legendary weapon."
+	if has(state, "packs"):
+		return "No creatures will help the Warden. The fifth file leaves him one anchor, not three, and he drops a Legendary weapon."
+	return "The way to the Warden is open. A fourth file keeps his creatures away. A fifth leaves him one anchor, not three, and he drops a Legendary weapon."
 
 
 ## "Company files 1 of 3" while they are a key, "Company files 4 of 5" after that.
@@ -148,9 +175,10 @@ static func find(sim: Sim, id: String, pid: int, at: Vector2) -> bool:
 	var was := locked(s)
 	s.files.found = found(s) + [id]
 	var opens := was and not locked(s)
+	var edge := String(EDGES.get(found(s).size(), "")) if s.get("regions", {}).get(SimSiege.REGION, {}).get("held", "") == "boss" else ""
 	var cid := SimSiege._cid(sim)
 	sim.news("%s found a company file: %s" % [s.companies[cid].name, ALL[id].title])
-	sim.emit_event({"kind": "file", "what": "found", "id": id, "n": found(s).size(), "opens": opens, "count": count(s), "locked": locked(s), "pid": pid, "cid": cid, "at": at, "text": ALL[id].title})
+	sim.emit_event({"kind": "file", "what": "found", "id": id, "n": found(s).size(), "opens": opens, "count": count(s), "locked": locked(s), "pid": pid, "cid": cid, "at": at, "edge": edge, "text": EDGE_SAYS.get(edge, ALL[id].title)})
 	return true
 
 

@@ -1,6 +1,7 @@
 extends Node
 ## Pictures of the company files (sim/files.gd) in a solo game: 1 the Venture panel, 2 the files page at the start, 3 the marker on the way, 4 a file is
-## found, 5 its page, 6 the last one opens the lair, 7 the map, 8 the lair while it is sealed.
+## found, 5 its page, 6 the third opens the lair, 7 the map,
+## 8 the lair while it is sealed, 9 the fourth, 10 the page with four.
 ## xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 --rendering-method gl_compatibility --resolution 1600x900 --fixed-fps 60 res://test/files_shots.tscn -- <folder>
 const Raid := preload("res://sim/raid.gd")
 var main: Node
@@ -69,6 +70,11 @@ func _ready() -> void:
 	Sim.Files.find(sim, "leader", pid, way)
 	await _frames(20)
 	await _shot("6", true)
+	Sim.Files.find(sim, "nest2", pid, way)      # the fourth and the page after it
+	await _frames(20)
+	await _shot("9", true)
+	ui.open("files")
+	await _shot("10")
 	get_tree().quit()
 
 
