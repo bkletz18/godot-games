@@ -257,6 +257,7 @@ func add_player(cid: int, name: String, ceo: String, klass := "") -> int:
 				p.color = _free_color(taken)
 			Gear.seat(p, state.companies[cid], klass, false)
 			_perks_changed(cid, p.ceo)
+			SimCatchup.seat(self, pid, false)
 			return pid
 	if crew(state, cid).size() >= MOST_PLAYERS:
 		return 0
@@ -269,6 +270,7 @@ func add_player(cid: int, name: String, ceo: String, klass := "") -> int:
 		"skills": {}, "points": int(state.companies[cid].level) - 1}      # 6.3: whoever joins late has the points of every level so far
 	Gear.seat(state.players[pid], state.companies[cid], klass, true)      # the class's weapon and two of its items
 	_perks_changed(cid, ceo)
+	SimCatchup.seat(self, pid, true)
 	return pid
 
 
@@ -320,6 +322,7 @@ func drop_player(pid: int) -> void:
 		state.fighters.erase(pid)
 		return
 	state.players[pid].on = false
+	SimCatchup.left(self, pid)
 	state.fighters.erase(pid)
 	_perks_changed(int(state.players[pid].cid))
 	news("%s has left. %s carries on" % [state.players[pid].name, state.companies[state.players[pid].cid].name])
@@ -987,6 +990,7 @@ func step(dt: float) -> void:
 		if _tick % 15 == 9:
 			Crew.step(self)
 			Diary.step(self)
+			SimPacks.step(self)
 	for pid in state.fighters.keys():
 		if not _sane(state.fighters[pid]) or not state.players.has(pid) or not state.players[pid].get("on", true):
 			state.fighters.erase(pid)
@@ -1414,6 +1418,8 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return Gear.pick_command(p, c, word(args, "id"), together(state))
 		"klass_change":                      # 5.7: another class, only at headquarters (or anywhere in a practice fight)
 			return SimSiege.klass_change(self, pid, word(args, "id"))
+		"catchup":                           # the page "While you were away" has been seen
+			return SimCatchup.command(self, pid, args)
 		"special_set":                       # 5.9: which special move is on a weapon or gun
 			return SimHunt.slot(self, pid, word(args, "on"), word(args, "id"))
 		"klass_make":                        # 5.7: set a factory to the next item of my class
@@ -1534,6 +1540,10 @@ func _command(pid: int, what: String, args: Dictionary) -> String:
 			return SimTrucks.command(self, cid, args)
 		"box":
 			return Box.command(self, pid, args)
+		"pack":
+			return SimPacks.command(self, pid, args)
+		"deck":
+			return SimDeck.command(self, pid, args)
 		"orders":
 			var key := word(args, "key")
 			if key == "rush":                 # the emergency delivery is given like an order (the wheel), and is the "rush" command
@@ -1622,9 +1632,10 @@ func emit_event(e: Dictionary) -> void:
 	if together(state):
 		SimHunt.saw(self, e)
 		SimSiege.saw(self, e)
-		Box.saw(self, e)
 		Warp.saw(self, e)
+		Box.saw(self, e)
 		Diary.saw(self, e)
+		SimPacks.saw(self, e)
 
 
 func news(text: String) -> void:
@@ -1713,6 +1724,7 @@ func from_save(d: Dictionary) -> bool:
 		Raid.loaded(self)
 		SimSiege.loaded(self)
 		Warp.loaded(self)
+		SimCatchup.loaded(self)
 	return true
 
 

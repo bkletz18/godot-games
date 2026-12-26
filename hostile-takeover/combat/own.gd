@@ -1428,7 +1428,7 @@ static func step_zone(h: Foes, z: Dictionary, dt: float) -> void:
 					var gap := absf(float(p.hp) / maxf(1.0, p.max) - float(o.hp) / maxf(1.0, o.max))
 					if gap > 0.06:
 						_mend_one(h, pid, low, 5.0)
-						h.emit({"kind": "move", "what": "give", "cid": pid, "at": at, "for": [mate if low == pid else pid], "n": 3.0})
+						h.emit({"kind": "move", "what": "take", "cid": pid, "at": at, "for": [mate if low == pid else pid], "n": 3.0})
 					else:
 						_mend_one(h, pid, pid, 1.0)
 						_mend_one(h, pid, mate, 1.0)

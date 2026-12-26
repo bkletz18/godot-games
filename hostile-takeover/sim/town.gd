@@ -11,6 +11,7 @@ const REACH := 12.0                    # from the portal, to go in. A little mor
 const GATE_REACH := 6.0                # from the gate in the town, to go home
 const HURT := 6.0                      # seconds since your last blow, given or taken
 const RESTOCK := 480.0
+const PACK_THERE := 0.5                 # the chance that a restock brings a pack of cards
 const SLACK := 2.0                     # metres more than the menus ask
 const MARKUP := 1.5
 const FIRST := "merchant"              # who waves on a first visit. The others talk too, but only show their mark after the first quest
@@ -187,7 +188,7 @@ static func command(sim: Sim, pid: int, args: Dictionary) -> String:
 				return "Talk to %s first" % Town.PEOPLE[Town.QUESTS[id].from].title
 			if book(p).on.size() >= Town.MOST:
 				return "You carry %d quests already. Finish or drop one" % Town.MOST
-			_edit(p).on[id] = 0
+			_edit(p).on[id] = Town.WAIVED if SimCatchup.waived(p, id) else 0
 			sim.emit_event({"kind": "quest", "what": "accept", "id": id, "pid": pid, "cid": cid})
 			return ""
 		"drop":
@@ -277,8 +278,10 @@ static func _deliver(sim: Sim, pid: int, id: String) -> String:
 		return "Pick a class first. This is made for one"
 	if q.reward.has("weapon") and c.items.size() >= Defs.ITEMS_MOST:
 		return "No room for another weapon. Sell or scrap one first"
+	var free := int(book(p).on[id]) >= Town.WAIVED      # the company gave the goods and got the money when the friend handed it in
 	for g: String in q.need.get("goods", {}):
-		sim.add_stock(cid, g, -int(q.need.goods[g]))
+		if not free:
+			sim.add_stock(cid, g, -int(q.need.goods[g]))
 	var b := _edit(p)
 	b.on.erase(id)
 	b.done.append(id)
@@ -301,7 +304,8 @@ static func _deliver(sim: Sim, pid: int, id: String) -> String:
 		if p.spells.has("") and not spell in p.spells:
 			p.spells[p.spells.find("")] = spell
 		got["spell"] = spell
-	if q.reward.has("cash"):
+	SimCatchup.quest(sim, pid, id)
+	if q.reward.has("cash") and not free:
 		sim.pay(cid, q.reward.cash, "Quest: " + q.title, true, Town.spot(q.to))
 	sim.emit_event({"kind": "quest", "what": "done", "id": id, "pid": pid, "cid": cid, "at": Town.spot(q.to), "got": got, "text": q.done})
 	return ""
@@ -309,7 +313,7 @@ static func _deliver(sim: Sim, pid: int, id: String) -> String:
 
 # ---------------------------------------------------------------- shops
 
-## Miss Margin's table: two weapons with traits, and what comes out of the Rift. Never something a workshop makes.
+## Miss Margin's table: two weapons with traits, now and then a pack of cards, and what comes out of the Rift. Never something a workshop makes.
 static func _restock(sim: Sim) -> void:
 	var s := sim.state
 	var out := []
@@ -318,6 +322,10 @@ static func _restock(sim: Sim) -> void:
 		out.append({"id": sim.new_id(), "kind": "item", "item": it, "price": roundi(Gear.item_value(it) * MARKUP / 50.0) * 50})
 	for g: Array in GOODS:
 		out.append({"id": sim.new_id(), "kind": "good", "good": g[0], "n": g[1], "price": g[2]})
+	if Sim.together(s):
+		for kind: String in Packs.ORDER:
+			if int(Packs.KINDS[kind].price) > 0 and sim.rnd() < PACK_THERE:
+				out.append({"id": sim.new_id(), "kind": "pack", "pack": kind, "world": Packs.WORLDS[int(sim.rnd() * Packs.WORLDS.size()) % Packs.WORLDS.size()], "price": Packs.KINDS[kind].price})
 	s.town.goods = out
 	s.town.next = s.t + RESTOCK
 
@@ -338,6 +346,9 @@ static func _buy(sim: Sim, pid: int, id: int) -> String:
 	if o.kind == "item":
 		sim.pay(cid, -o.price, Gear.item_title(o.item), false)
 		SimItems.give(sim, cid, o.item)
+	elif o.kind == "pack":                # whoever buys it opens it
+		sim.pay(cid, -o.price, Packs.KINDS[o.pack].title, false)
+		SimPacks.give(sim, pid, o.pack, o.world, false, "town")
 	else:
 		sim.pay(cid, -o.price, Defs.GOODS[o.good].title, false)
 		sim.add_stock(cid, o.good, o.n)

@@ -846,14 +846,6 @@ Together, every class has its own tree: `data/skill_tree.gd` (class SkillTree), 
 - **Events.** `forged` {ability, level, at}: the hammer falls once for every level. `forge` / `stun` {fid, at, t}: stars go round the creature.
 - `FORGED=bleed,burn` before test/bodies_film.gd films abilities on a weapon.
 
-## Severance package notes (the mystery box after a boss)
-- **Rules** in `sim/box.gd` (`Sim.Box`), shared games only. A dead boss (event `boss` "dead") and the elite of every third Rift depth leave one box: `state.boxes {id: {x, y, of, left, home, for: {pid: {} | {id, tier, at, got}}}}`. Everybody on the crew has one free draw of their own. After `STAYS` seconds, or when the Rift closes, an unopened box is moved to headquarters and stays there. Nobody loses a turn.
-- **Command** `box {id}`, within `REACH`. **Events** `{kind: "box", what: "drop" | "open" | "got" | "home"}`. The host draws at "open"; it is theirs `SHOW` seconds later. `ODDS` holds the chances of each tier for each boss.
-- **What is in it** is decided only in `Box.prize`, `Box.hand_over` and `Box.left_in`. The rest knows an id and a tier, so other rewards change those three.
-- **Lasting boosts** in `data/boons.gd`: `players[pid].boons = [{from, id, tier}]`. `Boons.stat(look, what)` is one sum over all of them, kept under `Boons.MOST` (melee, gun and spell damage at most +20%). `Arsenal.stat` and `Fighter._stats` each add it once. New sources get a table of their own next to `BOX` (`TOWN` is there, empty) and the same ceilings.
-- **Seen** in `view/box.gd` (model `package`), on Character > Class under "Yours for the rest of the game".
-- **Tests.** `test/box.gd` (rules, saves, a host and a guest), `test/box_shots.tscn -- <folder> <tier> [film]` (pictures), sixth word of `test/sim_wins.gd` (a siege with drawn things).
-
 ## Base inside notes
 6.2. The ore depot is a yard and a building on the land, and an inside that is a place of its own: nine rooms, 128 x 112 m, against 36 x 28 m outside. It replaces the rooms of 5.17.
 - **The place.** `sim/halls.gd` (`Sim.Raid.Halls`, `World.Halls`; no class_name): `AREA` in map cells east of the Rift, `ROOMS`, `PROPS`, `GAPS`, `PLAQUES`. The same for every seed. **Positions in there lie beyond `Defs.LAND`** (y above 432 m), so code that asks where something is on the land checks `World.off_land(at)` first. `World.side(at)`: 0 land, 1 Rift, 2 the inside, 3 the town. `Halls.has(at)`, `room_at`, `spot(cells)` to metres, `between(a, b)` (a wall between).
@@ -871,6 +863,14 @@ Together, every class has its own tree: `data/skill_tree.gd` (class SkillTree), 
 - **Life and floors.** `_walls` (shafts, saints, arches between columns that stand 6 to 24 m apart in a line), `_life` (rats, bats, embers, mist: all moved in `halls_life` and `halls_mist`), `SIGILS`. `noise()` in the shaders reads the table made by `ViewHalls.grain`; do not go back to working it out, the ballroom cost 2.5 times as much on the owner's card.
 - **Outside** `view/keep.gd` builds the cathedral (one shell, not breakable), the yard's walls, its graves, lanterns and trees (`yard`, nothing there blocks) and both doors, with the same shader and `outside` set. When the depot is flipped the building stands between the camera and the yard: it is `LOW` then, without towers. What can flash has its material in the meta "mat". The models base_door, base_vault and rampart are no longer used here.
 - **Tests.** `test/raid.gd`, `test/raid_wins.gd`, `test/rooms_shots.tscn -- <folder> [pictures, like 1,3] [seed]`. Scripted raids on Normal, 3 seeds, all won: Swordsman with no shells 17.7 min, calling the cannon 11.2, mortar and cannon 12 (2 seeds); Gunner with no shells 18.7.
+
+## Severance package notes (the box after a boss)
+- **Rules** in `sim/box.gd` (`Sim.Box`), shared games only. A dead boss (event `boss` "dead") and the elite of every third Rift depth leave one box: `state.boxes {id: {x, y, of, pack, world, left, home, for: {pid: {} | {id, tier, at, got}}}}`. Everybody on the crew takes one sealed pack out of it. After `STAYS` seconds, or when the Rift closes, an unopened box is moved to headquarters and stays there, also for somebody who left. Nobody loses a turn.
+- **What is in it.** A Legendary pack; `HOLDS` names the exceptions: a Rare one at Rift depths 3 and 6. The Rift is open before the siege and has no last depth, so a Legendary pack can be earned there at depth 9, 12 and so on. The pack's world is where the box fell. It is handed over with `SimPacks.give(..., "box")`, and ui/rip.gd puts it into the player's hands as soon as nothing hostile is near.
+- **Command** `box {id}`, within `REACH`. **Events** `{kind: "box", what: "drop" | "open" | "got" | "home"}`. "got" comes `SHOW` seconds after "open", together with the pack's own `pack` "got".
+- **Seen** in `view/box.gd` (model `package`). The light climbs through the rarities of `Deck.TIERS` as far as the best card the pack is sure to hold (`Box.TIER`).
+- **Lasting boosts** in `data/boons.gd` are the town's only: `players[pid].boons = [{from: "town", id, tier}]`. `Boons.stat(look, what)` is one sum over all of them, kept under `Boons.MOST`. `Arsenal.stat` and `Fighter._stats` each add it once. They are listed on Character > Class under "Yours for the rest of the game".
+- **Tests.** `test/box.gd` (rules, saves, a host and a guest who rips the pack), `test/box_shots.tscn -- <folder> [rare or legend] [film]` (pictures).
 
 ## Black ink land and boss air
 Chosen by the owner so the land fits the inked black, silver and rust characters.

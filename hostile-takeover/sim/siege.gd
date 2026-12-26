@@ -1399,9 +1399,10 @@ static func kit_take(sim: Sim, pid: int, id: String) -> String:
 		return "Nobody makes that"
 	var p: Dictionary = s.players[pid]
 	var cid := Sim.firm(s, pid)
-	if p.kit.size() >= KIT_SLOTS:
+	var lent := SimCatchup.lent(p)        # a real item takes the place of a lent one
+	if p.kit.size() >= KIT_SLOTS and lent.is_empty():
 		return "Your kit is full: %d items" % KIT_SLOTS
-	if p.kit.count(id) >= KIT_SAME:
+	if p.kit.count(id) >= KIT_SAME and not id in lent:
 		return "Two of a kind is the most you can carry"
 	var place := _kit_place(sim, pid, cid)
 	if place == "":
@@ -1411,6 +1412,7 @@ static func kit_take(sim: Sim, pid: int, id: String) -> String:
 	if int(from.get(good, 0)) < 1:
 		return "The camp has none. Trucks bring what the factory makes" if place == "camp" else "There is none in storage. The factory makes it"
 	from[good] -= 1
+	SimCatchup.make_room(p, id)
 	p.kit.append(id)
 	if String(p.get(Gear.KLASS, "")) == "" and p.has(Gear.KLASS):      # a seat without a class: what the kit now makes them is stored, once
 		p[Gear.KLASS] = String(Gear.playing(p.kit).id)
@@ -1442,7 +1444,7 @@ static func kit_drop(sim: Sim, pid: int, slot: int) -> String:
 	var to: Dictionary = s.companies[cid].stock
 	if place == "camp" and int(s.builds[sim._camps[cid]].store.get(good, 0)) < KIT_CAP:
 		to = s.builds[sim._camps[cid]].store
-	if Defs.GOODS.has(good):
+	if Defs.GOODS.has(good) and not SimCatchup.gave_back(p, id):
 		to[good] = int(to.get(good, 0)) + 1
 	sim.emit_event({"kind": "kit", "what": "drop", "pid": pid, "cid": cid, "id": id, "at": sim.where(pid)})
 	return ""
@@ -1475,9 +1477,13 @@ static func klass_change(sim: Sim, pid: int, id: String) -> String:
 	if why != "":
 		return why
 	var was := Gear.klass_of(p)
+	if was == id and String(p.get(Gear.KLASS, "")) == id:
+		return "You are %s already" % Gear.a_klass(id)
+	var had := SimCatchup.unlend(p)       # lent items follow the class
 	var no := Gear.change(p, s.companies[cid], id)
 	if no != "":
 		return no
+	SimCatchup._lend(p, had)
 	sim.change_character(pid, id)
 	sim.emit_event({"kind": "klass", "what": "change", "pid": pid, "cid": cid, "id": id, "was": was, "at": sim.where(pid),
 		"text": "%s is now %s" % [sim.who(pid), Gear.a_klass(id)]})

@@ -186,8 +186,8 @@ func _on_events(list: Array) -> void:
 			fighter.special_landed()         # 5.9: a Flying slash or a Sticky charge that hit
 		elif fighter and e.kind == "move" and e.get("what", "") == "load" and int(e.get("pid", 0)) == session.my_pid:
 			fighter.loaded(String(e.gun))    # 5.10: the host put a bullet back in for a blade hit
-		elif fighter and e.kind == "move" and e.has("for"):
-			fighter.helped(e)                # 6.1: a Medic's shield, mending or Nobody Dies
+		elif fighter and (e.kind == "move" or e.kind == "card") and e.has("for"):
+			fighter.helped(e)                # 6.1: a Medic's shield, mending or Nobody Dies. And what a card gives
 		if fighter and e.kind == "foe_hit" and e.get("item", "") == fighter.own_id and int(e.get("pid", 0)) == session.my_pid and fighter.own_id != "" and not e.has("plain"):
 			fighter.own_landed(float(e.get("n", 0.0)))             # 6.3: an item's own attack that hit
 		elif fighter and e.kind == "own" and int(e.get("up", 0)) == session.my_pid and fighter.down:
