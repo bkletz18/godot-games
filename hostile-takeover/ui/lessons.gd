@@ -75,7 +75,7 @@ func _fight() -> Array:
 			"point": func() -> Array: return [goal["at"], "mark", "Walk here", "%d m" % roundi(s.pos().distance_to(goal["at"]))]},
 		{"id": "combo", "title": "Three hits are a combo", "text": "Point with the mouse and hit with {attack}. The third hit in a row is the strongest and throws a creature back. You can also hold the button down.",
 			"foes": [["crawler", PUNCH, 1, 5.0]], "count": func() -> Array: return [s.n("act:swing3"), 2]},
-		{"id": "heavy", "title": "Spend your power", "text": "Every hit builds power: up to three marks beside your stamina. {heavy} spends all of it in one heavy blow. More marks, bigger blow. Build one or more, then let go.",
+		{"id": "heavy", "title": "Spend your power", "text": "Every hit builds power: up to three marks beside your stamina. {heavy} spends all of it on your weapon's own big move. This one dashes through a row of them. More marks, harder hit. Build one or more, then let go.",
 			"foes": [["crawler", PUNCH, 1, 5.0]], "count": func() -> Array: return [s.n("power"), 2],
 			"hint": func() -> String: return "No power yet. Hit a few times first" if s.recent("weak_heavy") else ""},
 		{"id": "roll", "title": "Roll", "text": "{roll} rolls the way you walk. For a moment nothing can hit you. Hits and rolls cost stamina, and it comes back when you rest.",
@@ -115,7 +115,7 @@ func _guns() -> Array:
 			"foes": target, "enter": func() -> void: s.arm("pistol", "gun"), "count": func() -> Array: return [s.n("hit:gun"), 5]},
 		{"id": "reload", "title": "Reload", "text": "{reload} reloads. An empty gun does it by itself. You can walk, roll and guard while it goes on, but a blow stops it. Bullets come from the company's storage.",
 			"enter": func() -> void: s.fighter().mag = 2, "tick": func() -> void: s.have({"ammo": 60}), "count": func() -> Array: return [s.n("fx:reloaded"), 1]},
-		{"id": "heavy", "title": "Heavy shot", "text": "Bullets build power too. With the gun in your hand {heavy} fires it: one big shot, and at three marks a beam of light.",
+		{"id": "heavy", "title": "Heavy shot", "text": "Bullets build power too. With the gun in your hand {heavy} spends it on your gun's own big move. This one empties the whole magazine from the hip. Every weapon has a different one: Gear tells you which.",
 			"foes": target, "tick": func() -> void: s.have({"ammo": 60}), "count": func() -> Array: return [s.n("power_shot"), 1]},
 		{"id": "feed", "title": "The blade loads the gun", "text": "Your gun is almost empty. Take the blade with {swap} and hit. Every blow that lands puts a bullet back.",
 			"foes": near, "enter": func() -> void: s.last_bullet(), "tick": func() -> void: s.fighter().mag = mini(s.fighter().mag, s.fighter().mag_max - 1), "count": func() -> Array: return [s.n("ev:move:load"), 3]},
@@ -188,35 +188,35 @@ func _klass() -> Array:
 		"blade":
 			var foes := [["crawler", {"hp": 10.0, "only": ["late_bite"], "eager": true}, 1, 5.0]]
 			out.append_array([
-				{"id": "trick", "title": "Your parry leaves a mark", "text": "Parry the bite: {guard} as the gold ring touches you. A red mark stays on the creature for 6 seconds.",
+				{"id": "trick", "title": "Your parry exposes them", "text": "Parry the bite: {guard} as the gold ring touches you. The creature is exposed for 6 seconds: look for the sign above it.",
 					"foes": foes, "count": func() -> Array: return [s.n("fx:clash"), 2], "hint": _ring_hint},
-				{"id": "use", "title": "Hit what is marked", "text": "A marked creature takes 25% more from blades, bullets and blasts, yours and your friends'. Parry, then hit it while the mark is there.",
-					"foes": foes, "count": func() -> Array: return [s.n("boost"), 5], "hint": func() -> String: return "The mark is on. Hit!" if s.marked("mark") else ""}])
+				{"id": "use", "title": "Hit who is exposed", "text": "An exposed creature takes 25% more from everything, yours and your friends'. Parry, then hit it while the sign is there.",
+					"foes": foes, "count": func() -> Array: return [s.n("boost"), 5], "hint": func() -> String: return "It is exposed. Hit!" if s.marked("mark") else ""}])
 		"gun":
 			var foes := [["brute", {"hp": 6.0, "still": true}, 1, 8.0]]
 			out.append_array([
-				{"id": "trick", "title": "Your bullets pin", "text": "Shoot with {attack}. A bullet pins a creature for 2 seconds: it is slow. That gives you room, so step back and shoot again.",
+				{"id": "trick", "title": "Your bullets expose them", "text": "Shoot with {attack}. For 2 seconds the creature is slow and exposed. That gives you room, so step back and shoot again.",
 					"foes": foes, "enter": func() -> void: s.arm("pistol", "gun"), "tick": func() -> void: s.have({"ammo": 60}), "count": func() -> Array: return [s.n("ev:kit:pin"), 1]},
-				{"id": "use", "title": "Hurt what is pinned", "text": "A pinned creature takes 25% more from bullets, heavy blows and blasts. Keep shooting, and spend your power with {heavy} while it is pinned.",
+				{"id": "use", "title": "Hit who is exposed", "text": "An exposed creature takes 25% more from everything, yours and your friends'. Keep shooting, and spend your power with {heavy} while the sign is there.",
 					"foes": foes, "tick": func() -> void: s.have({"ammo": 60}), "count": func() -> Array: return [s.n("boost"), 6]}])
 		"engineer":
 			var foes := [["crawler", {"hp": 10.0, "still": true}, 2, 5.0]]
 			out.append_array([
 				{"id": "trick", "title": "Your roll sets a turret", "text": "Roll with {roll}. A small turret stays where you started and shoots what comes near for 8 seconds. The next one is ready after a short wait.",
 					"foes": foes, "count": func() -> Array: return [s.n("ev:move:turret"), 2]},
-				{"id": "use", "title": "Hit what it shorts", "text": "What a turret hits takes 25% more from you and your friends for 4 seconds. Stay near your turret and hit with {attack}.",
-					"foes": foes, "count": func() -> Array: return [s.n("boost"), 5], "hint": func() -> String: return "They are shorted. Hit!" if s.marked("short") else ""}])
+				{"id": "use", "title": "Hit who is exposed", "text": "Your turret exposes what it hits: for 4 seconds it takes 25% more from everything, yours and your friends'. Stay near your turret and hit with {attack}.",
+					"foes": foes, "count": func() -> Array: return [s.n("boost"), 5], "hint": func() -> String: return "They are exposed. Hit!" if s.marked("short") else ""}])
 		"medic":
 			var foes := [["crawler", {"hp": 10.0, "only": ["late_bite"], "eager": true}, 1, 5.0]]
 			out.append_array([
 				{"id": "trick", "title": "Your parry is a shield", "text": "Parry the bite: {guard} as the gold ring touches you. It shields you, and the teammate nearest to you.",
 					"foes": foes, "count": func() -> Array: return [mini(s.n("ev:move:cover"), 1), 1], "hint": _ring_hint},
-				{"id": "use", "title": "Dose it", "text": "Your bullets and the third blow of a combo dose a creature. For 5 seconds it takes 25% more from everybody. Hit three times, then go on.",
-					"foes": [["crawler", {"hp": 12.0, "still": true}, 1, 4.0]], "count": func() -> Array: return [s.n("boost"), 5], "hint": func() -> String: return "It is dosed. Hit!" if s.marked("dose") else ""}])
+				{"id": "use", "title": "Expose it", "text": "Your bullets and the third blow of a combo expose a creature. For 5 seconds it takes 25% more from everything, yours and your friends'. Hit three times, then go on.",
+					"foes": [["crawler", {"hp": 12.0, "still": true}, 1, 4.0]], "count": func() -> Array: return [s.n("boost"), 5], "hint": func() -> String: return "It is exposed. Hit!" if s.marked("dose") else ""}])
 		"mage":
 			var foes := [["crawler", {"hp": 12.0, "still": true}, 2, 4.0]]
 			out.append_array([
-				{"id": "trick", "title": "Two chills freeze", "text": "Spells, bullets and the third blow of a combo chill a creature. Chill it twice and it freezes. Try {spell_1}, then your wand.",
+				{"id": "trick", "title": "Two chills freeze", "text": "Spells, bullets and the third blow of a combo chill a creature. Chill it twice and it freezes, and what is frozen is exposed. Try {spell_1}, then your wand.",
 					"foes": foes, "tick": func() -> void: s.fighter().mana = s.fighter().max_mana, "count": func() -> Array: return [s.n("ev:kit:freeze"), 2]},
 				{"id": "use", "title": "Break the ice", "text": "A heavy blow on something frozen bursts the ice and hurts everything near it. A heavy shot counts too. Freeze one, then {heavy}.",
 					"foes": foes, "tick": func() -> void: s.fighter().mana = s.fighter().max_mana, "count": func() -> Array: return [s.n("ev:kit:shatter"), 1]}])
@@ -226,10 +226,10 @@ func _klass() -> Array:
 				{"id": "trick", "title": "Your roll leaves a charge", "text": "Roll through them with {roll}. A charge stays where you started and goes off a second later. The next one is ready after a short wait.",
 					"foes": foes, "count": func() -> Array: return [s.n("crack_roll"), 2],
 					"hint": func() -> String: return "Start the roll right beside them: the charge stays where you begin" if s.recent("fx:roll") else ""},
-				{"id": "burst", "title": "Your heavy blows burst", "text": "{heavy} makes a blast round what it hits, with either weapon. Blasts crack a creature open for 5 seconds.",
+				{"id": "burst", "title": "Your heavy blows burst", "text": "{heavy} makes a blast round what it hits, with either weapon. Blasts expose a creature for 5 seconds.",
 					"foes": foes, "count": func() -> Array: return [s.n("act:heavy") + s.n("act:rise") + s.n("act:crush") + s.n("act:light") + s.n("power_shot"), 2]},
-				{"id": "use", "title": "Hit what is cracked", "text": "A cracked creature takes 25% more from blasts and blades. Roll in, let the charge go off, then hit or shoot with {attack}.",
-					"foes": foes, "count": func() -> Array: return [s.n("boost"), 5], "hint": func() -> String: return "They are cracked open. Hit!" if s.marked("crack") else ""}])
+				{"id": "use", "title": "Hit who is exposed", "text": "An exposed creature takes 25% more from everything, yours and your friends'. Roll in, let the charge go off, then hit or shoot with {attack}.",
+					"foes": foes, "count": func() -> Array: return [s.n("boost"), 5], "hint": func() -> String: return "They are exposed. Hit!" if s.marked("crack") else ""}])
 	var crowd := [["crawler", {"hp": 2.5, "still": true}, 4, 5.5]]
 	out.append_array([
 		{"id": "drawn", "title": "The drawn attack", "text": "Fighting fills the round meter by your health. It has three bars, and one buys this. " + DRAWN[k][1],
@@ -421,7 +421,7 @@ func _friends() -> Array:
 		{"id": "look", "title": "Sam points back", "text": "A friend's ping shows in their colour, in the world and on the map. Go and see what Sam found.",
 			"enter": func() -> void: s.friend_ping(), "tick": func() -> void: s.friend_ping(true),
 			"point": func() -> Array: return s.marker(s.ping_at, "mark", "Sam's ping"), "done": func() -> bool: return s.pos().distance_to(s.ping_at) < 3.0},
-		{"id": "crack", "title": "Marks work for everyone", "text": "Sam is an Explosives expert and has cracked this creature open: blades and blasts do 25% more to it. Marks and pins work the same way. Hit it with your blade.",
+		{"id": "crack", "title": "Exposed works for everyone", "text": "Sam is an Explosives expert and has exposed this creature: everything does 25% more to it, whoever deals it. Every class can expose enemies in its own way. Hit it.",
 			"foes": [["crawler", {"hp": 12.0, "still": true}, 1, 5.0]], "tick": func() -> void: s.crack_all(), "count": func() -> Array: return [s.n("boost"), 4]},
 		{"id": "revive", "title": "Get Sam up", "text": "A fallen friend waits 20 seconds for you. Stand beside them and hold {use} for 3 seconds, and they are back. Sam has fallen. Help.",
 			"enter": func() -> void: s.friend_down(true), "point": func() -> Array: return s.marker(s.friend_at(), "people", "Sam is down"),

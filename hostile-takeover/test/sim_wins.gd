@@ -245,10 +245,12 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "",
 		sim.step(DT)
 		for e: Dictionary in sim.drain_events():
 			if heavy != "" and int(e.get("pid", 0)) == pid:      # as main.gd passes them on
-				if e.kind == "foe_hit" and e.get("how", "") == "gun" and not e.has("lvl") and not e.has("beam"):
+				if e.kind == "foe_hit" and (e.get("how", "") == "gun" or e.has("fired")) and not e.has("lvl") and not e.has("beam"):
 					f.shot_landed()
 				elif e.kind == "foe_hit" and e.has("special") or e.kind == "move" and e.get("what", "") == "stick_burst" and int(e.get("hit", 0)) > 0:
 					f.special_landed()
+			if e.kind == "foe_hit" and f.own_id != "" and e.get("item", "") == f.own_id and int(e.get("pid", 0)) == pid and not e.has("plain"):
+				f.own_landed()               # 6.3
 			if e.kind == "move" and e.get("what", "") == "load" and int(e.get("pid", 0)) == pid:
 				f.loaded(String(e.gun))      # 5.10
 			elif e.kind == "move" and e.has("for"):

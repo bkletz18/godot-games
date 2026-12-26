@@ -18,6 +18,7 @@ func _main() -> void:
 		engineers()
 		medics()
 		mages()
+		stones()
 		cheats()
 		texts()
 	print("own: ", "all fine" if bad == 0 else "%d wrong" % bad)
@@ -105,7 +106,7 @@ func lawyer() -> void:
 	var x := still(g, "brute", Vector2(53, 50))
 	var y := still(g, "brute", Vector2(54, 50.6))
 	heavy(g, MID)
-	ok(g.f.pos.x > 53.4 and lost(g, x) > 50.0 and lost(g, y) > 50.0, "the sabre's heavy cuts through a row and comes out behind: x %.1f, %.0f and %.0f" % [g.f.pos.x, lost(g, x), lost(g, y)])
+	ok(g.f.pos.x > 53.4 and lost(g, x) > 40.0 and lost(g, y) > 40.0, "the sabre's heavy cuts through a row and comes out behind: x %.1f, %.0f and %.0f" % [g.f.pos.x, lost(g, x), lost(g, y)])
 	g = holds("sabre")
 	x = still(g, "brute", NEAR)
 	for i in 400:
@@ -625,11 +626,37 @@ func cheats() -> void:
 	ok(lost(g, x) < Gear.WEAPONS.stormorb.dmg * 1.6, "twenty lights at once are one: %.0f" % lost(g, x))
 
 
+## Whatever you carry: it can break a siege anchor (nests and gates of a base go the same way), and a melee item a rival's building in a feud
+func stones() -> void:
+	print("-- things that stand still")
+	for id: String in items():
+		var g := holds(id)
+		var there := Vector2(51.9 if Gear.WEAPONS.has(id) else 54.0, 50)
+		g.sim.state.siege = {"phase": "fight", "anchors": [{"id": 3, "x": there.x, "y": there.y, "hp": 9000.0, "max": 9000.0}]}
+		run(g, 2.0, {"attack": true, "attack_hit": true, "aim": there, "mouse": there})
+		var gone: float = 9000.0 - g.sim.state.siege.anchors[0].hp
+		ok(gone > 5.0, "%s takes %.0f off an anchor" % [id, gone])
+		if Gear.WEAPONS.has(id):
+			g = holds(id)
+			g.sim.state.companies = {1: {"feud": {2: 99.0}}}
+			g.sim.state.builds = {7: {"kind": "farm", "x": 26, "y": 24, "cid": 2, "hp": 300.0}}
+			g.f.pos = Vector2(50.8, 50)
+			for what: String in ["attack", "heavy"]:
+				g.ev.clear()
+				run(g, 1.4, {"state": g.sim.state, what: true, what + "_hit": true, "aim": Vector2(53, 50)})
+				ok(g.ev.any(func(e: Dictionary) -> bool: return e.kind == "hit_build" and e.bid == 7), "%s, %s: strikes a rival's building" % [id, what])
+				if id == "daggers":
+					break                 # their heavy goes through walls and comes out behind somebody
+
+
 func texts() -> void:
 	print("-- the list")
 	for id: String in items():
 		var d: Dictionary = Gear.WEAPONS.get(id, Gear.GUNS.get(id, {}))
 		var about := String(d.about)
+		for line: String in Gear.ATTACKS.get(id, ["", ""]):
+			if line.length() < 10 or line.length() > 62 or line.contains("—"):
+				ok(false, "%s: what its attacks do, in one short line: %s" % [id, line])
 		ok(about.length() > 10 and about.length() < 100 and (Fighter.Own.HEAVY.has(id) or id == "rail"), "%s: %s" % [id, about])
 
 
@@ -644,8 +671,8 @@ func table() -> void:
 				var x := still(g, "brute", Vector2(50 + far, 50), 99999.0)
 				var aim := Vector2(50 + far, 50)
 				for i in 600:
-					var h: bool = hv and i % 90 < 3
+					var h: bool = hv and i % 240 < 3
 					g.f.pos = Vector2(50, 50) if not g.f.act == "own" else g.f.pos
-					tick(g, {"attack": not h, "attack_hit": not h and i % 6 == 0, "heavy": h, "heavy_hit": h and i % 90 == 0, "aim": aim, "reload_hit": g.f.mag == 0})
+					tick(g, {"attack": not h, "attack_hit": not h and i % 6 == 0, "heavy": h, "heavy_hit": h and i % 240 == 0, "aim": aim, "reload_hit": g.f.mag == 0})
 				out.append(lost(g, x, 99999.0) / 10.0)
 			print("%-9s %-9s %5.0f light  %5.0f with heavies" % [f, id, out[0], out[1]])

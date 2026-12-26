@@ -176,6 +176,10 @@ func mana() -> void:
 				for e: Dictionary in f.step(DT, {"aim": Vector2(53, 50), what + "_hit": first}, foes, Callable()):
 					if e.kind == "strike":
 						hits[e.fid] = true
+					elif e.kind == "own" and e.what == "heavy":      # 6.3: the host says whom it hurt (main.gd passes it on), once for each
+						for fid: int in foes:
+							hits[fid] = true
+							f.own_landed(10.0)
 				first = false
 				t += DT
 			plain = Fighter.MANA_TIME * t
@@ -254,14 +258,14 @@ func aim() -> void:
 func power() -> void:
 	var f := fresh({"weapon": "sabre"})
 	var foes := {1: foe("brute", f.pos + Vector2(1.8, 0))}
+	var said_own := func(ev: Array) -> Array: return ev.filter(func(e: Dictionary) -> bool: return e.kind == "own" and e.what == "heavy")
 	var r := play(f, [[0.1, {"heavy": true, "heavy_hit": true}], [1.4, {}]], foes)
-	var heavy0: Array = r.ev.filter(func(e: Dictionary) -> bool: return e.kind == "strike")
-	ok(r.acts == ["heavy"] and heavy0.size() == 1 and not heavy0[0].has("lvl") and not heavy0[0].has("push"), "the heavy key with no power: the weapon's own heavy blow, nothing thrown")
-	var base: float = heavy0[0].dmg / Fighter.POWER_DMG[0] if heavy0.size() == 1 else 1.0
+	# 6.3: the heavy key gives each weapon's own attack, at every level and in the middle of a combo too. What each does: test/own.gd
+	ok(said_own.call(r.ev).size() == 1 and int(said_own.call(r.ev)[0].lvl) == 0 and not r.ev.any(func(e: Dictionary) -> bool: return e.kind == "strike"), "the heavy key with no power: the weapon's own heavy attack")
 	r = play(fresh(), [[0.1, {"attack": true, "attack_hit": true}], [0.36, {}], [0.1, {"heavy_hit": true}], [1.2, {}]])
-	ok(r.acts == ["swing1", "rise"], "click, heavy: uppercut %s" % [r.acts])
+	ok(r.acts == ["swing1"] and said_own.call(r.ev).size() == 1, "click, heavy: the same %s" % [r.acts])
 	r = play(fresh(), [[0.1, {"attack": true, "attack_hit": true}], [0.36, {}], [0.1, {"attack": true, "attack_hit": true}], [0.36, {}], [0.1, {"heavy_hit": true}], [1.2, {}]])
-	ok(r.acts == ["swing1", "swing2", "crush"], "click, click, heavy: finisher %s" % [r.acts])
+	ok(r.acts == ["swing1", "swing2"] and said_own.call(r.ev).size() == 1, "click, click, heavy: the same %s" % [r.acts])
 	# building it
 	f = fresh({"weapon": "sabre"})
 	play(f, [[1.0, {"attack": true, "attack_hit": true}]], foes)
@@ -306,15 +310,19 @@ func power() -> void:
 		f._built_left = 9.0
 		foes = {1: foe("brute", f.pos + Vector2(1.8, 0)), 2: foe("crawler", f.pos + Vector2(7.5, 0.3))}
 		r = play(f, [[0.1, {"heavy": true, "heavy_hit": true}], [1.4, {}]], foes)
-		var st: Array = r.ev.filter(func(e: Dictionary) -> bool: return e.kind == "strike" and e.fid == 1)
-		var far: Array = r.ev.filter(func(e: Dictionary) -> bool: return e.kind == "strike" and e.fid == 2)
-		var good: bool = st.size() == 1 and st[0].get("lvl", 0) == lvl and st[0].get("push") is Vector2 and is_equal_approx(st[0].push.length(), Fighter.POWER_PUSH[lvl]) and f.built == 0.0
-		if lvl < 3:
-			ok(good and r.acts == ["heavy"] and far.is_empty() and is_equal_approx(st[0].dmg, base * Fighter.POWER_DMG[lvl]) and "power" in r.fx,
-				"level %d: the heavy blow does %d%%, throws %.1f m and spends the power" % [lvl, roundi(Fighter.POWER_DMG[lvl] * 100.0), Fighter.POWER_PUSH[lvl]])
-		else:
-			ok(good and r.acts == ["light"] and far.size() == 1 and is_equal_approx(st[0].dmg, base * Fighter.POWER_DMG[3]),
-				"level 3: a blade of light along the ground, %d%% on everything in a line of %d m" % [roundi(Fighter.POWER_DMG[3] * 100.0), int(Fighter.SWINGS.light.line)])
+		var own: Array = said_own.call(r.ev)
+		ok(own.size() == 1 and int(own[0].lvl) == lvl and f.built == 0.0 and "power" in r.fx, "level %d: it goes out with that much power and spends all of it" % lvl)
+	var hits := []
+	for lvl in [0, 1, 2, 3]:
+		var h := game({"weapon": "sabre"})
+		var b1 := still(h, "brute", Vector2(52, 50), {"hp": 5000.0, "max": 5000.0})
+		h.sim.foes.add_power(1, float(lvl))
+		h.f.built = float(lvl)
+		h.f._built_left = 9.0
+		for k in 60:
+			tick(h, {"heavy_hit": k == 0, "aim": Vector2(52, 50)})
+		hits.append(5000.0 - h.sim.state.foes[b1].hp)
+	ok(hits[0] > 0.0 and hits[1] > hits[0] and hits[2] > hits[1] and hits[3] > hits[2] * 1.1, "each level hits harder: %s" % [hits.map(func(n: float) -> int: return roundi(n))])
 	ok(Fighter.swing_of("slam", "hammer", "p1").r > Fighter.swing_of("slam", "hammer").r, "the hammer's heavy covers more ground once it has power")
 	# the host believes power only as far as it saw it built
 	var g := game()
@@ -334,7 +342,7 @@ func power() -> void:
 	for k in 90:
 		tick(g, {"heavy_hit": k == 0, "heavy": k < 5, "aim": Vector2(52, 50)})
 	var took: float = was - g.sim.state.foes[a].hp
-	ok(took > w.dmg * Fighter.SWINGS.light.dmg * Fighter.POWER_DMG[3] * 0.95 and said(g, "foe_hit").any(func(e: Dictionary) -> bool: return e.get("lvl", 0) == 3), "built honestly, the blade of light lands in full on the host: %d (a plain heavy is %d)" % [roundi(took), roundi(w.dmg * 2.3)])
+	ok(took > w.dmg * 2.0 * Fighter.Own.POWER[3] * 0.95 and said(g, "foe_hit").any(func(e: Dictionary) -> bool: return e.get("lvl", 0) == 3), "built honestly, full power lands in full on the host: %d (without power %d)" % [roundi(took), roundi(w.dmg * 2.0)])
 
 
 # ---------------------------------------------------------------- C5 the swap, and the gun's heavies
@@ -352,34 +360,28 @@ func guns() -> void:
 	f.mag = f.mag_max
 	f._gun_wait = 0.0
 	r = play(f, [[0.4, {"heavy_hit": true, "ammo": 50}]])
-	shots = r.ev.filter(func(e: Dictionary) -> bool: return e.kind == "shoot")
-	ok(shots.size() == 1 and shots[0].get("heavy", -1) == 0 and f.mag == f.mag_max - int(Fighter.GUN_HEAVY[0].cost), "the heavy key with a gun: one harder shot for %d bullets" % int(Fighter.GUN_HEAVY[0].cost))
+	ok(r.ev.filter(func(e: Dictionary) -> bool: return e.kind == "own" and e.id == "pistol" and e.what == "heavy").size() == 1 and f.mag == 0, "the heavy key with a gun: its own heavy, the pistol empties itself")
+	play(f, [[1.0, {}]])
+	f.mag = f.mag_max
 	play(f, [[0.1, {"swap_hit": true}]])
 	r = play(f, [[0.5, {"attack": true, "attack_hit": true}]])
 	ok(f.hand == "blade" and r.acts.size() >= 1, "swapped back, a click swings again")
 	r = play(f, [[0.5, {"shoot_hit": true, "ammo": 50}]])
 	ok(r.ev.any(func(e: Dictionary) -> bool: return e.kind == "shoot"), "the quick shot key still fires with the blade in the hand")
 	# on the host: each level
-	for lvl in [0, 1, 2]:
+	var most := []
+	for lvl in [0, 1, 2, 3]:
 		var g := game()
-		var ids := []
-		for k in 4:
-			ids.append(still(g, "brute", Vector2(53 + k * 2.2, 50), {"hp": 5000.0, "max": 5000.0}))
+		var id := still(g, "brute", Vector2(53, 50), {"hp": 5000.0, "max": 5000.0})
 		g.sim.foes.add_power(1, float(lvl))
 		g.f.built = float(lvl)
 		g.f._built_left = 9.0
 		g.f.hand = "gun"
-		for k in 40:
+		for k in 60:
 			tick(g, {"heavy_hit": k == 0})
-		var hurt := 0
-		var most := 0.0
-		for id: int in ids:
-			var n: float = 5000.0 - g.sim.state.foes[id].hp
-			hurt += 1 if n > 0.0 else 0
-			most = maxf(most, n)
-		ok(hurt == 1 + int(Fighter.GUN_HEAVY[lvl].pierce) or (hurt == 4 and int(Fighter.GUN_HEAVY[lvl].pierce) >= 3) and most > Gear.GUNS.pistol.dmg * Fighter.GUN_HEAVY[lvl].dmg - 0.1,
-			"gun, level %d: %d%% and through %d in a row (hit %d, %.1f each)" % [lvl, roundi(Fighter.GUN_HEAVY[lvl].dmg * 100.0), int(Fighter.GUN_HEAVY[lvl].pierce), hurt, most])
-	var b := game()
+		most.append(5000.0 - g.sim.state.foes[id].hp)
+	ok(most[0] > Gear.GUNS.pistol.dmg * 4.0 and most[1] > most[0] and most[2] > most[1] and most[3] > most[2], "the whole magazine from the hip, harder with each level: %s" % [most.map(func(n: float) -> int: return roundi(n))])
+	var b := game({"gun": "rail"})
 	var near := still(b, "brute", Vector2(55, 50), {"hp": 5000.0, "max": 5000.0})
 	var far := still(b, "brute", Vector2(61, 50.4), {"hp": 5000.0, "max": 5000.0})
 	var off := still(b, "brute", Vector2(55, 56), {"hp": 5000.0, "max": 5000.0})
@@ -392,12 +394,12 @@ func guns() -> void:
 		tick(b, {"heavy_hit": k == 0})
 	var st: Dictionary = b.sim.state.foes
 	ok("beam" in b.fx and 5000.0 - st[near].hp > 60.0 and 5000.0 - st[far].hp > 60.0 and st[off].hp == 5000.0 and b.f.mag == 0,
-		"gun, level 3: the beam bites everything on its line for %.1f s (%d and %d, nothing beside it) and empties the gun" % [Fighter.BEAM_TIME, roundi(5000.0 - st[near].hp), roundi(5000.0 - st[far].hp)])
+		"the Rail rifle's beam bites everything on its line for %.1f s (%d and %d, nothing beside it) and empties the gun" % [Fighter.BEAM_TIME, roundi(5000.0 - st[near].hp), roundi(5000.0 - st[far].hp)])
 	ok(b.f.pos.x < from.x - 2.0, "and its recoil slides you back: %.1f m" % (from.x - b.f.pos.x))
-	b = game()
+	b = game({"gun": "rail"})
 	near = still(b, "brute", Vector2(55, 50), {"hp": 5000.0, "max": 5000.0})
 	for k in 12:
-		b.sim.foes.from_fighter(1, {"kind": "beam", "gun": "pistol", "at": Vector2(50, 50), "dir": 0.0})
+		b.sim.foes.from_fighter(1, {"kind": "beam", "gun": "rail", "at": Vector2(50, 50), "dir": 0.0})
 		b.sim.foes.t += 0.1
 	ok(b.sim.state.foes[near].hp == 5000.0, "the host ignores a beam nobody earned")
 

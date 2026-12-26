@@ -574,12 +574,13 @@ func _nests(dt: float) -> void:
 				continue
 			info.hit["nest%s" % id] = true
 			var how: String = info.get("how", "spell")
-			if info.get("blast", 0.0) <= 0.0:      # a shell's blast does it instead
+			if info.get("blast", 0.0) <= 0.0 or how == "spell":      # a shell's blast does it instead, a magic one's doesn't reach things
 				_hurt_nest(id, info.get("dmg", Attacks.SHOTS[s.kind].dmg * info.get("power", 1.0)), s.cid, how)
 			if info.get("blast", 0.0) > 0.0 or info.hit.size() > info.get("pierce", Attacks.SHOTS[s.kind].get("pierce", 0)):
 				s.x = by.x                # it ends here, and a shell goes off
 				s.y = by.y
 				s.left = 0.0
+				info.bounces = 0          # nor does it bounce off
 				break
 	for z: Dictionary in st.zones:
 		var n := 0.0
@@ -1626,7 +1627,7 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 	if how == "gun":
 		posture *= d.get("gun_sway", 1.0)
 	if cid > 0:
-		if f.get("ice", 0.0) > 0.0 and (how in ["heavy", "blast", "ult"] or how == "gun" and more.has("lvl")):      # 6.2: a heavy shot counts as a heavy blow
+		if f.get("ice", 0.0) > 0.0 and (how in ["heavy", "blast", "ult"] or how in ["gun", "spell"] and more.has("lvl")):      # 6.2: a heavy shot counts as a heavy blow
 			Moves.Six.shatter(self, fid, f, cid)      # 6.1: the ice around it bursts first
 			if not st.foes.has(fid) or f.act == "dead" or f.hp <= 0.0:
 				return 0.0
@@ -1635,11 +1636,11 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 	n = Arsenal.Own.before(self, fid, f, n, cid, how, more)      # 6.3: what other items left on it
 	if n < 0.0:
 		return 0.0                        # it stands still in time: this lands later
-	var boost := Gear.marked(f, how)
+	var boost := Gear.marked(f)
 	if boost > 1.0:
 		n *= boost
 		more = _with(more, "boost", true)
-	var family: String = Gear.FAMILY_OF.get(how, "")
+	var family: String = "gun" if more.has("fired") else Gear.FAMILY_OF.get(how, "")      # fired: a shell out of somebody's own gun
 	if boss and family != "" and family == hard():
 		n *= Gear.HARD
 		posture *= Gear.HARD

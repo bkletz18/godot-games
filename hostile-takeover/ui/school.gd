@@ -509,6 +509,9 @@ func _own(e: Dictionary) -> void:
 		"shoot", "beam":
 			if what == "beam" or int(e.get("heavy", 0)) >= 1:
 				note("power_shot")
+		"own":                            # 6.3: an item's own attack
+			if e.get("own", "") == "heavy":
+				note("power_shot" if Gear.GUNS.has(e.get("id", "")) else "act:heavy")
 		"power":
 			note("power" if int(e.get("lvl", 0)) >= 1 else "weak_heavy")
 		"swap":
@@ -528,7 +531,7 @@ func _watch() -> void:
 	if f.act != _act:
 		_act = f.act
 		note("act:" + _act)
-		if _act == "heavy" and f._lvl == 0:
+		if (_act == "heavy" or _act == "own" and f.own_what == "heavy") and f._lvl == 0:
 			note("weak_heavy")
 	if int(main._lock) != _was_lock:
 		_was_lock = int(main._lock)
@@ -726,7 +729,10 @@ func have(goods: Dictionary) -> void:
 func arm(gun: String, hand := "") -> void:
 	if not Gear.can_hold(Gear.klass_of(me()), gun):
 		gun = String(Gear.STARTERS[Gear.klass_of(me())].gun)
-	if String(me().get("gun", "")) == "":
+		if Gear.GUNS[gun].get("magic", false):      # 6.3: a lesson about guns needs one that fires bullets
+			gun = {"blade": "returner", "engineer": "rivet"}.get(Gear.klass_of(me()), gun)
+	var held := String(me().get("gun", ""))
+	if held == "" or Gear.GUNS.get(held, {}).get("magic", false):
 		if not gun in company().owned_gear:
 			company().owned_gear.append(gun)
 		me()["gun"] = gun

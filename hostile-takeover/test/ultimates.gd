@@ -508,7 +508,7 @@ func slow_and_keys() -> void:
 	for what: String in ["draw", "call"]:
 		var solo: Array = Fighter.slow_time(what, true)
 		var friends: Array = Fighter.slow_time(what, false)
-		ok(float(solo[0]) < 1.0 and float(solo[1]) > 0.0 and float(friends[0]) == 1.0 and float(friends[1]) == 0.0, "%s: the world slows alone and never with friends" % what)
+		ok((float(solo[0]) < 1.0) == (what == "draw") and float(friends[0]) == 1.0 and float(friends[1]) == 0.0, "%s: the world %s alone, never with friends" % [what, "slows" if what == "draw" else "goes on (5.17), also"])
 	# the same real seconds to draw in, alone and with friends
 	var t := {}
 	for solo: bool in [true, false]:
