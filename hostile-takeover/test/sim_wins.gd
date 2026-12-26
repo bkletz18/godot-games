@@ -9,6 +9,7 @@ extends SceneTree
 ## A fifth word plays the heavy key as well (5.9): "first" = the blow everybody has, at three power marks; "slash", "ricochet" or "sticky" = that
 ## won move, on every weapon it fits, at two marks. Without it the player only makes normal blows.
 ## "weave_rail" (or another gun): normal blows, and that gun fired in between whenever a hit has put a bullet back.
+## A sixth word gives lasting boosts (data/boons.gd): "boons" = every thing the mystery box holds, so every ceiling is reached; a number = that many draws.
 ## The row filter "class" plays the 24 class rows only (the table the balance is tuned on).
 ## It checks nothing: the numbers are for whoever tunes the siege. One fight takes 3 to 8 seconds here.
 
@@ -19,6 +20,7 @@ const AVERAGE := [0.06, 0.2]          # timing error in seconds and the share of
 const LIMIT := 1500.0                 # seconds: a siege that long counts as lost
 const CAMP_SHELLS := 40               # what a prepared camp holds when the siege starts
 var heavy := ""                        # the fifth word: how the heavy key is played, "" = never
+var boons := ""                       # the sixth word
 var used := 0                         # how many heavy blows were asked for, all fights of a row
 var camp_rations := SimSiege.CAMP_RATIONS      # what the first camp arrives with: twice back on your feet, less what mending takes
 const STORE_SHELLS := 20              # and what waits in storage
@@ -87,6 +89,7 @@ func _main() -> void:
 	var first := int(args[2]) if args.size() > 2 else 1
 	camp_rations = int(args[3]) if args.size() > 3 and args[3] != "-" else camp_rations
 	heavy = args[4] if args.size() > 4 and args[4] != "none" else ""
+	boons = args[5] if args.size() > 5 else ""
 	print("siege wins of %d, alone on %s, steel sabre and vest, the average player, %d rations at the camp (LONG %.2f, mortar every %.1f / %.1f / %.1f s, shell %d)" % [n, EASE, camp_rations, SimSiege.LONG,
 		SimSiege.mortar_every(0), SimSiege.mortar_every(1), SimSiege.mortar_every(2), int(SimSiege.SHELL_DMG)])
 	for row: Array in ROWS:
@@ -172,6 +175,15 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "",
 		for id: String in Gear.KIT:
 			if Gear.KIT[id].family == klass:
 				p.kit.append_array([id, id])
+	if boons == "boons":
+		for id: String in Boons.BOX:
+			Boons.give(p, "box", id, Boons.BOX[id].tier)
+	else:
+		var luck := RandomNumberGenerator.new()
+		luck.seed = world_seed * 7 + 3
+		for i in int(boons):
+			var d: Dictionary = Sim.Box.draw(Sim.look(sim.state, pid), "warden", luck.randf(), luck.randf())
+			Boons.give(p, "box", d.id, d.tier)
 	_build(sim, pid, "generator")
 	var factory := _build(sim, pid, "factory")
 	if factory != 0:
