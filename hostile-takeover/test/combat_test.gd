@@ -387,8 +387,9 @@ func table(most := 12, only := "", guns_only := false) -> void:
 					low = minf(low, r.boss)
 					time += r.time
 				line += " | %s %d/%d %3.0fs %3.0f%%" % ["keeps away" if dodge == 1.0 else "and rolls", wins, n, time / n, low * 100]
-				if boss == "warden" and dodge < 1.0:      # 5.8: a gun-only player may win, up close and slowly
-					ok(wins == 0 or time / n > 200.0, "%s: only shooting the %s and rolling is slow, %.0f s" % [boss, gun, time / n])
+				var main_gun: bool = String(Gear.GUNS[gun].klass) != "" and Gear.main_hand(Gear.GUNS[gun].klass) == "gun"
+				if dodge < 1.0 and (boss == "warden" or main_gun):      # 5.8: a gun-only player may win, up close and slowly. 6.3: quicker with a gun that is somebody's main weapon
+					ok(wins == 0 or time / n > (130.0 if main_gun else 200.0), "%s: only shooting the %s and rolling is slow, %.0f s" % [boss, gun, time / n])
 				else:
 					ok(wins == 0, "%s: only shooting the %s never wins" % [boss, gun])
 			print(line)

@@ -90,6 +90,7 @@ const LIGHT := {
 const SWUNG := ["bayonet", "wrench", "pipe", "fan"]
 ## The bite of the things that follow or stay
 const T := {
+	"far_off": 0.5,
 	"flag_r": 5.0, "flag_left": 6.0, "flag": 0.2, "rift_wait": 1.0, "rift": 0.22, "tear_left": 1.6, "tear_len": 6.0,
 	"scales_far": 11.0, "scales_part": 1.2, "scales_most": 60.0, "scales_time": 9.0, "tie_left": 7.0, "tie_far": 7.0, "tie_part": 0.4,
 	"circle_left": 2.0, "cards_most": 12, "card": 8.5,
@@ -152,6 +153,8 @@ static func hit(h: Foes, pid: int, id: String, fid: int, n: float, posture: floa
 		if had.has("disruptive") and f.act == "attack" and not f.atk.is_empty() and f.act_t < f.atk.windup:
 			posture *= Gear.TUNE.disrupt
 			h._tell("disruptive", there, pid, fid)
+	if magic(id) and is_gun(id) and big(f) and not f.act in ["stagger", "held"] and not Arsenal.earned(h, pid, f):
+		n *= T.far_off                    # the second hand alone, and it never runs dry: a boss feels it whole once you fight it up close
 	if from != Vector2.INF:
 		if how == "gun":
 			n *= Arsenal.gun_part(h, pid, f, from.distance_to(there))

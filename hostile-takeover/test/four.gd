@@ -140,7 +140,7 @@ func _go() -> void:
 			match what:
 				"claim": r = await order(turn, "claim", {"cx": g.plot.x, "cy": g.plot.y})
 				"tractor": r = await order(turn, "machine")
-				"skill": r = await order(turn, "learn", {"id": "stamina"})
+				"skill": r = await order(turn, "learn", {"id": ["blade", "gun", "blast", "blade"][turn] + "_v1"})
 				"weapon": r = await order(turn, "gear", {"id": "sabre"})
 				"hunt":
 					await wait(30.0)
