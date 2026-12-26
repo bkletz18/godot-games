@@ -149,7 +149,7 @@ func _graphics() -> void:
 	var lines := get_window().size.y
 	_choice("quality", "Quality", {"low": "No shadows. For small or old graphics cards", "medium": "Moon shadows and more lamps", "high": "Lamps throw shadows too, dark corners, smooth edges", "ultra": "Everything, with mist that catches the light. For strong cards"}.get(Settings.v("quality"), ""),
 		[["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]])
-	_choice("window", "Window", "", [["window", "Window"], ["full", "Full screen"], ["exclusive", "Exclusive"]])
+	_choice("window", "Window", "Can stutter with vertical sync on some screens. Full screen runs more evenly" if Settings.v("window") == "exclusive" else "", [["window", "Window"], ["full", "Full screen"], ["exclusive", "Exclusive"]])
 	if Settings.v("window") == "window":
 		var most := DisplayServer.screen_get_size()
 		var sizes := [["", "Free"]]
