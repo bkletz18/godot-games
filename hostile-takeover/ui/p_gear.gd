@@ -92,15 +92,14 @@ func build() -> void:
 	if tab == "kit":
 		_kit()
 		return
-	if tab == "guns":
-		body.add_child(UiSkin.para("Swap to your gun with %s, then shoot with %s. Reload with %s." % [UiSkin.key("swap"), UiSkin.key("attack"), UiSkin.key("reload")]))
 	if tab == "spells":
 		_slots()
 	if not _table().has(pick.get(tab, "")):
 		pick[tab] = _worn() if _table().has(_worn()) else (String(_spells()[0]) if tab == "spells" and not _spells().is_empty() else _table().keys()[0])
 	for id: String in _table():
 		_line(id)
-	if tab == "guns":
+	if tab == "guns":                      # the guns come first: the part under them is tall, and little of this list shows at once
+		body.add_child(UiSkin.para("Swap to your gun with %s, then shoot with %s. Reload with %s." % [UiSkin.key("swap"), UiSkin.key("attack"), UiSkin.key("reload")]))
 		_ammo()
 	if _choosing and ui.together() and tab in ["melee", "guns"] and _own(pick[tab]):
 		_specials(pick[tab])
@@ -222,7 +221,7 @@ func _stats(id: String, kind := tab) -> Array:
 
 func _compare(id: String, kind := tab) -> Control:
 	var g := GridContainer.new()
-	g.columns = 2
+	g.columns = 3 if kind == "guns" else 2
 	g.add_theme_constant_override("h_separation", 22)
 	g.add_theme_constant_override("v_separation", 7)
 	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -250,6 +249,10 @@ func _compare(id: String, kind := tab) -> Control:
 func _detail(id: String) -> void:
 	var d: Dictionary = _table()[id]
 	var kids: Array = [UiSkin.row([UiSkin.icon(("spell_" if tab == "spells" else "gear_") + id, 48), words(d["title"], d["about"])], 10)]
+	if tab == "guns" and _plain(id):
+		var away := UiW.Btn.new("Put away", func() -> void: ui.cmd("equip", {"id": id}), "tab")
+		away.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		kids[0].add_child(away)
 	if tab == "spells":
 		kids.append(UiSkin.lab("Costs %d mana" % roundi(float(d["mana"]) * (1.0 + Gear.stat(ui.me().get("skills", {}), "spell_cost"))), Color("9aa3ff"), 14, true))
 		if not _known(id):
@@ -282,8 +285,6 @@ func _detail(id: String) -> void:
 		kids.append(act("Use the plain one" if _worn() == id else "Use it", func() -> void: ui.cmd("equip", {"id": id}), func() -> float: return -1.0, func() -> String: return ""))
 	elif tab != "armor":
 		_hone_row(kids, id)
-	if tab == "guns" and _plain(id):
-		kids.append(UiW.Btn.new("Put the gun away", func() -> void: ui.cmd("equip", {"id": id}), "tab"))
 	foot.add_child(UiSkin.card(kids, 8))
 
 
@@ -294,6 +295,7 @@ func _hone_row(kids: Array, id: String) -> void:
 	for i in Gear.HONE_MOST:
 		var m := UiW.Meter.new(8, UiSkin.AMBER, 24)
 		m.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		m.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		m.put(1.0 if i < lv else 0.0)
 		marks.add_child(m)
 	if lv >= Gear.HONE_MOST:
@@ -301,9 +303,12 @@ func _hone_row(kids: Array, id: String) -> void:
 		kids.append(marks)
 		return
 	kids.append(UiSkin.rule())
-	kids.append(marks)
 	var c := Gear.hone_cost(id, lv)
-	kids.append(needs(c["needs"]))
+	var goods := needs(c["needs"]) as HFlowContainer
+	goods.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	goods.alignment = FlowContainer.ALIGNMENT_END
+	marks.add_child(goods)
+	kids.append(marks)
 	kids.append(act("Hone, +%d%% damage" % roundi(Gear.HONE_DMG * 100.0), func() -> void: ui.cmd("hone", {"id": id}), func() -> float: return float(c["cash"]),
 		func() -> String:
 			var has := lv < 2
