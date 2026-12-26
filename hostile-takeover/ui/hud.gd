@@ -850,8 +850,8 @@ func _draw_fight() -> void:
 
 ## Left and right edge of the free middle, or nothing when a menu fills it.
 func _middle() -> Vector2:
-	var side: bool = card_on() or (ui.facts.inside() or _chap.visible) and (size.x < 1240.0 or ui.free_right() < size.x)      # with a menu open the middle starts beside the chapter line
-	var l := 356.0 if ui.left_taken() else (332.0 if side else 8.0)
+	var side: bool = card_on() or (ui.facts.inside() or _chap.visible or _team_end > 0.0) and (size.x < 1240.0 or ui.free_right() < size.x)      # with a menu open the middle starts beside the chapter line and the team list
+	var l := 356.0 if ui.left_taken() else (342.0 if side else 8.0)
 	var r := ui.free_right()
 	if r >= size.x and (ui._mini.visible or _corner_taken()) and (side or ui.left_taken() or size.x < 1000.0 or _corner_taken()):
 		r = _corner().position.x - 8.0        # the small map and the camp plate keep their corner

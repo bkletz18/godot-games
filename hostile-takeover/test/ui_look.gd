@@ -247,9 +247,10 @@ func game_pages() -> void:
 	# each button opens its menu, the same button shuts it
 	for id: String in ["build", "company", "market", "character", "map"]:
 		var b: UiW.Nav = ui._nav_btns[id]
+		ui._cards.visible = false         # a card that comes by itself would lie over the buttons
 		await click(b.get_global_rect().get_center())
 		await frames(6)
-		ok(ui.nav_on(id) and b.on, "the %s button opens it" % id)
+		ok(ui.nav_on(id) and b.on, "the %s button opens it%s" % [id, "" if ui.nav_on(id) else ", under the pointer is %s" % get_viewport().gui_get_hovered_control()])
 		if id == "map":                   # the map fills the screen: right click or its key shuts it
 			ui.right_click()
 		else:
