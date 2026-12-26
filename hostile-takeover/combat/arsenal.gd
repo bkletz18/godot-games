@@ -323,6 +323,8 @@ static func cast(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) 
 		"meteor":
 			h.st.zones.append({"kind": "meteor", "x": to.x, "y": to.y, "r": 3.4, "left": 1.0, "cid": cid, "power": power})
 	h.emit({"kind": "cast", "cid": cid, "spell": id, "at": at, "dir": dir, "to": to})
+	var aim := DeckFx._nearest(h, to, 7.0, 1, [])
+	DeckFx.used(h, cid, "spell", Vector2(h.st.foes[aim[0]].x, h.st.foes[aim[0]].y) if not aim.is_empty() else to, dir, aim[0] if not aim.is_empty() else 0)
 
 
 static func _chain(h: Foes, cid: int, at: Vector2, dir: float, power: float) -> void:
@@ -653,6 +655,8 @@ static func step_zones(h: Foes, dt: float) -> void:
 						h.damage(fid, 7.0 * z.power, z.cid, 3.0, "spell")
 			"blades", "verdict", "crash", "mines", "coil", "barrier", "quarantine", "orb", "blizzard":
 				Spells.step(h, z, dt)
+			"card":
+				DeckFx.step_zone(h, z, dt)
 			"turret":                     # 6.1: the Engineer's
 				h.Moves.Six.step_turret(h, z, dt)
 			"meteor":
@@ -714,6 +718,7 @@ static func ult(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary) -
 			h.ult_end[cid] = h.t
 			h.release(fid)
 			var hits: int = u.good + u.perfect
+			DeckFx.finished(h, cid, fid, u.perfect >= Ult.pattern(u.weapon).n, hits == 0 or e.get("cut", false))
 			h.emit({"kind": "ult", "cid": cid, "what": "finish", "fid": fid, "at": there, "grade": 2 if u.perfect >= Ult.pattern(u.weapon).n else (1 if hits * 2 >= u.beats and hits > 0 else 0), "n": hits, "weapon": u.weapon})
 			if hits > 0 and not e.get("cut", false):
 				h.damage(fid, Ult.finisher(u.weapon, u.good, u.perfect, u.power), cid, 30.0, "ult")

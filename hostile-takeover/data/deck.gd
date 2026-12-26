@@ -17,7 +17,7 @@ const WORTH := [3, 6, 14, 30]          # essence for a card that is let go, time
 
 const SLOTS := ["attack", "parry", "roll", "spell", "ultimate"]
 const SLOT := {
-	"attack": {"title": "Attack", "when": "Your third hit"},
+	"attack": {"title": "Attack", "when": "Your third hit in a row, or every fifth bullet that lands"},
 	"parry": {"title": "Parry", "when": "Your parry"},
 	"roll": {"title": "Roll", "when": "Your roll"},
 	"spell": {"title": "Spell", "when": "Your spell"},
@@ -26,7 +26,7 @@ const SLOT := {
 const STEPS := [[2, 2, "Clear a nest"], [3, 2, "Take the ore depot"], [4, 3, "Build the siege camp"], [5, 3, ""]]
 
 ## id: [title, tier, is it an effect?, world ("" = every world), school, rule, a line for the fun of it, tags]
-## {5} in a rule is a number that grows with the level (see n). Tags of an effect: what it does. Of a booster: what an effect needs so that it helps.
+## {5} in a rule is a number that grows with the level, {1/2/3} says it for each level (see n). Tags of an effect: what it does. Of a booster: what an effect needs so that it helps.
 ##   hit = deals damage, area = has a reach, stay = lasts, ground = leaves something behind, give = heals, shields or feeds players
 const CARDS := {
 	"burn": ["Burn notice", 0, true, "", "Fire", "Leaves burning ground.", "You have thirty seconds to clear your desk.", "hit area stay ground"],
@@ -42,7 +42,7 @@ const CARDS := {
 	"long": ["Overtime", 0, false, "", "Time", "Lasts {50}% longer.", "You can sleep when we're profitable.", "stay"],
 	"boss": ["Small print", 0, false, "", "Law", "{25}% stronger on bosses.", "Read page 94. He didn't.", "hit"],
 	"copy": ["Carbon copy", 1, false, "", "Echo", "Happens again half a second later at {50}% strength.", "Same threat, second notice.", ""],
-	"jump": ["Chain of command", 1, false, "", "Spread", "Jumps to {1} more enemies.", "It's not my problem. It's his.", "hit"],
+	"jump": ["Chain of command", 1, false, "", "Spread", "Jumps to {1/2/3} more enemies.", "It's not my problem. It's his.", "hit"],
 	"kick": ["Kickback", 1, false, "", "Mana", "Gives you {3} mana for each enemy it hits.", "Call it a consulting fee.", "hit"],
 	"time": ["Insider timing", 2, false, "", "Timing", "Perfect timing makes it {100}% stronger.", "I had a feeling you'd swing there.", ""],
 	"grow": ["Compound interest", 2, false, "", "Growth", "{10}% stronger each time you use it, until you get hurt.", "Patience is just greed with a calendar.", ""],
@@ -124,7 +124,7 @@ const CARDS := {
 	"react": ["Chain reaction", 2, false, "hills", "Spread", "Each enemy it kills sets it off again on the spot.", "One thing led to another.", "hit"],
 	"steam": ["Head of steam", 2, false, "hills", "Time", "{20}% stronger for every 5 seconds you wait, up to {100}%.", "He counts to ten. Slowly.", ""],
 	"key": ["Keystone", 2, false, "hills", "Law", "Every card under it counts as one level higher.", "Pull it out and see.", ""],
-	"supply": ["Supply line", 2, false, "hills", "Flow", "Your other moves are ready {1} seconds sooner.", "Next day delivery of violence.", ""],
+	"supply": ["Supply line", 2, false, "hills", "Flow", "Your other moves are ready {1/1.5/2} seconds sooner.", "Next day delivery of violence.", ""],
 	"fist": ["The mountain moves in", 3, true, "hills", "Earth", "A giant stone fist crushes and stuns everything it hits.", "It has read the zoning laws.", "hit area stay"],
 	"wyrm": ["Drill wyrm", 3, true, "hills", "Machine", "A drill serpent bursts up and swallows weaker enemies.", "We dug too deep. It dug back.", "hit area"],
 	"heart": ["Heart of the hill", 3, false, "hills", "Life", "You heal for {10}% of the damage it does.", "It beats once a century. Today.", "hit"],
@@ -161,14 +161,18 @@ static func pool(where: String, t: int) -> Array:
 ## The i-th number in the rule of a card at this level. The fight reads its numbers here, so a card never says something else than it does
 static func n(id: String, lv: int, i := 0) -> float:
 	var found := _numbers().search_all(CARDS[id][5])
-	return roundf(float(found[i].get_string(1)) * PART[clampi(lv, 1, LEVELS) - 1]) if i < found.size() else 0.0
+	if i >= found.size():
+		return 0.0
+	var each := found[i].get_string(1).split("/")      # {5} grows by PART, {1/2/3} says every level itself
+	lv = clampi(lv, 1, LEVELS)
+	return float(each[lv - 1]) if each.size() == LEVELS else roundf(float(each[0]) * PART[lv - 1])
 
 
 static func rule(id: String, lv := 1) -> String:
 	var text: String = CARDS[id][5]
 	var found := _numbers().search_all(text)
 	for i in found.size():
-		text = text.replace(found[i].get_string(0), str(int(n(id, lv, i))))
+		text = text.replace(found[i].get_string(0), String.num(n(id, lv, i), 1).trim_suffix(".0"))
 	return text.replace(" 1 more enemies", " another enemy").replace(" 1 seconds", " 1 second")
 
 
@@ -177,7 +181,7 @@ static var _find: RegEx
 
 static func _numbers() -> RegEx:
 	if _find == null:
-		_find = RegEx.create_from_string("\\{(\\d+)\\}")
+		_find = RegEx.create_from_string("\\{([\\d./]+)\\}")
 	return _find
 
 

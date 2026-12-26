@@ -65,7 +65,7 @@ func _tables() -> void:
 		for lv in [1, 2, 3]:
 			fine = fine and not Deck.rule(id, lv).contains("{")
 	ok(fine, "every rule reads well at every level")
-	ok(Deck.rule("jump", 1) == "Jumps to another enemy." and Deck.rule("jump", 3) == "Jumps to 2 more enemies." and Deck.rule("wide", 2) == "Reaches 45% wider.", "and the numbers grow")
+	ok(Deck.rule("jump", 1) == "Jumps to another enemy." and Deck.rule("jump", 3) == "Jumps to 3 more enemies." and Deck.rule("wide", 2) == "Reaches 45% wider.", "and the numbers grow")
 
 
 func _odds() -> void:

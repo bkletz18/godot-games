@@ -112,6 +112,7 @@ const Moves := preload("res://combat/moves.gd")
 var _leashed := false                 # this step: a shared company, where creatures let go and keep out of boss fights
 var _fought := {}                     # pid -> when that fighter last traded a blow with any creature: a fight that goes on holds all of them
 var _ring := Vector2.INF              # this step: the middle of the arena of a boss that is being fought, INF when there is none
+var deck: Dictionary = DeckFx.fresh()      # what the cards on the players' moves are up to (combat/deck_fx.gd)
 var mv: Dictionary = Moves.fresh()    # 5.6: drawn attacks, class ultimates and caught shots that are running (see combat/moves.gd)
 
 
@@ -171,7 +172,7 @@ func _fresh() -> void:
 
 
 ## Events about what a fighter did carry "pid" (who) and "cid" (their company).
-const BY_FIGHTER := ["foe_hit", "shot", "cast", "ult", "trait", "build_hit", "kit", "ride", "launch", "beam", "move"]
+const BY_FIGHTER := ["foe_hit", "shot", "cast", "ult", "trait", "build_hit", "kit", "ride", "launch", "beam", "move", "card"]
 
 
 func emit(e: Dictionary) -> void:
@@ -511,6 +512,7 @@ func step(dt: float) -> void:
 			_ai.erase(fid)
 	Arsenal.step_ults(self, dt)
 	Moves.step(self, dt)
+	DeckFx.step(self, dt)
 	_nests(dt)
 	Arsenal.step_shots(self, dt)
 	Arsenal.step_zones(self, dt)
@@ -719,7 +721,7 @@ func _act(f: Dictionary, a: String) -> void:
 func _step_foe(fid: int, f: Dictionary, dt: float) -> void:
 	var a := _mind(fid, f)
 	var d: Dictionary = Attacks.FOES[f.kind]
-	for k: String in ["mark", "pin", "crack", "short", "dose", "cold", "served", "open", "tar", "smoke"]:
+	for k: String in ["mark", "pin", "crack", "short", "dose", "cold", "served", "open", "tar", "smoke", "canary", "hens"]:
 		if f.get(k, 0.0) > 0.0:
 			f[k] = maxf(0.0, f[k] - dt)
 	if f.act == "sleep":
@@ -939,6 +941,13 @@ func _aim_at(a: Dictionary, here: Vector2) -> bool:
 			a.at = Vector2(o.x, o.y)
 			a.trad = Attacks.radius_of(o)
 			return true
+		"lure":                       # a card's scarecrow
+			var z := DeckFx.lure(self, here)
+			if z.is_empty():
+				return false
+			a.at = Vector2(z.x, z.y)
+			a.trad = 0.4
+			return true
 		"truck":
 			var c: Dictionary = st.get("trucks", {}).get(a.id, {})
 			if c.is_empty():
@@ -994,6 +1003,9 @@ func _retarget(fid: int, f: Dictionary, a: Dictionary, here: Vector2) -> void:
 				near = here.distance_to(q)
 				best = o
 		_set_target(a, "foe" if best != 0 else "", best)
+		return
+	if not DeckFx.lure(self, here).is_empty():
+		_set_target(a, "lure", 0)
 		return
 	if Sim.Mend.works(f):                 # it has work to do until somebody hits it
 		_set_target(a, "", 0)
@@ -1404,6 +1416,11 @@ func _start(f: Dictionary, a: Dictionary, m: String, here: Vector2) -> void:
 		f.atk.dmg *= 1.3
 	if f.get("rooted", false):
 		f.atk.erase("lunge")          # his feet stay where they are
+	if f.get("hens", 0.0) > 0.0:          # a card's: hens in its face, so this one hits nothing
+		f.hens = 0.0
+		f.atk.dmg = 0
+		f.atk.shots = 0
+		emit({"kind": "card", "what": "fx", "id": "miss", "at": here, "from": here, "dir": f.dir, "r": 1.0, "t": 0.0})
 	a.echo = false
 	a.last = m
 	a.landed = false
@@ -1525,6 +1542,8 @@ func _fire(fid: int, f: Dictionary, a: Dictionary, here: Vector2) -> void:
 	var atk: Dictionary = f.atk
 	var kind: String = atk.get("shot", "spit")
 	var n: int = 1 if atk.has("every") else atk.shots
+	if atk.shots == 0:
+		return
 	a.shot += 1
 	for i in n:
 		var dir: float = f.dir + (i - (n - 1) * 0.5) * Attacks.FAN
@@ -1631,6 +1650,8 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 				return 0.0
 		if t < float(mv.saved.get(firm(cid), -9.0)) and how != "bleed" and how != "burn":
 			n *= 1.0 + Fighter.NOBODY_MORE
+	if f.get("canary", 0.0) > 0.0 and cid > 0:      # a card's mark
+		n *= DeckFx.CANARY
 	var boost := Gear.marked(f, how)
 	if boost > 1.0:
 		n *= boost
@@ -1664,6 +1685,10 @@ func damage(fid: int, n: float, cid: int, posture: float, how := "melee", more :
 		e.family = family
 	e.merge(more)
 	emit(e)
+	if cid > 0 and how != "bleed" and how != "burn":
+		DeckFx.struck(self, Vector2(f.x, f.y))
+		if how == "gun":
+			DeckFx.shot(self, cid, fid, Vector2(f.x, f.y))
 	if f.hp <= 0.0:
 		_die(fid, f)
 	elif f.act == "held":
@@ -1933,6 +1958,8 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 				_mind(fid, f).bleed_by = cid
 			if damage(fid, n, cid, posture, "heavy" if heavy else "melee", more) > 0.0 and not more.has("blocked"):
 				Arsenal.feed_blow(self, cid, weapon, e.get("blow"))      # 5.10: blade hits load the gun
+			if more.has("third"):
+				DeckFx.used(self, cid, "attack", Vector2(f.x, f.y), me.get("dir", 0.0), fid)
 			if st.foes.has(fid) and f.act != "dead" and not more.has("blocked"):
 				var push: Variant = e.get("push")
 				if push is Vector2 and push.is_finite() and (heavy and lvl > 0 or act in Fighter.LAUNCHERS or Fighter.SHAPES.get(shape, {}).has("pull")):
@@ -1953,6 +1980,11 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 				var pw: Array = _pow.get(cid, [0.0, -9.0, 0])
 				pw[0] = minf(Fighter.POWER_MAX, pw[0] + Fighter.POWER_PARRY)
 				_pow[cid] = pw
+			if again:
+				var by: Dictionary = st.foes.get(int(e.get("fid", 0)), {})
+				DeckFx.used(self, cid, "parry", Vector2(by.x, by.y) if not by.is_empty() and at.distance_to(Vector2(by.x, by.y)) < 6.0 else at, me.get("dir", 0.0), int(e.get("fid", 0)), e.get("perfect", false))
+				if st.foes.has(int(e.get("fid", 0))) and not e.has("shot") and st.foes[int(e.fid)].act == "dead":
+					return
 			if e.has("shot"):
 				for s: Dictionary in st.shots:
 					if s.id == e.shot and s.cid == 0 and at.distance_to(Vector2(s.x, s.y)) < 5.0:
@@ -2006,6 +2038,8 @@ func from_fighter(cid: int, e: Dictionary) -> void:
 		"hurt", "block":
 			var who: Dictionary = st.foes.get(int(e.get("by", 0)), {})
 			_fought[cid] = t
+			if e.kind == "hurt":
+				DeckFx.hurt(self, cid)
 			if _ai.has(int(e.get("by", 0))):
 				_ai[int(e.by)].touch = t      # it landed a blow, or had one guarded: the chase is still a fight
 			if not who.is_empty() and has(who, "clawback") and who.act != "dead" and who.hp > 0.0 and _now_and_then("claw%d" % int(e.by), 0.3):
