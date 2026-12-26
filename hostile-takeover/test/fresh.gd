@@ -498,6 +498,36 @@ func _signs() -> void:
 	card("signs")
 
 
+func _spells() -> void:
+	for k: String in Gear.STARTERS:
+		if school.klass != k:
+			await switch("klass", k)
+		await wait(0.3)
+		var mine: Array = ui.state.players[ui.pid].spells
+		ok(mine.size() == 4 and mine.all(func(id: String) -> bool: return Gear.can_cast(k, id)), "%s casts %s" % [k, mine])
+		for i in 4:
+			press("spell_%d" % (i + 1))
+			await wait(1.0)
+			ok(f.mana >= f.max_mana - 1.0, "%s: and the mana is back" % mine[i])
+		card("spells")
+
+
+func _alts() -> void:
+	for k: String in Gear.STARTERS:
+		if school.klass != k:
+			await switch("klass", k)
+		ok(await until(func() -> bool: return f.ult >= 100.0, 12.0, func() -> void: f.hp = f.max_hp), "%s: the meter fills" % k)
+		press("ultimate")
+		ok(await until(func() -> bool: return f.ult < 60.0, 3.0), "%s: the ultimate goes off" % k)
+		await wait(1.5)
+	card("alts")
+
+
+func _tree() -> void:
+	ok(ui._panels["skills"].visible and int(ui.state.players[ui.pid].points) == 12, "the tree is open, with 12 points")
+	card("tree")
+
+
 func _easier() -> void:
 	ok(UiSkin.key("map") == "M" and UiSkin.key("market") == "X", "M is the map, X the market")
 	_type(KEY_M)

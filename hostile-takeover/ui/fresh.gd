@@ -15,6 +15,10 @@ extends RefCounted
 
 const LIST := [
 	{"version": "5.18", "things": [
+		{"id": "own", "title": "Weapons of each class", "icon": "melee", "about": "61 weapons, guns and magic items"},
+		{"id": "spells", "title": "Spells of each class", "icon": "spells", "about": "Four of its own, all with new looks"},
+		{"id": "alts", "title": "New ultimate looks", "icon": "wave", "about": "Shift and V of all six classes"},
+		{"id": "tree", "title": "The skill tree", "icon": "skills", "about": "One for each class, 24 skills"},
 		{"id": "easier", "title": "Easier to learn", "icon": "map", "about": "Charge, new map key, calmer start"}]},
 	{"version": "5.17", "things": [
 		{"id": "chains", "title": "Weaker chains", "icon": "melee", "about": "Flash strikes and Chain lightning"},
@@ -26,8 +30,7 @@ const LIST := [
 	{"version": "5.16", "things": [
 		{"id": "engineer", "title": "The Engineer", "icon": "people", "about": "Turrets, live wire, a mech"},
 		{"id": "medic", "title": "The Medic", "icon": "people", "about": "Shields, doses, nobody dies"},
-		{"id": "mage", "title": "The Mage", "icon": "people", "about": "Freeze it, break it, a dragon"},
-		{"id": "own", "title": "Weapons of each class", "icon": "melee", "about": "Six classes, 26 weapons"}]},
+		{"id": "mage", "title": "The Mage", "icon": "people", "about": "Freeze it, break it, a dragon"}]},
 	{"version": "5.15", "things": [
 		{"id": "bosses", "title": "Bosses in their own air", "icon": "boss", "about": "Four bosses, new bodies and colors"},
 		{"id": "ink", "title": "The land in black ink", "icon": "map", "about": "Home, the Iron Hills, the lair"},
@@ -127,6 +130,41 @@ func _signs() -> Dictionary:
 			"The ultimate no longer slows time or freezes the picture. Does it still hang for you?"]}
 
 
+func _spells() -> Dictionary:
+	return {"klass": true, "start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"foes": [["crawler", {"hp": 60.0, "still": true, "apart": 2.4}, 5, 7.0]],
+		"tick": func() -> void:
+			var all: Array = Gear.spells_of(s.klass)
+			if s.me().get("spells", []) != all.slice(0, 4):      # the one to learn is known here too
+				var known: Array = s.company().get_or_add("known_spells", [])
+				for id: String in all:
+					if not id in known:
+						known.append(id)
+				s.me()["spells"] = all.slice(0, 4)
+				s.wear()
+			s.fighter().mana = s.fighter().max_mana,
+		"lines": func() -> Array:
+			var names: Array = Gear.spells_of(s.klass).map(func(id: String) -> String: return String(Gear.SPELLS[id].title))
+			return ["{spell_1} %s, {spell_2} %s, {spell_3} %s, {spell_4} %s." % names.slice(0, 4), "Point with the mouse. Mana is free here. In a real game you learn the fourth one yourself."]}
+
+
+func _alts() -> Dictionary:
+	return {"klass": true, "start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
+		"foes": [["crawler", {"hp": 90.0, "still": true, "apart": 2.4}, 6, 7.0]],
+		"tick": func() -> void:
+			var f: Fighter = s.fighter()
+			if f._free() and f.ult < 100.0:
+				f.ult = minf(100.0, f.ult + 30.0 * s.get_physics_process_delta_time()),
+		"lines": func() -> Array: return ["{ultimate} is the ultimate, {draw} the drawn attack. The meter fills fast here.", "Change the class and look at all six. What they do is the same as before, only the looks are new."]}
+
+
+func _tree() -> Dictionary:
+	return {"klass": true, "enter": func() -> void:
+			s.me()["points"] = 12
+			s.ui.open("skills"),
+		"lines": func() -> Array: return ["Spells to the left, weapons up, survival to the right. You have 12 points to spend.", "Click a skill with a bright ring, then press Learn. {skills} opens the page again."]}
+
+
 func _easier() -> Dictionary:
 	return {"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
 		"foes": [["crawler", {"hp": 45.0}, 3, 7.0]],
@@ -200,9 +238,11 @@ func _own() -> Dictionary:
 		"picks": func() -> Array: return (Gear.WEAPONS.keys() + Gear.GUNS.keys()).filter(func(id: String) -> bool: return Gear.made_for(id) == s.klass).map(func(id: String) -> Array: return [id, _name(id)]),
 		"start": func() -> Vector2: return s.Rules.wide(s.sim(), s.home()),
 		"foes": [["crawler", {"hp": 5.0, "still": true, "apart": 2.6}, 3, 6.0]],
-		"enter": func() -> void: s.hold(s.pick),
+		"enter": func() -> void:
+			s.hold(s.pick)
+			s.power_up(),
 		"tick": func() -> void: s.have({"ammo": 60}),
-		"lines": func() -> Array: return ["Only this class can use these. {attack} strikes or shoots.",
+		"lines": func() -> Array: return ["Only this class can use these. {attack} strikes or shoots. {heavy} spends your charge on its own big move.",
 			String((Gear.GUNS if Gear.GUNS.has(s.pick) else Gear.WEAPONS)[s.pick].about) + "."]}
 
 

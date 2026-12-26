@@ -176,7 +176,6 @@ static func step(sim: Sim, dt: float) -> void:
 	_mortars(sim, part)
 	_shells(sim)
 	_cannon(sim)
-	_fallen(sim, cid, part)
 	Sim.Warp.step(sim)
 	_fallen(sim, cid, part)
 	_rushes(sim)

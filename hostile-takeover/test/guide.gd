@@ -51,8 +51,8 @@ func _init() -> void:
 		if Guide.steps(first.state).size() != 9 or Guide.steps(first.state)[-1] != "power" or Guide.STEPS[-1] != "boss": fails += 1; print("FAIL the steps: together ends with the generator, versus with the boss")
 	if not old:                       # while the refinery waits for cash: the skill point, then the class page, then nothing more
 		var km := Guide.look(first.state, first.world, fc, 1); var saving := {"id": "refinery", "cost": 9e9, "nav": "build"}
-		km.c.points = 1; var m1 := Guide.meanwhile(km, saving)
-		km.c.points = 0; first.state.players[1]["klass"] = "gun"; var m2 := Guide.meanwhile(km, saving)
+		first.state.players[1]["points"] = 1; first.state.players[1]["skills"] = {}; var m1 := Guide.meanwhile(km, saving)
+		first.state.players[1]["points"] = 0; first.state.players[1]["klass"] = "gun"; var m2 := Guide.meanwhile(km, saving)
 		km["seen_class"] = true
 		if m1.get("id") != "skill" or m2.get("id") != "look" or not Guide.meanwhile(km, saving).is_empty() or not Guide.meanwhile(km, {"id": "refinery", "cost": 0, "nav": "build"}).is_empty(): fails += 1; print("FAIL what to do while the refinery waits: %s, %s" % [m1, m2])
 	for s in SEEDS:
