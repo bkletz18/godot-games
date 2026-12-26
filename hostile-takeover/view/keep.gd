@@ -52,7 +52,7 @@ static func build(parent: Node3D, b: Dictionary, size: Vector2i, door: Rect2) ->
 		_put(top, _box, Vector3(x, high * 0.5, front + 0.15), Vector3(0.9, high, 0.9), stone)
 		_spire(top, Vector3(x, high, front + 0.15), 0.42, 2.2, stone)
 	if flip:
-		return top
+		return _merge(top)
 	# the middle with the great window over the door
 	var gable := _mat(4, "282730", "141319", Rect2(door.position.x - 2.0, r.position.y, 8.0, r.size.y), PackedFloat32Array([mid]), 1.35, 3.7)
 	_put(top, _box, Vector3(mid, 5.9, row), Vector3(8.0, 5.0, 2.2), gable)
@@ -70,7 +70,7 @@ static func build(parent: Node3D, b: Dictionary, size: Vector2i, door: Rect2) ->
 			_spire(top, Vector3(at.x + c.x, TOWER, at.y + c.y), 0.34, 2.0, stone)
 		_star(top, Vector3(at.x, TOWER + 5.0, at.y), 1.2, glow)
 	_star(top, Vector3(mid, 11.2, row), 0.9, glow)
-	return top
+	return _merge(top)
 
 
 ## What fills the yard and the way to its gate: a paved path, lanterns, graves behind iron rails and dead trees. Nothing here stops anybody, so the big things stand against walls.
@@ -212,6 +212,28 @@ static func gate(at: Vector2, wide: float, high: float) -> Node3D:
 	return top
 
 
+## One piece for each material, and one more that only throws the shadow
+static func _merge(top: Node3D) -> Node3D:
+	var by := {}
+	for x: MeshInstance3D in top.get_children():
+		by.get_or_add(x.material_override, []).append(x)
+	var shade := SurfaceTool.new()
+	shade.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for mat: ShaderMaterial in by:
+		var t := SurfaceTool.new()
+		t.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for x: MeshInstance3D in by[mat]:
+			t.append_from(x.mesh, 0, x.transform)
+			shade.append_from(x.mesh, 0, x.transform)
+			x.free()
+		_put(top, t.commit(), Vector3.ZERO, Vector3.ONE, mat).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var plain := ShaderMaterial.new()
+	plain.shader = preload("halls_shade.gdshader")
+	plain.set_shader_parameter("foot", _foot)
+	_put(top, shade.commit(), Vector3.ZERO, Vector3.ONE, plain).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	return top
+
+
 static func _loose(mesh: Mesh, at: Vector2, m: ShaderMaterial) -> MeshInstance3D:
 	var o := MeshInstance3D.new()
 	o.mesh = mesh
@@ -224,7 +246,7 @@ static func _loose(mesh: Mesh, at: Vector2, m: ShaderMaterial) -> MeshInstance3D
 
 static func _solid(look: int, a: String, b: String, at: Vector2, drape: bool) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = preload("halls.gdshader")
+	m.shader = preload("halls_solid.gdshader")
 	for k: Array in [["look", look], ["a", Color(a)], ["b", Color(b)], ["tone", TONE], ["outside", true], ["foot", at], ["drape", drape], ["sill", 1.05], ["me", Vector2(1e6, 1e6)]]:
 		m.set_shader_parameter(k[0], k[1])
 	return m

@@ -43,7 +43,7 @@ func _ready() -> void:
 		await _row(place, "no shadows", {"shadows": "off"})
 		await _without(place, "no lamps", func(n: Node) -> bool: return n is OmniLight3D or n is SpotLight3D)
 		await _without(place, "no mist, shafts", func(n: Node) -> bool: return _drawn_by(n, ["halls_mist", "halls_air", "halls_life", "halls_petals"]))
-		await _without(place, "no halls shader", func(n: Node) -> bool: return _drawn_by(n, ["halls"]))
+		await _without(place, "no halls shader", func(n: Node) -> bool: return _drawn_by(n, ["halls", "halls_solid", "halls_shade"]))
 		await _without(place, "no 3D things", func(n: Node) -> bool: return n is GeometryInstance3D)
 		await _row(place, "all again", {})
 	get_tree().quit()
