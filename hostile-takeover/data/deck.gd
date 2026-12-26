@@ -113,7 +113,7 @@ const CARDS := {
 	"whet": ["Whetstone", 1, false, "hills", "Blade", "Enemies bleed for another {30}% over 3 seconds.", "Sharp suit. Sharper everything.", "hit"],
 	"double": ["Double shift", 1, false, "hills", "Timing", "{50}% stronger right after a parry.", "Clock in. Clock them.", ""],
 	"blast": ["Blasting cap", 1, false, "hills", "Blast", "It ends with a small explosion.", "Fire in the whole department.", ""],
-	"refine": ["Refinery", 1, false, "hills", "Mana", "Enemies it hits charge your ultimate.", "Pain in, power out.", "hit"],
+	"refine": ["Refined violence", 1, false, "hills", "Mana", "Enemies it hits charge your ultimate.", "Pain in, power out.", "hit"],
 	"hazard": ["Hazard pay", 1, false, "hills", "Rage", "{8}% stronger for each enemy near you, up to {40}%.", "Danger money. Emphasis on danger.", ""],
 	"golem": ["Golem on loan", 2, true, "hills", "Machine", "A stone golem fights beside you for 6 seconds.", "Return with a full tank.", "hit area stay"],
 	"cave": ["Cave-in", 2, true, "hills", "Earth", "Rocks fall over a wide area for 3 seconds.", "The ceiling has been reached.", "hit area stay ground"],
