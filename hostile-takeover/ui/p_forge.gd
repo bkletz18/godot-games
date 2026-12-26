@@ -71,35 +71,91 @@ func build() -> void:
 		ability = String(on().keys()[0]) if not on().is_empty() else String(choices[0])
 	_rack(all)
 	_anvil()
-	body.add_child(UiSkin.head("Abilities"))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g.add_theme_constant_override("h_separation", 8)
+	g.add_theme_constant_override("v_separation", 2)
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for a: String in choices:
-		_line(a)
+		g.add_child(_line(a))
+	body.add_child(g)
 	_foot()
 
 
-## Every weapon as a small picture
+## A weapon in the row on top: its picture, a frame in the colour of its tier if it was found, a dot for each ability, a line under what you hold
+class Thing extends Control:
+	signal hit
+	var pic := ""
+	var frame := Color.TRANSPARENT
+	var dots: Array = []
+	var held := false
+	var on := false
+	var _hot := false
+
+	func _init(cb: Callable) -> void:
+		custom_minimum_size = Vector2(50, 50)
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		hit.connect(cb)
+		mouse_entered.connect(func() -> void: _hot = true; queue_redraw())
+		mouse_exited.connect(func() -> void: _hot = false; queue_redraw())
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			hit.emit()
+
+	func _draw() -> void:
+		UiSkin.draw_art(self, Rect2(Vector2.ZERO, size), "slot_on" if on else "slot")
+		if _hot and not on:
+			draw_rect(Rect2(Vector2.ZERO, size).grow(-2), Color(UiSkin.BRONZE, 0.9), false, 2.0)
+		if frame.a > 0.0:
+			draw_rect(Rect2(Vector2.ZERO, size).grow(-4), Color(frame, 0.8), false, 1.0)
+		draw_texture_rect(UiSkin.tex(pic), Rect2(size * 0.5 - Vector2(18, 20), Vector2(36, 36)), false)
+		for i in dots.size():
+			draw_rect(Rect2(8 + i * 9, size.y - 12, 6, 5), dots[i])
+		if held:
+			draw_string(UiSkin.font("b"), Vector2(size.x - 17, 17), "E", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UiSkin.BONE)
+
+
+## Every weapon there is. The name of the picked one is on the card below
 func _rack(all: Array) -> void:
 	var g := GridContainer.new()
-	g.columns = 5
-	g.add_theme_constant_override("h_separation", 6)
-	g.add_theme_constant_override("v_separation", 6)
+	g.columns = 10
+	g.add_theme_constant_override("h_separation", 5)
+	g.add_theme_constant_override("v_separation", 5)
 	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for one: Array in all:
 		var thing := Gear.item_of(ui.me(), one[1])
-		var n := Forge.of(ui.me(), one[0], thing).size()
-		var tier := UiFacts.tier(thing) if not thing.is_empty() else -1
-		var t := UiW.Tile.new("gear_" + one[0], _title(one[0]), "In hand" if _held(one) else ("%d forged" % n if n > 0 else (UiFacts.TIERS[tier] if tier >= 0 else "")), func() -> void:
+		var t := Thing.new(func() -> void:
 			_pick(one[0], one[1])
-			_redo_soon(), Vector2(84, 98))
-		t.sub_col = UiSkin.BONE if _held(one) else (UiFacts.TIER_COL[tier] if tier >= 0 else UiSkin.DIM)
+			_redo_soon())
+		t.pic = "gear_" + one[0]
+		t.held = _held(one)
 		t.on = one == [item, found]
+		t.dots = Forge.of(ui.me(), one[0], thing).keys().map(func(a: String) -> Color: return Forge.ABILITIES[a].color)
+		if not thing.is_empty():
+			t.frame = UiFacts.TIER_COL[UiFacts.tier(thing)]
+		t.tooltip_text = _title(one[0]) if thing.is_empty() else ui.facts.title(thing)
 		t.set_meta("forge_item", one)
 		g.add_child(t)
-	pinned.add_child(g)
+	if all.size() <= 20:
+		pinned.add_child(g)
+		return
+	var s := ScrollContainer.new()            # two rows show, the wheel brings the rest
+	s.custom_minimum_size.y = 118
+	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	s.add_child(g)
+	pinned.add_child(s)
 
 
 static func _title(id: String) -> String:
 	return String(Gear.WEAPONS.get(id, Gear.GUNS.get(id, {})).get("title", id))
+
+
+## The picked ability is new here, and only a trait can make room for it
+func _full() -> bool:
+	var n := Forge.traits(it()).size()
+	return n > 0 and not on().has(ability) and on().size() + n >= Forge.slots(item, it())
 
 
 ## The picked weapon and its places: the traits it was found with, then the abilities, then what is free
@@ -110,7 +166,15 @@ func _anvil() -> void:
 	places.add_theme_constant_override("h_separation", 14)
 	places.add_theme_constant_override("v_separation", 4)
 	places.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var full := _full()
 	for id: String in Forge.traits(thing):
+		if full:                              # a trait has to go: a click says which
+			var b := UiW.Btn.new(ui.facts.trait_of(id)["title"], func() -> void:
+				_over = id
+				_redo_soon(), "bad" if id == _over else "")
+			b.set_meta("over", id)
+			places.add_child(b)
+			continue
 		places.add_child(UiSkin.row([UiSkin.icon("trait_" + id, 18), UiSkin.lab(ui.facts.trait_of(id)["title"], UiSkin.TEXT, 14)], 5))
 	for a: String in mine:
 		places.add_child(UiSkin.row([UiW.Glyph.new(String(Forge.ABILITIES[a].sign), 18, Forge.ABILITIES[a].color), UiSkin.lab("%s %d" % [Forge.ABILITIES[a].title, mine[a]], UiSkin.TEXT, 14, true)], 5))
@@ -118,34 +182,32 @@ func _anvil() -> void:
 		places.add_child(UiSkin.row([UiW.Glyph.new("plus", 14, UiSkin.DEAD), UiSkin.lab("Free place", UiSkin.DEAD, 14)], 5))
 	var name := UiSkin.row([UiSkin.lab(_title(item) if thing.is_empty() else ui.facts.title(thing), UiSkin.TEXT if thing.is_empty() else UiFacts.TIER_COL[UiFacts.tier(thing)], 16, true), UiSkin.grow("")], 8)
 	var more := roundi((Forge.worth(mine) - 1.0) * 100.0)
-	if more > 0:
-		name.add_child(UiSkin.lab("+%d%% damage" % more, UiSkin.AMBER, 14, true))
+	if more > 0 or thing.is_empty():          # a found one's name takes the whole line
+		name.add_child(UiSkin.lab("+%d%% damage" % more, UiSkin.AMBER, 14, true) if more > 0 else UiSkin.lab("Each level adds %d%% damage" % roundi(Forge.DMG * 100.0), UiSkin.DIM, 13))
 	var v := UiSkin.col([name, places], 4)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pinned.add_child(UiSkin.card([UiSkin.row([UiSkin.icon("gear_" + item, 44), v], 10)], 6))
 
 
-func _line(a: String) -> void:
+func _line(a: String) -> Control:
 	var d: Dictionary = Forge.ABILITIES[a]
 	var lv := int(on().get(a, 0))
-	var v := UiSkin.col([UiSkin.lab(d.title, UiSkin.TEXT, 15, true), UiSkin.lab(d.about, UiSkin.DIM)], 0)
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var pips := UiSkin.row([], 4)
+	var pips := UiSkin.row([], 3)
 	pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for i in Forge.MOST:
-		var m := UiW.Meter.new(8, d.color, 20)
+		var m := UiW.Meter.new(8, d.color, 14)
 		m.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		m.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		m.put(1.0 if i < lv else 0.0)
 		pips.add_child(m)
-	var l := UiW.Line.new([UiW.Glyph.new(String(d.sign), 24, d.color), v, pips], func() -> void:
+	var l := UiW.Line.new([UiW.Glyph.new(String(d.sign), 20, d.color), UiSkin.grow(d.title, UiSkin.TEXT, 15, true), pips], func() -> void:
 		ability = a
 		_off = false
 		_over = ""
-		_redo_soon(), 10, 2)
+		_redo_soon(), 8, 2)
 	l.on = a == ability
 	l.set_meta("ability", a)
-	body.add_child(l)
+	return l
 
 
 ## What the commands need to know which weapon it is
@@ -162,44 +224,34 @@ func _foot() -> void:
 	var mine := on()
 	var d: Dictionary = Forge.ABILITIES[a]
 	var lv := int(mine.get(a, 0))
-	var kids: Array = [UiSkin.row([UiW.Glyph.new(String(d.sign), 28, d.color), words(d.title, Forge.say(a, maxi(lv, 1)) + ".")], 10)]
-	if a in ["burn", "bleed", "spark", "drain", "stun", "frost"] and Gear.GUNS.has(id):
-		kids.append(UiSkin.para("Bosses feel much less of it from a gun."))
-	if lv < Forge.MOST:
-		if lv > 0:
-			kids.append(note("up", "Level %d: %s" % [lv + 1, Forge.say(a, lv + 1)], UiSkin.BONE))
-		var traits := Forge.traits(thing)
-		var full: bool = lv == 0 and mine.size() + traits.size() >= Forge.slots(id, thing) and not traits.is_empty()
-		if full:                              # a trait has to go: which one?
-			kids.append(UiSkin.lab("It takes the place of a trait, for good:", UiSkin.TEXT, 14))
-			var row := UiSkin.row([], 6)
-			for t: String in traits:
-				var b := UiW.Btn.new(ui.facts.trait_of(t)["title"], func() -> void:
-					_over = t
-					_redo_soon(), "tab_on" if t == _over else "tab").wide()
-				b.set_meta("over", t)
-				row.add_child(b)
-			kids.append(row)
-		var c := Forge.cost(a, lv + 1, id, thing, full)
-		var over := _over
-		kids.append(needs(c.needs))
-		kids.append(act("Forge it on" if lv == 0 else "Make it level %d" % (lv + 1), func() -> void: ui.cmd("forge", _args({"ability": a, "over": over})), func() -> float: return float(c.cash),
-			func() -> String: return first(["Pick the trait it replaces" if full and over == "" else "", Sim.Smith.can_forge(ui.state, ui.pid, id, a, thing, over, ui.practice), short_goods(c.needs), short_of(c.cash)])))
-	else:
-		kids.append(note("ok", "As good as it gets", UiSkin.BONE))
-	kids.append(UiSkin.lab("Every level also adds %d%% damage" % roundi(Forge.DMG * 100.0), UiSkin.DIM, 13))
-	if lv > 0:
+	var top := UiSkin.row([UiW.Glyph.new(String(d.sign), 28, d.color), words(d.title, "%s. %s." % [d.about, Forge.say(a, maxi(lv, 1))])], 10)
+	var kids: Array = [top]
+	if lv > 0 and _off:
 		var back := Forge.refund(a, lv, id, thing)
 		var parts: PackedStringArray = []
 		for g: String in back:
 			parts.append("%d %s" % [back[g], UiSkin.good(g).to_lower()])
-		if _off:
-			kids.append(UiSkin.para("Take it off? You get %s back." % ", ".join(parts), UiSkin.TEXT, 14))
-			kids.append(UiSkin.row([UiW.Btn.new("Take it off", func() -> void:
-				_off = false
-				ui.cmd("forge_off", _args({"ability": a})), "bad").wide(), UiW.Btn.new("Keep it", func() -> void: _ask(false)).wide()], 6))
-		else:
-			kids.append(UiW.Btn.new("Take it off...", func() -> void: _ask(true)))
+		kids.append(UiSkin.para("Take it off? You get %s back." % ", ".join(parts), UiSkin.TEXT, 14))
+		kids.append(UiSkin.row([UiW.Btn.new("Take it off", func() -> void:
+			_off = false
+			ui.cmd("forge_off", _args({"ability": a})), "bad").wide(), UiW.Btn.new("Keep it", func() -> void: _ask(false)).wide()], 6))
+		foot.add_child(UiSkin.card(kids, 8))
+		return
+	if lv > 0:
+		top.add_child(UiW.Btn.new("Take off...", func() -> void: _ask(true)))
+	if lv == 0 and a in ["burn", "bleed", "spark", "drain", "stun", "frost"] and Gear.GUNS.has(id):
+		kids.append(UiSkin.para("Bosses feel much less of it from a gun."))
+	if lv < Forge.MOST:
+		if lv > 0:
+			kids.append(note("up", "Level %d: %s" % [lv + 1, Forge.say(a, lv + 1)], UiSkin.BONE))
+		var full := _full()
+		var c := Forge.cost(a, lv + 1, id, thing, full)
+		var over := _over
+		kids.append(needs(c.needs))
+		kids.append(act("Forge it on" if lv == 0 else "Make it level %d" % (lv + 1), func() -> void: ui.cmd("forge", _args({"ability": a, "over": over})), func() -> float: return float(c.cash),
+			func() -> String: return first(["No room. Click the trait above that it replaces for good" if full and over == "" else "", Sim.Smith.can_forge(ui.state, ui.pid, id, a, thing, over, ui.practice), short_goods(c.needs), short_of(c.cash)])))
+	else:
+		kids.append(note("ok", "As good as it gets", UiSkin.BONE))
 	foot.add_child(UiSkin.card(kids, 8))
 
 
