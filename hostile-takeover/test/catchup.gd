@@ -21,6 +21,8 @@ func _go() -> void:
 	_saves()
 	_floor()
 	_boss()
+	_points()
+	_quests()
 	print("catchup: ", "all fine" if bad == 0 else "%d FAILED" % bad)
 	quit(1 if bad else 0)
 
@@ -152,6 +154,56 @@ func _lent() -> void:
 	var real: int = bob.kit.size() - bob.lent.size()
 	ok(sim.command(2, "klass_change", {"id": "blast"}) == "" and pile.call() == had + real and Gear.standing(bob).n == full, "another class: only the real items reach the storage, and the loan follows: %s, lent %s" % [bob.kit, bob.lent])
 	ok(sim.command(2, "klass_change", {"id": "blast"}) != "" and Gear.standing(bob).n == full, "the class you are: refused, nothing lost")
+
+
+func _points() -> void:
+	var sim := _table()
+	var s := sim.state
+	var c: Dictionary = s.companies[1]
+	var full := func(at: Sim, pid: int) -> bool:
+		var p: Dictionary = at.state.players[pid]
+		return int(p.points) + SkillTree.spent(p.skills) == int(at.state.companies[1].level) - 1
+	sim.drop_player(2)
+	while c.level < 6:
+		SimGrowth.add_xp(sim, 1, 50.0, "test")
+	s.t += 900.0
+	sim.add_player(1, "Bob", "", "gun")
+	var cy := sim.add_player(1, "Cy", "", "mage")
+	ok(c.level >= 6 and [1, 2, cy].all(func(pid: int) -> bool: return full.call(sim, pid)), "level %d: who was away and who is new have as many skill points as who played: %s" % [c.level, [1, 2, cy].map(func(pid: int) -> int: return s.players[pid].points)])
+	var two := _again(sim)
+	ok([1, 2, cy].all(func(pid: int) -> bool: return full.call(two, pid)), "and after a save as well, not twice")
+
+
+func _quests() -> void:
+	var sim := _table()
+	var s := sim.state
+	var c: Dictionary = s.companies[1]
+	s.town.open = true
+	var stand := func(pid: int, who: String) -> void:
+		var f := Fighter.new(pid, Sim.look(s, pid))
+		f.pos = Town.spot(who) + Vector2(0, 1.5)
+		s.fighters[pid] = f.to_net()
+	stand.call(2, "merchant")
+	ok(sim.command(2, "town", {"do": "accept", "id": "bills"}) == "", "Bob takes on the crawlers, then goes home")
+	sim.drop_player(2)
+	c.stock.merge({"steel": 40, "coal": 20}, true)
+	stand.call(1, "smith")
+	ok(sim.command(1, "town", {"do": "accept", "id": "steel"}) == "" and sim.command(1, "town", {"do": "deliver", "id": "steel"}) == "", "Ann brings the steel")
+	stand.call(1, "merchant")
+	sim.command(1, "town", {"do": "accept", "id": "bills"})
+	s.players[1].town.on.bills = 12
+	stand.call(1, "pawn")
+	ok(sim.command(1, "town", {"do": "deliver", "id": "bills"}) == "", "and beats the crawlers")
+	sim.add_player(1, "Bob", "", "gun")
+	var bob: Dictionary = s.players[2]
+	var stock: Dictionary = c.stock.duplicate()
+	var cash: float = c.cash
+	stand.call(2, "pawn")
+	ok(sim.command(2, "town", {"do": "deliver", "id": "bills"}) == "" and Boons.has(bob, Town.QUESTS.bills.reward.boon) and c.cash == cash, "Bob hands in the crawlers as they are. The reward comes, the company isn't paid twice")
+	stand.call(2, "smith")
+	ok(sim.command(2, "town", {"do": "accept", "id": "steel"}) == "" and sim.command(2, "town", {"do": "deliver", "id": "steel"}) == "" and Boons.has(bob, Town.QUESTS.steel.reward.boon) and c.stock == stock, "and the steel, without bringing any")
+	ok(SimCatchup.of(bob).quests.is_empty(), "then the list is empty")
+	ok(sim.command(2, "town", {"do": "accept", "id": "parries"}) == "" and int(bob.town.on.parries) == 0 and sim.command(2, "town", {"do": "deliver", "id": "parries"}) != "", "a quest nobody has done is a quest like any other")
 
 
 ## The real way in: a boss dies while Bob is away

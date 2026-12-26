@@ -30,7 +30,8 @@ Everybody shares one company: one purse, one storage, one base. It takes three s
 The host can switch on **Ask before big spending** in the Esc menu. Friends then need a yes before they spend a lot of the shared money.
 
 A friend who misses an evening, or who joins late, catches up by sitting down. They get a pick for each boss's severance package they missed,
-class items on loan up to what the others carry, and the special moves everyone else has. A page tells them what happened meanwhile.
+class items on loan up to what the others carry, the special moves everyone else has, all their skill points, and town quests a friend finished
+can be handed in as they are. A page tells them what happened meanwhile.
 
 Everyone needs the same version of the game. Windows may ask the host to allow it through the firewall.
 The game asks the host's router to let friends in. If the router refuses, the code still works on the same home network. For friends elsewhere,

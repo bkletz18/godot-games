@@ -781,6 +781,14 @@ A held ping calls the headquarters cannon. Rules in `sim/siege.gd` ("calls", nex
 - **Strength.** `test/sim_wins.gd`, class start and one mortar, of 24: Swordsman 14, Gunner 10, Explosives 8, Engineer 16, Medic 16, Mage 12. The scripted player hardly uses the second weapon and is alone, so this says little about help for others. `test/sim_party.gd` with 3 and 6 mixed players won 6 of 6.
 - **Tests.** `test/new_classes.gd` (headless), `test/new_shots.tscn` (pictures), `test/school.tscn -- <folder> klass:medic` and so on.
 
+## Severance package notes (the mystery box after a boss)
+- **Rules** in `sim/box.gd` (`Sim.Box`), shared games only. A dead boss (event `boss` "dead") and the elite of every third Rift depth leave one box: `state.boxes {id: {x, y, of, left, home, for: {pid: {} | {id, tier, at, got}}}}`. Everybody on the crew has one free draw of their own. After `STAYS` seconds, or when the Rift closes, an unopened box is moved to headquarters and stays there. Nobody loses a turn.
+- **Command** `box {id}`, within `REACH`. **Events** `{kind: "box", what: "drop" | "open" | "got" | "home"}`. The host draws at "open"; it is theirs `SHOW` seconds later. `ODDS` holds the chances of each tier for each boss.
+- **What is in it** is decided only in `Box.prize`, `Box.hand_over` and `Box.left_in`. The rest knows an id and a tier, so other rewards change those three.
+- **Lasting boosts** in `data/boons.gd`: `players[pid].boons = [{from, id, tier}]`. `Boons.stat(look, what)` is one sum over all of them, kept under `Boons.MOST` (melee, gun and spell damage at most +20%). `Arsenal.stat` and `Fighter._stats` each add it once. New sources get a table of their own next to `BOX` (`TOWN` is there, empty) and the same ceilings.
+- **Seen** in `view/box.gd` (model `package`), on Character > Class under "Yours for the rest of the game".
+- **Tests.** `test/box.gd` (rules, saves, a host and a guest), `test/box_shots.tscn -- <folder> <tier> [film]` (pictures), sixth word of `test/sim_wins.gd` (a siege with drawn things).
+
 ## Black ink land and boss air
 Chosen by the owner so the land fits the inked black, silver and rust characters.
 - **The light.** The open air has no blue in it: `MOON`, `AIR`, `NIGHT`, `HAZE` at the top of view/world_view.gd. The moon is stronger (`MOON_E`) and the land is dyed darker by about as much (`INK_GROUND`, `INK_CLIFF`: the `tint` of ground.gdshader and cliff.gdshader; plates of a base keep their colour), so only what stands on the land gets brighter.
@@ -804,3 +812,14 @@ Together, every class has its own tree: `data/skill_tree.gd` (class SkillTree), 
 - **Limits.** At most 9 of 24 skills may be plain numbers (`SkillTree.PLAIN`), and a whole tree gives no more than +28% melee and +40% gun or spell. test/skill_tree.gd checks both.
 - **Page.** ui/tree.gd (UiTree) draws the fan and its signs (strokes in `SIGNS`, no picture files); ui/p_skills.gd holds the words, the points and the buttons. A click picks, a double click learns.
 - Tests: test/skill_tree.gd (headless), test/skill_tree_shots.tscn (clicks and pictures).
+
+## Town notes (Severance)
+- **What it is.** A second address of the portal: a safe town at `Defs.TOWN` (cells, off the walkable land) with six people. `data/town.gd` (`Town`) holds everything that can be tuned: PEOPLE, QUESTS, DOSES, MEALS, ABILITIES. `sim/town.gd` (`SimTown`, host) holds the rules, `view/town.gd` (`ViewTown`) the look, `ui/p_town.gd` (panel "town") the pages.
+- **When it opens.** Shared games: when the ore depot is taken, or the first nest in a land without a depot. Versus: chapter 2. `SimTown.can_enter(state, pid)` says why not, `SimTown.open(state)` whether.
+- **Where am I.** `World.in_rift(at)` is true for the town as well, `World.in_town(at)` only for the town. In the interface `facts.inside()` is the Rift party, `facts.in_town()` the town. `SimTown.near(state, pid)` is who a player stands before, `SimTown.at(state, pid, who)` why they are not at that person. `test/sim_check.gd` leaves the town out of "nothing sealed off".
+- **Command** `town {do, id}`: enter, leave, accept, drop, deliver, buy, dose, meal, pawn.
+- **State.** `state.town.goods` (the merchant's table), `player.town` (quests on and done, what is counted, the dose), `company.meal {id, till}`. Events `town` with `what` open, enter, leave, buy, dose, sober, meal, hungry; `quest` events for the rest.
+- **People.** Ingot the blacksmith (his page gets "Work on a weapon" as soon as a panel "forge" exists), Miss Margin the merchant (weapons with traits, Rift goods), Dr. Copay (doses), Per Diem the caterer (meals), Uncle Lien the pawnbroker (cash for finds, never materials), Ms. Clause the notary. Nothing a workshop makes is for sale.
+- **Doses and meals.** A dose is for the drinker only, 10 minutes or until they fall. A meal is for everybody in the company at once, wherever they are, 8 minutes, one at a time. Both go through `Boons.stat`, so the ceilings `Boons.MOST` hold for lasting boons, dose and meal together; `Boons.used` counts only what lasts.
+- **Quests.** Taken from one person, brought to another, each once for every player. They pay lasting boons (`Boons.TOWN`), abilities (`Town.ABILITIES`), and one weapon and one spell for each class that can't be crafted (their pages say `Town.ONLY`) and don't drop in shared games.
+- **Tests.** `test/town.gd` (headless, with a guest over the wire), `test/town_shots.tscn` (pictures, needs a window). How far the rewards move the win rates of the siege has not been measured.

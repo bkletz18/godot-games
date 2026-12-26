@@ -801,7 +801,8 @@ static func _downs(sim: Sim, cid: int, dt: float) -> void:
 ## Seconds this player has to stand beside somebody to get them up. 6.1: a Medic needs one
 static func revive_hold(state: Dictionary, by: int) -> float:
 	var p: Variant = state.get("players", {}).get(by)
-	return float(Gear.KIT_TUNE.revive) if p is Dictionary and Gear.perks(p).triage else REVIVE_HOLD
+	var meal: Dictionary = state.get("companies", {}).get(Sim.firm(state, by), {}).get("meal", {})      # the caterer's cake
+	return (float(Gear.KIT_TUNE.revive) if p is Dictionary and Gear.perks(p).triage else REVIVE_HOLD) * float(Town.MEALS.get(meal.get("id", ""), {}).get("revive", 1.0))
 
 
 ## Gets somebody up where they lie. Their own machine does the standing up. by: who helped

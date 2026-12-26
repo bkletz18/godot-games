@@ -13,11 +13,16 @@ func ok(yes: bool, what: String) -> void:
 
 
 func _init() -> void:
+	_go.call_deferred()
+
+
+func _go() -> void:
 	_boons()
 	_draws()
 	_boss()
 	_deep()
 	_kept()
+	await _net()
 	print("box: ", "all fine" if bad == 0 else "%d FAILED" % bad)
 	quit(1 if bad else 0)
 
@@ -208,3 +213,71 @@ func _kept() -> void:
 	var versus := Sim.new(3)
 	versus.add_company("A", false, "")
 	ok(Box.drop(versus, Vector2(50, 50), "warden", [1]) == 0, "rival companies don't have boxes")
+
+
+# ---------------------------------------------------------------- a host and a guest over the real network path
+
+func _session(name: String) -> Session:
+	var top := Node.new()
+	top.name = name
+	root.add_child(top)
+	set_multiplayer(MultiplayerAPI.create_default_interface(), top.get_path())
+	var s := Session.new()
+	s.name = "Session"
+	s.port = 24677
+	top.add_child(s)
+	return s
+
+
+func _wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+
+func _net() -> void:
+	var host := _session("A")
+	host._practice = true                 # nothing of this test is saved
+	ok(host.play({"name": "Acme", "me": "Ann", "seed": 5, "ceo": "engineer"}, true) == "", "hosting")
+	host._practice = true
+	var guest := _session("B")
+	guest.join("127.0.0.1", {"me": "Bob", "ceo": "engineer"})
+	await _wait(2.0)
+	ok(guest.my_pid == 2, "a guest at the table")
+	var heard := {"what": [], "said": []}
+	guest.events.connect(func(list: Array) -> void: heard.what.append_array(list.filter(func(e: Dictionary) -> bool: return e.kind == "box").map(func(e: Dictionary) -> String: return "%s%d" % [e.what, int(e.get("pid", 0))])))
+	guest.reply.connect(func(text: String) -> void: heard.said.append(text))
+	var hs := host.sim
+	var at := hs.hq_pos(1) + Vector2(0, 9)
+	var fb := Fighter.new(2, Sim.look(guest.state, 2))
+	fb.pos = at + Vector2(20, 0)
+	var hp: float = fb.max_hp
+	hs.emit_event({"kind": "boss", "what": "dead", "boss": "warden", "at": at, "cid": 1})
+	for i in 14:
+		guest.fighter(fb.to_net(), [])
+		await _wait(0.05)
+	ok(Box.all(guest.state).size() == 1, "the guest sees the box the boss left")
+	var id: int = guest.state.boxes.keys()[0]
+	var b: Dictionary = guest.state.boxes[id]
+	ok(Box.waits(b, 1) and Box.waits(b, 2) and Box.near(guest.state, 2, fb.pos) == 0, "one draw each, but not from over there")
+	guest.command("box", {"id": id})
+	await _wait(0.5)
+	ok(heard.said == ["Walk up to the box first"] and Box.waits(host.state.boxes[id], 2), "the host says no to a guest who is too far away: %s" % [heard.said])
+	fb.pos = Vector2(b.x, b.y) + Vector2(1.5, 0)
+	for i in 14:
+		guest.fighter(fb.to_net(), [])
+		await _wait(0.05)
+	ok(Box.near(guest.state, 2, fb.pos) == id, "standing at it, the guest can open it")
+	guest.command("box", {"id": id})
+	guest.command("box", {"id": id})
+	await _wait(0.7)
+	var g: Dictionary = guest.state.boxes[id]["for"][2]
+	ok(not g.is_empty() and not g.got and not Box.waits(guest.state.boxes[id], 2) and Box.waits(guest.state.boxes[id], 1), "the light climbs on the guest's screen, the host's own draw is still there")
+	ok(heard.said.slice(1) == ["", "You had your draw"], "a second press gives no second draw: %s" % [heard.said])
+	g = host.state.boxes[id]["for"][2]
+	g.id = "belt"                         # one that is easy to see on a fighter
+	g.tier = Boons.BOX.belt.tier
+	await _wait(Box.SHOW + 0.5)
+	ok(Boons.has(guest.state.players[2], "belt") and not Boons.has(guest.state.players[1], "belt") and Boons.has(host.state.players[2], "belt"), "it is the guest's and nobody else's, on both machines")
+	ok(Fighter.new(2, Sim.look(guest.state, 2)).max_hp > hp, "and the guest's own fighter is stronger for it: %d health, %d before" % [Fighter.new(2, Sim.look(guest.state, 2)).max_hp, hp])
+	ok(heard.what == ["drop0", "open2", "got2"], "the guest heard all of it once: %s" % [heard.what])
+	guest.stop()
+	host.stop()

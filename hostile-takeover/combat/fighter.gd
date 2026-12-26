@@ -350,6 +350,9 @@ var _yank := Vector2.INF              # where a chain is dragging us
 var _state := {}                      # what the lead passes as input.state: buildings, feuds and the siege
 var _last_input := {}
 var _stats := {}
+var abilities: Array = []              # what I learned in the town (Town.ABILITIES)
+var _dose := ""                        # what I drank at the apothecary's (Town.DOSES)
+var _meal := {}                       # what the caterer served the party (Town.MEALS)
 var boons: Array = []                  # what I keep for the rest of the game (data/boons.gd)
 var _second_rest := 0.0               # seconds until a killing blow is forgiven again
 var _mags := {}                       # gun -> shots left in it
@@ -476,7 +479,12 @@ func set_gear(gear: Dictionary) -> void:
 			_moves[what] = gear[what]
 	if gear.get("boons") is Array:
 		boons = gear.boons
-	var lasting := {"boons": boons}
+	if gear.get("town") is Dictionary:
+		abilities = gear.town.get("has", [])
+		_dose = String(gear.town.get("dose", ""))
+	if gear.has("stock"):                 # a whole look, not a piece of gear: without a meal in it there is none
+		_meal = gear.get("meal", {})
+	var lasting := {"boons": boons, "town": {"dose": _dose}, "meal": _meal}
 	var who := _seat.duplicate()
 	who["kit"] = kit
 	who["skills"] = skills
@@ -592,6 +600,9 @@ func helped(e: Dictionary) -> void:
 			cover(float(e.get("n", 0.0)), float(e.get("t", 0.0)))
 		"mend":
 			heal(float(e.get("n", 0.0)))
+		"tips":
+			heal(float(e.get("hp", 0.0)))
+			mana = minf(max_mana, mana + float(e.get("mana", 0.0)))
 		"nobody":
 			save_me(float(e.get("t", 0.0)))
 
@@ -1065,6 +1076,8 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 				heal(FLASK_HEAL * (1.0 + _stats.heal))
 				if _stats.flask_shield > 0.0:
 					cover(_stats.flask_shield, SkillTree.SHIELD_TIME)
+				if "account" in abilities:
+					cover(Town.ACCOUNT, Town.ACCOUNT_TIME)
 				_fed = true
 				ev.append({"kind": "fx", "what": "flask", "at": pos})
 			if act_t >= FLASK_TIME:

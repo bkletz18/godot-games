@@ -81,6 +81,19 @@ static func deep(sim: Sim, r: Dictionary, mid: Vector2) -> void:
 	drop(sim, SimRift._spot(sim, mid, 4.5), "rift%d" % clampi(depth, 3, 9), who)
 
 
+# What is in the box is decided in the next three functions and nowhere else. Everything outside them knows only an id and a tier,
+# so other rewards (cards, say) need no change to the box, its timing, the light or the network.
+
+## What the screen shows of a reward: {"title","about","icon"}, {} for cash
+static func prize(id: String) -> Dictionary:
+	return Boons.BOX.get(id, {})
+
+
+## Hands it over. False: they can't have it, and the company gets the cash instead.
+static func hand_over(p: Dictionary, id: String, tier: int) -> bool:
+	return id != "" and Boons.give(p, "box", id, tier)
+
+
 ## What this player could still draw from a tier
 static func left_in(look: Dictionary, tier: int) -> Array:
 	var gun: bool = String(Gear.held(look).gun) != ""
@@ -168,12 +181,11 @@ static func _theirs(sim: Sim, id: int, b: Dictionary, pid: int, g: Dictionary) -
 	var at := Vector2(b.x, b.y)
 	var cid := Sim.firm(sim.state, pid)
 	var text := ""
-	if g.id == "" or not Boons.give(p, "box", g.id, int(g.tier)):
+	if not hand_over(p, g.id, int(g.tier)):
 		sim.pay(cid, float(CASH), "Severance package", false, at)
 		text = "Only cash in it: %s for the company" % Defs.fmt(CASH)
 	else:
-		text = "%s, %s" % [Boons.BOX[g.id].title, Boons.TIERS[g.tier].to_lower()]
-		sim.news("%s drew %s from the severance package (%s)" % [sim.who(pid), Boons.BOX[g.id].title, Boons.TIERS[g.tier].to_lower()])
+		text = "%s, %s" % [prize(g.id).title, Boons.TIERS[g.tier].to_lower()]
 	sim.emit_event({"kind": "box", "what": "got", "id": id, "pid": pid, "cid": cid, "at": at, "tier": g.tier, "item": g.id, "text": text})
 
 

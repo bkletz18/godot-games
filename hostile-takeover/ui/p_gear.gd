@@ -90,7 +90,7 @@ func sig() -> String:
 			if g.begins_with("k_"):
 				have[g] = int(m["stock"][g])
 		var plan: Dictionary = SimSiege.make_plan(ui.state, ui.pid) if ui.together() else {}
-		return "kit|%s|%s|%s|%s|%s|%s|%s|%s|%d|%s|%s" % [p.get("kit", []), have, ui.venture.kit_place()[0], ui.venture.store(), p.get("pick", "?"),
+		return str(Boons.of(p)) + "kit|%s|%s|%s|%s|%s|%s|%s|%s|%d|%s|%s" % [p.get("kit", []), have, ui.venture.kit_place()[0], ui.venture.store(), p.get("pick", "?"),
 			p.get(Gear.KLASS, "?"), _changing, _to, _drop, [plan.get("fix", ""), plan.get("why", ""), plan.get("pre", "")], _change_why() == ""]
 	if tab == "items":
 		return "items|%s|%d|%d|%d|%s|%s|%s" % [ui.facts.items(), item, _sure, _swap, p.get("item", 0), p.get("gun_item", 0), [p["weapon"], p.get("gun", ""), m.get("hone", {})]]
@@ -197,6 +197,8 @@ func _line(id: String) -> void:
 			state_.add_theme_color_override("font_color", UiSkin.BONE)
 		elif _known(id):
 			state_.text = "Known"
+		elif _quest(id):
+			state_.text = "Quest"
 		else:
 			price = true
 	elif _plain(id):
@@ -204,6 +206,8 @@ func _line(id: String) -> void:
 		state_.add_theme_color_override("font_color", UiSkin.BONE)
 	elif _own(id):
 		state_.text = "Yours"
+	elif _quest(id):
+		state_.text = "Quest"
 	else:
 		price = true
 	if price:
@@ -222,6 +226,11 @@ func _line(id: String) -> void:
 	l.custom_minimum_size.y = 38
 	l.on = pick[tab] == id
 	body.add_child(l)
+
+
+## Nobody can make this one or teach it: it is what a quest in the town pays
+func _quest(id: String) -> bool:
+	return ui.together() and Town.only_from(id) != ""
 
 
 func _why(d: Dictionary) -> String:
@@ -275,7 +284,9 @@ func _detail(id: String) -> void:
 		kids[0].add_child(away)
 	if tab == "spells":
 		kids.append(UiSkin.lab("Costs %d mana" % roundi(Gear.mana_cost(ui.my().get("skills", {}), id)), Color("9aa3ff"), 14, true))
-		if not _known(id):
+		if not _known(id) and _quest(id):
+			kids.append(note("todo", Town.ONLY, UiSkin.AMBER))
+		elif not _known(id):
 			if not d["needs"].is_empty():
 				kids.append(needs(d["needs"]))
 			kids.append(act("Learn it", func() -> void: ui.cmd("spell_learn", {"id": id}), func() -> float: return float(d["cost"]), func() -> String: return _why(d)))
@@ -293,7 +304,9 @@ func _detail(id: String) -> void:
 			UiW.Btn.new("Change", func() -> void:
 				_choosing = true
 				_redo_soon(), "tab")], 8))
-	if not _own(id):
+	if not _own(id) and _quest(id):
+		kids.append(note("todo", Town.ONLY, UiSkin.AMBER))
+	elif not _own(id):
 		if not d["needs"].is_empty():
 			kids.append(needs(d["needs"]))
 		kids.append(act("Make it", func() -> void: ui.cmd("gear", {"id": id}), func() -> float: return float(d["cost"]), func() -> String: return _why(d)))
@@ -599,7 +612,26 @@ func _kit() -> void:
 	body.add_child(UiSkin.card(rows, 4))
 	_next_item(me, st, kit)
 	_slots6(me, st, kit)
+	_lasting()
 	_others(kit)
+
+
+## What I keep for the rest of the game: from the box a boss leaves, and from the town (data/boons.gd). Best first.
+func _lasting() -> void:
+	var list := Boons.of(ui.my()).duplicate()
+	if list.is_empty():
+		return
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.tier) > int(b.tier))
+	body.add_child(UiSkin.head("Yours for the rest of the game"))
+	for b: Dictionary in list:
+		var d := Boons.row(b)
+		if d.is_empty():
+			continue
+		var text := UiSkin.col([UiSkin.grow(String(d["title"]), Boons.COLORS[int(b.tier)].lightened(0.15), 15, true), UiSkin.para(String(d["about"]))], 0)
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var l := UiW.Line.new([UiSkin.icon(String(d["icon"]), 32), text, UiSkin.lab(Boons.TIERS[int(b.tier)], Boons.COLORS[int(b.tier)], 13, true)], Callable(), 8, 3)
+		l.set_meta("boon", b.id)
+		body.add_child(l)
 
 
 ## The one next item: what it gives, what it costs, and the one button.

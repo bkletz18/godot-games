@@ -57,8 +57,8 @@ func _ready() -> void:
 	SimCatchup.box(sim, 1, "warden", 3)
 	SimCatchup.box(sim, 1, "warden", 4)
 	SimCatchup.quest(sim, ann, "bills")
-	st.companies[1].level += 4
-	st.companies[1].points += 4
+	while st.companies[1].level < 5:
+		SimGrowth.add_xp(sim, 1, 50.0, "test")
 	st.companies[1].bosses += 2
 	st.t += 2700.0
 	sim.add_player(1, "Dana", "", "gun")

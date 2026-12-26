@@ -2,7 +2,7 @@ class_name SimCatchup
 extends RefCounted
 ## A friend who missed time, or who joins late, is brought level with the others as they sit down. Nobody grinds alone for what the team did without them.
 ## Shared games only. It closes the gap and never pays for staying away: everything here stops at what the others at the table have, or below it.
-##   Skill points: one for every company level, on every seat (SimGrowth). Nothing to do here but say so.
+##   Skill points: one for every company level, on every seat, whether somebody sits in it or not (SimGrowth.add_xp, Sim.add_player). Nothing to do here but say so.
 ##   Mystery boxes (sim/box.gd): one pick for each boss's box missed, out of CHOICES things, a tier below what a draw from it would give.
 ##   The Rift's own boxes don't count: whoever was away can still go down and earn them.
 ##   Class items: lent, up to what the player with the fewest carries. A lent item goes back to nobody, and a real one takes its place.
@@ -100,10 +100,11 @@ static func _drawn(odds: Array, r: float) -> int:
 	return 0
 
 
-## This player finished a town quest
+## This player finished a town quest. It is off their own list, and on that of whoever is away
 static func quest(sim: Sim, pid: int, id: String) -> void:
 	if _off(sim):
 		return
+	of(sim.state.players[pid]).get("quests", []).erase(id)
 	for other: int in _empty(sim, Sim.firm(sim.state, pid)):
 		_waive(sim.state.players[other], id)
 
@@ -112,6 +113,8 @@ static func _waive(p: Dictionary, id: String) -> void:
 	var done: Variant = p.get("town", {}).get("done", [])
 	if not id in done and not waived(p, id):
 		_book(p).quests.append(id)
+		if SimTown.book(p).on.has(id):    # they had taken it on already
+			SimTown._edit(p).on[id] = Town.WAIVED
 
 
 # ---------------------------------------------------------------- sitting down

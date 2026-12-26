@@ -209,6 +209,11 @@ func _siege_here() -> bool:
 	return SimSiege.can_start(st, session.my_pid) == ""
 
 
+## The box of a beaten boss that I can open from here, 0 for none
+func _box_here() -> int:
+	return 0 if fighter == null or fighter.down else Sim.Box.near(session.state, session.my_pid, fighter.pos)
+
+
 ## Near enough to headquarters to man its cannon?
 func _at_cannon() -> bool:
 	var st: Dictionary = session.state
@@ -237,7 +242,7 @@ func _travelling() -> Dictionary:
 
 ## Changes whenever something the fighter carries or knows changes. c: Sim.look
 func _gear_key(c: Dictionary) -> String:
-	return "%s|%s|" % [c.get("kit", []), c.get("boons", [])] + "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [c.weapon, c.armor, c.get("gun", ""), c.get("spells", []), c.get("hone", {}), c.get("skills", {}), c.get("item", 0), c.get("gun_item", 0), hash(c.get("items", []))]
+	return "%s|%s|" % [c.get("kit", []), [c.get("boons", []), c.get("town", {}).get("has", []), c.get("town", {}).get("dose", ""), c.get("meal", {}).get("id", "")]] + "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [c.weapon, c.armor, c.get("gun", ""), c.get("spells", []), c.get("hone", {}), c.get("skills", {}), c.get("item", 0), c.get("gun_item", 0), hash(c.get("items", []))]
 
 
 ## The rocks inside the Rift depend on its seed and depth, so this machine lays them out itself.
@@ -314,6 +319,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"use"):
 		if fighter.act == "ride" or fighter.take_target() != 0:
 			_pressed[&"use"] = true          # the Takeover comes before doors
+		elif _box_here() != 0:
+			session.command("box", {"id": _box_here()})
 		elif _siege_here() and _nearest(5.0) <= 0:
 			session.command("siege", {"do": "start"})
 		else:
@@ -501,6 +508,8 @@ func _show_prompt() -> void:
 			text = "%s   Leap out and burst it   %d" % [UiSkin.key("use"), ceili(maxf(0.0, Fighter.TAKE_TIME - fighter.act_t))]
 		elif fighter.take_target() != 0:
 			text = "%s   Take over the %s" % [UiSkin.key("use"), String(state_foe(fighter.take_target()).get("kind", "brute"))]
+		elif _box_here() != 0:
+			text = "%s   Open your severance package" % UiSkin.key("use")
 		elif not trip.is_empty():
 			text = "Travelling to %s in %d   Move to stay" % ["headquarters" if trip.get("to", "") == "hq" else "the camp", ceili(maxf(0.0, float(trip.get("at", 0.0)) - float(session.state.t)))]
 		elif not at_portal.is_empty():

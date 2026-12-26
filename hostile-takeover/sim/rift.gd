@@ -23,13 +23,11 @@ static func inside(state: Dictionary, pid: int) -> bool:
 	return pid in state.get("rift", {}).get("party", [])
 
 
-## Is nobody of this company at home, because all of its people at the table are down there?
+## Is nobody of this company at home, because all of its people at the table are down there or in the town?
 static func away(state: Dictionary, cid: int) -> bool:
 	var party: Array = state.get("rift", {}).get("party", [])
-	if party.is_empty():
-		return false
 	var crew := Sim.crew(state, cid)
-	return not crew.is_empty() and crew.all(func(pid: int) -> bool: return pid in party)
+	return not crew.is_empty() and crew.all(func(pid: int) -> bool: return pid in party or SimTown.inside(state, pid))
 
 
 static func fee(state: Dictionary, cid: int) -> int:
@@ -186,10 +184,10 @@ static func _begin(sim: Sim) -> void:
 
 static func _sweep(sim: Sim) -> void:
 	for fid: int in sim.state.foes.keys():
-		if World.in_rift(Vector2(sim.state.foes[fid].x, sim.state.foes[fid].y)):
+		if World.in_rift(Vector2(sim.state.foes[fid].x, sim.state.foes[fid].y)) and not World.in_town(Vector2(sim.state.foes[fid].x, sim.state.foes[fid].y)):
 			sim.state.foes.erase(fid)
-	sim.state.shots = sim.state.shots.filter(func(x: Dictionary) -> bool: return not World.in_rift(Vector2(x.x, x.y)))
-	sim.state.zones = sim.state.zones.filter(func(x: Dictionary) -> bool: return not World.in_rift(Vector2(x.x, x.y)))
+	sim.state.shots = sim.state.shots.filter(func(x: Dictionary) -> bool: return not World.in_rift(Vector2(x.x, x.y)) or World.in_town(Vector2(x.x, x.y)))
+	sim.state.zones = sim.state.zones.filter(func(x: Dictionary) -> bool: return not World.in_rift(Vector2(x.x, x.y)) or World.in_town(Vector2(x.x, x.y)))
 
 
 static func _deeper(sim: Sim, pid: int) -> String:
