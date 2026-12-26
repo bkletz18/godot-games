@@ -1,7 +1,8 @@
 extends "moves_film.gd"
 ## Films merger ultimates in the real game: pictures <first>_<partner>_<me>_00.jpg ... A second player stands beside you and is played by the script.
-## xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --resolution 1280x720 --fixed-fps 60 res://test/mergers_film.tscn -- <folder> <blade+mage,gun+blast,...> [first|second]
+## xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --resolution 1280x720 --fixed-fps 60 res://test/mergers_film.tscn -- <folder> <blade+mage,gun+blast,...> [first|second|apart]
 ## first: you fire and the friend joins. second (the default): the friend fires and you press when the sign comes up. EVERY=n keeps one frame in n (6).
+## apart: both fire and nothing merges, to compare.
 ## It also says how long the slowest frame of the merger took the processor, next to the frames before it.
 const FOLK := 2                       # the friend's pid
 var mate: Fighter
@@ -115,6 +116,9 @@ func _ready() -> void:
 			orders = {"ult_hit": true}
 			await wait(0.1)
 		var asked: int = P.can_join() if second else 0
+		if a.size() > 2 and a[2] == "apart":
+			S.sim.foes.mv.offers.clear()
+			P.join_left = 0.0
 		if second:
 			await tap("ultimate", 0.1)
 		var merged: int = S.sim.foes.mv.mergers.size()

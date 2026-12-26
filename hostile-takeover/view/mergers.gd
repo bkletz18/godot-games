@@ -7,12 +7,17 @@ const Mergers := preload("res://combat/mergers.gd")
 const Spells := preload("spells.gd")
 const RING := 1.7                      # metres, where the ring of the offer has closed when the time is up
 const RING_FROM := 3.4
+const SEEN := "user://seen.cfg"        # small things explained once, as in ui/hud.gd
+const TOLD_ENOUGH := 2                 # after so many mergers of your own the hint stays away
+const HINT_AGAIN := 45.0               # seconds between two hints
 const DRAWN := 10                      # creatures one pulse is drawn on at most. The damage reaches all of them
 
 var _view: Node3D
 var _rng := RandomNumberGenerator.new()
 var _offers := {}                      # pid -> [seconds left, colour]
 var _ties: Array[Dictionary] = []      # threads between two who merge: {"a","b","age","life","ca","cb"}
+var _done := -1                        # mergers I have been part of, on this computer. -1: not read yet
+var _hint_wait := 0.0
 var _joining := 0                      # whom my own key would join, as of the last frame
 
 
@@ -55,8 +60,35 @@ func fighter(v: RefCounted, net: Dictionary, act: String, own: bool) -> void:
 			fx.line(13, Vector3(v.at.x, 1.1, v.at.y + 0.1), Vector3(mate.at.x, 1.1, mate.at.y + 0.1), 0.25, Color(c, 0.5 * beat), 0.4)
 			if _joining == 0:
 				Audio.cue("ult_ready", v.at, 0.3)
+			if _view.overlay._word.is_empty() or _joining == 0:      # a PARRY in between does not take the sign away for good
 				_view.overlay.word("%s  JOIN" % UiSkin.cap("ultimate"), c, Mergers.WINDOW * k, Mergers.title(String(mate_net(to).get("klass", "")), String(net.get("klass", ""))))
 	_joining = to
+	if to == 0 and _hint_wait <= 0.0 and act in ["idle", "walk"] and _both_full(v, net):
+		_hint_wait = HINT_AGAIN
+		if _merged_before() < TOLD_ENOUGH:
+			_view.overlay.word("BOTH FULL", _col(String(net.get("klass", ""))), 4.0, "One fires with %s, the other presses it too: a merger" % UiSkin.cap("ultimate"))
+
+
+## A friend near me has a full meter, and so have I
+func _both_full(v: RefCounted, net: Dictionary) -> bool:
+	if float(net.get("ult", 0.0)) < 100.0 or String(net.get("klass", "")) == "":
+		return false
+	for pid: int in _view.fighters:
+		var p := mate_net(pid)
+		if pid != v.pid and float(p.get("ult", 0.0)) >= 100.0 and String(p.get("klass", "")) != "" and not p.get("down", false) and Sim.firm(_view._state, pid) == Sim.firm(_view._state, v.pid) and _view.fighters[pid].at.distance_to(v.at) <= Mergers.FAR:
+			return true
+	return false
+
+
+func _merged_before(more := 0) -> int:
+	if _done < 0 or more > 0:
+		var seen := ConfigFile.new()
+		seen.load(SEEN)
+		_done = int(seen.get_value("hud", "merged", 0)) + more
+		if more > 0:
+			seen.set_value("hud", "merged", _done)
+			seen.save(SEEN)
+	return _done
 
 
 func mate_net(pid: int) -> Dictionary:
@@ -86,6 +118,8 @@ func event(e: Dictionary, at: Vector2, own: bool, near: float) -> bool:
 			Audio.cue("finisher", at, 0.2)
 			_view.shake(0.6 * near)
 			if own or b == _view.me:
+				if _merged_before() < TOLD_ENOUGH:
+					_merged_before(1)
 				_view.overlay.word(Mergers.title(String(e.get("a", "")), String(e.get("b", ""))).to_upper(), ca.lerp(cb, 0.5).lightened(0.25), 1.5, "Merger")
 		"pulse":
 			_pulse(e, at, near)
@@ -148,6 +182,7 @@ func _pulse(e: Dictionary, at: Vector2, near: float) -> void:
 
 func step(delta: float) -> void:
 	var fx: Node3D = _view.fx
+	_hint_wait = maxf(0.0, _hint_wait - delta)
 	for pid: int in _offers.keys():
 		_offers[pid][0] -= delta
 		if _offers[pid][0] <= 0.0:

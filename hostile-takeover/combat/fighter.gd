@@ -2161,7 +2161,7 @@ func _mouse(input: Dictionary, far := DRAW_FAR) -> Vector2:
 
 ## Alone the world is slow while we draw, so our own clock is counted up to match real seconds
 func _real_k(input: Dictionary, what: String) -> float:
-	return float(SLOW[what][0]) if input.get("solo", false) else 1.0
+	return float(SLOW.get(what, [1.0])[0]) if input.get("solo", false) else 1.0
 
 
 func _begin_draw(input: Dictionary, ev: Array) -> void:

@@ -819,3 +819,14 @@ Chosen by the owner so the land fits the inked black, silver and rust characters
 - **Cost.** One draw for the ground, one for the air, one for each shape in use; fixed pools (`INKS`, `FLATS`, `SOLIDS`, `MOST`), what does not fit is left out. Nothing is loaded or made while playing. `test/spells_cost.gd` measures script time and fails above 4 ms in a frame for one spell, 16 for all 24 together.
 - **Two renderers.** Forward+ mixes light and Compatibility mixes screen colours; the last lines of the shaders even that out. Look at both when you change a colour.
 - **Looking.** `test/spells_film.tscn -- <folder> <ids or all>` casts them by the real rules and saves pictures. Icons: `tools/spell_icons.py`.
+
+## Merger ultimates notes (6.4)
+Two players of one company press the ultimate key one after the other and the two become one move.
+- **Rules** are in `combat/mergers.gd` (`Moves.Mergers`), called from `Moves.from_fighter` and `Moves.step`. The first one's ultimate runs unchanged and gives the shape. For `WINDOW` seconds a friend within `FAR` metres, with a class and a full meter, joins with the same key. The host decides: an ultimate of their own that reaches it inside that time is turned into a merger too, so pressing at the same moment works.
+- **The partner's part** is `PULSES` blows on what the shape reaches (`REACH`, a fan for the Gunner, along the line for Carpet Bomb and Storm Dragon). They are dealt, credited and typed as the partner's own (`HOW`), with `more.merger` and `more.plain`. So the Warden's hardening touches only the half it should. Each class adds one thing in `_touch`: balance (Swordsman), pin (Gunner), a throw at the end (Explosives expert), short circuit and slowness (Engineer), ice (Mage). A Medic heals, shields both and makes the company hit harder, as Nobody Dies does.
+- **Strength.** `WORTH` for each class. `test/mergers.gd` plays every pair merged and unmerged. If an ultimate changes, run it and set `WORTH` again.
+- **Fighter.** `can_join()` is the friend's pid or 0. Act `merge` for `STANCE` seconds, safe for `SAFE`. `helped()` hears `offer`, `merger` and the `refuse` of a `merge`, which gives the meter back. `to_net()` adds `join` and `join_left`.
+- **Host events** (`kind` "move"): `offer` {for, klass, t}, `merger` {cid, with, a, b, at, to, t}, `pulse` {cid = the partner, with, a, b, at, r, fids, n}. a is the class that gave the shape, b the partner's.
+- **Drawn** by `view/mergers.gd` with the parts of `view/spells.gd`. The hint "Both full" stays away after `TOLD_ENOUGH` mergers (`merged` in seen.cfg).
+- **Alone** nothing is different: no offer, no wait. Versus works inside one company only.
+- **Tests.** `test/mergers.gd` (headless), one check in `test/together.gd` (a host and a guest over the network), `test/mergers_film.tscn` (pictures).

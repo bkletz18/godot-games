@@ -11,7 +11,7 @@ const SAFE := 1.2                      # seconds nothing can hurt the partner
 const STANCE := 0.7                    # seconds the partner stands and gives. After that they fight on
 const PULSES := 8
 ## The partner's part, times worth(). Set so that a merger does a little more than the same two ultimates fired at once and not merged (test/mergers.gd)
-const WORTH := {"blade": 1.6, "gun": 1.12, "blast": 1.95, "engineer": 1.15, "medic": 1.4, "mage": 2.1}
+const WORTH := {"blade": 1.57, "gun": 1.12, "blast": 1.95, "engineer": 1.15, "medic": 1.4, "mage": 2.1}
 const CROWD := 3.0                     # so many creatures get all of a pulse. More of them share it
 const CROWD_CUTS := 1.5                # Thousand Cuts is made for one or two, alone and here
 const SWEEP := 1.8                     # seconds the pulses take along a line (Carpet Bomb, Storm Dragon)

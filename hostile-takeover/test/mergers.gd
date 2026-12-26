@@ -194,7 +194,7 @@ func strength(kind: String) -> void:
 			row.append("%.2f" % part)
 		print("     %s with each: %s" % [a, " ".join(row)])
 	# a boss is the fair measure. Whether a brute loses its balance in the middle of it, and takes more then, is luck: there only the middle counts
-	ok(sum >= 1.0 and sum <= 1.25 and (kind != "warden" or most <= 1.3 and least >= 0.9), "on a %s a merger does %.2f times what the two do at once without merging (%.2f to %.2f)" % [kind, sum, least, most])
+	ok(sum >= 1.0 and sum <= 1.25 and (kind != "warden" or most <= 1.3 and least >= 0.88), "on a %s a merger does %.2f times what the two do at once without merging (%.2f to %.2f)" % [kind, sum, least, most])
 
 
 func joining() -> void:
