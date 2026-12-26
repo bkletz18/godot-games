@@ -804,8 +804,8 @@ func _process(delta: float) -> void:
 		if not Attacks.on_side(f, session.my_cid) and Vector2(f.x, f.y).distance_to(fighter.pos) < 16.0:
 			near_fight = true
 	audio.set_mood(state.anger, int(state.boss) != 0, near_fight)
-	_show_prompt()
 	ui.show_state(state)
+	_show_prompt()                        # after the menus, so a card that opens now already covers it
 	if _ask_class:                        # a game saved before classes were picked at the start: Gear asks once (ui/p_gear.gd)
 		_ask_class = false
 		UiGear.ask_once(ui)

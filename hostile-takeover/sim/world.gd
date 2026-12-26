@@ -307,7 +307,7 @@ static func off_land(at: Vector2) -> bool:
 
 ## Is this place (metres) in the town? in_rift is true there as well.
 static func in_town(at: Vector2) -> bool:
-	return in_rift(at) and at.x > (Defs.TOWN.position.x - 20) * Defs.CELL
+	return in_rift(at) and at.x > (Defs.TOWN.position.x - 8) * Defs.CELL
 
 
 ## Which of the places that never see each other: 0 the land, 1 the Rift, 2 the inside of the ore depot, 3 the town.

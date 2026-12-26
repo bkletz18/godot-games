@@ -1250,7 +1250,7 @@ func here_too(p: Vector2) -> bool:
 
 ## World.side of where you are, as it is drawn
 func _place() -> int:
-	return 2 if hall else 3 if in_town else 1 if inside else 0
+	return 3 if in_town else 2 if hall else 1 if inside else 0
 
 
 static func rift_places() -> Dictionary:
@@ -1261,7 +1261,7 @@ static func rift_places() -> Dictionary:
 func _change_place() -> void:
 	inside = World.off_land(me_at)
 	hall = World.side(me_at) == 2
-	in_town = World.in_town(me_at)
+	in_town = World.side(me_at) == 3
 	_home.visible = not inside
 	rift.visible = inside and not hall and not in_town
 	halls.visible = hall
@@ -1379,7 +1379,7 @@ func _mood(delta: float) -> void:
 			_moon.light_color = _moon.light_color.lerp(his[3], _boss)
 		_sky.set_shader_parameter("haze", haze)
 	Audio.ear = me_at
-	Audio.rift = rift.depth if inside and not in_town and not hall else 0
+	Audio.rift = rift.depth if inside and not hall and not in_town else 0
 	Audio.town = in_town
 	Audio.boss = _boss_kind() if _boss > 0.0 else ""
 
@@ -2236,7 +2236,7 @@ func _draw_foes(state: Dictionary, delta: float) -> void:
 	for fid: int in all:
 		var f: Dictionary = all[fid]
 		var v: FoeView = foes.get(fid)
-		if not here_too(Vector2(f.x, f.y)) and (World.side(Vector2(f.x, f.y)) != _place() or in_town or fid != boss) or raid.hides(Vector2(f.x, f.y)):
+		if not here_too(Vector2(f.x, f.y)) and (World.side(Vector2(f.x, f.y)) != _place() or fid != boss) or raid.hides(Vector2(f.x, f.y)):
 			if v:
 				v.node.queue_free()
 				foes.erase(fid)

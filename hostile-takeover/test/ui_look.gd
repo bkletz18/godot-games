@@ -356,7 +356,15 @@ func game_pages() -> void:
 	if ui._cards.visible:
 		ok(ui.right_click() != false and not ui._cards.visible, "the work orders can be put off")
 		await frames(6)
-	await click(hud._chap.get_global_rect().get_center())
+	if not hud.later_step().is_empty():   # 5.18: a building that is still to come has the line first, and it opens Build on its tab
+		await click(hud._chap.get_global_rect().get_center())
+		await frames(6)
+		ok(ui._panels["build"].visible and not venture.visible, "with a building on it, a click on the goal line opens Build")
+		ui.right_click()
+		await frames(6)
+		ui.toggle("chapter")
+	else:
+		await click(hud._chap.get_global_rect().get_center())
 	await frames(6)
 	ok(venture.visible, "a click on the goal line opens the Venture")
 	whole("Venture", venture)

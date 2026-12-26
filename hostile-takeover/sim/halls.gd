@@ -104,7 +104,7 @@ static func room_at(at: Vector2) -> int:
 
 ## Is this place in metres in here?
 static func has(at: Vector2) -> bool:
-	return at.y > float(AREA.position.y - 4) * 2.0 and at.x > float(AREA.position.x - 8) * 2.0 and at.x < float(AREA.end.x + 8) * 2.0      # the town lies further east
+	return at.y > float(AREA.position.y - 4) * 2.0 and at.x > float(AREA.position.x - 8) * 2.0 and at.x < float(AREA.end.x + 8) * 2.0      # east of it lies the town
 
 
 ## Where whoever comes in stands.

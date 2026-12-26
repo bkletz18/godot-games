@@ -848,7 +848,7 @@ Together, every class has its own tree: `data/skill_tree.gd` (class SkillTree), 
 
 ## Base inside notes
 6.2. The ore depot is a yard and a building on the land, and an inside that is a place of its own: nine rooms, 128 x 112 m, against 36 x 28 m outside. It replaces the rooms of 5.17.
-- **The place.** `sim/halls.gd` (`Sim.Raid.Halls`, `World.Halls`; no class_name): `AREA` in map cells east of the Rift, `ROOMS`, `PROPS`, `GAPS`, `PLAQUES`. The same for every seed. **Positions in there lie beyond `Defs.LAND`** (y above 432 m), so code that asks where something is on the land checks `World.off_land(at)` first. `World.side(at)`: 0 land, 1 Rift, 2 the inside. `Halls.has(at)`, `room_at`, `spot(cells)` to metres, `between(a, b)` (a wall between).
+- **The place.** `sim/halls.gd` (`Sim.Raid.Halls`, `World.Halls`; no class_name): `AREA` in map cells east of the Rift, `ROOMS`, `PROPS`, `GAPS`, `PLAQUES`. The same for every seed. **Positions in there lie beyond `Defs.LAND`** (y above 432 m), so code that asks where something is on the land checks `World.off_land(at)` first. `World.side(at)`: 0 land, 1 Rift, 2 the inside, 3 the town. `Halls.has(at)`, `room_at`, `spot(cells)` to metres, `between(a, b)` (a wall between).
 - **Parts.** `Raid.PARTS` holds both sides, `Raid.inner(i)` tells which. `PLAN` 3; raise it when `PARTS` changes. Yard walls 0-7, gate 14, yard guns 15 and 16, `FRONT` 28 (kind "blast"), inner doors 11-13, 26, 27, 29-32, spawners 18-20, `BELL` 22-25, `VAULT` 33 (the ballroom's door), `CRATE` 35, `CORE` 21.
 - **In and out.** Whoever stands in the broken front door is warped in, whoever steps on `Halls.DOOR` is warped to `porch(b)` (`_doorway`, event `warp`, as the Rift does). When the depot is won, whoever is inside has `OUT` 25 s, then stands in the yard.
 - **The puzzle.** `b.order` (from the seed, never left to right) is the order of the four bells, `b.clues` the plaques read (within `READS` 6 m, for the whole crew), `b.rung` how many are right so far. A wrong bell only starts it over. The fourth right one opens `VAULT`.
@@ -893,14 +893,6 @@ Chosen by the owner so the land fits the inked black, silver and rust characters
 - **Events** `{"kind": "travel", "what": "start"|"cancel" ("why": "moved"|"hurt"|"fought"|"gone")|"done", "pid","cid","to","at"}`, then the usual "warp". Never "ride": that kind is the Takeover's, and the view draws the word TAKEOVER for it. That is what players saw when they pressed G.
 - The key's action is still called `ride`, so that changed keys are kept.
 - **Tests.** `test/warp.gd` (headless), the guest's side in `test/together.gd`, a trip home in the middle of a siege in `test/together_play.tscn`.
-
-## Skill trees (6.3)
-Together, every class has its own tree: `data/skill_tree.gd` (class SkillTree), 24 skills in the branches Spells, Weapons and Survival, 39 points in all. This replaces "do not extend it" above. Versus keeps `Gear.SKILLS` and its four columns.
-- **Whose.** `players[pid].skills {node id: 1}` and `players[pid].points`; both are in `Sim.HELD`, no longer in `SHARED`. A level gives a point to every seat of the company, away or not; a new seat gets level - 1. Loading makes sure that points + `SkillTree.spent(skills)` is at least level - 1, so old saves get everything back to spend again. `respec` is per player. Changing class keeps the places (`SkillTree.swap`).
-- **Numbers.** `Gear.stat(skills, what)` reads old and new skills. Host: `Arsenal.stat`; fighter: `_stats` in `set_gear`. Numbers that only kits had (`SkillTree.BY_KIT`) go through `Gear.perks`. A spell's price is `Gear.mana_cost(skills, id)`. Per spell: `sp_<id>` more power, `less_<id>` less mana, `long_<id>` seconds longer. Per weak spot: `<mark>_long` seconds. Business numbers (`SkillTree.COMPANY`): `Checks.skill` takes the best player at the table, never the sum.
-- **Limits.** At most 9 of 24 skills may be plain numbers (`SkillTree.PLAIN`), and a whole tree gives no more than +28% melee and +40% gun or spell. test/skill_tree.gd checks both.
-- **Page.** ui/tree.gd (UiTree) draws the fan and its signs (strokes in `SIGNS`, no picture files); ui/p_skills.gd holds the words, the points and the buttons. A click picks, a double click learns.
-- Tests: test/skill_tree.gd (headless), test/skill_tree_shots.tscn (clicks and pictures).
 
 ## Town notes (Severance)
 - **What it is.** A second address of the portal: a safe town at `Defs.TOWN` (cells, off the walkable land) with six people. `data/town.gd` (`Town`) holds everything that can be tuned: PEOPLE, QUESTS, DOSES, MEALS, ABILITIES. `sim/town.gd` (`SimTown`, host) holds the rules, `view/town.gd` (`ViewTown`) the look, `ui/p_town.gd` (panel "town") the pages.
