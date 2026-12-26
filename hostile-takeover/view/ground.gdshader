@@ -29,6 +29,8 @@ uniform float build_k = 0.0;
 uniform float anger = 0.0;                                      // 0..1
 uniform float wake = 0.0;                                       // 0..1 a boss is awake: the cracks glow a little more, nothing else changes
 uniform vec3 tint = vec3(1.0);                                  // what the stone of the land is dyed with
+uniform int steps = 10;                                         // how often the line of sight is tried on its way down into the gaps, and how often the way to the moon (set by the quality, view/terrain.gd)
+uniform int moon_steps = 5;
 uniform float stone = 1.0;                                      // 0 the blue stone of 5.2, 1 charcoal
 const vec3 CHAR = vec3(0.98, 0.94, 0.92);                        // grey that stays grey under the cold moon
 const vec3 CRACK = vec3(0.5, 0.1, 0.85);                        // violet: the Land shows only in the cracks
@@ -106,7 +108,8 @@ void fragment() {
 	float soil_k = smoothstep(0.22, 0.3, texture(cells, (at * 0.5 + (m1.rg - 0.5) * 1.3) / map_cells).r);
 	float calm = texture(calm_map, (at * 0.5 + (m1.gb - 0.5) * 3.0) / map_cells).r;
 	calm = smoothstep(0.25, 0.75, calm + (m1.r - 0.5) * 0.35);
-	float sand = mix(mix(0.12, 0.62, smoothstep(3.9, 2.6, form(at) + (m1.r - 0.5) * 0.9)), mix(0.70, 0.95, smoothstep(3.8, 2.7, form(at) + (m1.g - 0.5) * 2.0)), calm);
+	float rise = form(at);
+	float sand = mix(mix(0.12, 0.62, smoothstep(3.9, 2.6, rise + (m1.r - 0.5) * 0.9)), mix(0.70, 0.95, smoothstep(3.8, 2.7, rise + (m1.g - 0.5) * 2.0)), calm);
 	float way = smoothstep(0.35, 0.75, texture(cells, (at * 0.5 + (m1.rb - 0.5) * 0.9) / map_cells).a);      // trodden: the slabs are worn down and pale ash fills the gaps, so a way up shows from afar
 	calm = max(calm, way);
 	sand = mix(sand, 0.93, way);
@@ -124,14 +127,20 @@ void fragment() {
 	vec2 tilt = vec2(0.0);
 	if (depth > 0.01) {
 		at -= slide * 0.45;                                            // plates stand a little above the ground the rules know, beds lie a little below: nothing floats or sinks by more than a hand
-		const float STEPS = 20.0;
+		float each = 1.0 / float(steps);
 		float t = 0.0;
 		float was = 0.0;
-		for (float i = 0.0; i <= STEPS; i++) {
-			t = i / STEPS;
-			float under = relief(at + slide * t, turned, soil_k, sand, lod, high) - (1.0 - t);
+		float under = 0.0;
+		for (int i = 0; i <= steps; i++) {
+			t = float(i) * each;
+			under = relief(at + slide * t, turned, soil_k, sand, lod, high) - (1.0 - t);
 			if (under >= 0.0) {
-				t -= (i > 0.0 ? under / max(under - was, 0.0001) : 0.0) / STEPS;
+				if (i > 0) {                           // between the last two: once where a straight line would cross, once more from there
+					float from = t - each;
+					float mid = from + each * was / min(was - under, -0.0001);
+					float there = relief(at + slide * mid, turned, soil_k, sand, lod, high) - (1.0 - mid);
+					t = there >= 0.0 ? from + (mid - from) * was / min(was - there, -0.0001) : mid + (t - mid) * there / min(there - under, -0.0001);
+				}
 				break;
 			}
 			was = under;
@@ -140,12 +149,12 @@ void fragment() {
 		hit = 1.0 - t;
 		p = grid64(at, abs(dx) + abs(dy));
 		float e = max(0.016, foot * 0.75);
-		tilt = vec2(relief(at + vec2(e, 0.0), turned, soil_k, sand, lod, high) - relief(at - vec2(e, 0.0), turned, soil_k, sand, lod, high),
-			relief(at + vec2(0.0, e), turned, soil_k, sand, lod, high) - relief(at - vec2(0.0, e), turned, soil_k, sand, lod, high)) * depth / (2.0 * e);
+		float here = relief(at - vec2(e) * 0.5, turned, soil_k, sand, lod, high);
+		tilt = vec2(relief(at + vec2(e, -e) * 0.5, turned, soil_k, sand, lod, high) - here, relief(at + vec2(-e, e) * 0.5, turned, soil_k, sand, lod, high) - here) * depth / e;
 		vec2 to = moon_from.xz / max(moon_from.y, 0.2) * depth;      // a stone keeps the moon off what lies behind it
 		float block = 0.0;
-		for (float i = 1.0; i <= 8.0; i++) {
-			float k = i / 8.0;
+		for (int i = 1; i <= moon_steps; i++) {
+			float k = float(i) / float(moon_steps);
 			k *= k;
 			if (hit + k > 1.02) break;
 			block = max(block, (relief(at + to * k, turned, soil_k, sand, lod, high) - hit - k) * (1.3 - k) * 4.0);
