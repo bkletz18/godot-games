@@ -73,6 +73,111 @@ static func build(parent: Node3D, b: Dictionary, size: Vector2i, door: Rect2) ->
 	return top
 
 
+## What fills the yard and the way to its gate: a paved path, lanterns, graves behind iron rails and dead trees. Nothing here stops anybody, so the big things stand against walls.
+## spot: cells of the depot -> metres (Raid.spot). Comes back as one piece
+static func yard(spot: Callable) -> Node3D:
+	var top := Node3D.new()
+	var mid: Vector2 = spot.call(Vector2(9, 12))
+	var tools := {}
+	var add := func(mat: Array, mesh: Mesh, at: Vector2, y: float, size: Vector3, turn := Vector3.ZERO) -> void:
+		if not tools.has(mat):
+			tools[mat] = SurfaceTool.new()
+			tools[mat].begin(Mesh.PRIMITIVE_TRIANGLES)
+		tools[mat].append_from(mesh, 0, Transform3D(Basis.from_euler(turn) * Basis.from_scale(size), Vector3(at.x - mid.x, y, at.y - mid.y)))
+	var stone := [0, "2b2a33", 0.0]
+	var dark := [0, "17161c", 0.0]
+	var glass := [0, "ff2f45", 2.0]
+	var wood := [0, "1d1719", 0.0]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var slab := BoxMesh.new()
+	for y in 11:                           # flagstones from in front of the gate to the door
+		for x in 4:
+			var at: Vector2 = spot.call(Vector2(8.25 + x * 0.5, 10.25 + y * 0.6)) + Vector2(rng.randf_range(-0.06, 0.06), rng.randf_range(-0.06, 0.06))
+			if absf(10.25 + y * 0.6 - 13.5) > 0.6 and rng.randf() < 0.9:
+				add.call([0, ["24232b", "2b2a33", "1d1c23"][rng.randi() % 3], 0.0], slab, at, 0.03, Vector3(0.93, 0.12, 1.1), Vector3(0, rng.randf_range(-0.05, 0.05), 0))
+	for c: Vector2 in [Vector2(7.6, 10.4), Vector2(10.4, 10.4), Vector2(7.6, 12.6), Vector2(10.4, 12.6), Vector2(7.6, 14.5), Vector2(10.4, 14.5), Vector2(7.6, 16.2), Vector2(10.4, 16.2)]:
+		var at: Vector2 = spot.call(c)     # lanterns
+		add.call(dark, slab, at, 0.15, Vector3(0.6, 0.3, 0.6))
+		add.call(dark, slab, at, 1.2, Vector3(0.14, 2.2, 0.14))
+		add.call(glass, slab, at, 2.5, Vector3(0.3, 0.46, 0.3))
+		for q: Vector2 in [Vector2(-0.2, -0.2), Vector2(0.2, -0.2), Vector2(-0.2, 0.2), Vector2(0.2, 0.2)]:
+			add.call(dark, slab, at + q, 2.5, Vector3(0.07, 0.56, 0.07))
+		add.call(dark, _point(0.42, 0.6, 4), at, 3.05, Vector3.ONE)
+	for g: Array in [[1.4, 7.2, 10.45], [10.8, 16.8, 10.45], [1.4, 6.6, 12.5], [11.4, 16.8, 12.5], [0.6, 6.8, 14.6], [11.2, 17.4, 14.6]]:
+		var x: float = g[0]
+		while x < g[1]:                    # rows of graves, no two alike
+			var at: Vector2 = spot.call(Vector2(x, g[2] + rng.randf_range(-0.1, 0.1)))
+			var tilt := Vector3(rng.randf_range(-0.12, 0.05), rng.randf_range(-0.25, 0.25), rng.randf_range(-0.14, 0.14))
+			var high := rng.randf_range(0.8, 1.25)
+			match rng.randi() % 4:
+				0:                         # a cross
+					add.call(stone, slab, at, high * 0.7, Vector3(0.2, high * 1.4, 0.18), tilt)
+					add.call(stone, slab, at, high * 0.95, Vector3(0.75, 0.2, 0.18), tilt)
+				1:                         # a needle
+					add.call(stone, slab, at, 0.2, Vector3(0.7, 0.4, 0.7), Vector3(0, tilt.y, 0))
+					add.call(stone, _point(0.3, 1.7, 4), at, 1.2, Vector3.ONE, Vector3(0, tilt.y, tilt.z * 0.4))
+				_:                         # a round-headed stone
+					add.call(stone, slab, at, high * 0.4, Vector3(0.8, high * 0.8, 0.22), tilt)
+					var head := CylinderMesh.new()
+					head.top_radius = 0.4
+					head.bottom_radius = 0.4
+					head.height = 0.22
+					head.radial_segments = 14
+					add.call(stone, head, at + Vector2(-sin(tilt.z), 0) * high * 0.4, high * 0.8, Vector3.ONE, tilt + Vector3(PI * 0.5, 0, 0))
+			add.call(dark, slab, at + Vector2(0, 0.8), 0.04, Vector3(0.9, 0.16, 1.3), Vector3(0, tilt.y, 0))
+			if rng.randf() < 0.45:         # a light somebody left
+				add.call([0, "ff9a4a", 1.6], _point(0.07, 0.26, 5), at + Vector2(rng.randf_range(-0.3, 0.3), 0.5), 0.34, Vector3.ONE)
+				add.call([0, "6b2026", 0.4], slab, at + Vector2(rng.randf_range(-0.3, 0.3), 0.5), 0.14, Vector3(0.16, 0.22, 0.16))
+			x += rng.randf_range(0.75, 1.15)
+	for side: Array in [[1.2, 7.0], [11.0, 16.8]]:      # rails between the path and the graves
+		for k in int((side[1] - side[0]) / 0.22):
+			var at: Vector2 = spot.call(Vector2(side[0] + k * 0.22, 15.35))
+			add.call(dark, slab, at, 0.6, Vector3(0.06, 1.2, 0.06))
+			add.call(dark, _point(0.07, 0.25, 4), at, 1.3, Vector3.ONE)
+		var half: Vector2 = spot.call(Vector2((side[0] + side[1]) * 0.5, 15.35))
+		for y: float in [0.35, 1.0]:
+			add.call(dark, slab, half, y, Vector3((side[1] - side[0]) * 2.0, 0.06, 0.05))
+	for c: Vector2 in [Vector2(1.6, 11.6), Vector2(16.4, 11.6), Vector2(0.4, 15.2), Vector2(17.6, 15.2)]:
+		_tree(add, wood, spot.call(c), rng)
+	for mat: Array in tools:
+		var m := _solid(mat[0], mat[1], mat[1], mid, true)
+		m.set_shader_parameter("glow", mat[2])
+		top.add_child(_loose(tools[mat].commit(), mid, m))
+	return top
+
+
+static func _point(wide: float, high: float, sides: int) -> Mesh:
+	var o := CylinderMesh.new()
+	o.top_radius = 0.0
+	o.bottom_radius = wide
+	o.height = high
+	o.radial_segments = sides
+	o.rings = 1
+	return o
+
+
+## A dead tree: limbs that fork three times
+static func _tree(add: Callable, mat: Array, at: Vector2, rng: RandomNumberGenerator) -> void:
+	var limb := CylinderMesh.new()
+	limb.top_radius = 0.6
+	limb.bottom_radius = 1.0
+	limb.height = 1.0
+	limb.radial_segments = 6
+	limb.rings = 1
+	var todo: Array = [[Vector3(0, -0.1, 0), Vector3(rng.randf_range(-0.2, 0.2), 1.0, 0.0), 1.7, 0.24, 0]]
+	while not todo.is_empty():
+		var t: Array = todo.pop_back()
+		var way: Vector3 = t[1].normalized()
+		var q := Quaternion(Vector3.UP, way)
+		var mid: Vector3 = t[0] + way * t[2] * 0.5
+		add.call(mat, limb, at + Vector2(mid.x, mid.z), mid.y, Vector3(t[3], t[2], t[3]), q.get_euler())
+		if t[4] < 4:
+			for k in (3 if t[4] == 1 else 2):
+				var bend := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-0.1, 0.5), rng.randf_range(-0.7, 0.7))
+				todo.append([t[0] + way * t[2] * 0.96, way + bend, t[2] * rng.randf_range(0.6, 0.8), t[3] * 0.6, t[4] + 1])
+
+
 ## A piece of the wall around the yard. cells: the middles of its cells, in metres. Its material is in the meta "mat", so that it can flash
 static func wall(cells: PackedVector2Array) -> Node3D:
 	var mid := (cells[0] + cells[-1]) * 0.5

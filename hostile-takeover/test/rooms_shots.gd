@@ -1,6 +1,6 @@
 extends Node
 ## Pictures of the inside of the ore depot (6.2) from the game's own camera, on one way through it: 0 it from outside the gate, 1 the building from the yard, 2 the entrance hall, 3 the barracks,
-## 4 the hatchery, 5 the library, 6 the stores, 7 the boiler room, 8 the treasury, 9 the music room, 10 to 12 the ballroom, the Foreman and his armour, 13 and 14 the core, 15 the doors of the hall, 16 a corner of the ballroom, 17 right in front of the door.
+## 4 the hatchery, 5 the library, 6 the stores, 7 the boiler room, 8 the treasury, 9 the music room, 10 to 12 the ballroom, the Foreman and his armour, 13 and 14 the core, 15 the doors of the hall, 16 a corner of the ballroom, 17 right in front of the door, 18 the middle of the ballroom.
 ## xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 --resolution 1600x900 --fixed-fps 60 res://test/rooms_shots.tscn -- <folder> [which, like 1,3] [seed, 7]
 const Raid := preload("res://sim/raid.gd")
 const Halls := Raid.Halls
@@ -63,6 +63,7 @@ func _ready() -> void:
 		sim.hurt_part(Raid.BELL + int(b.order[k + 2]), 10.0, me, "gun")
 	print("ballroom open: ", not Raid.alive(b, Raid.VAULT))
 	await _shot("10", Halls.spot(Vector2(32.0, 25.0)), 330)
+	await _shot("18", Halls.spot(Vector2(32.0, 18.0)), 20)
 	var f := Raid.boss_of(st)
 	print("boss: ", f.get("kind"), " ", f.get("hp"))
 	f.hp = f.max * 0.6

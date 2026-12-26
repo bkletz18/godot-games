@@ -261,6 +261,8 @@ func _stand(b: Dictionary, i: int) -> void:
 		"steel":                           # the building is one piece
 			if i == 8:
 				nodes.append(Keep.build(_view._home, b, Raid.SIZE, Raid.rect(b, Raid.FRONT)))
+				nodes.append(Keep.yard(func(p: Vector2) -> Vector2: return Raid.spot(b, p)))
+				_view._home.add_child(nodes[1])
 		"wall":
 			var r := Raid.cells(b, i)
 			var run := PackedVector2Array()

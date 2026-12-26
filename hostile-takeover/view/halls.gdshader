@@ -3,7 +3,7 @@ render_mode cull_disabled;
 #include "height.gdshaderinc"
 // Floors, walls and things inside the ore depot (view/halls.gd): a black cathedral drawn in ink, lit through stained glass. Everything is worked out from the place in
 // the world, so nothing needs a picture. The same windows() draws the glass in the wall, the light it throws on the floor and its reflection there.
-// look: 0 plain, 1 the ballroom's marble, 2 planks, 3 flagstones, 4 a wall, 5 bookshelves, 6 metal plates, 7 a ribbed column, 8 the rock under a room, 9 a rose, 10 slates, 11 an oak door with iron on it.
+// look: 0 plain, 1 the ballroom's marble, 2 planks, 3 flagstones, 4 a wall, 5 bookshelves, 6 metal plates, 7 a ribbed column, 8 the rock under a room, 9 a rose, 10 slates, 11 an oak door with iron on it, 12 a carpet, 13 a banner, 14 a cobweb.
 // The building on the land uses it too, with outside set: then it stands on the ground at foot
 uniform int look = 0;
 uniform vec3 a : source_color = vec3(0.3);
@@ -15,7 +15,12 @@ uniform float glow = 0.0;
 uniform vec4 room = vec4(0.0);         // its floor: x, z, width, depth
 uniform float win[6];                  // where the windows of the wall behind have their middle
 uniform int wins = 0;
+uniform float side[6];                 // the same along the walls left and right
+uniform int sides = 0;
+uniform vec4 rug = vec4(0.0);          // a carpet: x, z, width, depth
+uniform bool hang = false;             // hangs high up: gives way when it is in front of you on the screen
 uniform float half_w = 2.0;            // half of a window's width in metres
+uniform float brood = 0.0;             // how much of the floor the nest has grown over
 uniform float petals = 0.0;            // how many lie about
 uniform vec2 me = vec2(0.0);           // where you stand
 uniform float sill = 1.3;              // metres from the floor to the glass
@@ -115,37 +120,67 @@ void fragment() {
 	float m = 0.0;
 	vec3 e = vec3(0.0);
 	vec2 p = at.xz;
-	bool side = abs(out_.x) > 0.5;
-	float along = side ? at.z : at.x;
-	bool ground = !outside && at.y < 0.05 && (look >= 1 && look <= 3 || look == 6) && out_.y > 0.5;
+	bool across = abs(out_.x) > 0.5;
+	float along = across ? at.z : at.x;
+	bool ground = !outside && at.y < 0.05 && (look >= 1 && look <= 3 || look == 6 || look == 12) && out_.y > 0.5;
 	if (outside) {
 		float near = 1.0 - smoothstep(4.0, 7.0, abs(at.x - me.x));
 		float behind = at.z - me.y;
 		if (behind > 0.0 && behind < 24.0 && at.y > 0.5 && rnd(floor(FRAGCOORD.xy)) < near * 0.85) discard;
+	} else if (hang) {
+		vec2 off = vec2(at.x - me.x, at.z - at.y + 1.0 - me.y);
+		if (rnd(floor(FRAGCOORD.xy)) < 0.9 - 0.9 * smoothstep(2.5, 5.0, length(off))) discard;
 	} else if (tall && at.y > 0.6) {          // nobody is hidden behind a wall or a column
-		if (look == 4 && !side && me.y < at.z - 0.5 && abs(at.x - me.x) < 60.0) discard;
+		if (look == 4 && !across && me.y < at.z - 0.5 && abs(at.x - me.x) < 60.0) discard;
 		float near = 1.0 - smoothstep(1.4, 2.6, abs(at.x - me.x));
 		float behind = at.z - me.y;
 		if (look != 4 && behind > 0.0 && behind < 6.0 && rnd(floor(FRAGCOORD.xy)) < near * 0.8) discard;
 	}
 	if (look == 1) {
-		vec2 q = floor(p / 2.0);
-		float dark = mod(q.x + q.y, 2.0);
-		c = mix(a, b, dark) * (0.85 + 0.3 * rnd(q));
-		float vein = 1.0 - smoothstep(0.0, 0.05, abs(noise(p * 0.7 + rnd(q) * 20.0) - 0.5));
-		c += vec3(0.05) * vein * (1.0 - dark);
-		c *= 1.0 - 0.6 * max(line(p.x / 2.0, 0.008), line(p.y / 2.0, 0.008));
 		vec2 d = p - room.xy - room.zw * 0.5;
 		float far = length(d);
-		float ang = atan(d.y, d.x);
-		float ring = max(1.0 - smoothstep(0.12, 0.2, abs(far - 11.0)), 1.0 - smoothstep(0.06, 0.13, abs(far - 10.2)));
-		float leaf = abs(sin(ang * 6.0));
-		ring = max(ring, 1.0 - smoothstep(0.06, 0.14, abs(far - 4.0 - leaf * 5.0)));
-		ring = max(ring, 1.0 - smoothstep(0.06, 0.12, abs(far - 3.4)));
+		float turn = atan(d.y, d.x) / TAU;
+		vec2 id;
+		float joint;
+		if (far < 13.0) {              // a rose window of stone in the middle, sixteen parts to a ring
+			float n = far < 3.4 ? 8.0 : far < 10.2 ? 16.0 : 32.0;
+			float ring_ = far < 3.4 ? 0.0 : far < 6.8 ? 1.0 : far < 10.2 ? 2.0 : 3.0;
+			float w = turn * n + 0.5 * mod(ring_, 2.0);
+			id = vec2(floor(w) + n * step(w, -0.0), ring_ + 40.0);
+			joint = (1.0 - smoothstep(0.02, 0.05, abs(fract(w - 0.5) - 0.5) * TAU / n * far));
+		} else {                       // and long slabs around it
+			float row = floor(p.y / 2.0);
+			float x = p.x / 5.0 + 0.37 * row + rnd(vec2(row, 5.0)) * 0.3;
+			id = vec2(floor(x), row);
+			joint = max(line(x, 0.005), line(p.y / 2.0, 0.011));
+		}
+		c = mix(b, a, 0.25 + 0.5 * rnd(id));
+		float bend = noise(p * 0.35 + rnd(id) * 30.0) * 3.0;      // veins, each slab its own way
+		float vein = 1.0 - smoothstep(0.0, 0.05, abs(noise(p * 0.8 + bend) - 0.5));
+		vein += 0.5 * (1.0 - smoothstep(0.0, 0.03, abs(noise(p * 2.1 + bend) - 0.5)));
+		c += mix(vec3(0.05, 0.045, 0.06), tone * 0.10, 0.4) * vein;
+		c *= 1.0 - 0.7 * joint;
+		float ang = turn * TAU;
+		float gold = 0.0;
+		vec4 rings = vec4(3.4, 6.8, 10.2, 12.8);
+		for (int i = 0; i < 4; i++) gold = max(gold, 1.0 - smoothstep(0.05, 0.10, abs(far - rings[i])));
+		gold = max(gold, 1.0 - smoothstep(0.10, 0.15, abs(far - 13.15)));
+		float w8 = (fract(turn * 16.0) - 0.5) / 16.0 * TAU;       // a round pane in every part, petals inside them
+		vec2 q = vec2(far - 8.5, w8 * far);
+		gold = max(gold, 1.0 - smoothstep(0.04, 0.09, abs(length(q) - 1.25)));
+		gold = max(gold, 1.0 - smoothstep(0.03, 0.07, abs(length(q) - 0.45 - 0.35 * abs(sin(atan(q.y, q.x) * 2.0)))));
+		gold = max(gold, 1.0 - smoothstep(0.05, 0.10, abs(far - 3.4 - 3.2 * abs(sin(ang * 8.0)))) * step(3.4, far));
+		float star = far - 0.5 - 2.6 * pow(abs(cos(ang * 2.0)), 7.0) - 1.5 * pow(abs(sin(ang * 2.0)), 9.0);
+		gold = max(gold, 1.0 - smoothstep(0.04, 0.09, abs(star)));
+		c = mix(c, tone * 0.16, (1.0 - smoothstep(-0.05, 0.0, star)) * 0.8);
+		c = mix(c, tone * 0.10, (1.0 - smoothstep(1.2, 1.25, length(q))) * 0.6);
 		vec2 rim = room.zw * 0.5 - abs(d);
-		ring = max(ring, 1.0 - smoothstep(0.08, 0.14, abs(min(rim.x, rim.y) - 1.6)));
-		c = mix(c, trim * 0.55, ring * 0.85);
-		r = 0.25;
+		float edge = min(rim.x, rim.y);
+		gold = max(gold, 1.0 - smoothstep(0.05, 0.10, abs(edge - 2.6)));
+		gold = max(gold, 1.0 - smoothstep(0.05, 0.10, abs(edge - 3.3)));
+		gold = max(gold, (1.0 - smoothstep(0.03, 0.07, abs(edge - 2.95 - 0.22 * sin((rim.x < rim.y ? p.y : p.x) * 3.0)))));
+		c = mix(c, trim * 0.6, gold * 0.85);
+		r = 0.2;
 	} else if (look == 2) {
 		float row = floor(p.y / 0.5);
 		float x = p.x / 3.0 + rnd(vec2(row, 3.0)) * 7.0;
@@ -177,7 +212,17 @@ void fragment() {
 			}
 			float band = max(1.0 - smoothstep(0.05, 0.09, abs(at.y - sill + 0.06)), 1.0 - smoothstep(0.08, 0.13, abs(at.y - 7.6)));
 			c = mix(c, a * 1.7, band);
-			if (!side) {
+			if (across) {              // darker glass left and right: no light falls through it
+				for (int i = 0; i < sides; i++) {
+					vec2 u = vec2(at.z - side[i], at.y - sill) / 1.7;
+					if (abs(u.x) > 1.25) continue;
+					vec4 g = pane(u, float(i) * 5.0 + 2.0, 0.0);
+					c = mix(c, vec3(0.012), g.a);
+					e += g.rgb * g.a * 0.6;
+					float arch = u.y < 1.45 ? abs(u.x) - 1.0 : max(length(u - vec2(1.0, 1.45)), length(u - vec2(-1.0, 1.45))) - 2.0;
+					if (arch > 0.0 && arch < 0.2 && u.y > -0.05) c = mix(a * 1.8, b * 0.3, step(0.5, fract(arch * 15.0)));
+				}
+			} else {
 				vec4 g = windows(at.x, at.y, 0.0);
 				c = mix(c, vec3(0.012), g.a);
 				e += g.rgb * g.a * 1.5;
@@ -238,6 +283,45 @@ void fragment() {
 		if (abs(out_.y) > 0.5) star = 1.0;
 		e += tone * (1.0 - smoothstep(0.0, 0.015, star)) * 1.3;
 		e += tone * 0.25 * (1.0 - smoothstep(0.0, 0.12, abs(star)));
+	} else if (look == 12) {
+		vec2 d = rug.zw * 0.5 - abs(p - rug.xy - rug.zw * 0.5);
+		float rim = min(d.x, d.y);
+		c = a * (0.8 + 0.2 * noise(p * 9.0));
+		vec2 q = (p - rug.xy - rug.zw * 0.5) / 1.6;      // a flower in every square of the middle
+		vec2 f = fract(q + 0.5) - 0.5;
+		float bloom = length(f) - 0.2 - 0.1 * cos(atan(f.y, f.x) * 8.0);
+		float net = abs(abs(f.x) + abs(f.y) - 0.5);
+		if (rim > 0.75) c = mix(c, b, max(1.0 - smoothstep(0.0, 0.03, abs(bloom)), 1.0 - smoothstep(0.015, 0.035, net)));
+		else {
+			c = mix(c, b * 0.45, step(0.28, rim) * step(rim, 0.62));
+			c = mix(c, trim * 0.7, max(1.0 - smoothstep(0.02, 0.05, abs(rim - 0.28)), 1.0 - smoothstep(0.02, 0.05, abs(rim - 0.64))));
+			float wave = abs(rim - 0.45 - 0.09 * sin((d.x < d.y ? p.y : p.x) * 5.0));
+			c = mix(c, trim * 0.7, 1.0 - smoothstep(0.012, 0.035, wave));
+		}
+		if (rim < 0.12 && fract((d.x < d.y ? p.y : p.x) * 7.0) > 0.6) discard;      // its fringe
+		r = 0.95;
+	} else if (look == 13) {
+		vec2 u = vec2(UV.x * 2.0 - 1.0, UV.y);       // y down from the pole
+		if (u.y > 0.86 + 0.14 * (1.0 - abs(abs(u.x) - 0.5) * 2.0)) discard;
+		float fold = 0.72 + 0.28 * sin(u.x * 9.0 + u.y * 2.0);
+		c = a * fold;
+		c = mix(c, trim, step(0.86, abs(u.x)) * step(abs(u.x), 0.93) * fold);
+		vec2 v = vec2(u.x, (u.y - 0.42) * 3.0);
+		float far = length(v);
+		float bloom = far - 0.28 - 0.2 * abs(cos(atan(v.y, v.x) * 3.0));
+		c = mix(c, trim * 1.3, max(1.0 - smoothstep(0.02, 0.06, abs(far - 0.62)), 1.0 - smoothstep(0.02, 0.06, abs(bloom))));
+		c = mix(c, trim * 1.3, 1.0 - smoothstep(0.08, 0.12, far));
+		e += a * 0.12 * fold;
+		r = 0.95;
+	} else if (look == 14) {
+		float far = length(UV);                      // from the corner it hangs in
+		float ang = atan(UV.y, UV.x) / (TAU * 0.25);
+		float spoke = abs(fract(ang * 5.0 + 0.5) - 0.5) * far * 0.3;
+		float sag = 0.10 * abs(sin(ang * PI * 5.0));
+		float ring = abs(fract((far + sag * far) * 8.0) - 0.5) / 8.0;
+		if (far > 0.96 - sag || min(spoke, ring) > 0.006) discard;
+		c = vec3(0.45, 0.43, 0.5);
+		e += tone * 0.10;
 	} else if (look == 10) {
 		vec2 w = vec2(at.x, at.y * 1.4);
 		if (abs(out_.x) > 0.5) w.x = at.z;
@@ -254,15 +338,26 @@ void fragment() {
 			vec4 g = windows(at.x - (deep - 1.0) * 0.34, h, 0.03);
 			float fade = smoothstep(18.0, 6.0, deep);
 			vec3 throw_ = mix(g.rgb, tone * dot(g.rgb, vec3(0.5)), 0.55);
-			e += throw_ * fade * 0.5;
+			e += throw_ * fade * (look == 12 ? 0.3 : 0.5);
 			// and the wet stone mirrors the window itself
 			vec3 way = reflect(normalize(at - CAMERA_POSITION_WORLD), vec3(0.0, 1.0, 0.0));
-			if (way.z < -0.05) {
+			if (way.z < -0.05 && look != 12) {
 				float t = (room.y - at.z) / way.z;
 				float wave = (noise(p * vec2(2.2, 0.8)) - 0.5) * 0.35;
 				vec4 g2 = windows(at.x + way.x * t + wave, way.y * t, 0.05);
 				e += g2.rgb * 0.36 * smoothstep(0.75, 0.3, noise(p * 0.35 + 3.0));
 			}
+		}
+		if (brood > 0.0) {
+			float skin = noise(p * 0.22 + 11.0) * 0.75 + noise(p * 0.9) * 0.25;
+			float on = smoothstep(1.0 - brood, 1.04 - brood, skin);
+			float vein = 1.0 - smoothstep(0.0, 0.05, abs(noise(p * 0.9 + noise(p * 0.5) * 2.0) - 0.5));
+			vec3 flesh = mix(vec3(0.05, 0.02, 0.07), vec3(0.14, 0.05, 0.17), noise(p * 2.6));
+			c = mix(c, flesh, on);
+			e = mix(e, e * 0.6 + tone * 0.35 * vein * (0.7 + 0.3 * sin(TIME * 1.6 + p.x * 0.3)), on);
+			float lip = 1.0 - smoothstep(0.0, 0.03, abs(skin - 1.02 + brood));
+			c = mix(c, vec3(0.02, 0.01, 0.03), lip);
+			r = mix(r, 0.25, on);
 		}
 		if (petals > 0.0) {
 			vec2 q = p / 0.42;

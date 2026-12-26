@@ -9,7 +9,21 @@ const LOW := 0.45                      # the wall in front of you, so the floor 
 const THROUGH := 7.0                   # metres from a broken door at which you look through it
 const GOLD := Color("8d7244")
 const LAMP := Color(1.0, 0.74, 0.42)
+const PIPES := Color("26272d")         # what is tall and gives way when you stand behind it
 const COAL := Color("17171d")          # what stands about
+const WOOD := Color("2c211a")
+const DARK_WOOD := Color("1c1511")
+const IRON := Color("25252d")
+const WAX := Color("b9a98c")
+## Carpets for the eye alone: room, its cells, the cloth and the thread
+const RUGS := [
+	[0, Rect2(30.5, 45.2, 3.0, 7.4), "330a13", "5e3c22"], [1, Rect2(14.4, 47.3, 4.2, 2.6), "3a1518", "6a4a2a"], [1, Rect2(6.6, 48.6, 5.8, 1.9), "2c1a20", "6a4a2a"],
+	[5, Rect2(30.0, 30.2, 4.0, 13.4), "2e0a18", "8a5a30"], [6, Rect2(3.0, 12.6, 6.0, 2.0), "16302a", "7a6a34"], [6, Rect2(5.0, 16.6, 6.6, 2.0), "16302a", "7a6a34"], [6, Rect2(3.4, 20.5, 6.0, 2.0), "16302a", "7a6a34"],
+	[6, Rect2(5.4, 25.0, 5.0, 3.4), "16302a", "7a6a34"], [7, Rect2(55.5, 10.6, 3.0, 17.4), "2b0e17", "b08a34"], [8, Rect2(30.0, 22.4, 4.0, 6.2), "380913", "6e4f28"], [8, Rect2(29.0, 3.2, 6.0, 6.0), "380913", "6e4f28"],
+	[8, Rect2(16.4, 11.0, 2.4, 10.4), "2a0914", "6e4f28"], [8, Rect2(45.2, 11.0, 2.4, 10.4), "2a0914", "6e4f28"]]
+## Chandeliers: room, where, how wide in metres
+const RINGS := [[0, Vector2(28.0, 49.6), 2.6], [0, Vector2(36.0, 49.6), 2.6], [5, Vector2(27.5, 37.0), 3.0], [5, Vector2(36.5, 37.0), 3.0], [6, Vector2(7.5, 17.0), 2.4], [6, Vector2(7.5, 25.5), 2.4],
+	[7, Vector2(57.0, 15.0), 2.4], [8, Vector2(22.5, 12.0), 4.0], [8, Vector2(41.5, 12.0), 4.0], [8, Vector2(22.5, 21.0), 4.0], [8, Vector2(41.5, 21.0), 4.0]]
 const DEEP := -7.0                     # metres down to the stars
 ## floor pattern and its two colours, the walls' two colours, the colour of the glass and the second one in it, how many petals lie about, how high the walls are
 const LOOKS := [
@@ -17,7 +31,7 @@ const LOOKS := [
 	[3, "332f3d", "211d2a", "302b3a", "1a1722", "a53cf0", "e0409c", 0.0, 8.4], [2, "3a3028", "28211d", "36312f", "1f1c1c", "e8862c", "b03018", 0.0, 8.4],
 	[6, "34373e", "23262c", "33333a", "1c1c22", "ff5424", "ffb03c", 0.0, 8.4], [2, "332426", "22191d", "2f2c3a", "1b1924", "ff4f7c", "4a5cf0", 0.35, 8.4],
 	[3, "2f3733", "1d2421", "2c3632", "171f1c", "46c878", "c8b45a", 0.0, 8.4], [3, "3a342a", "27231d", "363026", "1f1b16", "ffb63a", "e0522a", 0.0, 8.4],
-	[1, "302f37", "0f0e14", "302c36", "19161e", "ff2f45", "3f55e8", 0.45, 11.6]]
+	[1, "2b2933", "121118", "302c36", "19161e", "ff2f45", "3f55e8", 0.45, 11.6]]
 ## Rooms with roses in the corners and at the feet of columns, for the eye alone
 const ROSES := {0: "b3142c", 2: "d8d2e4", 5: "b3142c", 6: "8f8b90", 8: "c01830"}
 
@@ -51,6 +65,7 @@ func build(v: Node3D) -> void:
 		_shell(n)
 	for p: Array in Halls.PROPS:
 		_prop(p[0], p[1])
+	_dress()
 	for n: int in ROSES:
 		_roses(n, Color(ROSES[n]))
 		if LOOKS[n][7] > 0.0:
@@ -60,7 +75,8 @@ func build(v: Node3D) -> void:
 		_put(Halls.PLAQUES[k][0], _box, Vector3(at.x, 1.9, at.y + 0.06), Vector3(2.2, 0.9, 0.12), _mat(Halls.PLAQUES[k][0], 0, GOLD, GOLD, 0.35))
 		_put(Halls.PLAQUES[k][0], _box, Vector3(at.x, 1.9, at.y + 0.1), Vector3(1.9, 0.62, 0.12), _mat(Halls.PLAQUES[k][0], 0, Color("2b211a"), GOLD, 0.0))
 	var out := Halls.spot(Halls.DOOR.position)      # the mat by the way out, lit from outside
-	_put(Halls.FOYER, _box, Vector3(out.x + 2.0, 0.02, out.y + 1.0), Vector3(4.0, 0.06, 2.0), _mat(Halls.FOYER, 0, Color("8fb7d6"), GOLD, 0.35))
+	_put(Halls.FOYER, _box, Vector3(out.x + 2.0, 0.02, out.y + 1.0), Vector3(4.0, 0.06, 2.0), _mat(Halls.FOYER, 0, Color("3a4a58"), GOLD, 0.35))
+	_merge()
 	_sky.shader = preload("halls_void.gdshader")
 	var under := MeshInstance3D.new()
 	under.mesh = PlaneMesh.new()
@@ -102,6 +118,19 @@ func _windows(n: int) -> PackedFloat32Array:
 	return out
 
 
+## The same for the walls left and right, clear of the doors in either
+func _sides(n: int) -> PackedFloat32Array:
+	var r := Halls.room(n)
+	var c: Rect2i = Halls.ROOMS[n].in
+	var many := clampi(int(r.size.y / 8.0), 1, 6)
+	var out := PackedFloat32Array()
+	for k in many:
+		var z := r.position.y + r.size.y * (k + 0.5) / many
+		if Halls.GAPS.all(func(g: Rect2i) -> bool: return (g.end.x != c.position.x and g.position.x != c.end.x) or absf(Halls.spot(Vector2(g.get_center())).y - z) > 4.4):
+			out.append(z)
+	return out
+
+
 func _half(n: int) -> float:
 	return 3.0 if n == Halls.BALL else 2.0
 
@@ -122,10 +151,14 @@ func _mat(n: int, look: int, a: Color, b: Color, glow := 0.0) -> ShaderMaterial:
 		m.set_shader_parameter("wins", wins.size())
 		m.set_shader_parameter("win", wins)
 		m.set_shader_parameter("half_w", _half(n))
+		var along := _sides(n)
+		m.set_shader_parameter("sides", along.size())
+		m.set_shader_parameter("side", along)
 		m.set_shader_parameter("tone", Color(LOOKS[n][5]))
 		m.set_shader_parameter("tone2", Color(LOOKS[n][6]))
 		m.set_shader_parameter("petals", LOOKS[n][7])
-		m.set_shader_parameter("tall", look in [4, 5, 7])
+		m.set_shader_parameter("brood", 0.6 if n == 2 else 0.0)
+		m.set_shader_parameter("tall", look in [4, 5, 7] or look == 0 and a == PIPES)
 		m.set_shader_parameter("lit", 0.0)
 		_rooms[n].mats.append(m)
 		_mats[key] = m
@@ -385,6 +418,465 @@ func _prop(what: String, cells: Rect2i) -> void:
 				var far := sqrt(k / 34.0)
 				var high := 0.18 + (1.0 - far) * 0.7 + 0.22 * fposmod(k * 0.37, 1.0)
 				_put(n, _tube, at.call(cos(a) * far * r.size.x * 0.4, 0.7 + high * 0.5, sin(a) * far * r.size.y * 0.36), Vector3(0.42, high, 0.42), _mat(n, 0, Color("8a6220") if k % 3 else Color("a87a2c"), GOLD, 0.12))
+
+
+		"fire":                            # a bowl of coals on three legs
+			var iron := _mat(n, 0, IRON, GOLD)
+			for k in 3:
+				var way := Vector2.from_angle(k * TAU / 3.0 + 0.5)
+				var leg := _put(n, _box, at.call(way.x * 0.42, 0.7, way.y * 0.42), Vector3(0.1, 1.5, 0.1), iron)
+				leg.rotation = Vector3(way.y * 0.28, 0, -way.x * 0.28)
+			_put(n, _tube, at.call(0, 0.5, 0), Vector3(0.7, 0.06, 0.7), iron)
+			_put(n, _cone(0.75, 0.35, 0.5), at.call(0, 1.5, 0), Vector3.ONE, iron)
+			for k in 6:
+				var way := Vector2.from_angle(k * 2.4) * 0.2 * sqrt(float(k))
+				_put(n, _ball, at.call(way.x, 1.8, way.y), Vector3.ONE * 0.36, _mat(n, 0, Color("ff5a1c"), GOLD, 1.1))
+			for k in 4:
+				var way := Vector2.from_angle(k * 2.0) * 0.16
+				_put(n, _cone(0.0, 0.17, 0.95 - k * 0.14), at.call(way.x, 2.15 - k * 0.05, way.y), Vector3.ONE, _mat(n, 0, LAMP, GOLD, 1.7))
+			_rooms[n].lamps.append(m + Vector2(0, 0.6))
+		"candles":                         # a tall holder with five arms, and candles about its foot
+			var iron := _mat(n, 0, GOLD.darkened(0.45), GOLD)
+			_put(n, _tube, at.call(0, 0.08, 0), Vector3(0.9, 0.16, 0.9), iron)
+			_put(n, _tube, at.call(0, 1.3, 0), Vector3(0.12, 2.4, 0.12), iron)
+			_put(n, _box, at.call(0, 2.05, 0), Vector3(1.5, 0.08, 0.08), iron)
+			_put(n, _box, at.call(0, 2.05, 0), Vector3(0.08, 0.08, 1.2), iron)
+			for c: Vector2 in [Vector2.ZERO, Vector2(-0.75, 0), Vector2(0.75, 0), Vector2(0, 0.6), Vector2(-0.38, 0)]:
+				_candle(n, at.call(c.x, 2.5 if c == Vector2.ZERO else 2.1, c.y), 0.4)
+			for k in 7:
+				var way := Vector2.from_angle(k * 0.9 + 0.3) * (0.62 + 0.2 * (k % 2))
+				_candle(n, at.call(way.x, 0.0, way.y), 0.2 + 0.17 * (k * 3 % 4))
+			_rooms[n].lamps.append(m + Vector2(0, 0.8))
+		"pew":
+			var wood := _mat(n, 0, WOOD, GOLD)
+			_put(n, _box, at.call(0, 0.55, 0.1), Vector3(r.size.x - 0.3, 0.14, 0.8), wood)
+			_put(n, _box, at.call(0, 0.85, 0.55), Vector3(r.size.x - 0.3, 1.2, 0.12), _mat(n, 0, DARK_WOOD, GOLD))
+			for x: float in [-0.5, 0.0, 0.5]:
+				_put(n, _box, at.call(x * (r.size.x - 0.4), 0.55, 0.15), Vector3(0.16, 1.1, 0.95), wood)
+		"table", "feast", "desk":
+			_table(n, r, what)
+		"rack":                            # swords and spears against a frame
+			var wood := _mat(n, 0, WOOD, GOLD)
+			var steel := _mat(n, 0, Color("6c6e78"), GOLD)
+			for y: float in [0.5, 1.7]:
+				_put(n, _box, at.call(0, y, 0), Vector3(r.size.x - 0.4, 0.14, 0.3), wood)
+			for x: float in [-0.5, 0.5]:
+				_put(n, _box, at.call(x * (r.size.x - 0.5), 1.0, 0), Vector3(0.18, 2.0, 0.5), wood)
+			for k in int(r.size.x * 1.8):
+				var x := -r.size.x * 0.5 + 0.55 + k * 0.52
+				var long := 2.7 if k % 3 == 0 else 1.7
+				var o := _put(n, _box, at.call(x, long * 0.5 + 0.1, 0.22), Vector3(0.09 if k % 3 == 0 else 0.15, long, 0.05), wood if k % 3 == 0 else steel)
+				o.rotation.x = -0.12
+				if k % 3 == 0:
+					_put(n, _cone(0.0, 0.13, 0.5), at.call(x, long + 0.25, 0.06), Vector3.ONE, steel)
+				else:
+					_put(n, _box, at.call(x, 1.55, 0.1), Vector3(0.45, 0.08, 0.1), _mat(n, 0, GOLD, GOLD))
+		"barrels":
+			for k in cells.size.x * cells.size.y * 2 + 1:
+				var p := Vector2(0.45 * (1 if k % 2 else -1), (k * 0.85 - cells.size.y * 0.85) if cells.size.y > 1 else (0.35 if k % 2 else -0.4))
+				if k == 2 and cells.size.y == 1:
+					p = Vector2(0.0, -0.05)
+				var y := 1.95 if k == 2 and cells.size.y == 1 else 0.62
+				_barrel(n, at.call(p.x, y, p.y))
+		"sacks":
+			for k in 6:
+				var way := Vector2.from_angle(k * 1.3) * (0.55 if k < 4 else 0.2)
+				var o := _put(n, _ball, at.call(way.x, 0.35 if k < 4 else 0.85, way.y), Vector3(0.95, 0.72, 0.75), _mat(n, 0, Color("4a3f30") if k % 2 else Color("3b3428"), GOLD))
+				o.rotation.y = k * 1.1
+				_put(n, _cone(0.12, 0.05, 0.2), at.call(way.x, 0.75 if k < 4 else 1.25, way.y), Vector3.ONE, _mat(n, 0, Color("5a4d3a"), GOLD))
+		"shelf":                           # jars that glow a little in the colour of the room
+			var wood := _mat(n, 0, WOOD, GOLD)
+			for x: float in [-0.5, 0.5]:
+				_put(n, _box, at.call(x * (r.size.x - 0.4), 1.2, 0), Vector3(0.16, 2.4, 0.9), wood)
+			for y in 3:
+				_put(n, _box, at.call(0, 0.25 + y * 0.85, 0), Vector3(r.size.x - 0.4, 0.1, 0.9), wood)
+				for k in int(r.size.x * 1.5):
+					var s := 0.3 + 0.2 * fposmod((k * 5 + y * 3) * 0.37, 1.0)
+					var glass := (k * 7 + y) % 4 == 0
+					_put(n, _tube, at.call(-r.size.x * 0.5 + 0.6 + k * 0.62, 0.3 + y * 0.85 + s * 0.6, 0.1), Vector3(s, s * 1.2, s), _mat(n, 0, Color(LOOKS[n][5]).darkened(0.35) if glass else Color("2f3138"), GOLD, 0.5 if glass else 0.0))
+		"cocoon":                          # somebody the brood keeps for later, spun to the ground
+			var silk := _mat(n, 0, Color("5b5468"), GOLD)
+			_put(n, _ball, at.call(0, 1.5, 0), Vector3(1.05, 2.7, 0.95), silk)
+			_put(n, _ball, at.call(0.05, 2.7, 0), Vector3(0.62, 0.8, 0.62), silk)
+			for k in 5:
+				_put(n, _tube, at.call(0, 0.6 + k * 0.45, 0), Vector3(0.95 + 0.13 * sin(k * 1.4 + 0.4), 0.06, 0.88 + 0.12 * sin(k * 1.4 + 0.4)), _mat(n, 0, Color("8a829a"), GOLD))
+			for k in 6:
+				var way := Vector2.from_angle(k * TAU / 6.0 + 0.2)
+				_beam(n, at.call(way.x * 0.2, 2.6, way.y * 0.2), at.call(way.x * 1.6, 0.0, way.y * 1.3), 0.05, silk)
+			_put(n, _ball, at.call(0, 1.5, 0.12), Vector3(0.6, 1.4, 0.8), _mat(n, 0, Color("7a2fc0"), GOLD, 0.35))
+		"ribs":                            # what is left of something big
+			var bone := _mat(n, 0, Color("7d7568"), GOLD)
+			_put(n, _tube, at.call(0, 0.28, 0), Vector3(0.36, r.size.x - 0.6, 0.36), bone).rotation.z = PI * 0.5
+			for k in int(r.size.x * 1.2):
+				var x := -r.size.x * 0.5 + 0.7 + k * 0.78
+				var s := 0.75 + 0.45 * sin(PI * (k + 0.5) / (r.size.x * 1.2))
+				for z: float in [-1.0, 1.0]:
+					_beam(n, at.call(x, 0.3, 0), at.call(x, 0.95 * s, z * 0.85 * s), 0.13, bone)
+					_beam(n, at.call(x, 0.95 * s, z * 0.85 * s), at.call(x + 0.1, 1.9 * s, z * 0.62 * s), 0.11, bone)
+					_beam(n, at.call(x + 0.1, 1.9 * s, z * 0.62 * s), at.call(x + 0.2, 2.35 * s, z * 0.15), 0.08, bone)
+			_put(n, _ball, at.call(r.size.x * 0.5 - 0.3, 0.55, 0.1), Vector3(1.1, 0.9, 0.85), bone)
+			for z: float in [-0.2, 0.25]:
+				_put(n, _ball, at.call(r.size.x * 0.5 + 0.02, 0.65, 0.2 + z), Vector3(0.25, 0.28, 0.22), _mat(n, 0, Color("0c0a10"), GOLD))
+		"organ":
+			_organ(n, r)
+		"piano":
+			var wood := _mat(n, 0, Color("120f13"), GOLD)
+			_put(n, _box, at.call(0.2, 1.15, -0.3), Vector3(3.0, 0.5, 2.4), wood)
+			_put(n, _tube, at.call(-0.4, 1.15, -1.0), Vector3(2.2, 0.5, 1.8), wood)
+			_put(n, _box, at.call(0.2, 1.05, 1.1), Vector3(3.0, 0.2, 0.6), wood)
+			_put(n, _box, at.call(0.2, 1.18, 1.15), Vector3(2.7, 0.07, 0.42), _mat(n, 0, Color("a39c90"), GOLD))
+			for k in 12:
+				_put(n, _box, at.call(-1.0 + k * 0.22, 1.24, 1.05), Vector3(0.08, 0.06, 0.24), wood)
+			var lid := _put(n, _box, at.call(-0.5, 2.1, -0.4), Vector3(2.4, 0.08, 2.4), wood)
+			lid.rotation.z = -0.7
+			for p: Vector2 in [Vector2(-1.2, -1.2), Vector2(1.5, -1.2), Vector2(-1.1, 1.1), Vector2(1.5, 1.1)]:
+				_put(n, _tube, at.call(p.x, 0.5, p.y), Vector3(0.2, 1.0, 0.2), wood)
+			for x: float in [-1.0, 1.4]:
+				_candle(n, at.call(x, 1.4, 0.6), 0.35)
+		"coal":
+			var black := _mat(n, 0, Color("1b1a20"), GOLD)
+			for k in int(r.get_area() * 2.6):
+				var way := Vector2.from_angle(k * 2.4) * sqrt((k + 0.5) / (r.get_area() * 2.6))
+				var high := (1.0 - way.length()) * 1.5 * minf(1.0, r.size.y * 0.35)
+				var o := _put(n, _box, at.call(way.x * r.size.x * 0.44, high * 0.7 + 0.2, way.y * r.size.y * 0.42), Vector3.ONE * (0.55 + 0.3 * fposmod(k * 0.41, 1.0)), _mat(n, 0, Color("ff4a14"), GOLD, 0.7) if k % 13 == 5 else black)
+				o.rotation = Vector3(k * 1.3, k * 0.7, k * 2.1)
+		"pump":                            # tubes, wheels and dials
+			var iron := _mat(n, 6, Color("3a3338"), Color("26222a"))
+			_put(n, _box, at.call(0, 0.8, 0), Vector3(r.size.x - 0.5, 1.6, r.size.y - 0.5), iron)
+			for k in 3:
+				var p := (r.size - Vector2.ONE * 0.9) * (k * 0.5 - 0.5) * (Vector2(1, 0) if r.size.x > r.size.y else Vector2(0, 1))
+				_put(n, _tube, at.call(p.x, 2.0, p.y), Vector3(0.42, 1.2 + 0.5 * (k % 2), 0.42), _mat(n, 0, Color("5a3a22"), GOLD))
+				_put(n, _ball, at.call(p.x, 2.6 + 0.25 * (k % 2), p.y), Vector3.ONE * 0.5, _mat(n, 0, Color("6e4a2a"), GOLD))
+				var dial := _put(n, _tube, at.call(p.x, 1.1, r.size.y * 0.5 - 0.22), Vector3(0.44, 0.1, 0.44), _mat(n, 0, Color("ffc070"), GOLD, 0.7))
+				dial.rotation.x = PI * 0.5
+		"globe":                           # rings about a small sun
+			var brass := _mat(n, 0, Color("8a6a30"), GOLD, 0.08)
+			var s := r.size.x * 0.5
+			_put(n, _cone(0.12, 0.45 * s, 0.9), at.call(0, 0.45, 0), Vector3.ONE, _mat(n, 0, WOOD, GOLD))
+			for k in 3:
+				var o := _put(n, _ring(0.62 * s + 0.12 * s * k, 0.05 + 0.02 * s), at.call(0, 0.9 + s, 0), Vector3.ONE, brass)
+				o.rotation = Vector3(0.5 + k * 0.7, 0, 0.3 + k * 0.9)
+			_put(n, _ball, at.call(0, 0.9 + s, 0), Vector3.ONE * 0.5 * s, _mat(n, 0, Color("ffd27a"), GOLD, 1.0))
+			for k in 4:
+				var way := Vector2.from_angle(k * 1.9) * (0.5 + 0.12 * k) * s
+				_put(n, _ball, at.call(way.x, 0.9 + s + 0.3 * s * sin(k * 2.0), way.y), Vector3.ONE * (0.14 + 0.05 * (k % 3)) * s, _mat(n, 0, [Color("7a3cc0"), Color("3c6ac0"), Color("b04a3a"), Color("58a070")][k], GOLD, 0.4))
+			_rooms[n].lamps.append(m + Vector2(0, s + 0.4))
+		"case":                            # a treasure on a cushion between four thin posts
+			_put(n, _box, at.call(0, 0.55, 0), Vector3(1.4, 1.1, 1.4), _mat(n, 0, Color("231d20"), GOLD))
+			_put(n, _box, at.call(0, 1.15, 0), Vector3(1.6, 0.12, 1.6), _mat(n, 0, GOLD, GOLD, 0.05))
+			_put(n, _ball, at.call(0, 1.3, 0), Vector3(1.0, 0.35, 1.0), _mat(n, 0, Color("5a1024"), GOLD, 0.1))
+			for x: float in [-0.68, 0.68]:
+				for z: float in [-0.68, 0.68]:
+					_put(n, _box, at.call(x, 1.85, z), Vector3(0.06, 1.3, 0.06), _mat(n, 0, GOLD, GOLD, 0.05))
+				_put(n, _box, at.call(x, 2.5, 0), Vector3(0.06, 0.06, 1.4), _mat(n, 0, GOLD, GOLD, 0.05))
+				_put(n, _box, at.call(0, 2.5, x), Vector3(1.4, 0.06, 0.06), _mat(n, 0, GOLD, GOLD, 0.05))
+			if (cells.position.x + cells.position.y) % 2 == 0:      # a crown
+				_put(n, _ring(0.3, 0.07), at.call(0, 1.6, 0), Vector3(1, 1.6, 1), _mat(n, 0, Color("d8a030"), GOLD, 0.35))
+				for k in 7:
+					var way := Vector2.from_angle(k * TAU / 7.0) * 0.3
+					_put(n, _cone(0.0, 0.08, 0.34), at.call(way.x, 1.82, way.y), Vector3.ONE, _mat(n, 0, Color("d8a030"), GOLD, 0.35))
+			else:                              # or a stone
+				_put(n, _cone(0.0, 0.3, 0.42, 6), at.call(0, 1.95, 0), Vector3.ONE, _mat(n, 0, Color("ff3355"), GOLD, 0.8))
+				_put(n, _cone(0.3, 0.0, 0.3, 6), at.call(0, 1.59, 0), Vector3.ONE, _mat(n, 0, Color("c01838"), GOLD, 0.6))
+		"chest":
+			var wood := _mat(n, 0, WOOD, GOLD)
+			var band := _mat(n, 0, GOLD, GOLD, 0.05)
+			_put(n, _box, at.call(0, 0.45, 0.1), Vector3(1.7, 0.9, 1.1), wood)
+			_put(n, _box, at.call(0, 1.3, -0.55), Vector3(1.7, 1.0, 0.25), wood).rotation.x = -0.25
+			for x: float in [-0.6, 0.6]:
+				_put(n, _box, at.call(x, 0.46, 0.1), Vector3(0.14, 0.94, 1.16), band)
+				_put(n, _box, at.call(x, 1.3, -0.53), Vector3(0.14, 1.04, 0.29), band).rotation.x = -0.25
+			for k in 11:
+				var way := Vector2.from_angle(k * 2.4) * 0.09 * k
+				_put(n, _ball, at.call(way.x * 0.75, 0.98 - 0.012 * k, 0.1 + way.y * 0.4), Vector3(0.34, 0.2, 0.34), _mat(n, 0, Color("a87a2c"), GOLD, 0.15))
+
+
+func _cone(top: float, foot: float, high: float, sides := 9) -> Mesh:
+	var o := CylinderMesh.new()
+	o.top_radius = top
+	o.bottom_radius = foot
+	o.height = high
+	o.radial_segments = sides
+	o.rings = 1
+	return o
+
+
+func _ring(wide: float, thick: float) -> Mesh:
+	var o := TorusMesh.new()
+	o.inner_radius = wide - thick
+	o.outer_radius = wide + thick
+	o.rings = 28
+	o.ring_segments = 6
+	return o
+
+
+## A thin stick from one place to another
+func _beam(n: int, from: Vector3, to: Vector3, thick: float, mat: Material) -> void:
+	var o := _put(n, _cone(thick * 0.5, thick * 0.5, 1.0, 5), Vector3.ZERO, Vector3.ONE, mat)
+	var up := (to - from).normalized()
+	var over := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
+	o.transform = Transform3D(Basis(over, up * from.distance_to(to), over.cross(up)), (from + to) * 0.5)
+
+
+func _candle(n: int, foot: Vector3, high: float) -> void:
+	_put(n, _cone(0.07, 0.085, high, 6), foot + Vector3(0, high * 0.5, 0), Vector3.ONE, _mat(n, 0, WAX, GOLD, 0.12))
+	_put(n, _cone(0.0, 0.06, 0.24, 5), foot + Vector3(0, high + 0.12, 0), Vector3.ONE, _mat(n, 0, LAMP, GOLD, 1.7))
+
+
+func _barrel(n: int, at: Vector3) -> void:
+	var wood := _mat(n, 0, Color("3a2a1e"), GOLD)
+	_put(n, _cone(0.4, 0.5, 0.65, 10), at + Vector3(0, 0.32, 0), Vector3.ONE, wood)
+	_put(n, _cone(0.5, 0.4, 0.6, 10), at - Vector3(0, 0.3, 0), Vector3.ONE, wood)
+	for y: float in [-0.42, 0.0, 0.42]:
+		_put(n, _tube, at + Vector3(0, y, 0), Vector3(1.02 - 0.12 * absf(y) * 2.0, 0.09, 1.02 - 0.12 * absf(y) * 2.0), _mat(n, 0, IRON, GOLD))
+
+
+## A table with what lies on it. "feast": along a wall with cloth, plates and goblets, "table": dice and mugs, "desk": an open book
+func _table(n: int, r: Rect2, what: String) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(r.position.x * 7.0 + r.position.y)
+	var m := r.get_center()
+	var wood := _mat(n, 0, WOOD, GOLD)
+	var long := r.size.x > r.size.y
+	var size := r.size - (Vector2(0.5, 0.7) if long else Vector2(0.7, 0.5))
+	_put(n, _box, Vector3(m.x, 0.98, m.y), Vector3(size.x, 0.14, size.y), wood)
+	for x: float in [-0.5, 0.5]:
+		for z: float in [-0.5, 0.5]:
+			_put(n, _box, Vector3(m.x + x * (size.x - 0.3), 0.46, m.y + z * (size.y - 0.3)), Vector3(0.2, 0.92, 0.2), wood)
+	if what == "desk":
+		for x: float in [-1.0, 1.0]:
+			var page := _put(n, _box, Vector3(m.x + x * 0.36, 1.12, m.y), Vector3(0.7, 0.05, 0.9), _mat(n, 0, Color("8f8468"), GOLD, 0.08))
+			page.rotation.z = x * 0.16
+		for k in 5:
+			var pile := Vector2(-1.35, -0.1) if k < 3 else Vector2(1.3, 0.2)
+			var o := _put(n, _box, Vector3(m.x + pile.x, 1.12 + 0.16 * (k % 3), m.y + pile.y), Vector3(0.75, 0.15, 0.55), _mat(n, 0, [Color("4a1620"), Color("1c3a30"), Color("3a2c18")][k % 3], GOLD))
+			o.rotation.y = rng.randf_range(-0.4, 0.4)
+		_candle(n, Vector3(m.x + 0.85, 1.05, m.y - 0.3), 0.4)
+		_candle(n, Vector3(m.x - 0.75, 1.05, m.y - 0.4), 0.26)
+		_put(n, _box, Vector3(m.x, 0.55, m.y + 1.0), Vector3(0.8, 0.12, 0.7), wood)      # its chair
+		_put(n, _box, Vector3(m.x, 0.95, m.y + 1.32), Vector3(0.8, 1.5, 0.1), _mat(n, 0, DARK_WOOD, GOLD))
+		_rooms[n].lamps.append(m + Vector2(0.6, 0.7))
+		return
+	if what == "feast":
+		_put(n, _box, Vector3(m.x, 1.06, m.y), Vector3(size.x * 0.62, 0.04, size.y + 0.1) if not long else Vector3(size.x + 0.1, 0.04, size.y * 0.62), _mat(n, 0, Color("520d1a"), GOLD, 0.08))
+	var many := int((size.x if long else size.y) / 0.95)
+	for k in many:
+		var u := (k + 0.5) / many - 0.5
+		for s: float in [-1.0, 1.0]:
+			var p := m + (Vector2(u * size.x, s * size.y * 0.32) if long else Vector2(s * size.x * 0.32, u * size.y))
+			_put(n, _tube, Vector3(p.x, 1.09, p.y), Vector3(0.42, 0.04, 0.42), _mat(n, 0, Color("6d6a72"), GOLD))
+			if rng.randf() < 0.7:
+				var cup := p + Vector2(rng.randf_range(-0.1, 0.1), rng.randf_range(0.2, 0.3))
+				_put(n, _cone(0.1, 0.04, 0.26, 7), Vector3(cup.x, 1.2, cup.y), Vector3.ONE, _mat(n, 0, GOLD, GOLD, 0.1))
+			if rng.randf() < 0.45:
+				_put(n, _ball, Vector3(p.x, 1.18, p.y), Vector3(0.3, 0.2, 0.24), _mat(n, 0, Color("6a3a20"), GOLD))
+		if k % 2 == 1:
+			var p := m + (Vector2(u * size.x, 0) if long else Vector2(0, u * size.y))
+			for t in 3:
+				_candle(n, Vector3(p.x + (t - 1) * 0.16, 1.08, p.y + 0.1 * (t % 2)), 0.25 + 0.14 * (t % 2))
+	for k in many:                         # stools or chairs on the open side
+		var u := (k + 0.5) / many - 0.5
+		if long:
+			_put(n, _tube, Vector3(m.x + u * size.x, 0.35, m.y + r.size.y * 0.5 + 0.15), Vector3(0.6, 0.7, 0.6), wood)
+	_rooms[n].lamps.append(m + (Vector2(0, 1.0) if long else Vector2(1.2 if m.x < Halls.room(n).get_center().x else -1.2, 0)))
+
+
+## Pipes from floor to vault along the wall on the left, the longest in the middle
+func _organ(n: int, r: Rect2) -> void:
+	var m := r.get_center()
+	var wood := _mat(n, 0, DARK_WOOD, GOLD)
+	_put(n, _box, Vector3(r.position.x + 0.8, 1.0, m.y), Vector3(1.6, 2.0, r.size.y - 0.2), wood)
+	_put(n, _box, Vector3(r.position.x + 1.65, 1.0, m.y), Vector3(0.6, 0.16, 2.6), _mat(n, 0, Color("a39c90"), GOLD))
+	_put(n, _box, Vector3(r.position.x + 1.55, 1.3, m.y), Vector3(0.4, 0.14, 2.6), _mat(n, 0, Color("a39c90"), GOLD))
+	var many := 17
+	for k in many:
+		var u := (k + 0.5) / many - 0.5
+		var high := 2.2 + 3.6 * pow(absf(cos(u * TAU)), 1.5)
+		var z := m.y + u * (r.size.y - 0.8)
+		_put(n, _cone(0.18, 0.18, high, 8), Vector3(r.position.x + 0.7 + 0.25 * (k % 2), 2.0 + high * 0.5, z), Vector3.ONE, _mat(n, 0, Color("8d8064") if k % 2 else Color("6c6250"), GOLD, 0.05))
+		_put(n, _box, Vector3(r.position.x + 0.9 + 0.25 * (k % 2), 2.6, z), Vector3(0.12, 0.3, 0.2), _mat(n, 0, Color("0c0a0e"), GOLD))
+	for z: float in [-0.5, 0.0, 0.5]:
+		_put(n, _box, Vector3(r.position.x + 0.7, 3.4 if z else 2.6, m.y + z * (r.size.y - 0.4)), Vector3(1.0, 3.4 if z else 1.2, 0.3), wood)
+		_put(n, _cone(0.0, 0.32, 1.6, 6), Vector3(r.position.x + 0.7, 5.9 if z else 8.4, m.y + z * (r.size.y - 0.4)), Vector3.ONE, wood)
+	for z: float in [-1.6, 1.6]:
+		_candle(n, Vector3(r.position.x + 1.7, 1.1, m.y + z), 0.35)
+	_rooms[n].lamps.append(m + Vector2(1.6, 0))
+
+
+## What nobody bumps into: carpets, chandeliers, banners and ribs on the walls, webs in the corners, candles and rubble along the edges
+func _dress() -> void:
+	for k in RUGS.size():
+		var g: Array = RUGS[k]
+		var n: int = g[0]
+		var r := Rect2(Halls.spot(g[1].position), g[1].size * 2.0)
+		var mat: ShaderMaterial = _mat(n, 12, Color(g[2]), Color(g[3])).duplicate()
+		mat.set_shader_parameter("rug", Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
+		_rooms[n].mats.append(mat)
+		_put(n, _box, Vector3(r.get_center().x, 0.015, r.get_center().y), Vector3(r.size.x, 0.03, r.size.y), mat)
+	for g: Array in RINGS:
+		_chandelier(g[0], Halls.spot(g[1]), g[2])
+	var cloth := QuadMesh.new()
+	cloth.size = Vector2(1.5, 4.4)
+	for n in Halls.ROOMS.size():
+		var rng := RandomNumberGenerator.new()
+		rng.seed = n + 7
+		var r := Halls.room(n)
+		var c: Rect2i = Halls.ROOMS[n].in
+		var stone := _mat(n, 0, Color(LOOKS[n][3]).darkened(0.2), GOLD)
+		var high: float = LOOKS[n][8]
+		var banner := _mat(n, 13, Color(LOOKS[n][5]).darkened(0.62), GOLD)
+		for x: float in [r.position.x, r.end.x]:      # stone ribs between the windows of the side walls, a banner on every other
+			var way := 1.0 if x == r.position.x else -1.0
+			var many := clampi(int(r.size.y / 8.0), 1, 6)
+			for k in many + 1:
+				var z := clampf(r.position.y + r.size.y * k / many, r.position.y + 0.4, r.end.y - 0.4)
+				if Halls.GAPS.any(func(g: Rect2i) -> bool: return (g.end.x == c.position.x or g.position.x == c.end.x) and absf(Halls.spot(Vector2(g.get_center())).y - z) < 3.2):
+					continue
+				_put(n, _box, Vector3(x + way * 0.2, high * 0.5, z), Vector3(0.5, high, 0.7), stone)
+				_put(n, _box, Vector3(x + way * 0.35, 0.3, z), Vector3(0.8, 0.6, 1.0), stone)
+				_put(n, _box, Vector3(x + way * 0.3, high - 1.0, z), Vector3(0.8, 0.4, 1.0), stone)
+				if k > 0 and k < many and n not in [2, 4]:
+					var o := _put(n, cloth, Vector3(x + way * 0.5, 4.6, z), Vector3.ONE, banner)
+					o.rotation.y = PI * 0.5 * way
+		for z: float in [r.position.y + 0.12]:
+			for x: float in [r.position.x + 0.05, r.end.x - 0.05]:      # a web where two walls meet
+				var way := 1.0 if x < r.get_center().x else -1.0
+				_web(n, Vector3(x, high - 0.6, z), Vector3(way, 0, 0), Vector3.DOWN, rng.randf_range(1.6, 2.6) * (1.5 if n == 2 else 1.0))
+				_web(n, Vector3(x, high - 0.6, z), Vector3(0, 0, 1), Vector3.DOWN, rng.randf_range(1.6, 2.6) * (1.5 if n == 2 else 1.0))
+		if n == 2:                             # the brood has spun over the floor too
+			for q: Array in [[r.position, Vector2(1, 1)], [r.end, Vector2(-1, -1)], [Vector2(r.end.x, r.position.y), Vector2(-1, 1)], [Vector2(r.position.x, r.end.y), Vector2(1, -1)]]:
+				for k in 2:
+					_web(n, Vector3(q[0].x, 0.12 + k * 0.5, q[0].y), Vector3(q[1].x, 0.12 * k, 0), Vector3(0, 0.12 * k, q[1].y), 6.5 - k * 2.0)
+		if n == 4:
+			_pipes(n, r)
+		_scatter(n, r, rng)
+		if n not in [2, 4]:                    # groups of candles in the corners and at the feet of statues
+			var groups: Array[Vector2] = [Vector2(r.position.x + 1.0, r.end.y - 1.0), Vector2(r.end.x - 1.0, r.end.y - 1.0)]
+			for p: Array in Halls.PROPS:
+				if p[0] == "statue" and c.encloses(p[1]):
+					groups.append(Halls.spot(Vector2(p[1].position) + Vector2(0.5, 0.5)) + Vector2(0.9, 1.0))
+			for q: Vector2 in groups:
+				for k in 6:
+					var at := q + Vector2(rng.randf_range(-0.8, 0.8), rng.randf_range(-0.35, 0.35))
+					_candle(n, Vector3(at.x, 0.0, at.y), rng.randf_range(0.12, 0.6))
+
+
+## u and v: the two edges it is spun between
+func _web(n: int, at: Vector3, u: Vector3, v: Vector3, size: float) -> void:
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
+		mesh.set_uv(c)
+		mesh.set_normal(Vector3.UP)
+		mesh.add_vertex((u * c.x + v * c.y) * size)
+	_put(n, mesh.commit(), at, Vector3.ONE, _mat(n, 14, WAX, GOLD))
+
+
+func _chandelier(n: int, at: Vector2, wide: float) -> void:
+	var y: float = 6.4 if n != Halls.BALL else 8.0
+	var iron: ShaderMaterial = _mat(n, 0, Color("3a2f22"), GOLD)
+	var key := "hang%d" % n
+	if not _mats.has(key):
+		for k: Array in [["", iron], ["wax", _mat(n, 0, WAX, GOLD, 0.12)], ["fire", _mat(n, 0, LAMP, GOLD, 1.7)]]:
+			var o: ShaderMaterial = k[1].duplicate()
+			o.set_shader_parameter("hang", true)
+			_rooms[n].mats.append(o)
+			_mats[key + k[0]] = o
+	iron = _mats[key]
+	for k in 2:
+		var r := wide * (0.5 - 0.2 * k)
+		_put(n, _ring(r, 0.07), Vector3(at.x, y + k * 0.8, at.y), Vector3.ONE, iron)
+		var many := roundi(r * 6.0)
+		for t in many:
+			var p := at + Vector2.from_angle(t * TAU / many) * r
+			_put(n, _cone(0.07, 0.08, 0.36, 5), Vector3(p.x, y + k * 0.8 + 0.22, p.y), Vector3.ONE, _mats[key + "wax"])
+			_put(n, _cone(0.0, 0.09, 0.34, 5), Vector3(p.x, y + k * 0.8 + 0.56, p.y), Vector3.ONE, _mats[key + "fire"])
+	for t in 4:
+		var way := Vector2.from_angle(t * PI * 0.5) * wide * 0.5
+		_beam(n, Vector3(at.x + way.x, y, at.y + way.y), Vector3(at.x, y + 2.0, at.y), 0.05, iron)
+	_put(n, _cone(0.0, 0.3, 0.7, 6), Vector3(at.x, y - 0.1, at.y), Vector3(1, -1, 1), iron)
+	_beam(n, Vector3(at.x, y - 0.2, at.y), Vector3(at.x, y + 7.0, at.y), 0.06, iron)
+	_rooms[n].lamps.append(at)
+
+
+## Copper along the walls of the boiler room and down to the boilers
+func _pipes(n: int, r: Rect2) -> void:
+	var copper := _mat(n, 0, Color("5a3a22"), GOLD)
+	var iron := _mat(n, 0, PIPES, GOLD)
+	for k in 3:
+		var y := 6.6 + k * 0.42
+		_beam(n, Vector3(r.position.x + 0.4, y, r.position.y + 0.45), Vector3(r.end.x - 0.4, y, r.position.y + 0.45), 0.3, copper if k != 1 else iron)
+		for x: float in [r.position.x + 0.45, r.end.x - 0.45]:
+			_beam(n, Vector3(x, y, r.position.y + 0.4), Vector3(x, y, r.end.y - 0.4), 0.3, copper if k != 1 else iron)
+	for x: float in [r.position.x + 0.6, r.end.x - 0.6]:
+		for z in 4:
+			_beam(n, Vector3(x, 0.0, r.position.y + 1.0 + z * r.size.y * 0.09), Vector3(x, 7.0, r.position.y + 1.0 + z * r.size.y * 0.09), 0.34, copper if z % 2 else iron)
+			_put(n, _ball, Vector3(x, 2.6 + z * 0.4, r.position.y + 1.0 + z * r.size.y * 0.09), Vector3.ONE * 0.55, copper)
+	for p: Array in Halls.PROPS:
+		if p[0] == "boiler":
+			var m := Halls.spot(Vector2(p[1].position) + Vector2(p[1].size) * 0.5)
+			_beam(n, Vector3(m.x, 2.6, m.y - 0.6), Vector3(m.x, 4.4, m.y - 0.6), 0.6, iron)
+			_put(n, _cone(0.45, 0.32, 0.3), Vector3(m.x, 4.5, m.y - 0.6), Vector3.ONE, copper)
+
+
+## What lies about along the edges of a room: coins, paper, straw, bones, coal or broken stone
+func _scatter(n: int, r: Rect2, rng: RandomNumberGenerator) -> void:
+	var cells: Dictionary = Halls.open_cells()
+	var stone := _mat(n, 0, Color(LOOKS[n][3]).darkened(0.35), GOLD)
+	for k in int(r.get_area() / 11.0):
+		var at := Vector2(rng.randf_range(r.position.x + 0.4, r.end.x - 0.4), rng.randf_range(r.position.y + 0.4, r.end.y - 0.4))
+		var rim := minf(minf(at.x - r.position.x, r.end.x - at.x), minf(at.y - r.position.y, r.end.y - at.y))
+		if not cells.has(Vector2i((at / 2.0).floor())) or rng.randf() < minf(0.85, rim / 7.0):
+			continue
+		var turn := rng.randf() * TAU
+		var kind := k % 3
+		if kind == 0 or n in [0, 5, 8]:        # rubble
+			for t in 3:
+				var s := rng.randf_range(0.12, 0.42) * (0.6 if n in [0, 5, 8] else 1.0)
+				var o := _put(n, _box, Vector3(at.x + rng.randf_range(-0.5, 0.5), s * 0.3, at.y + rng.randf_range(-0.5, 0.5)), Vector3(s, s * 0.7, s * 0.8), stone)
+				o.rotation = Vector3(rng.randf(), turn + t, rng.randf())
+		elif n == 1 or n == 3:                 # straw
+			for t in 7:
+				var way := Vector2.from_angle(turn + rng.randf() * 1.6) * 0.6
+				var p := at + Vector2(rng.randf_range(-0.6, 0.6), rng.randf_range(-0.4, 0.4))
+				_beam(n, Vector3(p.x, 0.05, p.y), Vector3(p.x + way.x, 0.1, p.y + way.y), 0.05, _mat(n, 0, Color("6a5832"), GOLD))
+		elif n == 2:                           # bones
+			for t in 3:
+				var p := at + Vector2(rng.randf_range(-0.6, 0.6), rng.randf_range(-0.4, 0.4))
+				var way := Vector2.from_angle(turn + t * 1.1) * 0.35
+				_beam(n, Vector3(p.x - way.x, 0.1, p.y - way.y), Vector3(p.x + way.x, 0.1, p.y + way.y), 0.12, _mat(n, 0, Color("7d7568"), GOLD))
+		elif n == 4:
+			for t in 5:
+				var o := _put(n, _box, Vector3(at.x + rng.randf_range(-0.7, 0.7), 0.1, at.y + rng.randf_range(-0.5, 0.5)), Vector3.ONE * rng.randf_range(0.14, 0.34), _mat(n, 0, Color("1b1a20"), GOLD))
+				o.rotation = Vector3(t, turn, t * 2.0)
+		elif n == 6:                           # pages and fallen books
+			for t in 3:
+				var o := _put(n, _box, Vector3(at.x + rng.randf_range(-0.8, 0.8), 0.05, at.y + rng.randf_range(-0.6, 0.6)), Vector3(0.42, 0.03, 0.56) if t else Vector3(0.6, 0.16, 0.45), _mat(n, 0, Color("8f8468") if t else Color("4a1620"), GOLD))
+				o.rotation.y = turn + t * 1.3
+		else:
+			for t in 9:
+				var p := at + Vector2.from_angle(t * 2.4) * 0.16 * t * rng.randf_range(0.6, 1.0)
+				_put(n, _cone(0.15, 0.15, 0.05, 8), Vector3(p.x, 0.05, p.y), Vector3.ONE, _mat(n, 0, Color("a87a2c"), GOLD, 0.15))
+
+
+## All the pieces of a room that share a material become one: hundreds of small things, a few draws
+func _merge() -> void:
+	for o: Dictionary in _rooms:
+		var by := {}
+		for x: Node in o.node.get_children():
+			if x is MeshInstance3D and x.sorting_offset == 0.0:
+				by.get_or_add(x.material_override, []).append(x)
+		for mat: Material in by:
+			var t := SurfaceTool.new()
+			t.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for x: MeshInstance3D in by[mat]:
+				t.append_from(x.mesh, 0, x.transform)
+				x.free()
+			var one := MeshInstance3D.new()
+			one.mesh = t.commit()
+			one.material_override = mat
+			one.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			o.node.add_child(one)
 
 
 ## Somebody in a long robe on a pedestal, black against the glass: with a sword held up before them, or with their hands together
