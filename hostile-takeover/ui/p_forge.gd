@@ -235,7 +235,7 @@ func _foot() -> void:
 		kids.append(UiSkin.row([UiW.Btn.new("Take it off", func() -> void:
 			_off = false
 			ui.cmd("forge_off", _args({"ability": a})), "bad").wide(), UiW.Btn.new("Keep it", func() -> void: _ask(false)).wide()], 6))
-		foot.add_child(UiSkin.card(kids, 8))
+		foot.add_child(UiSkin.card(kids, 5))
 		return
 	if lv > 0:
 		top.add_child(UiW.Btn.new("Take off...", func() -> void: _ask(true)))
@@ -252,7 +252,7 @@ func _foot() -> void:
 			func() -> String: return first(["No room. Click the trait above that it replaces for good" if full and over == "" else "", Sim.Smith.can_forge(ui.state, ui.pid, id, a, thing, over, ui.practice), short_goods(c.needs), short_of(c.cash)])))
 	else:
 		kids.append(note("ok", "As good as it gets", UiSkin.BONE))
-	foot.add_child(UiSkin.card(kids, 8))
+	foot.add_child(UiSkin.card(kids, 5))
 
 
 func _ask(yes: bool) -> void:

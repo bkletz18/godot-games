@@ -205,7 +205,7 @@ func _picked(f: String) -> Control:
 ## Points to spend, and the way to the next one
 func _purse() -> Control:
 	var n := _points()
-	var what := UiSkin.lab("%d skill point%s to spend" % [n, "" if n == 1 else "s"], UiSkin.AMBER if n > 0 else UiSkin.DIM, 19)
+	var what := UiSkin.lab("%d skill point%s to spend" % [n, "" if n == 1 else "s"], UiSkin.AMBER if n > 0 else UiSkin.DIM, 15)
 	what.add_theme_font_override("font", UiSkin.font("t"))
 	what.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var bar := UiW.Meter.new(8, UiSkin.BONE)

@@ -42,7 +42,7 @@ const FACE_LO := 0.17
 const FACE_HI := 0.42
 const NAME_PX := 30                    # names are never drawn smaller than this
 ## The room inside each box: left, top, right, bottom.
-const PARTS := {"frame": [24, 18, 24, 24], "box": [14, 11, 14, 12], "note": [14, 9, 14, 9], "slot": [7, 7, 7, 7], "slot_on": [7, 7, 7, 7], "slot_hot": [7, 7, 7, 7], "key": [6, 0, 6, 2],
+const PARTS := {"frame": [24, 14, 24, 16], "box": [14, 11, 14, 12], "note": [14, 9, 14, 9], "slot": [7, 7, 7, 7], "slot_on": [7, 7, 7, 7], "slot_hot": [7, 7, 7, 7], "key": [6, 0, 6, 2],
 	"wax": [20, 7, 20, 8], "wax_hi": [20, 7, 20, 8], "wax_off": [20, 7, 20, 8], "btn": [12, 4, 12, 4], "btn_hi": [12, 4, 12, 4], "btn_on": [12, 4, 12, 4], "paper": [26, 20, 26, 22]}
 ## How each box looks: [colour at its top, at its bottom, its hairline]. Gold means chosen.
 const LOOKS := {"frame": [Color(0.043, 0.043, 0.05, 0.95), Color(0.024, 0.024, 0.028, 0.95), Color(1, 1, 1, 0.09)],
@@ -230,9 +230,9 @@ static func diamond(c: CanvasItem, at: Vector2, r := 5.0, col := BLOOD) -> void:
 	c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]), col)
 
 
-## The box of the prompt over the world ("E   Headquarters", "5   Man the cannon"): the blood red plate, with room round the words.
+## The box of the prompt over the world ("E   Headquarters", "5   Man the cannon"): a dark plate with a gold line, with room round the words.
 static func prompt_box() -> StyleBox:
-	return art("btn_on", 20, 8)
+	return box(Color(0.03, 0.03, 0.035, 0.9), Color(GOLD, 0.6), 20, 8)      # solid, because it also stands on white marble
 
 
 static func box(bg: Color, line := Color.TRANSPARENT, pad_x := 8, pad_y := 4, w := 1) -> StyleBoxFlat:

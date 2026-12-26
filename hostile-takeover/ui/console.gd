@@ -63,6 +63,10 @@ func _vitals(c: Control, n: Dictionary) -> void:
 
 func _slots(c: Control, n: Dictionary) -> void:
 	var y := hud.size.y - LOW
+	var w := hud.size.x                   # a shadow along the bottom, so that the keys can be read on white marble too
+	var h := hud.size.y
+	var dark := Color(0, 0, 0, 0.75 if ui.facts.in_town() else 0.45)
+	c.draw_polygon(PackedVector2Array([Vector2(0, y - 36.0), Vector2(w, y - 36.0), Vector2(w, h), Vector2(0, h)]), PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0), dark, dark]))
 	var x := X
 	_flask(c, n, Rect2(x, y, SLOT, SLOT))
 	x += SLOT + 14.0
@@ -72,7 +76,8 @@ func _slots(c: Control, n: Dictionary) -> void:
 	x += SLOT + 14.0
 	hud._draw_ult(c, Vector2(x + SLOT * 0.5, y + SLOT * 0.5), SLOT * 0.5 - 1.0, float(n.get("ult", 0.0)))
 	_type(c, x, y, UiSkin.cap("ultimate"), float(n.get("ult", 0.0)) >= 100.0)
-	_attacks(c, n, y - 12.0)
+	if not ui.facts.in_town():            # nobody fights there, and the people have their names on the square
+		_attacks(c, n, y - 12.0)
 	hud._row = Rect2(X, y - 32.0, x + SLOT - X, LOW + 32.0)
 
 
