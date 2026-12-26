@@ -480,7 +480,7 @@ func drive(lesson_id: String, id: String, t: float) -> void:
 					ui.open("gear", "kit")
 				else:
 					button(ui._panels.gear, "Take it")
-		"farm", "fields", "drill", "power", "kitchen", "refinery", "tractor", "factory", "tower", "camp", "mortar": build()
+		"farm", "fields", "drill", "power", "kitchen", "refinery", "tractor", "factory", "tower", "camp", "mortar", "warp_pad": build()
 		"harvest":
 			if ui.panel_open() or ui.holding():
 				ui.right_click()
@@ -665,13 +665,13 @@ func ride_home() -> void:
 	if ui.panel_open():
 		ui.right_click()
 		return
-	var b: Dictionary = school._own_build("camp")
+	var b: Dictionary = school._own_build("warp_pad")
 	var to: Vector2 = Sim.build_pos(b) if school._step.id == "ride" else school.home()
-	if f.pos.distance_to(to) > 8.0:
-		walk(to, 6.0)
+	if f.pos.distance_to(to) > 5.0:
+		walk(to, 4.5)
 	else:
 		stop()
-		if every(60) and main._riding().is_empty():
+		if every(60) and main._travelling().is_empty():
 			key("ride")
 
 

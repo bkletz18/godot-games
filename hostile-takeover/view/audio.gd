@@ -245,6 +245,9 @@ func on_event(e: Dictionary, my_cid: int = 0, my_pid: int = -1) -> void:
 		"cannon":                                  # the same gun, lower. The landing is played by the view
 			if e.get("what", "") == "fire":
 				play("shell_fire", e.get("from"), 0.7)
+		"travel":
+			if e.get("what", "") == "start":
+				play("gate", at)
 		"ride":
 			if e.get("what", "") == "start":
 				play("truck", at)
