@@ -299,6 +299,16 @@ static func meant(h: Foes, at: Vector2, to: Vector2, far: float, sees := true) -
 	return best
 
 
+## Nobody there to aim at: then it strikes the first nest, siege anchor or part of a base on the way
+static func stone(h: Foes, pid: int, id: String, at: Vector2, to: Vector2, far: float, n: float) -> void:
+	var way := (to - at).normalized()
+	for i in range(1, ceili(minf(far, at.distance_to(to) + 1.0) / 0.5) + 1):
+		var found: Array = h._nests_near(at + way * i * 0.5, 0.5)
+		if not found.is_empty():
+			h._hurt_nest(found[0], n, pid, how_of(id))
+			return
+
+
 ## The nearest one from a point
 static func nearest(h: Foes, at: Vector2, far: float, not_these: Array = []) -> int:
 	var best := 0
@@ -667,6 +677,8 @@ static func _light(h: Foes, pid: int, id: String, me: Dictionary, at: Vector2, d
 				tell(h, pid, id, "weigh", place(h, fid), {"fid": fid, "n": debt})
 				cling(h, fid, id, T.scales_time)
 				hit(h, pid, id, fid, n + debt * w, d.posture, at)
+			else:
+				stone(h, pid, id, at, to, T.scales_far, n)
 		"contract":
 			shot(h, pid, id, "light", at + ahead * 0.6, dir, n, d.posture, d.speed, d.range)
 		"magnet":
@@ -680,12 +692,16 @@ static func _light(h: Foes, pid: int, id: String, me: Dictionary, at: Vector2, d
 					Spells.hold(h, fid, T.stash)
 					cling(h, fid, id, T.stash, 0.001, 1e6)
 					tell(h, pid, id, "stop", place(h, fid), {"fid": fid})
+			else:
+				stone(h, pid, id, at, to, 10.0, n)
 		"ball":
 			var fid := meant(h, at, to, 12.0)
 			if fid != 0:
 				hit(h, pid, id, fid, n, d.posture, at)
 				cling(h, fid, id, T.ball_time)
 				tell(h, pid, id, "mark", place(h, fid), {"fid": fid})
+			else:
+				stone(h, pid, id, at, to, 12.0, n)
 		"ledger":
 			for i in 3:
 				shot(h, pid, id, "light", at + ahead * 0.5, dir + (i - 1) * 0.22, n * 0.6, d.posture * 0.5, 17.0, 8.0, {"pierce": 2})
@@ -696,6 +712,8 @@ static func _light(h: Foes, pid: int, id: String, me: Dictionary, at: Vector2, d
 				hit(h, pid, id, fid, n, d.posture, at)
 				slow(h, fid, 0.8)
 				drag(h, pid, fid, at, maxf(1.6, place(h, fid).distance_to(at) - 1.5) if alive(h, fid) else 1.6)
+			else:
+				stone(h, pid, id, at, to, 7.0, n)
 		"skull":
 			var lock := meant(h, at, to, 13.0)
 			shot(h, pid, id, "light", at + ahead * 0.6, dir, n, d.posture, 11.0, 14.0, {"after": lock})
@@ -759,6 +777,10 @@ static func _orb_zap(h: Foes, z: Dictionary, n: float) -> void:
 		fork(h, at, [fid])
 		tell(h, z.cid, "stormorb", "zap", at, {"to": place(h, fid), "fid": fid})
 		hit(h, z.cid, "stormorb", fid, n, 5.0)
+		return
+	var near: Array = h._nests_near(at, 2.5)
+	if not near.is_empty():
+		h._hurt_nest(near[0], n, z.cid, "spell")
 
 
 static func _mend_one(h: Foes, by: int, who: int, n: float) -> void:

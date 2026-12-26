@@ -18,6 +18,7 @@ func _main() -> void:
 		engineers()
 		medics()
 		mages()
+		stones()
 		cheats()
 		texts()
 	print("own: ", "all fine" if bad == 0 else "%d wrong" % bad)
@@ -623,6 +624,29 @@ func cheats() -> void:
 	for i in 20:
 		g.sim.foes.from_fighter(1, {"kind": "own", "id": "stormorb", "what": "light", "at": g.f.pos, "dir": 0.0, "to": MID})
 	ok(lost(g, x) < Gear.WEAPONS.stormorb.dmg * 1.6, "twenty lights at once are one: %.0f" % lost(g, x))
+
+
+## Whatever you carry: it can break a siege anchor (nests and gates of a base go the same way), and a melee item a rival's building in a feud
+func stones() -> void:
+	print("-- things that stand still")
+	for id: String in items():
+		var g := holds(id)
+		var there := Vector2(51.9 if Gear.WEAPONS.has(id) else 54.0, 50)
+		g.sim.state.siege = {"phase": "fight", "anchors": [{"id": 3, "x": there.x, "y": there.y, "hp": 9000.0, "max": 9000.0}]}
+		run(g, 2.0, {"attack": true, "attack_hit": true, "aim": there, "mouse": there})
+		var gone: float = 9000.0 - g.sim.state.siege.anchors[0].hp
+		ok(gone > 5.0, "%s takes %.0f off an anchor" % [id, gone])
+		if Gear.WEAPONS.has(id):
+			g = holds(id)
+			g.sim.state.companies = {1: {"feud": {2: 99.0}}}
+			g.sim.state.builds = {7: {"kind": "farm", "x": 26, "y": 24, "cid": 2, "hp": 300.0}}
+			g.f.pos = Vector2(50.8, 50)
+			for what: String in ["attack", "heavy"]:
+				g.ev.clear()
+				run(g, 1.4, {"state": g.sim.state, what: true, what + "_hit": true, "aim": Vector2(53, 50)})
+				ok(g.ev.any(func(e: Dictionary) -> bool: return e.kind == "hit_build" and e.bid == 7), "%s, %s: strikes a rival's building" % [id, what])
+				if id == "daggers":
+					break                 # their heavy goes through walls and comes out behind somebody
 
 
 func texts() -> void:

@@ -1642,6 +1642,9 @@ func _own_say(step: String, input: Dictionary, ev: Array) -> void:
 	if step != "":
 		e.step = step
 	ev.append(e)
+	if not Own.is_gun(own_id) and step in ["", "tick"]:      # buildings of a company we have a feud with, as any blow does
+		_struck = {}
+		_wreck({"dmg": 1.0 if own_what == "light" else 2.0, "reach": Gear.WEAPONS[own_id].reach, "half": Gear.WEAPONS[own_id].half}, Gear.WEAPONS[own_id], own_what == "heavy", ev)
 
 
 func _owning(dt: float, input: Dictionary, ev: Array) -> void:
