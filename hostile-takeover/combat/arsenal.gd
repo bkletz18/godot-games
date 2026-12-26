@@ -43,7 +43,7 @@ static func magazine(h: Foes, cid: int, id: String) -> Dictionary:
 		var kept: Dictionary = m.get("kept", {})
 		if m.has("gun"):
 			kept[m.gun] = m.n
-		m = {"gun": id, "n": kept.get(id, Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []), Gear.Forge.hand(c))), "t": -9.0, "kept": kept, "since": m.get("since", {})}
+		m = {"gun": id, "n": kept.get(id, Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))), "t": -9.0, "kept": kept, "since": m.get("since", {})}
 		h.mags[cid] = m
 	return m
 
@@ -64,8 +64,6 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 	if (m.n <= 0 and not perks.has("overdrawn")) or m.t + wait * 0.9 > h.t + 0.05:
 		return
 	m.t += wait * 0.9
-	if g.get("magic", false):
-		free = Own.free_use(h, cid, id, e)
 	var kit := h.kit(cid)
 	# the heavy shot: as hard as the power the host has seen built allows. Level 3 is the beam, which bites by itself (see beam)
 	var heavy := -1
@@ -88,7 +86,7 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 	# the burst of the last bullet also needs a whole magazine fired since the one before: blade hits put bullets back one at a time (5.10),
 	# and a gun kept nearly empty would burst with every shot. since: {gun: rounds fired since its last burst}, missing = ready
 	var since: Dictionary = m.get_or_add("since", {})
-	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []), Gear.Forge.hand(c))
+	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))
 	var last: bool = (perks.has("final") or kit.burst) and m.n <= cost and not free and int(since.get(id, most)) + cost >= most
 	if not free:
 		since[id] = 0 if last else mini(int(since.get(id, most)) + cost, most)
@@ -96,7 +94,10 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 	at = h.near_me(at, e, 3.0)
 	if g.get("magic", false):             # 6.3: no bullet, combat/own.gd knows what it does
 		var aimed: Vector2 = e.to if e.get("to") is Vector2 and e.to.is_finite() else at + Vector2.from_angle(dir) * 6.0
+		if m.n >= most - cost and Gear.Forge.level(c, id, "reload") >= Gear.Forge.MOST:
+			h.mv.own.first[cid] = Gear.Forge.first_shot(most)
 		Own._light(h, cid, id, me, at, dir, at + (aimed - at).limit_length(14.0))
+		h.mv.own.first.erase(cid)
 		Own.tell(h, cid, id, "light", at, {"dir": dir, "to": aimed})
 		return
 	var info := {"perks": perks, "of": g.shots}
@@ -118,8 +119,10 @@ static func shoot(h: Foes, cid: int, me: Dictionary, at: Vector2, e: Dictionary)
 		info.burn = m.pulls % 3 == 0
 	if perks.has("targeted"):
 		info.after = int(e.get("lock", 0))
+	if m.n >= most - cost and Gear.Forge.level(c, id, "reload") >= Gear.Forge.MOST and not free:      # the forge's Fast reload, mastered: the first shot of a full magazine
+		extra += Gear.Forge.first_shot(most)
 	var power := (1.0 + stat(h, cid, "gun")) * hone(h, cid, id) * extra
-	var pierce: int = g.pierce + int(stat(h, cid, "pierce")) + int(Gear.Forge.num(c, id, "pierce"))
+	var pierce: int = g.pierce + int(stat(h, cid, "pierce"))
 	if rico >= 0:
 		_ricochet(h, cid, id, at, dir, info, power, rico, kit.pin)
 		h.emit({"kind": "shot", "cid": cid, "gun": id, "at": at, "dir": dir, "heavy": heavy, "special": "ricochet"})
@@ -239,7 +242,7 @@ static func take_ammo(h: Foes, cid: int, me: Dictionary, e: Dictionary) -> void:
 	var id: String = h.owned(cid, "gun", me.get("gun", ""))
 	if not Gear.GUNS.has(id) or e.get("gun", id) != id:
 		return
-	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []), Gear.Forge.hand(c))
+	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))
 	var m: Dictionary = h.mags.get(cid, {})
 	if m.get("gun", "") != id:
 		return                        # it hasn't fired yet, so it's still full
@@ -258,7 +261,7 @@ static func feed(h: Foes, pid: int) -> void:
 	var m: Dictionary = h.mags.get(pid, {})
 	if not Foes.Moves.flash_on(h) or not Gear.GUNS.has(id) or m.is_empty():
 		return                        # (no count yet: it hasn't fired, so it's still full)
-	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []), Gear.Forge.hand(c))
+	var most := Fighter.mag_of(id, c.get("skills", {}), c.get("kit", []))
 	if m.gun == id:
 		if m.n >= most:
 			return
@@ -403,10 +406,11 @@ static func earned(h: Foes, cid: int, f: Dictionary) -> bool:
 static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid: int, how: String, flown := 0.0, extra := 1.0, more := {}) -> void:
 	h.emit({"kind": "boom", "at": at, "r": r, "by": cid, "how": how})
 	var gun := how == "gun"
-	if gun and cid > 0 and not more.has("item"):      # the forge's abilities ask which weapon it was
-		more = more.merged({"item": h.owned(cid, "gun", "")})
 	var kind := "blast" if how in ["gun", "blast"] else how
 	var cracks: bool = kind == "blast" and h.kit(cid).burst
+	var said := more.duplicate()
+	if gun and cid > 0 and not said.has("item"):
+		said["item"] = h.owned(cid, "gun", "")
 	for fid: int in h.near(at, r):
 		var f: Dictionary = h.st.foes[fid]
 		var part: float = gun_part(h, cid, f, flown) if gun else 1.0
@@ -414,7 +418,7 @@ static func boom(h: Foes, at: Vector2, r: float, dmg: float, posture: float, cid
 			part *= LIGHT
 		if gun and not earned(h, cid, f):
 			part /= extra
-		h.damage(fid, dmg * part, cid, posture * (Attacks.FOES[f.kind].get("gun_sway", 1.0) if gun else 1.0), kind, more.duplicate())
+		h.damage(fid, dmg * part, cid, posture * (Attacks.FOES[f.kind].get("gun_sway", 1.0) if gun else 1.0), kind, said.duplicate())
 		if more.has("fired"):
 			h.add_power(cid, Fighter.POWER_GUN * 2.0 / float(more.fired))
 		if cracks:
@@ -653,6 +657,9 @@ static func _said(info: Dictionary, blocked: bool) -> Dictionary:
 	var out := {"blocked": true} if blocked else {}
 	if info.has("own"):
 		out["item"] = info.own[0]
+	for key: String in ["fourth", "sig"]:      # what the signature abilities ask about
+		if info.has(key):
+			out[key] = true
 	if info.has("gold"):
 		out["gold"] = true
 	if not blocked and (info.has("heavy") or info.has("lvl")):

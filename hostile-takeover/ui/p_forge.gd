@@ -1,10 +1,12 @@
 extends UiPanel
-## The blacksmith: pick a weapon on top, then an ability. The bottom says what the next level does, what it takes, and has the one button.
+## The blacksmith: pick a weapon on top. "Its own ability" says what only that weapon can do and how you earn it (data/signature.gd).
+## "Forge onto it" is what money buys: pick an ability. The bottom says what the next level does, what it takes, and has the one button.
 ## Found weapons stand beside the plain ones. Their traits take places too, and a new ability can push one out.
 ## ui.open("forge") opens it at the blacksmith, and it closes when you walk away (UiRoot). The rules are Sim.Smith and Gear.Forge.
 ## No class_name on purpose: a new global name needs the project to be imported again.
 
 const Forge := preload("res://data/forge.gd")
+const Signature := preload("res://data/signature.gd")
 
 var item := ""             # the weapon on the anvil
 var found := 0             # its number when it is a found one, 0 for the plain one
@@ -55,10 +57,11 @@ func _held(one: Array) -> bool:
 
 
 func sig() -> String:
-	return "%s|%d|%s|%s|%s|%s|%s|%d" % [item, found, ability, _off, _over, ui.me().get("forged", {}), weapons(), hash(ui.me().get("items", []))]
+	return tab + "%s|%s|%d|%s|%s|%s|%s|%s|%d" % [ui.my().get("mastery", {}), item, found, ability, _off, _over, ui.me().get("forged", {}), weapons(), hash(ui.me().get("items", []))]
 
 
 func build() -> void:
+	pinned.add_theme_constant_override("separation", 5)      # the list below needs the room
 	head("make", "Blacksmith")
 	var all := weapons()
 	if all.is_empty():
@@ -71,8 +74,12 @@ func build() -> void:
 		ability = String(on().keys()[0]) if not on().is_empty() else String(choices[0])
 	_rack(all)
 	_anvil()
+	tabs([["own", "Its own ability"], ["forge", "Forge onto it"]])
+	if tab == "own":
+		_own()
+		return
 	var g := GridContainer.new()
-	g.columns = 2
+	g.columns = 3
 	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	g.add_theme_constant_override("h_separation", 8)
 	g.add_theme_constant_override("v_separation", 2)
@@ -94,7 +101,7 @@ class Thing extends Control:
 	var _hot := false
 
 	func _init(cb: Callable) -> void:
-		custom_minimum_size = Vector2(50, 50)
+		custom_minimum_size = Vector2(44, 44)
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		hit.connect(cb)
 		mouse_entered.connect(func() -> void: _hot = true; queue_redraw())
@@ -176,6 +183,8 @@ func _anvil() -> void:
 			places.add_child(b)
 			continue
 		places.add_child(UiSkin.row([UiSkin.icon("trait_" + id, 18), UiSkin.lab(ui.facts.trait_of(id)["title"], UiSkin.TEXT, 14)], 5))
+	if Signature.rank(ui.my(), item) > 0 and not full:
+		places.add_child(UiSkin.row([UiW.Glyph.new("star", 16, UiSkin.AMBER), UiSkin.lab("%s %d" % [Signature.ALL[item].title, Signature.rank(ui.my(), item)], UiSkin.AMBER, 14, true)], 5))
 	for a: String in mine:
 		places.add_child(UiSkin.row([UiW.Glyph.new(String(Forge.ABILITIES[a].sign), 18, Forge.ABILITIES[a].color), UiSkin.lab("%s %d" % [Forge.ABILITIES[a].title, mine[a]], UiSkin.TEXT, 14, true)], 5))
 	for i in Forge.slots(item, thing) - mine.size() - Forge.traits(thing).size():
@@ -186,21 +195,48 @@ func _anvil() -> void:
 		name.add_child(UiSkin.lab("+%d%% damage" % more, UiSkin.AMBER, 14, true) if more > 0 else UiSkin.lab("Each level adds %d%% damage" % roundi(Forge.DMG * 100.0), UiSkin.DIM, 13))
 	var v := UiSkin.col([name, places], 4)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pinned.add_child(UiSkin.card([UiSkin.row([UiSkin.icon("gear_" + item, 44), v], 10)], 6))
+	pinned.add_child(UiSkin.card([UiSkin.row([UiSkin.icon("gear_" + item, 36), v], 10)], 6))
+
+
+## What only this weapon can do: earned by fighting with it, never bought. One card for each rank: what it gives, and what there is to do for it
+func _own() -> void:
+	if not Signature.has(item):
+		empty("melee", "It has no ability of its own.")
+		return
+	var d: Dictionary = Signature.ALL[item]
+	var b := Signature.book(ui.my(), item)
+	var at: int = b[0]
+	body.add_child(words(d.title, "Only the %s has this. You earn it by fighting with it." % _title(item)))
+	for i in Signature.MOST:
+		var done := i < at
+		var next := i == at
+		var kids: Array = [UiSkin.row([UiW.Glyph.new("star" if done else "star_off", 20, UiSkin.AMBER if done or next else UiSkin.DEAD),
+			UiSkin.grow(["Rank 1", "Rank 2", "Mastered"][i], UiSkin.TEXT if done or next else UiSkin.DIM, 15, true)] + ([UiSkin.lab("Earned", UiSkin.AMBER, 14, true)] if done else []), 8)]
+		var gives := Signature.say(item, i + 1) + "."
+		if i == 1:
+			gives = "Stronger: %s instead of %s." % [d.show[1], d.show[0]]
+		elif i == 2:
+			gives = "%s. Stronger again: %s." % [d.twist, d.show[2]]
+		kids.append(UiSkin.para(gives, UiSkin.TEXT if done or next else UiSkin.DIM, 14))
+		if not done:
+			var need := Signature.need(item, i)
+			var row := [UiSkin.grow(Signature.task(item, i), UiSkin.BONE if next else UiSkin.DEAD, 14, next)]
+			if next:
+				var bar := UiW.Meter.new(8, UiSkin.AMBER, 90)
+				bar.size_flags_horizontal = Control.SIZE_SHRINK_END
+				bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				bar.put(clampf(float(b[1]) / need, 0.0, 1.0))
+				row.append_array([UiSkin.lab("%d of %d" % [mini(b[1], need), need], UiSkin.TEXT, 14), bar])
+			kids.append(UiSkin.row(row, 8))
+		var card := UiSkin.card(kids, 5)
+		card.set_meta("rank", i + 1)
+		body.add_child(card)
 
 
 func _line(a: String) -> Control:
 	var d: Dictionary = Forge.ABILITIES[a]
 	var lv := int(on().get(a, 0))
-	var pips := UiSkin.row([], 3)
-	pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	for i in Forge.MOST:
-		var m := UiW.Meter.new(8, d.color, 14)
-		m.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		m.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		m.put(1.0 if i < lv else 0.0)
-		pips.add_child(m)
-	var l := UiW.Line.new([UiW.Glyph.new(String(d.sign), 20, d.color), UiSkin.grow(d.title, UiSkin.TEXT, 15, true), pips], func() -> void:
+	var l := UiW.Line.new([UiW.Glyph.new(String(d.sign), 20, d.color), UiSkin.grow(d.title, UiSkin.TEXT, 14, true)] + ([UiSkin.lab(str(lv), d.color, 15, true)] if lv > 0 else []), func() -> void:
 		ability = a
 		_off = false
 		_over = ""
@@ -224,7 +260,7 @@ func _foot() -> void:
 	var mine := on()
 	var d: Dictionary = Forge.ABILITIES[a]
 	var lv := int(mine.get(a, 0))
-	var top := UiSkin.row([UiW.Glyph.new(String(d.sign), 28, d.color), words(d.title, "%s. %s." % [d.about, Forge.say(a, maxi(lv, 1))])], 10)
+	var top := UiSkin.row([UiW.Glyph.new(String(d.sign), 28, d.color), words(d.title, Forge.say(a, maxi(lv, 1)) + ".")], 10)
 	var kids: Array = [top]
 	if lv > 0 and _off:
 		var back := Forge.refund(a, lv, id, thing)
@@ -241,17 +277,17 @@ func _foot() -> void:
 		top.add_child(UiW.Btn.new("Take off...", func() -> void: _ask(true)))
 	if lv == 0 and a in ["burn", "bleed", "spark", "drain", "stun", "frost"] and Gear.GUNS.has(id):
 		kids.append(UiSkin.para("Bosses feel much less of it from a gun."))
-	if lv < Forge.MOST:
-		if lv > 0:
-			kids.append(note("up", "Level %d: %s" % [lv + 1, Forge.say(a, lv + 1)], UiSkin.BONE))
+	if lv == Forge.MOST:
+		kids.append(note("ok", d.best, UiSkin.BONE))
+	else:
+		var next := "Level %d: %s instead of %s. " % [lv + 1, d.show[lv], d.show[lv - 1]] if lv > 0 else ""
+		kids.append(UiSkin.para(next + ("Level %d: %s." % [Forge.MOST, d.best] if lv < Forge.MOST - 1 else String(d.best) + "."), UiSkin.BONE if lv > 0 else UiSkin.DIM, 14))
 		var full := _full()
 		var c := Forge.cost(a, lv + 1, id, thing, full)
 		var over := _over
 		kids.append(needs(c.needs))
 		kids.append(act("Forge it on" if lv == 0 else "Make it level %d" % (lv + 1), func() -> void: ui.cmd("forge", _args({"ability": a, "over": over})), func() -> float: return float(c.cash),
 			func() -> String: return first(["No room. Click the trait above that it replaces for good" if full and over == "" else "", Sim.Smith.can_forge(ui.state, ui.pid, id, a, thing, over, ui.practice), short_goods(c.needs), short_of(c.cash)])))
-	else:
-		kids.append(note("ok", "As good as it gets", UiSkin.BONE))
 	foot.add_child(UiSkin.card(kids, 5))
 
 

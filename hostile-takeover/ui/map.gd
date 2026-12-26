@@ -671,6 +671,11 @@ func _draw_live() -> void:
 		elif not aim:
 			_spots.append([at / Defs.CELL, "The ore depot", true])
 		UiSkin.tag(c, pixel(at / Defs.CELL) + Vector2(0, -Sim.Raid.SIZE.y * 0.5 * k - 10.0), "Ore depot: " + ui.venture.depot_line().to_lower(), UiSkin.RED.lightened(0.35), 14)
+	if ui.together() and Sim.Files.on(st):
+		var file := ui.venture.file_near()      # over the sign of the nest, depot or pack that holds it
+		if not file.is_empty():
+			_ring(c, pixel(file.at / Defs.CELL), 20.0 + 2.0 * sin(now * 4.0), UiSkin.AMBER)
+			UiSkin.tag(c, pixel(file.at / Defs.CELL) + Vector2(0, 38), "Company file", UiSkin.AMBER, 14)
 	var want: Dictionary = ui.venture.depot_call() if ui.together() else {}
 	if not want.is_empty():
 		_sign(c, Sim.Raid.middle(st), "defend", UiSkin.RED if want["red"] else UiSkin.AMBER, "The ore depot. %s" % want["line"], 13.0)

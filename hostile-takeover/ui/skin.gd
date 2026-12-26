@@ -394,6 +394,7 @@ static func num(text: String, w: float, col := TEXT, bold := false) -> Label:
 static func para(text: String, col := DIM, size := SIZE) -> Label:
 	var l := lab(text, col, size)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_constant_override("line_spacing", -1)      # Source Sans brings enough room of its own
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return l
 

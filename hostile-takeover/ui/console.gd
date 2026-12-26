@@ -109,8 +109,14 @@ func _attacks(c: Control, n: Dictionary, y: float) -> void:
 		var a := 1.0 if e[2] else 0.8
 		x += _word(c, Vector2(x, y), e[0], Color(UiSkin.TEXT if e[2] else UiSkin.DIM, a), 13) + 8.0
 		x += _word(c, Vector2(x, y), e[1], Color(e[3] if e[2] else UiSkin.DIM, a), 14) + 20.0
+	var to := int(n.get("join", 0))
 	var up := UiHud._now() - hud._lv_at
-	if up < UiHud.LEVEL_NOTE:
+	if to != 0:                           # 6.4: a friend has just fired theirs: for a moment the same key joins it, so it is said large
+		var mate: Dictionary = ui.state.get("fighters", {}).get(to, {})
+		var col := UiSkin.GOLD.lerp(UiSkin.BONE, 0.5 + 0.5 * sin(UiHud._now() * 9.0))
+		var kw := UiW.Key.paint(c, Vector2(X, y - 42.0), UiSkin.cap("ultimate"), 16, UiSkin.BONE)
+		_word(c, Vector2(X + kw + 10.0, y - 25.0), "Join: " + Fighter.Mergers.title(String(mate.get("klass", "")), klass), col, 20)
+	elif up < UiHud.LEVEL_NOTE:
 		var al := clampf(UiHud.LEVEL_NOTE - up, 0.0, 1.0) * minf(up * 5.0 + 0.2, 1.0)
 		_word(c, Vector2(X, y - 24.0), "Level %d. 1 skill point: press %s" % [hud._lv, UiSkin.key("skills")], Color(UiSkin.GOLD, al), 15)
 

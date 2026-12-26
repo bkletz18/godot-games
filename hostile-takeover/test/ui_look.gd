@@ -446,6 +446,13 @@ func game_pages() -> void:
 	await frames(4)
 	whole("siege")
 	await shot("f2_siege")
+	net.join = pid                        # a friend fired their ultimate: the same key joins it
+	ui.show_fighter(net)
+	await frames(4)
+	ok(UiHud.cuts.is_empty(), "the call to join is not cut off %s" % [UiHud.cuts])
+	await shot("f6_join")
+	net.erase("join")
+	ui.show_fighter(net)
 
 	# a camp with too few rations says so, and the rush delivery counts down beside its shells
 	var camp := fake("camp", Vector2i(int(lair.x) - 6, int(lair.y) + 8), {"store": {"shell": 6, "ration": SimSiege.WAKE_COST - 1}})

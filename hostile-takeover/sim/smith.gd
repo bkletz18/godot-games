@@ -5,6 +5,7 @@ extends RefCounted
 ## No class_name on purpose: a new global name needs the project to be imported again. Others reach it as Sim.Smith.
 
 const Forge := preload("res://data/forge.gd")
+const Signature := preload("res://data/signature.gd")
 const FAR := "Go to the blacksmith for that"
 ## THE one place that says where forging is allowed: "" when this player may forge where they stand. Works on a guest's copy
 static func at_forge(state: Dictionary, pid: int, practice := false) -> String:
@@ -123,3 +124,50 @@ static func unhone(c: Dictionary) -> int:
 	c.erase("hone")
 	c.cash += sum
 	return sum
+
+
+## Abilities there are no more, on a weapon of this company or on one it found: the money and all goods come back, once. Returns the money
+static func retired(c: Dictionary) -> int:
+	var sum := 0
+	var all: Array = []
+	if c.get("forged") is Dictionary:
+		for id: Variant in c.forged:
+			all.append([id, c.forged[id], {}])
+	for it: Dictionary in c.get("items", []):
+		all.append([it.get("base", ""), it.get("forged"), it])
+	for one: Array in all:
+		if not one[1] is Dictionary:
+			continue
+		for a: Variant in one[1].keys():
+			if not Forge.GONE.has(a):
+				continue
+			for lv in range(1, clampi(int(one[1][a]), 0, Forge.MOST) + 1):
+				var cost := Forge.cost(a, lv, one[0], one[2])
+				sum += int(cost.cash)
+				for g: String in cost.needs:
+					c.stock[g] = int(c.stock.get(g, 0)) + int(cost.needs[g])
+			one[1].erase(a)
+	c.cash += sum
+	return sum
+
+
+## Somebody did something that counts towards a weapon's signature ability (data/signature.gd): the "deed" events of combat/signature.gd.
+## players[pid].mastery always becomes a new dictionary, so whoever compares with the old one sees it
+static func deed(sim: Sim, e: Dictionary) -> void:
+	var pid := int(e.get("pid", 0))
+	var id := String(e.get("id", ""))
+	if sim.hid.get("practice", false) or not sim.state.players.has(pid) or not Signature.has(id):
+		return
+	var p: Dictionary = sim.state.players[pid]
+	var b := Signature.book(p, id)
+	if b[0] != int(e.step) or b[0] >= Signature.MOST:
+		return
+	b[1] += int(e.get("n", 1))
+	var up: bool = b[1] >= Signature.need(id, b[0])
+	if up:
+		b = [b[0] + 1, 0]
+	var all: Dictionary = p.mastery.duplicate() if p.get("mastery") is Dictionary else {}
+	all[id] = b
+	p["mastery"] = all
+	if up:
+		sim.emit_event({"kind": "mastery", "pid": pid, "cid": Sim.firm(sim.state, pid), "id": id, "rank": b[0], "at": sim.where(pid)})

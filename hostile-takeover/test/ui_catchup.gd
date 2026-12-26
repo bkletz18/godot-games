@@ -73,17 +73,18 @@ func _ready() -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/catchup_%s.png" % [out, size[0]])
 		ok(page.scroll.get_v_scroll_bar().max_value <= page.scroll.size.y + 1.0, "%s: everything fits without scrolling" % size[0])
+		ok(page.size.x <= 482.0, "%s: it keeps its width, %.0f" % [size[0], page.size.x])
 	var t := texts(page)
 	print(t)
 	ok("While you were away" in t and "45 minutes" in t and "level 1 to 5" in t and "beat 2 bosses" in t, "it tells what the team did")
 	ok("4 skill points" in t and "on loan" in t and "town quest" in t and SimHunt.Specials.title("slash") in t, "and what you got")
-	ok("3 packs kept for you" in t and "1 Rare" in t and "2 Basic" in t, "and the packs that were kept")
+	ok("3 packs kept for you" in t and "1 Legendary" in t and "1 Rare" in t and "1 Basic" in t, "and the packs that were kept")
 	ok(not ui._notes._queue.any(func(n: Dictionary) -> bool: return n.has("pack") and n.from == "missed"), "without a note for each of them")
 	var rip: Button = page.find_children("*", "Button", true, false).filter(func(b: Node) -> bool: return b.has_meta("rip"))[0]
 	ok(not rip.disabled, "the button works at headquarters")
 	rip.pressed.emit()
 	await frames(30)
-	ok(int(ui._rip.pack.get("id", 0)) == int(rip.get_meta("rip")) and ui._rip.pack.kind == "rare" if is_instance_valid(rip) else ui._rip.pack.kind == "rare", "it puts the best one in your hands")
+	ok(int(ui._rip.pack.get("id", 0)) == int(rip.get_meta("rip")) and ui._rip.pack.kind == "legend" if is_instance_valid(rip) else ui._rip.pack.kind == "legend", "it puts the best one in your hands")
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/catchup_rip.png" % out)
 	ui._rip._tear()

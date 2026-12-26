@@ -74,7 +74,7 @@ const DRAW_PTS := 40
 const DRAW_FAR := 14.0                # the line stays this close to you
 const DRAW_GUARD := 0.4               # with friends: share of a hit that gets through while you draw
 const DRAW_MOVE := 0.3                # share of your walking speed while you draw
-const BUSY := ["draw", "dash", "volley", "lob", "cuts", "sheathe", "storm", "call"]      # acts that take no other orders
+const BUSY := ["draw", "dash", "volley", "lob", "cuts", "sheathe", "storm", "call", "merge"]      # acts that take no other orders
 ## Swordsman: you dash along the line and cut everything it touches
 const DASH_SPEED := 32.0
 const DASH_WIDE := 1.3                # half the width of the cut
@@ -104,6 +104,7 @@ const FLASH_MODE := "together"        # the shared game only: versus fights as b
 
 # The special moves (5.9): from power 2 on the heavy key gives the move that is on the weapon in the hand. See combat/specials.gd; the host's part is in combat/moves.gd
 const Six := preload("res://combat/six.gd")
+const Mergers := preload("res://combat/mergers.gd")
 const Specials := preload("res://combat/specials.gd")
 const SP_ACTS := {"slash": {"w": 0.36, "end": 0.78}, "toss": {"w": 0.28, "end": 0.6}}      # seconds until it leaves the hand, and the whole move
 const SWAP_STA := 30.0                # 5.10: stamina for swapping blade and gun right after a hit (together only)
@@ -336,6 +337,8 @@ var mag_max := 0
 var reload_left := 0.0                # 0 = not reloading
 var reload_time := 1.0
 var ult := 0.0                        # 0..100
+var join_pid := 0                     # 6.4: this friend's ultimate has just begun, and our key would join it
+var join_left := 0.0
 var stage := {}                       # the running ultimate, see Ult.make
 var max_stamina := STAMINA
 var max_mana := MANA
@@ -410,14 +413,11 @@ var _lvl := 0                         # power level of the heavy blow under way
 var _shape := ""                      # SHAPES id of the basic blow under way, "p1" or "p2" for a heavy with power
 var _cur := {}                        # the blow under way, from swing_of
 var forged := {}                      # 6.3: {weapon id: {ability: level}} of what this player holds (Gear.Forge.hand)
-var _uses := {}                       # magic item: how often it was used since the last free one (Free cast)
-var _reach := 0.0
 var _quick := 0.0
 var _cur_act := ""
 var _ride_ok := false                 # the host has said yes
 var _ride_wait := 0.0
 var _beam_t := 0.0
-var _own_free := false                # Free cast: this use costs nothing
 var own_id := ""                      # act "own": whose attack, and which
 var own_what := ""
 var _own := {}                        # its line in Own.HEAVY or Own.LIGHT
@@ -550,21 +550,18 @@ func set_gear(gear: Dictionary) -> void:
 	gun = g
 	if gun == "":
 		hand = "blade"
-	_reach = Gear.Forge.num({"forged": forged}, weapon, "reach")      # 6.3: what the forge put on them
-	_quick = Gear.Forge.num({"forged": forged}, weapon, "quick")
-	mag_max = mag_of(gun, skills, kit, forged)
+	_quick = Gear.Forge.num({"forged": forged}, weapon, "quick")      # 6.3: what the forge put on them
+	mag_max = mag_of(gun, skills, kit)
 	mag = mini(_mags.get(gun, mag_max), mag_max)
 	reload_time = Gear.GUNS[gun].reload / (1.0 + _stats.reload + Gear.Forge.num({"forged": forged}, gun, "reload")) if gun != "" else 1.0
 
 
 ## Shots before a reload: +25% a rank of the skill or a drum magazine, and at least one more for each
-## on: Gear.Forge.hand of the player, for a Big magazine
-static func mag_of(id: String, with: Dictionary, carried: Array = [], on: Dictionary = {}) -> int:
+static func mag_of(id: String, with: Dictionary, carried: Array = []) -> int:
 	if not Gear.GUNS.has(id):
 		return 0
 	var base: int = Gear.GUNS[id].mag
-	var more := Gear.Forge.num({"forged": on}, id, "mag")
-	return base + maxi(roundi(base * (Gear.stat(with, "mag") + Gear.kit_stat(carried, "mag") + more)), roundi(Gear.stat(with, "mag") / 0.29) + int(Gear.kit_stat(carried, "mag_n")) + (1 if more > 0.0 else 0))
+	return base + maxi(roundi(base * (Gear.stat(with, "mag") + Gear.kit_stat(carried, "mag"))), roundi(Gear.stat(with, "mag") / 0.29) + int(Gear.kit_stat(carried, "mag_n")))
 
 
 ## Mana a swing that lands gives back, once, however many enemies it touched
@@ -612,20 +609,6 @@ static func swing_of(a: String, with: String, shape := "") -> Dictionary:
 	return _blows[key]
 
 
-## The same swing with a Long reach from the forge: so many metres more. A circle grows by half of it on every side
-static func longer(s: Dictionary, by: float) -> Dictionary:
-	if by <= 0.0:
-		return s
-	var out := s.duplicate()
-	out.reach += by
-	if out.has("line"):
-		out.line += by
-	if out.has("ahead"):
-		out.ahead += by * 0.5
-		out.r += by * 0.5
-	return out
-
-
 ## Solo only: how much the world slows for a moment, and for how long. [1.0, 0.0] with friends, always
 static func slow_time(what: String, solo: bool) -> Array:
 	return SLOW.get(what, [1.0, 0.0]) if solo else [1.0, 0.0]
@@ -667,12 +650,25 @@ func helped(e: Dictionary) -> void:
 			heal(float(e.get("n", 0.0)))
 		"mana":                       # a crystal of the Crystal mace
 			mana = minf(max_mana, mana + float(e.get("n", 0.0)))
+		"breath":                     # Quick hands from the forge, at its best
+			stamina = minf(max_stamina, stamina + float(e.get("n", 0.0)))
 		"take":                       # the Beating heart takes from the healthier one
 			if not down:
 				hp = maxf(1.0, hp - float(e.get("n", 0.0)))
 		"tips":
 			heal(float(e.get("hp", 0.0)))
 			mana = minf(max_mana, mana + float(e.get("mana", 0.0)))
+		"offer":
+			join_pid = int(e.get("pid", 0))
+			join_left = float(e.get("t", 0.0))
+		"merger":
+			if int(e.get("with", 0)) == pid:
+				_merged()
+		"refuse":                     # we were not in time: nothing is lost
+			if e.get("of", "") == "merge":
+				ult = 100.0
+				if act == "merge":
+					_go("idle")
 		"nobody":
 			save_me(float(e.get("t", 0.0)))
 
@@ -701,6 +697,27 @@ func _card(e: Dictionary) -> void:
 	if e.get("tow") is Vector2:
 		_tow = e.tow
 		_tow_left = 0.35
+
+
+## 6.4: the friend whose ultimate we can join with a press right now, 0 when there is none
+func can_join() -> int:
+	if join_left <= 0.0 or klass == "" or ult < 100.0 or down:
+		return 0
+	var p: Dictionary = _state.get("fighters", {}).get(join_pid, {})
+	return join_pid if not p.is_empty() and pos.distance_to(Vector2(p.x, p.y)) <= Mergers.FAR else 0
+
+
+## The host says our ultimate went into a friend's. If we had started our own at the same moment, it ends here
+func _merged() -> void:
+	join_left = 0.0
+	ult = 0.0
+	_carpet_left = 0.0
+	path.clear()
+	if down:
+		return
+	if act != "merge":
+		_go("merge")
+	iframes = maxf(iframes, Mergers.SAFE)
 
 
 ## A Medic's shield: it soaks up n, for so many seconds. It never makes a bigger one smaller
@@ -740,7 +757,7 @@ func to_net() -> Dictionary:
 		"down": down, "help": helping, "weapon": weapon, "armor": armor, "gun": gun, "mag": mag, "mag_max": mag_max, "ult": ult, "reload": clampf(1.0 - reload_left / reload_time, 0.01, 1.0) if reload_left > 0.0 else 0.0,
 		"max_sta": max_stamina, "max_mana": max_mana, "shield": shield, "spells": spells, "lock": lock, "ult_on": stage.get("fid", 0),
 		"klass": klass, "caught": caught, "pts": path, "marks": marks, "cuts": _cut_n, "armed": _carpet_left > 0.0,
-		"saved": saved, "flash": flash_left, "flash_fid": flash_fid, "special": special(), "own": own_id, "own_what": own_what, "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW, "bull": bull, "plates": plates}
+		"saved": saved, "join": can_join(), "join_left": join_left, "flash": flash_left, "flash_fid": flash_fid, "special": special(), "own": own_id, "own_what": own_what, "swap_glow": _swap_glow / GLOW, "load_glow": _load_glow / GLOW, "bull": bull, "plates": plates}
 
 
 ## Resting at headquarters: call it every tick while there. Flasks come back after a second of it
@@ -896,6 +913,7 @@ func step(dt: float, input: Dictionary, foes: Dictionary, blocked: Callable, zon
 	saved = maxf(0.0, saved - dt)
 	_wind = maxf(0.0, _wind - dt)
 	_roll_ago = 0.0 if act == "roll" else _roll_ago + dt
+	join_left = maxf(0.0, join_left - dt)
 	flash_left = maxf(0.0, flash_left - dt)
 	if caught > 0:
 		_caught_left -= dt
@@ -1176,6 +1194,10 @@ func _advance(dt: float, input: Dictionary, ev: Array) -> void:
 			_sheathing(input, ev)
 		"storm":
 			_storming(dt, ev)
+		"merge":
+			iframes = maxf(iframes, 0.25)
+			if act_t >= Mergers.STANCE:
+				_go("idle")
 		"call":
 			_calling(input, ev)
 		"roll":
@@ -1365,7 +1387,7 @@ func _pay(cost: float, ev: Array) -> bool:
 
 ## The current swing's timings at this weapon's speed
 func _swing() -> Dictionary:
-	return _cur if _cur_act == act and not _cur.is_empty() else longer(swing_of(act, weapon), _reach)
+	return _cur if _cur_act == act and not _cur.is_empty() else swing_of(act, weapon)
 
 
 ## A blow starts: it faces the mouse at once
@@ -1376,7 +1398,7 @@ func _begin(blow: String, shape: String, input: Dictionary) -> void:
 	_struck = {}
 	_blow_n += 1
 	_shape = shape
-	_cur = longer(swing_of(blow, weapon, shape), _reach)
+	_cur = swing_of(blow, weapon, shape)
 	_cur_act = blow
 	_go(blow)
 
@@ -1622,18 +1644,6 @@ func _sharp() -> float:
 	return Gear.Forge.sharp({"forged": forged}, weapon)
 
 
-## Free cast: is the next use of this magic item the one that costs nothing?
-func _use_free(id: String) -> bool:
-	var every := int(Gear.Forge.num({"forged": forged}, id, "free")) if Own.magic(id) else 0
-	return every > 0 and int(_uses.get(id, 0)) + 1 >= every
-
-
-## Counts a use, and says whether it was free
-func _count_use(id: String) -> bool:
-	var free := _use_free(id)
-	_uses[id] = 0 if free else int(_uses.get(id, 0)) + 1
-	return free
-
 
 # ---- guns ----
 
@@ -1651,8 +1661,6 @@ func _shoot(input: Dictionary, ev: Array) -> bool:
 		return false
 	var aim_at: Vector2 = input.get("aim", pos + Vector2.from_angle(dir))
 	var free := not blood and traits.has("predatory") and at_reeling((aim_at - pos).angle())
-	if Own.magic(gun):
-		free = _count_use(gun)
 	reload_left = 0.0
 	if not free:
 		mag -= 1
@@ -1729,7 +1737,7 @@ func _begin_own(id: String, what: String, input: Dictionary, ev: Array) -> bool:
 		ev.append({"kind": "fx", "what": "not_ready", "at": pos, "left": _own_rest[id + what]})
 		return false
 	if d.has("sta"):
-		if not _use_free(id) and not _pay(d.sta, ev):
+		if not _pay(d.sta, ev):
 			return false
 		reload_left = 0.0
 	else:
@@ -1766,8 +1774,6 @@ func _own_say(step: String, input: Dictionary, ev: Array) -> void:
 	var e := {"kind": "own", "id": own_id, "what": own_what, "at": pos, "dir": dir, "to": aim, "lvl": _lvl, "held": _own_held}
 	if step != "":
 		e.step = step
-	elif _own_free:
-		e.free = true
 	ev.append(e)
 	if not Own.is_gun(own_id) and step in ["", "tick"]:      # buildings of a company we have a feud with, as any blow does
 		_struck = {}
@@ -1784,9 +1790,8 @@ func _owning(dt: float, input: Dictionary, ev: Array) -> void:
 		_done = true
 		if own_what == "heavy":
 			built = 0.0
-		_own_free = Own.magic(own_id) and _count_use(own_id)
 		if d.has("cost"):
-			mag = maxi(0, mag - (0 if _own_free else int(d.cost)))
+			mag = maxi(0, mag - int(d.cost))
 			_gun_wait = float(d.wait) + d.end - d.w
 		if d.has("cd"):
 			_own_rest[own_id + own_what] = float(d.cd)
@@ -2165,6 +2170,16 @@ func ult_target() -> int:
 
 
 func _begin_ult(input: Dictionary, ev: Array) -> bool:
+	if can_join() != 0:                   # 6.4: a friend has just fired theirs: the two become one
+		join_left = 0.0
+		ult = 0.0
+		reload_left = 0.0
+		combo = 0
+		iframes = maxf(iframes, 0.25)
+		_go("merge")
+		ev.append({"kind": "move", "what": "merge"})
+		ev.append({"kind": "fx", "what": "merge", "at": pos})
+		return true
 	if klass != "":                       # a class has an ultimate of its own, and it needs no target
 		return _begin_klass(input, ev)
 	var fid := ult_target()

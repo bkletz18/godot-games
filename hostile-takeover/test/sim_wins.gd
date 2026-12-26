@@ -231,6 +231,8 @@ func siege(world_seed: int, mortar: int, kit: Variant, adapt: bool, klass := "",
 	for i in 6:
 		sim.step(DT)
 	sim.drain_events()
+	if OS.has_environment("FILES"):       # so many company files found: the fourth and fifth weaken him
+		sim.state.files.found = Sim.Files.ALL.keys().slice(0, int(OS.get_environment("FILES")))
 	sim.command(pid, "siege", {"do": "start"})
 	var free := func(_at: Vector2) -> bool: return false
 	var t := 0.0

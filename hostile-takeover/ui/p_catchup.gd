@@ -98,11 +98,13 @@ func _packs(list: Array) -> void:
 		var of_kind := list.filter(func(x: Dictionary) -> bool: return x.kind == k).size()
 		if of_kind > 0:
 			row.add_child(UiSkin.row([UiSkin.icon(Packs.icon(k), 44), UiSkin.lab("%d %s" % [of_kind, "Legendary" if k == "legend" else k.capitalize()], (Packs.KINDS[k].color as Color).lightened(0.35), 16, true)], 6))
-	row.add_child(UiSkin.grow(""))
+	var full := row.get_child_count() > 2      # three kinds: the button goes below them, or the page would grow over the game
+	var last := UiSkin.row([], 14) if full else row
+	last.add_child(UiSkin.grow(""))
 	var next: int = list[0].id
 	var rip := UiW.Btn.new("Rip one", func() -> void: ui.open_pack(next), "go").big(120, 40, 16)
 	rip.set_meta("rip", next)
 	live(func() -> void: rip.put("Rip one", SimPacks.can_open(ui.state, ui.pid)))
-	row.add_child(rip)
-	body.add_child(UiSkin.card([row], 4))
+	last.add_child(rip)
+	body.add_child(UiSkin.card([row, last] if full else [row], 4))
 	body.add_child(UiSkin.para("Their cards are yours to play, but can't be traded. The rest wait under Character, Cards.", UiSkin.DIM, 13))

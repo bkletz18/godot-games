@@ -470,6 +470,21 @@ func _net() -> void:
 	guest.fighter(fb.to_net(), [])
 	await _wait(0.8)
 	ok(moved.guest.any(func(e: Dictionary) -> bool: return e.what == "storm_end"), "and both see it end")
+	# the host fires, the guest joins: one merger, and the guest hears the offer (version 6.4)
+	moved.guest.clear()
+	host.state.players[1]["kit"] = ["edge", "guard"]
+	host.sim.foes.mv.bars.clear()
+	host.sim.foes.ult_end.clear()
+	host.sim.foes.mv.offers.clear()      # of the storm above
+	var beside: Vector2 = fb.pos
+	host.state.fighters[1].x = beside.x + 3.0
+	host.state.fighters[1].y = beside.y
+	host.sim.foes.from_fighter(1, {"kind": "move", "what": "cuts"})
+	await _wait(0.5)
+	guest.fighter(fb.to_net(), [{"kind": "move", "what": "merge"}])
+	await _wait(0.8)
+	ok(moved.guest.any(func(e: Dictionary) -> bool: return e.what == "offer" and 2 in e["for"]) and moved.guest.any(func(e: Dictionary) -> bool: return e.what == "merger" and int(e.pid) == 1 and int(e.with) == 2), "the host fires, the guest joins, and the guest is told of both")
+	await _wait(3.5)
 	# a blade hit of the guest loads their gun: the host says so, and the guest's own word for it counts for nothing (version 5.10)
 	host.sim.foes.mags[2] = {"gun": "pistol", "n": 2, "t": -9.0, "kept": {}}
 	host.state.players[2]["gun"] = "pistol"

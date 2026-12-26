@@ -674,7 +674,7 @@ func _strip(c: Control, hot: bool, beat := 0.0, lined := false) -> void:
 
 ## The guide's class step, while it is the thing to do: only once the tutorial is over and the hills line is past the factory. {} otherwise.
 func klass_step() -> Dictionary:
-	if not ui.together() or ui.practice or ui.goals.active() or ui.venture.raiding() or not ui.venture.step()["id"] in ["depot", "camp", "mortar", "start"]:
+	if not ui.together() or ui.practice or ui.goals.active() or ui.venture.raiding() or not ui.venture.step()["id"] in ["depot", "camp", "mortar", "files", "start"]:
 		return {}
 	return Guide.klass_step(ui.state, ui.pid)
 
@@ -1267,7 +1267,8 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 		if far < least:
 			least = far
 			nest = x
-	if not nest.is_empty() and least > 9.0 and not ui.venture.fighting() and not ui.venture.raiding() and not (ui.mark is Vector2 and UiFacts.spot(nest).distance_to(ui.mark) < 4.0):
+	var held := ui.venture.file_near() if ui.together() and not ui.school.on() and ui.venture.step()["id"] == "files" else {}      # that sign says it already
+	if not nest.is_empty() and least > 9.0 and (held.is_empty() or UiFacts.spot(nest).distance_to(held.at) > 4.0) and not ui.venture.fighting() and not ui.venture.raiding() and not (ui.mark is Vector2 and UiFacts.spot(nest).distance_to(ui.mark) < 4.0):
 		_pointer(c, UiFacts.spot(nest), me, "nest", "Creature nest", "Break it for cash, %d m" % roundi(least), UiSkin.RED)
 	var raid := ui.facts.raid_on_me()
 	if not raid.is_empty():
@@ -1292,6 +1293,11 @@ func _draw_pointers(c: Control, n: Dictionary) -> void:
 		var to := Sim.Raid.middle(ui.state)      # 5.12: the depot comes before the lair
 		if World.side(me) != 2 and to.distance_to(me) > 24.0 and not (ui.mark is Vector2 and to.distance_to(ui.mark) < 4.0):
 			_pointer(c, to, me, "defend", "The ore depot", "%d m, %s" % [roundi(to.distance_to(me)), UiFacts.walk(to.distance_to(me))], UiSkin.AMBER)
+	elif ui.together() and not ui.school.on() and ui.venture.step()["id"] == "files" and not ui.venture.file_near().is_empty():
+		var file := ui.venture.file_near()
+		var gap := (file.at as Vector2).distance_to(me)
+		if gap > 9.0 and not (ui.mark is Vector2 and (file.at as Vector2).distance_to(ui.mark) < 4.0):
+			_pointer(c, file.at, me, "mail", "Company file", "%d m, %s" % [roundi(gap), Sim.Files.SPOTS[file.what]], UiSkin.AMBER)
 	elif ui.together() and not ui.school.on() and (ui.goals.to_hills() or ui.venture.step()["id"] in ["camp", "mortar", "start"]) and not ui.venture.on():
 		var hills := ui.venture.hills_at()
 		if hills != Vector2.ZERO and hills.distance_to(me) > 24.0 and not (ui.mark is Vector2 and hills.distance_to(ui.mark) < 4.0):

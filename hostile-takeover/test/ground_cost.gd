@@ -74,9 +74,9 @@ func _go() -> void:
 			mat.shader = sh
 			await _look(pass_ + ": " + w)
 		mat.shader = whole
-		land.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		land.get_node("Shade").visible = false
 		await _look(pass_ + ": the land throws no shadow")
-		land.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		land.get_node("Shade").visible = true
 		main.view.terrain._sheets.visible = false
 		await _look(pass_ + ": without the sheets of mist")
 		main.view.terrain._sheets.visible = true

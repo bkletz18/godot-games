@@ -1228,6 +1228,7 @@ static func mortar_to(sim: Sim, cid: int, mid: Vector2) -> void:
 
 ## For tests and tools: the depot is the company's at once, without a fight or its pay.
 static func take(sim: Sim) -> void:
+	Sim.Files.open(sim)
 	if stands(sim.state):
 		_yours(sim, base(sim.state))
 

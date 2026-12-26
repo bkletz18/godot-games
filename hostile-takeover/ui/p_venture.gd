@@ -11,7 +11,7 @@ func opened() -> void:
 
 func sig() -> String:
 	var v := ui.venture
-	var s := "%s|%s|%s|%d|%s|%s" % [v.step()["id"], v.held("farm"), v.held("hills"), v.fails(), v.siege().get("phase", ""), _sure] + str([Sim.Spoils.shut(ui.state), Sim.Spoils.offers(ui.state).size(), ui.state.get("work", {})])
+	var s := "%s|%s|%s|%d|%s|%s" % [v.step()["id"], v.held("farm"), v.held("hills"), v.fails(), v.siege().get("phase", ""), _sure] + str([Sim.Spoils.shut(ui.state), Sim.Spoils.offers(ui.state).size(), ui.state.get("work", {}), Sim.Files.found(ui.state).size()])
 	for id: String in v.steps():
 		s += "1" if v._done(id) else "0"
 	return s
@@ -20,6 +20,10 @@ func sig() -> String:
 func build() -> void:
 	head("chapter", "Venture")
 	body.add_child(UiSkin.para("Take this land region by region. Money is fuel, not the score.", UiSkin.TEXT, 15))
+	var n := Sim.Files.found(ui.state).size()
+	if n > 0 or Sim.Files.on(ui.state) and ui.venture.step()["id"] == "files":      # not a word about them before the first one is found or needed
+		body.add_child(UiSkin.card([UiSkin.row([UiW.Glyph.new("mail", 20, UiSkin.AMBER if Sim.Files.locked(ui.state) else UiSkin.BONE), UiSkin.grow(Sim.Files.count(ui.state), UiSkin.TEXT, 17, true),
+			UiW.Btn.new("Read them" if n > 0 else "Where are they?", func() -> void: ui.open("files"), "go").big(150, 36, 15)], 8)], 7))
 	var later: Array[String] = []
 	for r: Dictionary in ui.facts.regions():
 		var id := String(r.get("id", ""))
@@ -71,7 +75,14 @@ func _hills(kids: Array) -> void:
 		var go := UiW.Btn.new("Start the siege", func() -> void: ui.cmd("siege", {"do": "start", "start": true}), "magic").big(170, 40, 15)
 		live(func() -> void: go.put("Start the siege", ui.venture.start_why()))
 		btns.add_child(go)
-	if v.lair() is Vector2 and st["id"] in ["camp", "mortar", "start", "regroup"]:
+	var near := v.file_near() if st["id"] == "files" else {}
+	if not near.is_empty():
+		btns.add_child(UiW.Btn.new("Show the nearest", func() -> void:
+			var x := ui.venture.file_near()
+			if not x.is_empty():
+				ui.set_mark(x.at, "Company file")
+				ui.open_map(), "go").big(160, 40, 15))
+	if v.lair() is Vector2 and st["id"] in ["camp", "mortar", "files", "start", "regroup"]:
 		btns.add_child(UiW.Btn.new("Show the lair", func() -> void:
 			ui.set_mark(ui.venture.lair(), "The Warden's lair")
 			ui.open_map()).big(140, 40, 15))
@@ -113,7 +124,7 @@ func _hills(kids: Array) -> void:
 			kids.append(note("info", "Sieges lost: %d. He is %d%% weaker for it." % [v.fails(), roundi(v.weaker() * 100.0)]))
 		return
 	kids.append(UiSkin.rule())
-	var names := {"refinery": "A refinery", "factory": "A factory", "shells": "Shells", "kit": "A kit", "depot": "The ore depot", "camp": "The siege camp", "mortar": "A mortar", "start": "The siege"}
+	var names := {"refinery": "A refinery", "factory": "A factory", "shells": "Shells", "kit": "A kit", "depot": "The ore depot", "camp": "The siege camp", "mortar": "A mortar", "files": "%d company files" % Sim.Files.NEED, "start": "The siege"}
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 18)

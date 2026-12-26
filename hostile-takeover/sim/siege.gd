@@ -210,6 +210,10 @@ static func _sleeper(sim: Sim) -> void:
 		if not _theirs(sim):
 			f.max *= sim.boss_hp * LONG
 		r.fid = fid
+	if Sim.Files.locked(s):               # nothing wakes or hurts him before the company files are found (Foes.damage, Foes.hold)
+		f["shut"] = true
+	else:
+		f.erase("shut")
 	if _theirs(sim):
 		return
 	f.act = "sleep"
@@ -237,6 +241,9 @@ static func can_start(state: Dictionary, pid: int) -> String:
 		return "Regroup first: %d seconds" % ceili(g.until - state.t)
 	if not state.foes.has(int(state.regions[REGION].get("fid", 0))):
 		return "The lair is empty"
+	var no := Sim.Files.why(state, pid)
+	if no != "":
+		return no
 	var f = state.fighters.get(pid)
 	if not f is Dictionary or f.get("down", false) or Vector2(f.x, f.y).distance_to(World.lair(REGION)) > START_REACH:
 		return "Go to the lair first: within %d m of it" % int(START_REACH)
@@ -287,7 +294,7 @@ static func waiting(state: Dictionary) -> Dictionary:
 	return r if r is Dictionary else {}
 
 
-## The same as next_step, as a word: "factory" | "depot" | "camp" | "mortar" | "start" | "fight" | "regroup" | "won" | "". Works on a guest's state.
+## The same as next_step, as a word: "factory" | "depot" | "camp" | "mortar" | "files" | "start" | "fight" | "regroup" | "won" | "". Works on a guest's state.
 static func step_id(state: Dictionary, cid: int) -> String:
 	if not Sim.together(state) or not state.get("regions", {}).has(REGION) or not state.companies.has(cid):
 		return ""
@@ -307,7 +314,7 @@ static func step_id(state: Dictionary, cid: int) -> String:
 			return "depot"
 		if not has.has(kind):
 			return kind
-	return "start"
+	return "files" if Sim.Files.locked(state) else "start"
 
 
 ## The next sensible thing to do about the hills, in one line, for the venture panel. Works on a guest's state.
@@ -334,6 +341,7 @@ static func next_step(state: Dictionary, cid: int) -> String:
 		"camp":
 			return "Set a siege camp in the hills, %d to %d m from the lair" % [int(Checks.CAMP_NEAR), int(Checks.CAMP_FAR)]
 		"mortar": return "Put a mortar by the camp"
+		"files": return Sim.Files.why(state)
 	if not waiting(state).is_empty():
 		return "Go to the lair and carry on the siege"
 	return "Go to the lair and start the siege"
@@ -357,7 +365,7 @@ static func command(sim: Sim, pid: int, args: Dictionary) -> String:
 static func start(sim: Sim, pid: int) -> void:
 	var s := sim.state
 	var f = _warden(sim)
-	if f == null or not s.siege.is_empty() or s.regions[REGION].held != "boss":
+	if f == null or not s.siege.is_empty() or s.regions[REGION].held != "boss" or Sim.Files.locked(s):
 		return
 	var cid := Sim.firm(s, pid) if pid > 0 else _cid(sim)
 	var lair := World.lair(REGION)
@@ -616,13 +624,16 @@ static func _raise(sim: Sim) -> void:
 	var s := sim.state
 	var g: Dictionary = s.siege
 	var spots := World.anchor_spots()     # each at the head of its own ramp out of the arena: seen from below, and a straight walk away
-	for i in ANCHORS:
+	var many := ANCHORS
+	if Sim.Files.has(s, "anchors"):       # all five company files
+		many = Sim.Files.ANCHORS_BIG if big_team(sim) else Sim.Files.ANCHORS_LEFT
+	for i in many:
 		var at: Vector2 = spots[i]
 		if sim.build_at(int(at.x / Defs.CELL), int(at.y / Defs.CELL)) != 0:
 			at = SimAnger._free(sim, at)
 		g.anchors.append({"id": i + 1, "x": at.x, "y": at.y, "hp": ANCHOR_HP, "max": ANCHOR_HP})
 		sim.emit_event({"kind": "siege", "what": "anchor", "id": i + 1, "up": true, "left": i + 1, "stage": 2, "family": g.hard, "at": at,
-			"text": ("Split up: break 3 anchors within %d s" % int(ANCHOR_WITHIN) if big_team(sim) else "Break 3 anchors or he regrows") if i == 0 else ""})
+			"text": ("Break the anchor or he regrows" if many == 1 else "Split up: break %d anchors within %d s" % [many, int(ANCHOR_WITHIN)] if big_team(sim) else "Break 3 anchors or he regrows") if i == 0 else ""})
 
 
 ## Five or six at the table: they can be in several places at once
@@ -671,7 +682,7 @@ static func _anchors(sim: Sim, f: Dictionary, dt: float) -> void:
 				a.hp = a.max * ANCHOR_BACK
 				back += 1
 		sim.emit_event({"kind": "siege", "what": "anchors_back", "n": back, "stage": 2, "family": g.hard, "at": Vector2(f.x, f.y),
-			"text": "Too slow. %s back. Split up and break all 3 within %d s" % ["One anchor is" if back == 1 else "%d anchors are" % back, int(ANCHOR_WITHIN)]})
+			"text": "Too slow. %s back. Split up and break %s within %d s" % ["One anchor is" if back == 1 else "%d anchors are" % back, "both" if g.anchors.size() == 2 else "all %d" % g.anchors.size(), int(ANCHOR_WITHIN)]})
 	if within <= 0.0:                     # a fallen one stays on the list only while it could still come back
 		for a: Dictionary in g.anchors.duplicate():
 			if a.hp <= 0.0:
@@ -689,7 +700,7 @@ static func _packs(sim: Sim, cid: int) -> void:
 	var s := sim.state
 	var g: Dictionary = s.siege
 	var h := _h(sim)
-	if s.t < h.pack_at or sim.foes == null:
+	if s.t < h.pack_at or sim.foes == null or Sim.Files.has(s, "packs"):      # four company files: nobody comes to help him
 		return
 	h.pack_at = s.t + PACK_EVERY[g.stage] * sim.rnd(0.85, 1.15)
 	h.pack = h.pack.filter(func(fid: int) -> bool: return s.foes.has(fid) and s.foes[fid].act != "dead")
@@ -1017,7 +1028,7 @@ static func _won(sim: Sim, e: Dictionary) -> void:
 	s.siege = {}
 	sim.news("The Iron Hills are %s's" % s.companies[cid].name)
 	Sim.Work.pay(sim, cid)
-	sim.emit_event({"kind": "siege", "what": "won", "stage": int(g.stage), "family": "", "at": e.get("at", World.lair(REGION)), "stats": stats, "time": s.t - float(g.t0),
+	sim.emit_event({"kind": "siege", "what": "won", "stage": int(g.stage), "family": "", "at": e.get("at", World.lair(REGION)), "stats": stats, "time": s.t - float(g.t0), "files": Sim.Files.found(s).size(),
 		"text": "The Warden fell. The hills are yours"})
 
 
